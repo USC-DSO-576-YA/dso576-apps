@@ -1,0 +1,7 @@
+.env
+.venv/
+out/
+codes-week*.csv
+__pycache__/
+*.pyc
+uv.lock

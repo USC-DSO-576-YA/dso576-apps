@@ -1,0 +1,17 @@
+[project]
+name = "dso576-practice-quiz-scripts"
+version = "1.0.0"
+description = "Offline pipeline for the DSO 576 practice quiz: seed, pull, grade+email."
+requires-python = ">=3.11"
+dependencies = [
+    "sqlalchemy>=2.0",
+    "psycopg[binary]>=3.1",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+# Only needed if grade_and_email.py is run in API mode (mode b).
+api = ["anthropic>=0.40"]
+
+[tool.uv]
+package = false
