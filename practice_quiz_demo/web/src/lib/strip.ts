@@ -18,7 +18,7 @@ export const INSTRUCTOR_ONLY_FIELDS = [
  * but carry NO correctness marker.
  */
 export function toClientQuestion(
-  q: Pick<QuestionRow, "id" | "type" | "prompt" | "choices">,
+  q: Pick<QuestionRow, "id" | "type" | "prompt" | "choices" | "topic_group">,
   placement: { slot_index: number | null; order_index: number; is_practice: boolean }
 ): ClientQuestion {
   return {
@@ -29,6 +29,7 @@ export function toClientQuestion(
     slot_index: placement.slot_index,
     order_index: placement.order_index,
     is_practice: placement.is_practice,
+    is_coding: q.type === "short_answer" && q.topic_group === "python-coding",
   };
 }
 

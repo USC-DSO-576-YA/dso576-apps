@@ -20,6 +20,19 @@ export async function addStudent(
   return data as { id: string; name: string; email: string };
 }
 
+/** List the full roster (admin-only). Used to populate the code-generation UI. */
+export async function listStudents(): Promise<
+  { id: string; name: string; email: string }[]
+> {
+  const db = getServiceClient();
+  const { data, error } = await db
+    .from("students")
+    .select("id, name, email")
+    .order("name", { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as { id: string; name: string; email: string }[];
+}
+
 /** Generate one unique code per student for the week. Idempotent per (student, week). */
 export async function generateCodesForWeek(
   weekNumber: number,
@@ -84,7 +97,7 @@ export async function getWeekProgress(weekNumber: number): Promise<ProgressRow[]
 
   const rows: ProgressRow[] = [];
   for (const c of codes ?? []) {
-    const student = (c as unknown as { students: { name: string; email: string } }).students;
+    const student = (c as unknown as { students: { name: string; email: string } | null }).students;
     const base = {
       student_id: c.student_id as string,
       name: student?.name ?? "(unknown)",
@@ -118,9 +131,11 @@ export async function getWeekProgress(weekNumber: number): Promise<ProgressRow[]
 
     let answered = 0;
     for (const row of aq ?? []) {
-      const type = (row as unknown as { questions: { type: "short_answer" | "mcq" } })
-        .questions.type;
-      if (isAnswered(type, respByQ.get(row.question_id as string) as never)) answered++;
+      const q = (row as unknown as {
+        questions: { type: "short_answer" | "mcq" } | null;
+      }).questions;
+      if (!q) continue; // defensive: skip rows with a missing join
+      if (isAnswered(q.type, respByQ.get(row.question_id as string) as never)) answered++;
     }
 
     rows.push({

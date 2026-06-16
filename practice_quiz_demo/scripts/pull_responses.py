@@ -19,6 +19,7 @@ from pathlib import Path
 from sqlalchemy import text
 
 from db import get_engine, ROOT
+from answered import is_answered
 
 
 def slugify(name: str) -> str:
@@ -130,8 +131,7 @@ def iter_student_grading(conn, week: int):
         answered = sum(
             1
             for it in items
-            if (it["type"] == "mcq" and it["selected_choice"])
-            or (it["type"] == "short_answer" and (it["answer_text"] or "").strip())
+            if is_answered(it["type"], it.get("answer_text"), it.get("selected_choice"))
         )
         meta = {
             "name": st["name"],

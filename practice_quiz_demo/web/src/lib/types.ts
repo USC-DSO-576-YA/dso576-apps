@@ -50,6 +50,10 @@ export interface ClientQuestion {
   slot_index: number | null;
   order_index: number;
   is_practice: boolean;
+  // True for R2 short-answer coding problems (topic_group "python-coding"): the
+  // UI shows a Python code editor instead of a plain textarea. Derived
+  // server-side; not instructor-only.
+  is_coding: boolean;
 }
 
 export interface ClientResponse {

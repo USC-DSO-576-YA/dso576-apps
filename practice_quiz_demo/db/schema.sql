@@ -100,6 +100,14 @@ create table if not exists attempt_questions (
 create index if not exists attempt_questions_attempt_idx
   on attempt_questions (attempt_id);
 
+-- A graded slot is unique within an attempt: two concurrent stratified
+-- selections can't both persist a graded set (the second atomic batch insert
+-- fails on this index). Partial so practice-more rows (slot_index null) are
+-- exempt. (PRD §7 — persistence is the source of stability.)
+create unique index if not exists attempt_questions_slot_uniq
+  on attempt_questions (attempt_id, slot_index)
+  where slot_index is not null;
+
 -- -----------------------------------------------------------------------------
 -- responses  (upserted on autosave; one row per (attempt, question))
 -- -----------------------------------------------------------------------------

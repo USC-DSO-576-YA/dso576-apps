@@ -37,7 +37,7 @@ from sqlalchemy import text
 from db import get_engine, ROOT
 from pull_responses import iter_student_grading, render_student, slugify
 
-MODEL = "claude-opus-4-8"  # current Claude model for mode (b)
+MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-opus-4-8")  # current Claude model for mode (b)
 
 
 def next_week_access(conn, email: str, next_week: int) -> tuple[str | None, str | None]:
@@ -90,7 +90,7 @@ def build_bundle(meta: dict, items: dict, template: str, next_code, next_link) -
     return "\n".join(out).rstrip() + "\n"
 
 
-def fill_with_api(bundle: str, name: str) -> str:
+def fill_with_api(bundle: str) -> str:
     try:
         import anthropic  # type: ignore
     except ImportError:
@@ -145,7 +145,7 @@ def main() -> None:
             if not code:
                 missing_next += 1
             bundle = build_bundle(meta, items, template, code, link)
-            content = fill_with_api(bundle, meta["name"]) if args.mode == "api" else bundle
+            content = fill_with_api(bundle) if args.mode == "api" else bundle
             path = out_dir / f"{slugify(meta['name'])}.md"
             path.write_text(content, encoding="utf-8")
             written += 1

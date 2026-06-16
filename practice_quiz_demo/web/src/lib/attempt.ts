@@ -111,8 +111,9 @@ export async function getStudentForCode(
     .eq("id", accessCodeId)
     .maybeSingle();
   if (error) throw error;
-  const s = (data as unknown as { students: { name: string; email: string } } | null)?.students;
-  return s ?? null;
+  const s = (data as unknown as { students: { name: string; email: string } | null } | null)?.students;
+  if (!s) return null;
+  return { name: s.name, email: s.email };
 }
 
 async function getAttemptByCode(accessCodeId: string): Promise<AttemptRow | null> {
@@ -184,8 +185,18 @@ async function persistSelection(attemptId: string, week: WeekRow): Promise<void>
     (msg) => console.warn(`[selection] ${msg}`)
   );
 
-  // Random display order across the chosen graded rows.
-  const ordered = randomPermutation(picks);
+  // Display order: group by category — MCQ first, then R1 short-answer (no
+  // coding), then R2 coding problems last — randomized WITHIN each group.
+  const metaById = new Map((pool ?? []).map((q) => [q.id, q as QuestionMeta]));
+  const categoryRank = (questionId: string): number => {
+    const m = metaById.get(questionId);
+    if (!m || m.type === "mcq") return 0;
+    return m.topic_group === "python-coding" ? 2 : 1;
+  };
+  // Shuffle first (within-group variety), then stable-sort by category rank.
+  const ordered = randomPermutation(picks).sort(
+    (a, b) => categoryRank(a.question_id) - categoryRank(b.question_id)
+  );
   const rows = ordered.map((p, i) => ({
     attempt_id: attemptId,
     question_id: p.question_id,
@@ -197,9 +208,28 @@ async function persistSelection(attemptId: string, week: WeekRow): Promise<void>
   const { error: insErr } = await db
     .from("attempt_questions")
     .insert(rows);
-  // Ignore duplicate-key if a concurrent request already inserted the set.
-  if (insErr && !`${insErr.message}`.toLowerCase().includes("duplicate")) {
+  if (insErr) {
+    // A concurrent selection (or the partial-unique index on slot_index) may
+    // have already persisted the graded set; treat duplicate-key as benign.
+    if (`${insErr.message}`.toLowerCase().includes("duplicate")) return;
     throw insErr;
+  }
+
+  // Integrity guard (PRD §7): the graded set must have exactly required_count
+  // rows. If a concurrent insert left a partial/over-filled set, log loudly so
+  // it can be investigated — getAttemptState still gates submit on distinct
+  // slots, so a partial set simply can't be submitted.
+  const { count: gradedCount, error: gcErr } = await db
+    .from("attempt_questions")
+    .select("id", { count: "exact", head: true })
+    .eq("attempt_id", attemptId)
+    .eq("is_practice", false);
+  if (gcErr) throw gcErr;
+  if ((gradedCount ?? 0) !== week.required_count) {
+    console.error(
+      `[selection] graded-set integrity: attempt ${attemptId} has ` +
+        `${gradedCount ?? 0} graded rows, expected ${week.required_count}`
+    );
   }
 }
 
@@ -221,7 +251,8 @@ interface AQJoinRow {
     type: "short_answer" | "mcq";
     prompt: string;
     choices: { id: string; text: string }[] | null;
-  };
+    topic_group: string;
+  } | null;
 }
 
 /** Assemble the full client-safe state for an attempt. */
@@ -234,20 +265,25 @@ export async function getAttemptState(
   const { data: aq, error: aqErr } = await db
     .from("attempt_questions")
     .select(
-      "slot_index, order_index, is_practice, questions(id, type, prompt, choices)"
+      "slot_index, order_index, is_practice, questions(id, type, prompt, choices, topic_group)"
     )
     .eq("attempt_id", attempt.id)
     .order("order_index", { ascending: true });
   if (aqErr) throw aqErr;
 
   const rows = (aq ?? []) as unknown as AQJoinRow[];
-  const questions: ClientQuestion[] = rows.map((r) =>
-    toClientQuestion(r.questions, {
+  const questions: ClientQuestion[] = rows.map((r) => {
+    if (!r.questions) {
+      throw new Error(
+        `attempt_questions row for attempt ${attempt.id} has no joined question`
+      );
+    }
+    return toClientQuestion(r.questions, {
       slot_index: r.slot_index,
       order_index: r.order_index,
       is_practice: r.is_practice,
-    })
-  );
+    });
+  });
 
   const { data: resp, error: rErr } = await db
     .from("responses")
@@ -259,7 +295,17 @@ export async function getAttemptState(
   const respByQ = new Map(responses.map((r) => [r.question_id, r]));
 
   const graded = questions.filter((q) => !q.is_practice);
-  const answered = graded.filter((q) => isAnswered(q.type, respByQ.get(q.id))).length;
+  // Count distinct ANSWERED graded slots (not just answered rows): the submit
+  // gate is "every blueprint slot answered", so we key on slot_index. With the
+  // partial-unique index on (attempt_id, slot_index) each slot has at most one
+  // row, but counting distinct slots is robust even if that ever fails.
+  const answeredSlots = new Set<number>();
+  for (const q of graded) {
+    if (q.slot_index != null && isAnswered(q.type, respByQ.get(q.id))) {
+      answeredSlots.add(q.slot_index);
+    }
+  }
+  const answered = answeredSlots.size;
 
   return {
     is_submitted: attempt.is_submitted,
@@ -288,13 +334,16 @@ export async function allGradedAnswered(
 
 export interface UpsertResult {
   ok: boolean;
-  error?: "not_found" | "wrong_type";
+  error?: "not_found" | "wrong_type" | "bad_choice";
 }
 
 /**
  * Upsert a response (autosave). Caller has already enforced submit/due
  * read-only rules for graded questions. Exactly one of answer_text /
- * selected_choice is stored, picked by the question's type.
+ * selected_choice is stored, picked by the question's type. Empty/whitespace
+ * values normalise to NULL so a non-answer satisfies §5 ("exactly one of
+ * answer_text/selected_choice populated"). For MCQ, a selected_choice that
+ * isn't one of the question's actual choice ids is rejected (bad_choice).
  */
 export async function upsertResponse(
   attempt: AttemptRow,
@@ -303,24 +352,48 @@ export async function upsertResponse(
 ): Promise<UpsertResult> {
   const db = getServiceClient();
 
-  // The question must belong to this attempt; read its type + practice flag.
+  // The question must belong to this attempt; read its type, choices + flag.
   const { data: aq, error } = await db
     .from("attempt_questions")
-    .select("is_practice, questions(type)")
+    .select("is_practice, questions(type, choices)")
     .eq("attempt_id", attempt.id)
     .eq("question_id", questionId)
     .maybeSingle();
   if (error) throw error;
   if (!aq) return { ok: false, error: "not_found" };
 
-  const type = (aq as unknown as { questions: { type: string } }).questions.type;
+  const question = (
+    aq as unknown as {
+      questions: { type: string; choices: { id: string }[] | null } | null;
+    }
+  ).questions;
+  if (!question) {
+    throw new Error(`attempt_question ${questionId} has no joined question`);
+  }
+  const type = question.type;
   const isPractice = (aq as unknown as { is_practice: boolean }).is_practice;
+
+  // Normalise: empty/whitespace short-answer or empty MCQ choice -> null.
+  let answerText: string | null = null;
+  let selectedChoice: string | null = null;
+  if (type === "short_answer") {
+    const t = typeof body.answer_text === "string" ? body.answer_text : "";
+    answerText = t.trim().length >= 1 ? t : null;
+  } else if (type === "mcq") {
+    const c =
+      typeof body.selected_choice === "string" ? body.selected_choice.trim() : "";
+    if (c.length > 0) {
+      const valid = (question.choices ?? []).some((ch) => ch.id === c);
+      if (!valid) return { ok: false, error: "bad_choice" };
+      selectedChoice = c;
+    }
+  }
 
   const row = {
     attempt_id: attempt.id,
     question_id: questionId,
-    answer_text: type === "short_answer" ? body.answer_text ?? null : null,
-    selected_choice: type === "mcq" ? body.selected_choice ?? null : null,
+    answer_text: answerText,
+    selected_choice: selectedChoice,
     is_practice: isPractice,
     updated_at: new Date().toISOString(),
   };
@@ -390,7 +463,7 @@ export async function addPracticeQuestion(
 
   const { data: pool, error: poolErr } = await db
     .from("questions")
-    .select("id, type, prompt, choices")
+    .select("id, type, prompt, choices, topic_group")
     .eq("week_id", week.id);
   if (poolErr) throw poolErr;
 
@@ -415,6 +488,7 @@ export async function addPracticeQuestion(
       type: pick.type as "short_answer" | "mcq",
       prompt: pick.prompt as string,
       choices: (pick.choices as { id: string; text: string }[] | null) ?? null,
+      topic_group: pick.topic_group as string,
     },
     { slot_index: null, order_index: orderIndex, is_practice: true }
   );

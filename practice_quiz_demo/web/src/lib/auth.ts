@@ -28,7 +28,14 @@ export function setSessionCookie(
   payload: SessionPayload,
   expires: Date
 ): void {
-  res.cookies.set(SESSION_COOKIE, sign(payload), {
+  // The signed payload carries an `exp` matching the cookie expiry, so a token
+  // replayed after the week closes is rejected server-side even if the client
+  // kept the cookie alive.
+  const ttlSeconds = Math.max(
+    0,
+    Math.floor((expires.getTime() - Date.now()) / 1000)
+  );
+  res.cookies.set(SESSION_COOKIE, sign(payload, ttlSeconds), {
     httpOnly: true,
     secure: isProd(),
     sameSite: "lax",
@@ -37,13 +44,15 @@ export function setSessionCookie(
   });
 }
 
+const ADMIN_TTL_SECONDS = 60 * 60 * 24; // 24h
+
 export function setAdminCookie(res: NextResponse): void {
-  res.cookies.set(ADMIN_COOKIE, sign({ admin: true }), {
+  res.cookies.set(ADMIN_COOKIE, sign({ admin: true }, ADMIN_TTL_SECONDS), {
     httpOnly: true,
     secure: isProd(),
     sameSite: "lax",
     path: "/",
     // Admin sessions last a day; re-login after that.
-    maxAge: 60 * 60 * 24,
+    maxAge: ADMIN_TTL_SECONDS,
   });
 }

@@ -35,7 +35,7 @@ export default function AdminApp() {
   if (checking) {
     return (
       <div className="card">
-        <p className="muted">Loading…</p>
+        <p className="muted">Checking your admin session…</p>
       </div>
     );
   }
@@ -89,6 +89,7 @@ function AdminDashboard() {
   const [codes, setCodes] = useState<{ student_id: string; code: string }[]>([]);
   const [progress, setProgress] = useState<ProgressRow[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
+  const [rosterLoading, setRosterLoading] = useState(true);
 
   const refreshProgress = async (w: number) => {
     const res = await fetch(`/api/admin/progress?week=${w}`, { cache: "no-store" });
@@ -98,8 +99,29 @@ function AdminDashboard() {
     }
   };
 
+  // Merge a student into the selectable list without dropping just-added ones.
+  const mergeStudents = (incoming: Student[]) =>
+    setStudents((prev) => {
+      const byId = new Map(prev.map((s) => [s.id, s]));
+      for (const s of incoming) byId.set(s.id, s);
+      return Array.from(byId.values()).sort((a, b) =>
+        a.name.localeCompare(b.name)
+      );
+    });
+
   useEffect(() => {
     refreshProgress(week);
+    // Load the full roster so existing students (not just ones added this
+    // session) can be given codes.
+    (async () => {
+      setRosterLoading(true);
+      const res = await fetch("/api/admin/students", { cache: "no-store" });
+      if (res.ok) {
+        const body = (await res.json()) as { students: Student[] };
+        mergeStudents(body.students);
+      }
+      setRosterLoading(false);
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -115,7 +137,8 @@ function AdminDashboard() {
         <div className="row">
           <input
             id="wk"
-            type="text"
+            type="number"
+            min="1"
             style={{ width: 80 }}
             value={week}
             onChange={(e) => setWeek(Number(e.target.value) || 1)}
@@ -152,7 +175,7 @@ function AdminDashboard() {
               });
               if (res.ok) {
                 const body = (await res.json()) as { student: Student };
-                setStudents((s) => [...s.filter((x) => x.id !== body.student.id), body.student]);
+                mergeStudents([body.student]);
                 setName("");
                 setEmail("");
                 setMsg(`Added ${body.student.name}.`);
@@ -165,7 +188,16 @@ function AdminDashboard() {
           </button>
         </div>
 
-        {students.length > 0 && (
+        {rosterLoading ? (
+          <p className="muted small" style={{ marginTop: 16 }}>
+            Loading the student roster…
+          </p>
+        ) : students.length === 0 ? (
+          <p className="muted small" style={{ marginTop: 16 }}>
+            No students yet. Add one above (or run the seed script) to generate
+            codes.
+          </p>
+        ) : (
           <div style={{ marginTop: 16 }}>
             <h2>Generate codes for week {week}</h2>
             <table>

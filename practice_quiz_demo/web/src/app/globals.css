@@ -3,7 +3,8 @@
   --panel: #1e293b;
   --panel-2: #273449;
   --text: #e2e8f0;
-  --muted: #94a3b8;
+  /* Lightened for ≥4.5:1 contrast on the panel backgrounds (was #94a3b8). */
+  --muted: #aab4c4;
   --accent: #38bdf8;
   --accent-strong: #0ea5e9;
   --good: #22c55e;
@@ -72,7 +73,8 @@ button {
   cursor: pointer;
 }
 button:hover { background: var(--accent); }
-button:disabled { background: #475569; color: #94a3b8; cursor: not-allowed; }
+/* Lightened disabled label so it stays legible. */
+button:disabled { background: #475569; color: #cbd5e1; cursor: not-allowed; }
 
 button.secondary {
   background: transparent;
@@ -109,6 +111,35 @@ button.secondary:hover { background: var(--panel-2); }
   padding: 16px 18px;
   margin-bottom: 16px;
 }
+/* --- Rendered Markdown inside question prompts --------------------------- */
+.qcontent > :first-child { margin-top: 0; }
+.qcontent > :last-child { margin-bottom: 0; }
+.qcontent p { margin: 0 0 12px; }
+.qcontent h1, .qcontent h2, .qcontent h3, .qcontent h4 {
+  margin: 16px 0 8px;
+  line-height: 1.3;
+}
+.qcontent h1 { font-size: 1.25rem; }
+.qcontent h2 { font-size: 1.1rem; }
+.qcontent h3, .qcontent h4 { font-size: 1rem; }
+.qcontent ul, .qcontent ol { margin: 0 0 12px; padding-left: 22px; }
+.qcontent li { margin: 2px 0; }
+.qcontent li > p { margin: 0; }
+.qcontent strong { color: #f1f5f9; font-weight: 700; }
+.qcontent a { text-decoration: underline; }
+.qcontent hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 16px 0;
+}
+.qcontent blockquote {
+  margin: 0 0 12px;
+  padding: 4px 14px;
+  border-left: 3px solid var(--accent);
+  color: var(--muted);
+}
+
+/* Fenced code blocks */
 .qcontent pre {
   background: #0b1220;
   border: 1px solid var(--border);
@@ -116,8 +147,48 @@ button.secondary:hover { background: var(--panel-2); }
   padding: 12px;
   overflow-x: auto;
   white-space: pre;
+  margin: 0 0 12px;
 }
-.qcontent code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.qcontent pre code {
+  background: none;
+  padding: 0;
+  font-size: 0.9rem;
+  color: #e2e8f0;
+}
+/* Inline code */
+.qcontent code {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  background: #0b1220;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 0.88em;
+}
+
+/* GFM tables (R2 sample input / expected output) */
+.qcontent .table-scroll {
+  overflow-x: auto;
+  margin: 0 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.qcontent table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.qcontent th, .qcontent td {
+  border: 1px solid var(--border);
+  padding: 6px 10px;
+  text-align: left;
+  white-space: nowrap;
+}
+.qcontent thead th {
+  background: var(--panel);
+  color: var(--text);
+  font-weight: 700;
+}
+.qcontent tbody tr:nth-child(even) { background: rgba(255, 255, 255, 0.02); }
 
 .choice {
   display: flex;
@@ -168,3 +239,115 @@ th { color: var(--muted); font-weight: 600; }
   margin-bottom: 16px;
   font-size: 0.9rem;
 }
+
+/* Accessibility: a visible keyboard focus indicator (B2). */
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+a:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* Highlight the whole choice row when its radio is focused. */
+.choice:focus-within { outline: 2px solid var(--accent); }
+
+/* Question navigator chips. */
+.qnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.qnav-chip {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+.qnav-chip:hover { background: var(--panel); }
+.qnav-chip.answered {
+  border-color: var(--good);
+  color: var(--good);
+}
+.qnav-chip.current {
+  background: var(--accent-strong);
+  color: #04293a;
+  border-color: var(--accent-strong);
+}
+.paste-hint { font-size: 0.8rem; color: var(--muted); margin-top: 6px; }
+.retry-toast { display: flex; gap: 12px; align-items: center; }
+.retry-toast button {
+  background: white;
+  color: var(--bad);
+  padding: 4px 10px;
+  font-size: 0.8rem;
+}
+
+/* --- Code answer editor (react-simple-code-editor) ----------------------- */
+.code-answer {
+  background: #0b1220;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: auto;
+}
+.code-answer :focus { outline: none; }
+.code-answer textarea { outline: none !important; }
+.code-answer.readonly { opacity: 0.95; }
+.run-local-note {
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 0.85rem;
+  margin: 0 0 10px;
+}
+
+/* --- Copy-as-CSV button on prompt data tables --------------------------- */
+.table-block { margin: 0 0 12px; }
+.table-block .table-scroll { margin-bottom: 6px; }
+.copy-btn {
+  font-size: 0.78rem;
+  padding: 4px 10px;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  border-radius: 6px;
+  font-weight: 600;
+}
+.copy-btn:hover { background: var(--panel); color: var(--text); }
+
+/* --- Prism Python token colors (dark) ----------------------------------- */
+.qcontent .token.comment,
+.qcontent .token.prolog,
+.qcontent .token.doctype,
+.qcontent .token.cdata,
+.code-answer .token.comment { color: #7b88a1; }
+.qcontent .token.punctuation,
+.code-answer .token.punctuation { color: #c5cdd9; }
+.qcontent .token.keyword,
+.qcontent .token.boolean,
+.code-answer .token.keyword,
+.code-answer .token.boolean { color: #c792ea; }
+.qcontent .token.string,
+.qcontent .token.char,
+.qcontent .token.attr-value,
+.code-answer .token.string,
+.code-answer .token.char { color: #a5e075; }
+.qcontent .token.number,
+.code-answer .token.number { color: #f78c6c; }
+.qcontent .token.function,
+.code-answer .token.function { color: #82aaff; }
+.qcontent .token.operator,
+.code-answer .token.operator { color: #89ddff; background: transparent; }
+.qcontent .token.builtin,
+.qcontent .token.class-name,
+.code-answer .token.builtin,
+.code-answer .token.class-name { color: #ffcb6b; }
+.qcontent .token.decorator,
+.code-answer .token.decorator { color: #82aaff; }

@@ -14,16 +14,29 @@ function b64url(buf: Buffer): string {
   return buf.toString("base64url");
 }
 
-/** Sign an arbitrary JSON-serialisable payload into a `<body>.<sig>` token. */
-export function sign(payload: object): string {
-  const body = b64url(Buffer.from(JSON.stringify(payload), "utf8"));
+/**
+ * Sign an arbitrary JSON-serialisable payload into a `<body>.<sig>` token.
+ * If `expiresInSeconds` is given, an `exp` (epoch seconds) is embedded in the
+ * SIGNED payload so verify() can reject expired tokens (tamper-proof, unlike
+ * the cookie's own `expires`/`maxAge` which the client controls).
+ */
+export function sign(payload: object, expiresInSeconds?: number): string {
+  const withExp =
+    typeof expiresInSeconds === "number"
+      ? { ...payload, exp: Math.floor(Date.now() / 1000) + expiresInSeconds }
+      : payload;
+  const body = b64url(Buffer.from(JSON.stringify(withExp), "utf8"));
   const sig = b64url(
     crypto.createHmac("sha256", secret()).update(body).digest()
   );
   return `${body}.${sig}`;
 }
 
-/** Verify a token and return its payload, or null if missing/tampered. */
+/**
+ * Verify a token and return its payload, or null if missing/tampered/expired.
+ * If the signed payload carries an `exp` (epoch seconds) in the past, returns
+ * null.
+ */
 export function verify<T = Record<string, unknown>>(
   token: string | undefined | null
 ): T | null {
@@ -41,16 +54,32 @@ export function verify<T = Record<string, unknown>>(
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
 
   try {
-    return JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as T;
+    const payload = JSON.parse(
+      Buffer.from(body, "base64url").toString("utf8")
+    ) as T & { exp?: number };
+    if (
+      typeof payload.exp === "number" &&
+      Math.floor(Date.now() / 1000) >= payload.exp
+    ) {
+      return null;
+    }
+    return payload as T;
   } catch {
     return null;
   }
 }
 
-/** Constant-time string compare (used for the admin password). */
+/**
+ * Constant-time string compare (used for the admin password). To avoid leaking
+ * the length difference via an early return, both inputs are first HMACed to
+ * fixed-length (32-byte) digests, then compared with timingSafeEqual.
+ */
 export function safeEqual(a: string, b: string): boolean {
-  const ba = Buffer.from(a, "utf8");
-  const bb = Buffer.from(b, "utf8");
-  if (ba.length !== bb.length) return false;
-  return crypto.timingSafeEqual(ba, bb);
+  const key = secret();
+  const da = crypto.createHmac("sha256", key).update(a, "utf8").digest();
+  const db = crypto.createHmac("sha256", key).update(b, "utf8").digest();
+  // da and db are always 32 bytes, so timingSafeEqual never throws on length.
+  // Equal HMAC digests imply equal inputs (collisions are infeasible), and the
+  // comparison time no longer depends on input length.
+  return crypto.timingSafeEqual(da, db);
 }

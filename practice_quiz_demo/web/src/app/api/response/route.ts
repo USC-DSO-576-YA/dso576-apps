@@ -6,6 +6,7 @@ import {
   upsertResponse,
   isGradedQuestion,
   isAfterDue,
+  isBeforeOpen,
 } from "@/lib/attempt";
 
 export const runtime = "nodejs";
@@ -27,7 +28,8 @@ export async function POST(req: NextRequest) {
       return errorJson("bad_request", 400);
     }
 
-    // Read-only after due date.
+    // Timing guards: not open yet, or read-only after the due date.
+    if (isBeforeOpen(ctx.week)) return errorJson("not_open", 403);
     if (isAfterDue(ctx.week)) return errorJson("read_only", 403);
 
     // After submit, graded answers are locked; practice rows stay editable.
