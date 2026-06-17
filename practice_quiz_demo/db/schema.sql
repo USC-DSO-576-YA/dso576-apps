@@ -8,21 +8,27 @@
 --   * Offline Python scripts connect directly via DATABASE_URL (superuser-ish
 --     postgres role), which also bypasses RLS.
 --
+-- A "module" is one content unit (a week, a topic like `vibe-coding`, a module
+-- like `module3` — anything). It is identified by a string `slug` that equals
+-- the data file's prefix and is the value carried in the app URL (?module=<slug>).
+-- Nothing here assumes numeric weeks or any ordering.
+--
 -- This file is idempotent: safe to run repeatedly.
 -- =============================================================================
 
 create extension if not exists pgcrypto;  -- for gen_random_uuid()
 
 -- -----------------------------------------------------------------------------
--- weeks
+-- modules  (one content unit, identified by slug = data file prefix = URL param)
 -- -----------------------------------------------------------------------------
-create table if not exists weeks (
+create table if not exists modules (
   id             uuid primary key default gen_random_uuid(),
-  week_number    int  not null unique,
-  label          text not null,
+  slug           text not null unique,      -- external id: data file prefix + ?module=<slug>
+  label          text not null,             -- human title
   blueprint      jsonb not null,            -- array of slot objects (PRD §7)
   required_count int  not null,             -- derived = len(blueprint), validated
-  app_link       text,                      -- stable deploy URL incl. ?week=N
+  app_link       text,                      -- stable deploy URL incl. ?module=<slug>
+  next_slug      text,                      -- optional: module to advance to in feedback
   open_at        timestamptz,
   due_at         timestamptz,
   created_at     timestamptz not null default now()
@@ -39,15 +45,15 @@ create table if not exists students (
 );
 
 -- -----------------------------------------------------------------------------
--- access_codes  (one code per student per week; the only student credential)
+-- access_codes  (one code per student per module; the only student credential)
 -- -----------------------------------------------------------------------------
 create table if not exists access_codes (
   id         uuid primary key default gen_random_uuid(),
   student_id uuid not null references students(id) on delete cascade,
-  week_id    uuid not null references weeks(id) on delete cascade,
+  module_id  uuid not null references modules(id) on delete cascade,
   code       text not null unique,
   created_at timestamptz not null default now(),
-  unique (student_id, week_id)
+  unique (student_id, module_id)
 );
 
 -- -----------------------------------------------------------------------------
@@ -55,10 +61,10 @@ create table if not exists access_codes (
 -- -----------------------------------------------------------------------------
 create table if not exists questions (
   id             uuid primary key default gen_random_uuid(),
-  week_id        uuid not null references weeks(id) on delete cascade,
+  module_id      uuid not null references modules(id) on delete cascade,
   type           text not null check (type in ('short_answer', 'mcq')),
   prompt         text not null,
-  source         text not null unique,        -- e.g. R1-Q1, R2-Q14, MCQ-07
+  source         text not null,               -- e.g. R1-Q1, R2-Q14, MCQ-07 (unique PER MODULE)
   choices        jsonb,                        -- MCQ only: [{id,text}], verbatim order
   correct_choice text,                         -- MCQ only  *** instructor-only ***
   explanation    text,                         -- MCQ only  *** instructor-only ***
@@ -67,11 +73,18 @@ create table if not exists questions (
   topic          text,                         -- fine tag from source bank
   topic_group    text not null,                -- coarse group for stratification
   difficulty     smallint not null,            -- 1=easy 2=medium 3=medium-hard 4=hard
+  inputs         text,                          -- student-facing copyable input data (coding qs)
   created_at     timestamptz not null default now()
 );
 
+-- `source` is unique PER MODULE, not globally: the same bank question (e.g.
+-- R2-Q14) can be reused across modules. This is the conflict target the seed
+-- upserts on.
+create unique index if not exists questions_module_source_uniq
+  on questions (module_id, source);
+
 create index if not exists questions_stratum_idx
-  on questions (week_id, type, topic_group, difficulty);
+  on questions (module_id, type, topic_group, difficulty);
 
 -- -----------------------------------------------------------------------------
 -- attempts  (exactly one per access code)
@@ -132,7 +145,7 @@ create index if not exists responses_attempt_idx
 -- (We ENABLE but do NOT FORCE: BYPASSRLS roles — service_role and the postgres
 --  owner the scripts use — must still reach data; only the anon/authenticated
 --  keys, which have no policy, are denied. FORCE would also lock out the owner.)
-alter table weeks             enable row level security;
+alter table modules           enable row level security;
 alter table students          enable row level security;
 alter table access_codes      enable row level security;
 alter table questions         enable row level security;

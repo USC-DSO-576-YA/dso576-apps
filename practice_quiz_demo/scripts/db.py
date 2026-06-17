@@ -35,3 +35,9 @@ def get_engine() -> Engine:
     elif url.startswith("postgres://"):
         url = "postgresql+psycopg://" + url[len("postgres://"):]
     return create_engine(url, future=True)
+
+
+def all_slugs(conn) -> list[str]:
+    """Every seeded module slug, ordered."""
+    from sqlalchemy import text
+    return [r[0] for r in conn.execute(text("select slug from modules order by slug"))]

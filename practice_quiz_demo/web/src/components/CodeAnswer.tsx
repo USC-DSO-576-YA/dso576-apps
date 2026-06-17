@@ -22,11 +22,13 @@ export default function CodeAnswer({
   readOnly,
   onChange,
   onBlur,
+  onPasteBlocked,
 }: {
   value: string;
   readOnly: boolean;
   onChange: (v: string) => void;
   onBlur?: () => void;
+  onPasteBlocked?: () => void;
 }) {
   return (
     <div className={`code-answer${readOnly ? " readonly" : ""}`}>
@@ -42,7 +44,10 @@ export default function CodeAnswer({
         padding={12}
         textareaClassName="code-answer-ta"
         aria-label="Your Python answer"
-        onPaste={(e: React.ClipboardEvent) => e.preventDefault()}
+        onPaste={(e: React.ClipboardEvent) => {
+          e.preventDefault();
+          onPasteBlocked?.();
+        }}
         onBlur={onBlur}
         placeholder={readOnly ? "" : "# type your Python here"}
         style={{

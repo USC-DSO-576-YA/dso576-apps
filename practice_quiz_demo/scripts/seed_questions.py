@@ -1,20 +1,43 @@
 #!/usr/bin/env python3
-"""Seed the question bank and the week's blueprint (PRD §6, §7).
+"""Seed a module's question bank and blueprint (PRD §6, §7).
 
-Loads Round 1 + Round 2 + data/mcqs-week1.json, upserts the week (with its
-blueprint), validates that every blueprint slot's stratum has enough questions,
-then upserts all questions. Idempotent (upsert on `source`); fails loudly on
-blueprint/stratum gaps.
+A "module" is one content unit — a week, a topic (`vibe-coding`), a numbered
+module (`module3`), anything. It is identified by a **slug** that equals the data
+file's prefix and is the value carried in the app URL (`?module=<slug>`). Nothing
+here assumes numeric weeks.
 
-Usage:
-  uv run seed_questions.py --week 1
-  uv run seed_questions.py --week 1 --app-link https://your-app.vercel.app
+Adding a module is **pure data**: drop a `data/<slug>.json` (blueprint + timing)
+and a `data/mcqs-<slug>.json` next to the others, then run this script. No code
+changes.
+
+  uv run seed_questions.py --module vibe-coding
+  uv run seed_questions.py --all                    # seed every data/<slug>.json
+  uv run seed_questions.py --module week1 --app-link https://your-app.vercel.app
+
+Each module's content comes from its data file (all keys optional; defaults apply):
+  data/<slug>.json
+    {
+      "label": "...",                 // human title (required)
+      "blueprint": [ ... ],           // the graded quiz (required)
+      "open_at": "...", "due_at": "...",
+      "next": "<slug>",               // optional: module to advance to in feedback
+      "sources": {                    // optional content sources
+        "round1": "general/general-sample.md",            // rel. to BANKS_DIR
+        "round2": "whiteboard-coding/whiteboard-coding-sample.md",
+        "mcqs":   "mcqs-<slug>.json"                       // rel. to data/
+      }
+    }
+  * round1/round2 default to the standard banks; mcqs defaults to mcqs-<slug>.json.
+  * set any source to null to disable it (e.g. an all-MCQ or all-short-answer module).
+
+Idempotent: upsert on (module_id, source). Fails loudly on blueprint/stratum gaps.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 from collections import Counter
 from pathlib import Path
 
@@ -23,60 +46,99 @@ from sqlalchemy import text
 from db import get_engine, REPO
 from parsers import parse_round1, parse_round2
 
-R1_PATH = REPO / ".." / ".." / "mock interviews" / "general" / "general-sample.md"
-R2_PATH = (
-    REPO / ".." / ".." / "mock interviews" / "whiteboard-coding" / "whiteboard-coding-sample.md"
-)
+DATA_DIR = REPO / "data"
+# Root for the short-answer interview banks. Override with BANKS_DIR if you move
+# the project; defaults to the repo's sibling "mock interviews/" folder.
+BANKS_DIR = Path(os.environ.get("BANKS_DIR", REPO / ".." / ".." / "mock interviews"))
+
+DEFAULT_SOURCES = {
+    "round1": "general/general-sample.md",
+    "round2": "whiteboard-coding/whiteboard-coding-sample.md",
+    # mcqs default is computed per-module ("mcqs-<slug>.json").
+}
 
 
-def load_week_config(week: int) -> dict:
-    cfg = json.loads((REPO / "data" / f"week{week}.json").read_text())
-    if cfg["week_number"] != week:
-        raise SystemExit(f"week{week}.json has week_number={cfg['week_number']}")
+def discover_data_slugs() -> list[str]:
+    """Every module slug that has a data/<slug>.json (excludes mcqs-*/_* files)."""
+    slugs = []
+    for p in sorted(DATA_DIR.glob("*.json")):
+        if p.name.startswith(("mcqs-", "_")):
+            continue
+        slugs.append(p.stem)
+    return slugs
+
+
+def load_module_config(slug: str) -> dict:
+    path = DATA_DIR / f"{slug}.json"
+    if not path.exists():
+        raise SystemExit(f"{path} not found — create it to add module '{slug}'.")
+    cfg = json.loads(path.read_text())
+    if cfg.get("slug", slug) != slug:
+        raise SystemExit(f"{path.name} has slug={cfg['slug']!r} (expected {slug!r})")
+    if "label" not in cfg or "blueprint" not in cfg:
+        raise SystemExit(f"{path.name} must have 'label' and 'blueprint'.")
     return cfg
 
 
-def load_questions(week: int) -> list[dict]:
-    rows: list[dict] = []
-    for q in parse_round1(R1_PATH) + parse_round2(R2_PATH):
-        d = q.as_dict()
-        d["choices"] = None
-        d["correct_choice"] = None
-        d["explanation"] = None
-        rows.append(d)
+def _resolve_bank(value: str) -> Path:
+    p = Path(value)
+    return p if p.is_absolute() else (BANKS_DIR / p)
 
-    mcqs = json.loads((REPO / "data" / f"mcqs-week{week}.json").read_text())
-    for m in mcqs:
-        if len(m["choices"]) != 4:
-            raise SystemExit(f"{m['id']} must have exactly 4 choices")
-        ids = {c["id"] for c in m["choices"]}
-        if m["correct_choice"] not in ids:
-            raise SystemExit(f"{m['id']} correct_choice not among choice ids")
-        rows.append(
-            {
-                "source": m["id"],
-                "type": "mcq",
-                "prompt": m["prompt"],
-                "ideal_answer": None,
-                "rubric": None,
-                "topic": m["topic_group"],
-                "topic_group": m["topic_group"],
-                "difficulty": int(m["difficulty"]),
-                "choices": m["choices"],
-                "correct_choice": m["correct_choice"],
-                "explanation": m.get("explanation"),
-            }
-        )
+
+def load_questions(slug: str, cfg: dict) -> list[dict]:
+    """Build the question rows for a module from its declared (or default) sources."""
+    sources = {**DEFAULT_SOURCES, "mcqs": f"mcqs-{slug}.json"}
+    sources.update(cfg.get("sources", {}))  # per-module overrides (incl. explicit null)
+
+    rows: list[dict] = []
+
+    if sources.get("round1"):
+        for q in parse_round1(_resolve_bank(sources["round1"])):
+            d = q.as_dict()
+            d["choices"] = d["correct_choice"] = d["explanation"] = None
+            rows.append(d)
+    if sources.get("round2"):
+        for q in parse_round2(_resolve_bank(sources["round2"])):
+            d = q.as_dict()
+            d["choices"] = d["correct_choice"] = d["explanation"] = None
+            rows.append(d)
+
+    if sources.get("mcqs"):
+        mcq_path = DATA_DIR / sources["mcqs"]
+        if not mcq_path.exists():
+            raise SystemExit(f"{mcq_path} not found (module '{slug}' mcqs source).")
+        for m in json.loads(mcq_path.read_text()):
+            if len(m["choices"]) != 4:
+                raise SystemExit(f"{m['id']} must have exactly 4 choices")
+            ids = {c["id"] for c in m["choices"]}
+            if m["correct_choice"] not in ids:
+                raise SystemExit(f"{m['id']} correct_choice not among choice ids")
+            rows.append(
+                {
+                    "source": m["id"],
+                    "type": "mcq",
+                    "prompt": m["prompt"],
+                    "ideal_answer": None,
+                    "rubric": None,
+                    "topic": m["topic_group"],
+                    "topic_group": m["topic_group"],
+                    "difficulty": int(m["difficulty"]),
+                    "choices": m["choices"],
+                    "correct_choice": m["correct_choice"],
+                    "explanation": m.get("explanation"),
+                    "inputs": None,
+                }
+            )
+
+    dupes = [s for s, n in Counter(r["source"] for r in rows).items() if n > 1]
+    if dupes:
+        raise SystemExit(f"duplicate source id(s) within module '{slug}': {dupes}")
     return rows
 
 
 def validate_blueprint(blueprint: list[dict], questions: list[dict]) -> None:
-    avail = Counter(
-        (q["type"], q["topic_group"], q["difficulty"]) for q in questions
-    )
-    need = Counter(
-        (s["type"], s["topic_group"], s["difficulty"]) for s in blueprint
-    )
+    avail = Counter((q["type"], q["topic_group"], q["difficulty"]) for q in questions)
+    need = Counter((s["type"], s["topic_group"], s["difficulty"]) for s in blueprint)
     errors: list[str] = []
     warnings: list[str] = []
     for stratum, k in need.items():
@@ -97,7 +159,7 @@ def validate_blueprint(blueprint: list[dict], questions: list[dict]) -> None:
         raise SystemExit("blueprint validation FAILED — fix the bank or blueprint.")
 
 
-def upsert_week(conn, cfg: dict, app_link: str | None) -> str:
+def upsert_module(conn, slug: str, cfg: dict, app_link: str | None) -> str:
     blueprint = cfg["blueprint"]
     required = len(blueprint)
     if cfg.get("required_count") not in (None, required):
@@ -105,24 +167,28 @@ def upsert_week(conn, cfg: dict, app_link: str | None) -> str:
     row = conn.execute(
         text(
             """
-            insert into weeks (week_number, label, blueprint, required_count, app_link, open_at, due_at)
-            values (:wn, :label, cast(:bp as jsonb), :rc, :app, :open, :due)
-            on conflict (week_number) do update set
+            insert into modules
+              (slug, label, blueprint, required_count, app_link, next_slug, open_at, due_at)
+            values
+              (:slug, :label, cast(:bp as jsonb), :rc, :app, :next, :open, :due)
+            on conflict (slug) do update set
               label = excluded.label,
               blueprint = excluded.blueprint,
               required_count = excluded.required_count,
-              app_link = coalesce(excluded.app_link, weeks.app_link),
+              app_link = coalesce(excluded.app_link, modules.app_link),
+              next_slug = excluded.next_slug,
               open_at = excluded.open_at,
               due_at = excluded.due_at
             returning id
             """
         ),
         {
-            "wn": cfg["week_number"],
+            "slug": slug,
             "label": cfg["label"],
             "bp": json.dumps(blueprint),
             "rc": required,
             "app": app_link,
+            "next": cfg.get("next"),
             "open": cfg.get("open_at"),
             "due": cfg.get("due_at"),
         },
@@ -130,18 +196,17 @@ def upsert_week(conn, cfg: dict, app_link: str | None) -> str:
     return str(row[0])
 
 
-def upsert_questions(conn, week_id: str, questions: list[dict]) -> None:
+def upsert_questions(conn, module_id: str, questions: list[dict]) -> None:
     stmt = text(
         """
         insert into questions
-          (week_id, type, prompt, source, choices, correct_choice, explanation,
-           ideal_answer, rubric, topic, topic_group, difficulty)
+          (module_id, type, prompt, source, choices, correct_choice, explanation,
+           ideal_answer, rubric, topic, topic_group, difficulty, inputs)
         values
-          (:week_id, :type, :prompt, :source,
+          (:module_id, :type, :prompt, :source,
            cast(:choices as jsonb), :correct_choice, :explanation,
-           :ideal_answer, :rubric, :topic, :topic_group, :difficulty)
-        on conflict (source) do update set
-          week_id = excluded.week_id,
+           :ideal_answer, :rubric, :topic, :topic_group, :difficulty, :inputs)
+        on conflict (module_id, source) do update set
           type = excluded.type,
           prompt = excluded.prompt,
           choices = excluded.choices,
@@ -151,14 +216,15 @@ def upsert_questions(conn, week_id: str, questions: list[dict]) -> None:
           rubric = excluded.rubric,
           topic = excluded.topic,
           topic_group = excluded.topic_group,
-          difficulty = excluded.difficulty
+          difficulty = excluded.difficulty,
+          inputs = excluded.inputs
         """
     )
     for q in questions:
         conn.execute(
             stmt,
             {
-                "week_id": week_id,
+                "module_id": module_id,
                 "type": q["type"],
                 "prompt": q["prompt"],
                 "source": q["source"],
@@ -170,41 +236,53 @@ def upsert_questions(conn, week_id: str, questions: list[dict]) -> None:
                 "topic": q["topic"],
                 "topic_group": q["topic_group"],
                 "difficulty": q["difficulty"],
+                "inputs": q.get("inputs"),
             },
         )
 
 
+def seed_one(conn, slug: str, app_link_base: str | None) -> None:
+    cfg = load_module_config(slug)
+    questions = load_questions(slug, cfg)
+    print(f"[{slug}] parsed {len(questions)} questions.")
+
+    validate_blueprint(cfg["blueprint"], questions)
+    print(f"[{slug}] blueprint OK (every slot's stratum is satisfied)")
+
+    app_link = f"{app_link_base.rstrip('/')}/?module={slug}" if app_link_base else None
+    module_id = upsert_module(conn, slug, cfg, app_link)
+    upsert_questions(conn, module_id, questions)
+    print(f"[{slug}] seeded (id={module_id}) with {len(questions)} questions.")
+    if app_link:
+        print(f"[{slug}] app_link set to {app_link}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--week", type=int, required=True)
+    g = ap.add_mutually_exclusive_group(required=True)
+    g.add_argument("--module", help="Slug of the module to seed (= data/<slug>.json).")
+    g.add_argument(
+        "--all", action="store_true",
+        help="Seed every data/<slug>.json found (auto-populate all modules).",
+    )
     ap.add_argument(
         "--app-link",
         default=None,
-        help="Stable deployment base URL; stored as app_link + ?week=N.",
+        help="Stable deployment base URL; stored as app_link + ?module=<slug>.",
     )
     args = ap.parse_args()
 
-    cfg = load_week_config(args.week)
-    questions = load_questions(args.week)
-    print(f"Parsed {len(questions)} questions for week {args.week}.")
-
-    print("Validating blueprint strata...")
-    validate_blueprint(cfg["blueprint"], questions)
-    print("  blueprint OK (every slot's stratum is satisfied)")
-
-    app_link = None
-    if args.app_link:
-        base = args.app_link.rstrip("/")
-        app_link = f"{base}/?week={args.week}"
+    # --all walks every data/<slug>.json file
+    slugs = discover_data_slugs() if args.all else [args.module]
+    if args.all:
+        if not slugs:
+            raise SystemExit("no data/<slug>.json files found.")
+        print(f"Seeding modules: {slugs}")
 
     engine = get_engine()
     with engine.begin() as conn:
-        week_id = upsert_week(conn, cfg, app_link)
-        upsert_questions(conn, week_id, questions)
-
-    print(f"Seeded week {args.week} (id={week_id}) with {len(questions)} questions.")
-    if app_link:
-        print(f"  app_link set to {app_link}")
+        for slug in slugs:
+            seed_one(conn, slug, args.app_link)
 
 
 if __name__ == "__main__":

@@ -10,8 +10,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Only needed if grade_and_email.py is run in API mode (mode b).
+# Only needed for grade_and_email.py --mode api. Pick the one matching LLM_PROVIDER:
+#   uv sync --extra api      -> Anthropic (LLM_PROVIDER=anthropic, the default)
+#   uv sync --extra openai   -> OpenAI / OpenRouter / any OpenAI-compatible gateway
 api = ["anthropic>=0.40"]
+openai = ["openai>=1.40"]
 
 [tool.uv]
 package = false

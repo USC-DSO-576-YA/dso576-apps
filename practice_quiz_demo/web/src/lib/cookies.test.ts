@@ -26,10 +26,10 @@ describe("sign/verify (cookies.ts)", () => {
   });
 
   it("accepts a valid (not-yet-expired) signed token", () => {
-    const token = sign({ access_code_id: "ac1", week_id: "w1" }, 3600);
+    const token = sign({ access_code_id: "ac1", module_id: "w1" }, 3600);
     expect(verify(token)).toMatchObject({
       access_code_id: "ac1",
-      week_id: "w1",
+      module_id: "w1",
     });
   });
 

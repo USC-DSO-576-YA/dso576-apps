@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import PromptView from "./PromptView";
 import CodeAnswer from "./CodeAnswer";
+import InputsBox from "./InputsBox";
 
 // ---- Types mirroring the /api/attempt payload (client-safe; NO keys) --------
 interface Choice {
@@ -18,6 +19,7 @@ interface ClientQuestion {
   order_index: number;
   is_practice: boolean;
   is_coding: boolean;
+  inputs_md: string | null;
 }
 interface ClientResponse {
   question_id: string;
@@ -31,17 +33,20 @@ interface AttemptState {
   answered: number;
   required_count: number;
   read_only: boolean;
-  week: { week_number: number; label: string };
+  module: { slug: string; label: string };
 }
 
 type Answer = { answer_text: string; selected_choice: string };
 
+// Toast variants: red for real errors, amber for closed-book "heads-up" notices.
+type Notice = { msg: string; kind: "error" | "notice" };
+
 const ERROR_MESSAGES: Record<string, string> = {
   invalid_code: "That code isn't valid. Check it and try again.",
-  wrong_week: "This code isn't for this week.",
-  not_open: "This week isn't open yet.",
-  invalid_week: "This link is invalid.",
-  read_only: "This week is closed — your answers are read-only.",
+  wrong_module: "This code isn't for this module.",
+  not_open: "This module isn't open yet.",
+  invalid_module: "This link is invalid.",
+  read_only: "This module is closed — your answers are read-only.",
   locked: "Your answers are submitted and locked.",
   not_submitted: "Submit your quiz first.",
   bad_choice: "That answer choice isn't valid. Please pick one of the options.",
@@ -51,29 +56,108 @@ const ERROR_MESSAGES: Record<string, string> = {
 
 const SHORT_WARN = 10;
 
-export default function StudentApp({ week }: { week: number }) {
+// Messages shown when a student attempts a blocked (closed-book) action. The
+// point is habit-building, so we explain WHY rather than fail silently.
+const BLOCK_MESSAGES = {
+  copy: "Copying is disabled — treat this like an in-person interview. Read it and reason it out; don't hand it to an AI.",
+  cut: "Cutting is disabled — this is a closed-book exercise.",
+  contextmenu: "Right-click is disabled here — closed-book by design.",
+  drag: "Dragging text is disabled — closed-book by design.",
+  paste: "Pasting is disabled by design — type out your own response.",
+  pasteCode:
+    "Pasting is disabled — you can copy your draft OUT to test on your computer, but retype any fixes here so you understand every line.",
+  devtools:
+    "Developer tools are discouraged — this is a closed-book exercise. Reason it out yourself.",
+};
+
+// Build the copy/cut/right-click/drag handlers for question content. Each blocks
+// the action AND surfaces a short explanation via `notify`.
+function blockHandlers(notify: (m: string) => void) {
+  return {
+    onContextMenu: (e: React.SyntheticEvent) => {
+      e.preventDefault();
+      notify(BLOCK_MESSAGES.contextmenu);
+    },
+    onCopy: (e: React.SyntheticEvent) => {
+      e.preventDefault();
+      notify(BLOCK_MESSAGES.copy);
+    },
+    onCut: (e: React.SyntheticEvent) => {
+      e.preventDefault();
+      notify(BLOCK_MESSAGES.cut);
+    },
+    onDragStart: (e: React.SyntheticEvent) => {
+      e.preventDefault();
+      notify(BLOCK_MESSAGES.drag);
+    },
+  };
+}
+
+export default function StudentApp({ moduleSlug }: { moduleSlug: string }) {
   const [loading, setLoading] = useState(true);
   const [phase, setPhase] = useState<"entry" | "quiz" | "review">("entry");
   const [state, setState] = useState<AttemptState | null>(null);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   const [entryCode, setEntryCode] = useState("");
   const [entryError, setEntryError] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToastState] = useState<Notice | null>(null);
+  // Red error toast vs amber closed-book "heads-up" notice.
+  const setToast = useCallback(
+    (msg: string) => setToastState({ msg, kind: "error" }),
+    []
+  );
+  const notify = useCallback(
+    (msg: string) => setToastState({ msg, kind: "notice" }),
+    []
+  );
+  const clearToast = useCallback(() => setToastState(null), []);
 
-  // Best-effort, cosmetic dev-tools deterrents (browsers can't truly block).
+  // Keyboard deterrents (PRD §11). Copying/cutting is allowed inside answer
+  // fields (so students can copy their own draft OUT to test) but blocked over
+  // question content; pasting is always blocked during the quiz (retype it);
+  // dev-tools shortcuts are best-effort/cosmetic. Each shows an amber notice.
   useEffect(() => {
+    const inAnswerField = () => {
+      const el = document.activeElement as HTMLElement | null;
+      return !!el && el.tagName === "TEXTAREA";
+    };
+    const inCodeEditor = () => {
+      const el = document.activeElement as HTMLElement | null;
+      return !!el && !!el.closest?.(".code-answer");
+    };
+    const selectionInInputs = () => {
+      const sel = window.getSelection();
+      let node = sel?.anchorNode as Node | null;
+      if (node && node.nodeType === 3) node = node.parentElement;
+      return !!(node && (node as Element).closest?.(".inputs-box"));
+    };
     const onKey = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
+      const mod = e.ctrlKey || e.metaKey;
       if (
         e.key === "F12" ||
-        ((e.ctrlKey || e.metaKey) && e.shiftKey && ["i", "j", "c"].includes(k))
+        (mod && e.shiftKey && ["i", "j", "c"].includes(k))
       ) {
         e.preventDefault();
+        notify(BLOCK_MESSAGES.devtools);
+        return;
+      }
+      if (phase === "entry") return; // don't touch the access-code field
+      if (mod && !e.shiftKey && !e.altKey) {
+        if (k === "c" || k === "x") {
+          // Allow copying/cutting the student's own answer, or the inputs box.
+          if (inAnswerField() || selectionInInputs()) return;
+          e.preventDefault();
+          notify(k === "c" ? BLOCK_MESSAGES.copy : BLOCK_MESSAGES.cut);
+        } else if (k === "v") {
+          e.preventDefault();
+          notify(inCodeEditor() ? BLOCK_MESSAGES.pasteCode : BLOCK_MESSAGES.paste);
+        }
       }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, []);
+  }, [phase, notify]);
 
   const buildAnswers = (resp: ClientResponse[]): Record<string, Answer> => {
     const m: Record<string, Answer> = {};
@@ -120,7 +204,7 @@ export default function StudentApp({ week }: { week: number }) {
   if (phase === "entry") {
     return (
       <EntryScreen
-        week={week}
+        moduleSlug={moduleSlug}
         code={entryCode}
         setCode={setEntryCode}
         error={entryError}
@@ -129,7 +213,7 @@ export default function StudentApp({ week }: { week: number }) {
           const res = await fetch("/api/session", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ week, code: entryCode }),
+            body: JSON.stringify({ module: moduleSlug, code: entryCode }),
           });
           if (res.ok) {
             setLoading(true);
@@ -147,12 +231,12 @@ export default function StudentApp({ week }: { week: number }) {
 
   return (
     <QuizScreen
-      week={week}
       phase={phase}
       state={state}
       answers={answers}
       setAnswers={setAnswers}
       setToast={setToast}
+      notify={notify}
       onSubmitted={async () => {
         setLoading(true);
         await loadAttempt();
@@ -163,20 +247,20 @@ export default function StudentApp({ week }: { week: number }) {
         )
       }
       toast={toast}
-      clearToast={() => setToast(null)}
+      clearToast={clearToast}
     />
   );
 }
 
 // ---------------------------------------------------------------------------
 function EntryScreen({
-  week,
+  moduleSlug,
   code,
   setCode,
   error,
   onSubmit,
 }: {
-  week: number;
+  moduleSlug: string;
   code: string;
   setCode: (s: string) => void;
   error: string | null;
@@ -184,10 +268,10 @@ function EntryScreen({
 }) {
   return (
     <div className="card">
-      <h1>DSO 576 Practice Quiz — Week {week}</h1>
+      <h1>DSO 576 Practice Quiz — {moduleSlug}</h1>
       <p className="muted">
         Closed-book practice. Enter your access code to begin. Completing the
-        required questions is your homework for the week.
+        required questions is your homework for this module.
       </p>
       <form
         onSubmit={(e) => {
@@ -218,26 +302,26 @@ function EntryScreen({
 
 // ---------------------------------------------------------------------------
 function QuizScreen({
-  week,
   phase,
   state,
   answers,
   setAnswers,
   setToast,
+  notify,
   onSubmitted,
   onPracticeAdded,
   toast,
   clearToast,
 }: {
-  week: number;
   phase: "quiz" | "review";
   state: AttemptState;
   answers: Record<string, Answer>;
   setAnswers: React.Dispatch<React.SetStateAction<Record<string, Answer>>>;
-  setToast: (s: string | null) => void;
+  setToast: (s: string) => void;
+  notify: (s: string) => void;
   onSubmitted: () => void;
   onPracticeAdded: (q: ClientQuestion) => void;
-  toast: string | null;
+  toast: Notice | null;
   clearToast: () => void;
 }) {
   const graded = state.questions
@@ -415,10 +499,10 @@ function QuizScreen({
         return;
       }
       const blob = await res.blob();
-      // Parse filename from Content-Disposition; fall back to week<N>.md.
+      // Parse filename from Content-Disposition; fall back to <slug>.md.
       const cd = res.headers.get("Content-Disposition") ?? "";
       const match = /filename="?([^"]+)"?/i.exec(cd);
-      const filename = match ? match[1] : `week${state.week.week_number}.md`;
+      const filename = match ? match[1] : `${state.module.slug}.md`;
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -430,23 +514,23 @@ function QuizScreen({
     } catch {
       setToast(ERROR_MESSAGES.server_error);
     }
-  }, [setToast, state.week.week_number]);
+  }, [setToast, state.module.slug]);
 
   // ---- REVIEW (post-submit or read-only) ----------------------------------
   if (phase === "review") {
     return (
       <>
-        {toast && <Toast msg={toast} onClose={clearToast} />}
+        {toast && <Toast notice={toast} onClose={clearToast} />}
         <div className="card">
-          <h1>{state.week.label}</h1>
+          <h1>{state.module.label}</h1>
           {state.is_submitted ? (
             <div className="banner">
               ✅ Submitted. Your graded answers are locked. Correct answers are
-              not shown here — they arrive in your weekly feedback email.
+              not shown here — they arrive in your feedback email.
             </div>
           ) : (
             <div className="banner">
-              This week is closed. Your answers are read-only.
+              This module is closed. Your answers are read-only.
             </div>
           )}
           <div className="row">
@@ -459,7 +543,7 @@ function QuizScreen({
           </div>
           {state.read_only && !state.is_submitted && (
             <p className="muted small" style={{ marginTop: 8 }}>
-              This week closed before you submitted, so your answers were never
+              This module closed before you submitted, so your answers were never
               finalized — that&apos;s why the count above may be below{" "}
               {state.required_count}.
             </p>
@@ -467,14 +551,20 @@ function QuizScreen({
         </div>
 
         {graded.map((q, i) => (
-          <ReadOnlyCard key={q.id} q={q} n={i + 1} answer={answers[q.id]} />
+          <ReadOnlyCard
+            key={q.id}
+            q={q}
+            n={i + 1}
+            answer={answers[q.id]}
+            notify={notify}
+          />
         ))}
 
         {state.is_submitted && !state.read_only && (
           <div className="card">
             <h2>Practice more (not graded)</h2>
             <p className="muted small">
-              Optional extra questions from this week&apos;s bank. These are not
+              Optional extra questions from this module&apos;s bank. These are not
               graded and correct answers stay hidden.
             </p>
             {practice.map((q, i) => (
@@ -486,6 +576,7 @@ function QuizScreen({
                   readOnly={false}
                   onChange={(v) => onChange(q, v)}
                   onBlur={() => flush(q)}
+                  notify={notify}
                 />
                 <SaveIndicator
                   status={saveStatus[q.id] ?? "idle"}
@@ -494,7 +585,7 @@ function QuizScreen({
               </div>
             ))}
             {exhausted ? (
-              <p className="muted">No more questions this week — nice work.</p>
+              <p className="muted">No more questions in this module — nice work.</p>
             ) : (
               <button
                 className="secondary"
@@ -537,10 +628,10 @@ function QuizScreen({
 
   return (
     <>
-      {toast && <Toast msg={toast} onClose={clearToast} />}
+      {toast && <Toast notice={toast} onClose={clearToast} />}
       <div className="card">
         <div className="spread">
-          <h1 style={{ fontSize: "1.3rem" }}>Week {week} Practice Quiz</h1>
+          <h1 style={{ fontSize: "1.3rem" }}>{state.module.label}</h1>
           <span className="muted small">
             Question {idx + 1} of {graded.length}
           </span>
@@ -605,6 +696,7 @@ function QuizScreen({
           readOnly={false}
           onChange={(v) => onChange(q, v)}
           onBlur={() => flush(q)}
+          notify={notify}
         />
 
         {q.type === "short_answer" &&
@@ -727,25 +819,19 @@ function QuestionBody({
   readOnly,
   onChange,
   onBlur,
+  notify,
 }: {
   q: ClientQuestion;
   value: Answer;
   readOnly: boolean;
   onChange: (v: Answer) => void;
   onBlur?: () => void;
+  notify: (m: string) => void;
 }) {
-  const block = (e: React.SyntheticEvent) => e.preventDefault();
   const promptId = `prompt-${q.id}`;
   return (
     <div>
-      <div
-        id={promptId}
-        className="qcontent"
-        onContextMenu={block}
-        onCopy={block}
-        onCut={block}
-        onDragStart={block}
-      >
+      <div id={promptId} className="qcontent" {...blockHandlers(notify)}>
         <PromptView text={q.prompt} />
       </div>
 
@@ -777,17 +863,17 @@ function QuestionBody({
           })}
         </div>
       ) : q.is_coding ? (
-        // R2 coding problem: Python code editor + "run locally first" guidance.
+        // R2 coding problem: copyable inputs + Python code editor + guidance.
         <>
+          {q.inputs_md && <InputsBox md={q.inputs_md} />}
           {!readOnly && (
             <p className="run-local-note">
-              ✍️ Treat this like a whiteboard interview:{" "}
-              <strong>1)</strong> write your solution by hand on paper,{" "}
-              <strong>2)</strong> check it on your own computer (use{" "}
-              <strong>Copy as CSV</strong> on the tables to test with the sample
-              data), <strong>3)</strong> type the final code here. Pasting is off
-              on purpose — you should understand every line, and writing it out
-              helps it stick.
+              ✍️ Treat this like a whiteboard interview. Think it through (writing
+              it out by hand helps it stick), then draft your code here. You can{" "}
+              <strong>copy the inputs</strong> above — and{" "}
+              <strong>copy your own draft out</strong> — to run on your computer.
+              Pasting back in is disabled: retype any fixes so you understand
+              every line.
             </p>
           )}
           <CodeAnswer
@@ -795,6 +881,7 @@ function QuestionBody({
             readOnly={readOnly}
             onChange={(code) => onChange({ ...value, answer_text: code })}
             onBlur={onBlur}
+            onPasteBlocked={() => notify(BLOCK_MESSAGES.pasteCode)}
           />
         </>
       ) : (
@@ -805,7 +892,10 @@ function QuestionBody({
             placeholder="Type your answer here…"
             aria-label="Your answer"
             aria-describedby={promptId}
-            onPaste={(e) => e.preventDefault()}
+            onPaste={(e) => {
+              e.preventDefault();
+              notify(BLOCK_MESSAGES.paste);
+            }}
             onChange={(e) => onChange({ ...value, answer_text: e.target.value })}
             onBlur={onBlur}
           />
@@ -826,12 +916,13 @@ function ReadOnlyCard({
   q,
   n,
   answer,
+  notify,
 }: {
   q: ClientQuestion;
   n: number;
   answer?: Answer;
+  notify: (m: string) => void;
 }) {
-  const block = (e: React.SyntheticEvent) => e.preventDefault();
   const picked =
     q.type === "mcq" && answer?.selected_choice
       ? (q.choices ?? []).find((c) => c.id === answer.selected_choice)
@@ -843,13 +934,7 @@ function ReadOnlyCard({
           {n}. {q.type === "mcq" ? "Multiple choice" : "Short answer"}
         </span>
       </div>
-      <div
-        className="qcontent"
-        onContextMenu={block}
-        onCopy={block}
-        onCut={block}
-        onDragStart={block}
-      >
+      <div className="qcontent" {...blockHandlers(notify)}>
         <PromptView text={q.prompt} />
       </div>
       {q.type === "mcq" ? (
@@ -887,14 +972,18 @@ function ReadOnlyCard({
   );
 }
 
-function Toast({ msg, onClose }: { msg: string; onClose: () => void }) {
+function Toast({ notice, onClose }: { notice: Notice; onClose: () => void }) {
   useEffect(() => {
     const t = setTimeout(onClose, 5000);
     return () => clearTimeout(t);
-  }, [onClose]);
+  }, [onClose, notice]);
   return (
-    <div className="toast" onClick={onClose} role="alert">
-      {msg}
+    <div
+      className={`toast ${notice.kind}`}
+      onClick={onClose}
+      role={notice.kind === "error" ? "alert" : "status"}
+    >
+      {notice.msg}
     </div>
   );
 }

@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
     const ctx = await resolveSession(session);
     if (!ctx) return errorJson("unauthorized", 401);
 
-    const state = await getAttemptState(ctx.attempt, ctx.week);
+    const state = await getAttemptState(ctx.attempt, ctx.module);
     assertNoInstructorFields(state.questions);
 
     const student = await getStudentForCode(session.access_code_id);
@@ -31,8 +31,8 @@ export async function GET(req: NextRequest) {
 
     const md = buildDownloadMarkdown({
       studentName: name,
-      weekNumber: ctx.week.week_number,
-      weekLabel: ctx.week.label,
+      moduleSlug: ctx.module.slug,
+      moduleLabel: ctx.module.label,
       dateISO: new Date().toISOString().slice(0, 10),
       questions: state.questions,
       responsesByQuestion: respByQ,
@@ -40,7 +40,7 @@ export async function GET(req: NextRequest) {
 
     // Short suffix from the attempt id avoids same-name filename collisions.
     const suffix = ctx.attempt.id.slice(0, 4);
-    const filename = `week${ctx.week.week_number}-${slugifyName(name)}-${suffix}.md`;
+    const filename = `${ctx.module.slug}-${slugifyName(name)}-${suffix}.md`;
 
     return new NextResponse(md, {
       status: 200,

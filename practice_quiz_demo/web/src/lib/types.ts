@@ -19,11 +19,12 @@ export interface BlueprintSlot {
 /** Full question row as stored in Postgres (includes instructor-only fields). */
 export interface QuestionRow {
   id: string;
-  week_id: string;
+  module_id: string;
   type: QuestionType;
   prompt: string;
   source: string;
   choices: Choice[] | null;
+  // instructor-only — keep in sync with INSTRUCTOR_ONLY_FIELDS in strip.ts
   correct_choice: string | null; // instructor-only
   explanation: string | null; // instructor-only
   ideal_answer: string | null; // instructor-only
@@ -54,6 +55,9 @@ export interface ClientQuestion {
   // UI shows a Python code editor instead of a plain textarea. Derived
   // server-side; not instructor-only.
   is_coding: boolean;
+  // Copyable input data (tables / dicts / lists) for coding questions, as raw
+  // Markdown. Null for non-coding questions. NOT instructor-only.
+  inputs_md: string | null;
 }
 
 export interface ClientResponse {
@@ -62,8 +66,8 @@ export interface ClientResponse {
   selected_choice: string | null;
 }
 
-export interface WeekTiming {
-  week_number: number;
+export interface ModuleTiming {
+  slug: string;
   label: string;
   required_count: number;
   open_at: string | null;

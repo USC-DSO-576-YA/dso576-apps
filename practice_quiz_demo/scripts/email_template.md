@@ -1,8 +1,8 @@
-Subject: DSO 576 — Week {WEEK} practice feedback & your Week {NEXT_WEEK} access
+Subject: DSO 576 — {MODULE} practice feedback & your next access code
 
 Hi {NAME},
 
-Nice work on this week's practice. Here's your personalized feedback.
+Nice work on this practice module. Here's your personalized feedback.
 
 ## What you did well
 {STRENGTHS}
@@ -13,8 +13,8 @@ Nice work on this week's practice. Here's your personalized feedback.
 ## Answers you missed (with the correct reasoning)
 {MISSED_WITH_KEYS}
 
-## Next week
-Your Week {NEXT_WEEK} practice is ready. Use this access code:
+## What's next
+Your next practice module ({NEXT_MODULE}) is ready. Use this access code:
 
   Access code: {NEXT_CODE}
   Link: {NEXT_LINK}

@@ -7,17 +7,20 @@ import type {
   ClientQuestion,
   ClientResponse,
   QuestionMeta,
-  WeekTiming,
+  ModuleTiming,
 } from "./types";
 
 // DB-bound orchestration: code validation, attempt creation + persisted
 // stratified selection, state assembly, response upsert, submit, practice-more.
-// All reads list only client-safe columns; instructor-only fields never appear
-// in any select used by a student-facing route.
+// A "module" is one content unit, identified by its `slug` (the data file prefix
+// and the ?module=<slug> URL value). All reads list only client-safe columns;
+// instructor-only fields never appear in any select used by a student-facing route.
 
-export interface WeekRow {
+const MODULE_COLUMNS = "id, slug, label, blueprint, required_count, open_at, due_at";
+
+export interface ModuleRow {
   id: string;
-  week_number: number;
+  slug: string;
   label: string;
   blueprint: BlueprintSlot[];
   required_count: number;
@@ -25,45 +28,45 @@ export interface WeekRow {
   due_at: string | null;
 }
 
-export async function getWeekByNumber(weekNumber: number): Promise<WeekRow | null> {
+export async function getModuleBySlug(slug: string): Promise<ModuleRow | null> {
   const db = getServiceClient();
   const { data, error } = await db
-    .from("weeks")
-    .select("id, week_number, label, blueprint, required_count, open_at, due_at")
-    .eq("week_number", weekNumber)
+    .from("modules")
+    .select(MODULE_COLUMNS)
+    .eq("slug", slug)
     .maybeSingle();
   if (error) throw error;
-  return (data as WeekRow) ?? null;
+  return (data as ModuleRow) ?? null;
 }
 
-export async function getWeekById(weekId: string): Promise<WeekRow | null> {
+export async function getModuleById(moduleId: string): Promise<ModuleRow | null> {
   const db = getServiceClient();
   const { data, error } = await db
-    .from("weeks")
-    .select("id, week_number, label, blueprint, required_count, open_at, due_at")
-    .eq("id", weekId)
+    .from("modules")
+    .select(MODULE_COLUMNS)
+    .eq("id", moduleId)
     .maybeSingle();
   if (error) throw error;
-  return (data as WeekRow) ?? null;
+  return (data as ModuleRow) ?? null;
 }
 
-export function isBeforeOpen(week: WeekRow, now = new Date()): boolean {
-  return !!week.open_at && now < new Date(week.open_at);
+export function isBeforeOpen(mod: ModuleRow, now = new Date()): boolean {
+  return !!mod.open_at && now < new Date(mod.open_at);
 }
 
-export function isAfterDue(week: WeekRow, now = new Date()): boolean {
-  return !!week.due_at && now > new Date(week.due_at);
+export function isAfterDue(mod: ModuleRow, now = new Date()): boolean {
+  return !!mod.due_at && now > new Date(mod.due_at);
 }
 
 export interface CodeValidation {
   ok: boolean;
-  reason?: "invalid_code" | "wrong_week";
+  reason?: "invalid_code" | "wrong_module";
   access_code_id?: string;
 }
 
-/** Validate a code against a specific week. */
+/** Validate a code against a specific module. */
 export async function validateCode(
-  weekId: string,
+  moduleId: string,
   code: string
 ): Promise<CodeValidation> {
   const db = getServiceClient();
@@ -72,12 +75,12 @@ export async function validateCode(
 
   const { data, error } = await db
     .from("access_codes")
-    .select("id, week_id")
+    .select("id, module_id")
     .eq("code", trimmed)
     .maybeSingle();
   if (error) throw error;
   if (!data) return { ok: false, reason: "invalid_code" };
-  if (data.week_id !== weekId) return { ok: false, reason: "wrong_week" };
+  if (data.module_id !== moduleId) return { ok: false, reason: "wrong_module" };
   return { ok: true, access_code_id: data.id as string };
 }
 
@@ -88,16 +91,16 @@ export interface AttemptRow {
   submitted_at: string | null;
 }
 
-/** Resolve {attempt, week} from a verified session payload, or null. */
+/** Resolve {attempt, module} from a verified session payload, or null. */
 export async function resolveSession(session: {
   access_code_id: string;
-  week_id: string;
-}): Promise<{ attempt: AttemptRow; week: WeekRow } | null> {
-  const week = await getWeekById(session.week_id);
-  if (!week) return null;
+  module_id: string;
+}): Promise<{ attempt: AttemptRow; module: ModuleRow } | null> {
+  const mod = await getModuleById(session.module_id);
+  if (!mod) return null;
   const attempt = await getAttemptByCode(session.access_code_id);
   if (!attempt) return null;
-  return { attempt, week };
+  return { attempt, module: mod };
 }
 
 /** Student name + email for the access code on a session (for download/header). */
@@ -134,7 +137,7 @@ async function getAttemptByCode(accessCodeId: string): Promise<AttemptRow | null
  */
 export async function ensureAttempt(
   accessCodeId: string,
-  week: WeekRow
+  mod: ModuleRow
 ): Promise<AttemptRow> {
   const db = getServiceClient();
 
@@ -163,23 +166,23 @@ export async function ensureAttempt(
   if (cErr) throw cErr;
 
   if ((count ?? 0) === 0) {
-    await persistSelection(attempt.id, week);
+    await persistSelection(attempt.id, mod);
   }
 
   return attempt;
 }
 
-async function persistSelection(attemptId: string, week: WeekRow): Promise<void> {
+async function persistSelection(attemptId: string, mod: ModuleRow): Promise<void> {
   const db = getServiceClient();
 
   const { data: pool, error } = await db
     .from("questions")
     .select("id, type, topic_group, difficulty")
-    .eq("week_id", week.id);
+    .eq("module_id", mod.id);
   if (error) throw error;
 
   const picks = selectQuestions(
-    week.blueprint,
+    mod.blueprint,
     (pool ?? []) as QuestionMeta[],
     Math.random,
     (msg) => console.warn(`[selection] ${msg}`)
@@ -225,10 +228,10 @@ async function persistSelection(attemptId: string, week: WeekRow): Promise<void>
     .eq("attempt_id", attemptId)
     .eq("is_practice", false);
   if (gcErr) throw gcErr;
-  if ((gradedCount ?? 0) !== week.required_count) {
+  if ((gradedCount ?? 0) !== mod.required_count) {
     console.error(
       `[selection] graded-set integrity: attempt ${attemptId} has ` +
-        `${gradedCount ?? 0} graded rows, expected ${week.required_count}`
+        `${gradedCount ?? 0} graded rows, expected ${mod.required_count}`
     );
   }
 }
@@ -239,7 +242,7 @@ export interface AttemptState {
   responses: ClientResponse[];
   answered: number;
   required_count: number;
-  week: WeekTiming;
+  module: ModuleTiming;
 }
 
 interface AQJoinRow {
@@ -252,23 +255,25 @@ interface AQJoinRow {
     prompt: string;
     choices: { id: string; text: string }[] | null;
     topic_group: string;
+    inputs: string | null;
   } | null;
 }
 
 /** Assemble the full client-safe state for an attempt. */
 export async function getAttemptState(
   attempt: AttemptRow,
-  week: WeekRow
+  mod: ModuleRow
 ): Promise<AttemptState> {
   const db = getServiceClient();
 
   const { data: aq, error: aqErr } = await db
     .from("attempt_questions")
     .select(
-      "slot_index, order_index, is_practice, questions(id, type, prompt, choices, topic_group)"
+      "slot_index, order_index, is_practice, questions(id, type, prompt, choices, topic_group, inputs)"
     )
     .eq("attempt_id", attempt.id)
-    .order("order_index", { ascending: true });
+    .order("order_index", { ascending: true })
+    .order("id", { ascending: true });
   if (aqErr) throw aqErr;
 
   const rows = (aq ?? []) as unknown as AQJoinRow[];
@@ -312,13 +317,13 @@ export async function getAttemptState(
     questions,
     responses,
     answered,
-    required_count: week.required_count,
-    week: {
-      week_number: week.week_number,
-      label: week.label,
-      required_count: week.required_count,
-      open_at: week.open_at,
-      due_at: week.due_at,
+    required_count: mod.required_count,
+    module: {
+      slug: mod.slug,
+      label: mod.label,
+      required_count: mod.required_count,
+      open_at: mod.open_at,
+      due_at: mod.due_at,
     },
   };
 }
@@ -326,10 +331,10 @@ export async function getAttemptState(
 /** True if every graded slot is answered (the submit gate). */
 export async function allGradedAnswered(
   attempt: AttemptRow,
-  week: WeekRow
+  mod: ModuleRow
 ): Promise<boolean> {
-  const state = await getAttemptState(attempt, week);
-  return state.answered >= week.required_count;
+  const state = await getAttemptState(attempt, mod);
+  return state.answered >= mod.required_count;
 }
 
 export interface UpsertResult {
@@ -424,10 +429,10 @@ export async function isGradedQuestion(
 
 export async function submitAttempt(
   attempt: AttemptRow,
-  week: WeekRow
+  mod: ModuleRow
 ): Promise<{ ok: boolean; error?: "incomplete" }> {
   if (attempt.is_submitted) return { ok: true }; // idempotent no-op
-  const ready = await allGradedAnswered(attempt, week);
+  const ready = await allGradedAnswered(attempt, mod);
   if (!ready) return { ok: false, error: "incomplete" };
 
   const db = getServiceClient();
@@ -440,13 +445,13 @@ export async function submitAttempt(
 }
 
 /**
- * Practice-more: draw ONE unused question at random across the week's bank
+ * Practice-more: draw ONE unused question at random across the module's bank
  * (blueprint ignored), append an attempt_questions row (slot null, practice
  * true). Returns the new client-safe question, or null when the bank is dry.
  */
 export async function addPracticeQuestion(
   attempt: AttemptRow,
-  week: WeekRow
+  mod: ModuleRow
 ): Promise<ClientQuestion | null> {
   const db = getServiceClient();
 
@@ -463,8 +468,8 @@ export async function addPracticeQuestion(
 
   const { data: pool, error: poolErr } = await db
     .from("questions")
-    .select("id, type, prompt, choices, topic_group")
-    .eq("week_id", week.id);
+    .select("id, type, prompt, choices, topic_group, inputs")
+    .eq("module_id", mod.id);
   if (poolErr) throw poolErr;
 
   const available = (pool ?? []).filter((q) => !usedIds.has(q.id as string));
@@ -489,6 +494,7 @@ export async function addPracticeQuestion(
       prompt: pick.prompt as string,
       choices: (pick.choices as { id: string; text: string }[] | null) ?? null,
       topic_group: pick.topic_group as string,
+      inputs: (pick.inputs as string | null) ?? null,
     },
     { slot_index: null, order_index: orderIndex, is_practice: true }
   );

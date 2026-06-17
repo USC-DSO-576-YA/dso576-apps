@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Pull the week's graded responses for instructor-side grading (PRD §13).
+"""Pull a module's graded responses for instructor-side grading (PRD §13).
 
-Writes one Markdown file per student to out/week<N>/<student>.md containing the
+Writes one Markdown file per student to out/<slug>/<student>.md containing the
 questions, the student's answers, AND the instructor-only ideal answers / rubrics
 / MCQ keys. This file is instructor-side context for batch grading — it is NEVER
 shown to students.
 
 Usage:
-  uv run pull_responses.py --week 1
+  uv run pull_responses.py --module week1
+  uv run pull_responses.py --all
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from pathlib import Path
 
 from sqlalchemy import text
 
-from db import get_engine, ROOT
+from db import get_engine, ROOT, all_slugs
 from answered import is_answered
 
 
@@ -29,7 +30,7 @@ def slugify(name: str) -> str:
 
 def render_student(meta: dict, items: list[dict]) -> str:
     out: list[str] = []
-    out.append(f"# {meta['name']} — Week {meta['week']} (GRADING COPY)")
+    out.append(f"# {meta['name']} — {meta['label']} (GRADING COPY)")
     out.append("")
     out.append(f"- Email: {meta['email']}")
     out.append(f"- Code: {meta['code']}")
@@ -78,19 +79,20 @@ def render_student(meta: dict, items: list[dict]) -> str:
     return "\n".join(out).rstrip() + "\n"
 
 
-def iter_student_grading(conn, week: int):
-    """Yield (meta, items) per student who has an attempt for the week.
+def iter_student_grading(conn, slug: str):
+    """Yield (meta, items) per student who has an attempt for the module.
 
-    Shared by pull_responses (grading copies) and grade_and_email (bundles).
-    `items` include instructor-only ideal_answer / rubric / correct_choice.
+    Shared by pull_responses (grading copies), export_grades (CSVs), and
+    grade_and_email (bundles). `items` include instructor-only ideal_answer /
+    rubric / correct_choice.
     """
-    wk = conn.execute(
-        text("select id, required_count from weeks where week_number = :w"),
-        {"w": week},
+    md = conn.execute(
+        text("select id, label, required_count from modules where slug = :s"),
+        {"s": slug},
     ).first()
-    if not wk:
-        raise SystemExit(f"week {week} not found")
-    week_id, required = str(wk[0]), int(wk[1])
+    if not md:
+        raise SystemExit(f"module '{slug}' not found")
+    module_id, label, required = str(md[0]), str(md[1]), int(md[2])
 
     students = conn.execute(
         text(
@@ -100,11 +102,11 @@ def iter_student_grading(conn, week: int):
             from access_codes ac
             join students s on s.id = ac.student_id
             left join attempts a on a.access_code_id = ac.id
-            where ac.week_id = :w
+            where ac.module_id = :m
             order by s.name
             """
         ),
-        {"w": week_id},
+        {"m": module_id},
     ).mappings().all()
 
     for st in students:
@@ -114,6 +116,7 @@ def iter_student_grading(conn, week: int):
             text(
                 """
                 select aq.order_index, q.source, q.type, q.prompt, q.choices,
+                       q.topic_group, q.difficulty,
                        q.correct_choice, q.explanation, q.ideal_answer, q.rubric,
                        r.answer_text, r.selected_choice
                 from attempt_questions aq
@@ -137,7 +140,8 @@ def iter_student_grading(conn, week: int):
             "name": st["name"],
             "email": st["email"],
             "code": st["code"],
-            "week": week,
+            "slug": slug,
+            "label": label,
             "is_submitted": st["is_submitted"],
             "answered": answered,
             "required": required,
@@ -145,23 +149,31 @@ def iter_student_grading(conn, week: int):
         yield meta, items
 
 
+def pull_module(conn, slug: str) -> int:
+    out_dir = ROOT / "out" / slug
+    out_dir.mkdir(parents=True, exist_ok=True)
+    written = 0
+    for meta, items in iter_student_grading(conn, slug):
+        path = out_dir / f"{slugify(meta['name'])}.md"
+        path.write_text(render_student(meta, items), encoding="utf-8")
+        written += 1
+    print(f"[{slug}] wrote {written} grading file(s) to {out_dir}")
+    return written
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--week", type=int, required=True)
+    g = ap.add_mutually_exclusive_group(required=True)
+    g.add_argument("--module", help="Slug of the module to pull.")
+    g.add_argument("--all", action="store_true", help="Pull every module.")
     args = ap.parse_args()
 
     engine = get_engine()
-    out_dir = ROOT / "out" / f"week{args.week}"
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    written = 0
     with engine.connect() as conn:
-        for meta, items in iter_student_grading(conn, args.week):
-            path = out_dir / f"{slugify(meta['name'])}.md"
-            path.write_text(render_student(meta, items), encoding="utf-8")
-            written += 1
-
-    print(f"Wrote {written} grading file(s) to {out_dir}")
+        # --all walks every SEEDED module (DB), not data files
+        slugs = all_slugs(conn) if args.all else [args.module]
+        for slug in slugs:
+            pull_module(conn, slug)
 
 
 if __name__ == "__main__":

@@ -7,8 +7,8 @@ import { isAnswered } from "./answered";
 
 export interface DownloadInput {
   studentName: string;
-  weekNumber: number;
-  weekLabel: string;
+  moduleSlug: string;
+  moduleLabel: string;
   dateISO: string; // caller supplies the date (keeps this function pure)
   questions: ClientQuestion[]; // already client-safe (no keys)
   responsesByQuestion: Map<string, ClientResponse>;
@@ -46,20 +46,20 @@ function renderItem(q: ClientQuestion, resp: ClientResponse | undefined, n: numb
 export function buildDownloadMarkdown(input: DownloadInput): string {
   const graded = input.questions
     .filter((q) => !q.is_practice)
-    .sort((a, b) => a.order_index - b.order_index);
+    .sort((a, b) => a.order_index - b.order_index || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const practice = input.questions
     .filter((q) => q.is_practice)
-    .sort((a, b) => a.order_index - b.order_index);
+    .sort((a, b) => a.order_index - b.order_index || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
   const answeredCount = graded.filter((q) =>
     isAnswered(q.type, input.responsesByQuestion.get(q.id))
   ).length;
 
   const out: string[] = [];
-  out.push(`# ${input.weekLabel} — Practice Quiz`);
+  out.push(`# ${input.moduleLabel} — Practice Quiz`);
   out.push("");
   out.push(`- **Student:** ${input.studentName}`);
-  out.push(`- **Week:** ${input.weekNumber}`);
+  out.push(`- **Module:** ${input.moduleSlug}`);
   out.push(`- **Date:** ${input.dateISO}`);
   out.push(`- **Answered:** ${answeredCount} / ${graded.length}`);
   out.push("");

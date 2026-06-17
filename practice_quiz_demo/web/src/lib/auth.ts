@@ -9,7 +9,7 @@ export const ADMIN_COOKIE = "pq_admin";
 
 export interface SessionPayload {
   access_code_id: string;
-  week_id: string;
+  module_id: string;
 }
 
 const isProd = () => process.env.NODE_ENV === "production";
@@ -29,7 +29,7 @@ export function setSessionCookie(
   expires: Date
 ): void {
   // The signed payload carries an `exp` matching the cookie expiry, so a token
-  // replayed after the week closes is rejected server-side even if the client
+  // replayed after the module closes is rejected server-side even if the client
   // kept the cookie alive.
   const ttlSeconds = Math.max(
     0,

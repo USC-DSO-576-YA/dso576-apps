@@ -4,7 +4,7 @@ import type { QuestionRow } from "./types";
 
 const mcqRow: QuestionRow = {
   id: "q1",
-  week_id: "w1",
+  module_id: "w1",
   type: "mcq",
   prompt: "What prints?",
   source: "MCQ-01",
@@ -23,7 +23,7 @@ const mcqRow: QuestionRow = {
 
 const saRow: QuestionRow = {
   id: "q2",
-  week_id: "w1",
+  module_id: "w1",
   type: "short_answer",
   prompt: "Explain grain.",
   source: "R1-Q1",

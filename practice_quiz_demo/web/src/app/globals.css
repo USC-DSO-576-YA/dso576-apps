@@ -351,3 +351,40 @@ a:focus-visible,
 .code-answer .token.class-name { color: #ffcb6b; }
 .qcontent .token.decorator,
 .code-answer .token.decorator { color: #82aaff; }
+
+/* --- Amber "heads-up" notice toast vs red error toast ------------------- */
+.toast.notice { background: #d97706; color: #1c1300; font-weight: 600; }
+.toast.error { background: var(--bad); color: #fff; }
+
+/* --- Copyable inputs box (the ONLY copyable part of a question) --------- */
+.inputs-box {
+  background: var(--panel-2);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin: 0 0 14px;
+}
+.inputs-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.inputs-title { font-size: 0.85rem; font-weight: 700; color: var(--text); }
+/* Runnable Python that defines the inputs — selectable + horizontally scrollable. */
+.inputs-body {
+  user-select: text;
+  -webkit-user-select: text;
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow-x: auto;
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 0.85rem;
+  line-height: 1.5;
+  tab-size: 4;
+}
+.inputs-body code { white-space: pre; }

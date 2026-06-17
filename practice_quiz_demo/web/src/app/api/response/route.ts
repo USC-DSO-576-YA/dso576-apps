@@ -29,8 +29,8 @@ export async function POST(req: NextRequest) {
     }
 
     // Timing guards: not open yet, or read-only after the due date.
-    if (isBeforeOpen(ctx.week)) return errorJson("not_open", 403);
-    if (isAfterDue(ctx.week)) return errorJson("read_only", 403);
+    if (isBeforeOpen(ctx.module)) return errorJson("not_open", 403);
+    if (isAfterDue(ctx.module)) return errorJson("read_only", 403);
 
     // After submit, graded answers are locked; practice rows stay editable.
     if (ctx.attempt.is_submitted) {

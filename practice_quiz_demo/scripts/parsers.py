@@ -42,6 +42,7 @@ class ParsedQuestion:
     topic: str
     topic_group: str
     difficulty: int
+    inputs: str | None = None  # student-facing copyable input data (R2 coding only)
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -162,21 +163,148 @@ def parse_round2(path: Path) -> list[ParsedQuestion]:
             ("### Grading notes & probes", "notes"),
         ]
         sec = _slice_sections(body, markers)
+        problem = sec.get("problem", "").strip()
 
         out.append(
             ParsedQuestion(
                 source=f"R2-Q{num}",
                 type="short_answer",
                 # Prompt = problem statement + its Sample input / Expected output.
-                prompt=sec.get("problem", "").strip(),
+                prompt=problem,
                 ideal_answer=sec.get("ideal", "").strip(),
                 rubric=_fold_rubric(sec),
                 topic=topic,
                 topic_group="python-coding",
                 difficulty=difficulty,
+                inputs=_extract_inputs(problem),
             )
         )
     return out
+
+
+_INPUT_MARKER = r"\*\*(?:Sample [Ii]nput|Input)\b"
+
+
+def _extract_inputs(problem: str) -> str | None:
+    """Build a RUNNABLE, self-contained Python snippet defining ALL of a problem's
+    inputs.
+
+    The copyable input cell must contain only Python that defines every example
+    input the problem references — no prose, no markdown tables (PRD anti-cheat +
+    student request). We scan the problem statement (everything before
+    `**Expected output**`) and convert, in document order, every data definition
+    we find, no matter which bold heading introduces it:
+
+      * a markdown table              -> `name = pd.DataFrame({...})` (type-coerced)
+      * a fenced ```python block      -> the code, assigned to its nearest named
+                                         marker if it is a bare literal, kept
+                                         verbatim if it already assigns variables
+      * an inline `[...]`/`{...}` on a bold marker line -> `name = <literal>`
+
+    `name` comes from the nearest preceding bold marker that backtick-quotes an
+    identifier (e.g. `**Input — `orders`:**`, `**Canonical map:**` -> the fence's
+    own `canon = ...`). Returns the concatenated snippet (prefixed with
+    `import pandas as pd` when any DataFrame is emitted), or None if the problem
+    has no input data marker at all (e.g. MCQs never reach here).
+    """
+    region = re.split(r"\*\*Expected output", problem, maxsplit=1)[0]
+    if not re.search(_INPUT_MARKER, region):
+        return None
+
+    # Bold marker lines that backtick-quote an identifier — used to NAME bare
+    # literals / tables. We take the FIRST identifier on the line.
+    var_markers: list[tuple[int, str]] = []
+    for m in re.finditer(r"(?m)^\*\*.*$", region):
+        vm = re.search(r"`([A-Za-z_]\w*)`", m.group(0))
+        if vm:
+            var_markers.append((m.start(), vm.group(1)))
+
+    def nearest_var(pos: int) -> str | None:
+        names = [name for p, name in var_markers if p <= pos]
+        return names[-1] if names else None
+
+    # Collect every data element with its position, then emit in document order.
+    events: list[tuple[int, str, object]] = []
+
+    # Fenced code blocks (python or untagged) — these ARE the inputs verbatim.
+    for m in re.finditer(r"```(?:python)?\n(.*?)```", region, re.S):
+        events.append((m.start(), "fence", m.group(1).rstrip("\n")))
+
+    # Inline literals on bold marker lines, e.g. **Input — `raw`**: `["CA", ...]`.
+    for m in re.finditer(r"(?m)^\*\*.*$", region):
+        line = m.group(0)
+        lm = re.search(r"`(\[.*?\]|\{.*?\})`", line)
+        if lm:
+            events.append((m.start(), "inline", lm.group(1)))
+
+    # Markdown tables (contiguous runs of pipe rows).
+    for m in re.finditer(r"(?m)(?:^[ \t]*\|.*\n?)+", region):
+        events.append((m.start(), "table", m.group(0)))
+
+    events.sort(key=lambda e: e[0])
+
+    out: list[str] = []
+    needs_pd = False
+    for pos, kind, payload in events:
+        if kind == "fence":
+            code = str(payload)
+            if re.match(r"\s*[A-Za-z_]\w*\s*=", code):
+                out.append(code)  # already assigns its own variable(s)
+            else:
+                var = nearest_var(pos)
+                out.append(f"{var} = {code}" if var else code)
+        elif kind == "inline":
+            var = nearest_var(pos)
+            out.append(f"{var} = {payload}" if var else str(payload))
+        elif kind == "table":
+            table = _table_to_df(nearest_var(pos), str(payload))
+            if table:
+                needs_pd = True
+                out.append(table)
+
+    if not out:
+        return None
+    snippet = "\n\n".join(out)
+    return ("import pandas as pd\n\n" + snippet) if needs_pd else snippet
+
+
+def _table_to_df(var: str | None, content: str) -> str | None:
+    """Convert a markdown table in `content` to a `var = pd.DataFrame({...})` literal."""
+    rows = [ln.strip() for ln in content.splitlines() if ln.strip().startswith("|")]
+    if not var or len(rows) < 3:  # header + separator + >=1 data row
+        return None
+
+    def cells(row: str) -> list[str]:
+        return [c.strip() for c in row.strip().strip("|").split("|")]
+
+    header = cells(rows[0])
+    data = [cells(r) for r in rows[2:]]  # rows[1] is the |---|---| separator
+    columns = []
+    for ci, col in enumerate(header):
+        vals = [r[ci] if ci < len(r) else "" for r in data]
+        columns.append((col, _coerce_column(vals)))
+    body = ",\n    ".join(f'"{col}": [{", ".join(vals)}]' for col, vals in columns)
+    return f"{var} = pd.DataFrame({{\n    {body},\n}})"
+
+
+def _strip_cell(v: str) -> str:
+    """Strip a markdown table cell of surrounding backticks and quotes."""
+    v = v.strip()
+    if len(v) >= 2 and v[0] == "`" and v[-1] == "`":
+        v = v[1:-1].strip()
+    if len(v) >= 2 and v[0] in "\"'" and v[-1] == v[0]:
+        v = v[1:-1]
+    return v
+
+
+def _coerce_column(vals: list[str]) -> list[str]:
+    """Type-infer a column -> list of Python literal source strings."""
+    clean = [_strip_cell(v) for v in vals]
+    if clean and all(re.fullmatch(r"-?\d+", c) for c in clean):
+        return clean  # int
+    if clean and all(re.fullmatch(r"-?\d+(?:\.\d+)?", c) for c in clean):
+        return clean  # float (or int written as float)
+    return [repr(c) for c in clean]  # string
 
 
 # --------------------------------------------------------------------- self-test

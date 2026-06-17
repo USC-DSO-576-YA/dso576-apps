@@ -7,7 +7,7 @@ import { assertNoInstructorFields } from "@/lib/strip";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// POST /api/practice-more — requires a submitted attempt and an open week.
+// POST /api/practice-more — requires a submitted attempt and an open module.
 // Adds one practice question (no keys) and returns it.
 export async function POST(req: NextRequest) {
   return guard(async () => {
@@ -18,10 +18,10 @@ export async function POST(req: NextRequest) {
     if (!ctx) return errorJson("unauthorized", 401);
 
     if (!ctx.attempt.is_submitted) return errorJson("not_submitted", 403);
-    if (isBeforeOpen(ctx.week)) return errorJson("not_open", 403);
-    if (isAfterDue(ctx.week)) return errorJson("read_only", 403);
+    if (isBeforeOpen(ctx.module)) return errorJson("not_open", 403);
+    if (isAfterDue(ctx.module)) return errorJson("read_only", 403);
 
-    const q = await addPracticeQuestion(ctx.attempt, ctx.week);
+    const q = await addPracticeQuestion(ctx.attempt, ctx.module);
     if (!q) return json({ ok: true, question: null, exhausted: true });
 
     assertNoInstructorFields(q);

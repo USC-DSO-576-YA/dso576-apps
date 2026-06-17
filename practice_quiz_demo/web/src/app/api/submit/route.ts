@@ -15,10 +15,10 @@ export async function POST(req: NextRequest) {
     const ctx = await resolveSession(session);
     if (!ctx) return errorJson("unauthorized", 401);
 
-    if (isBeforeOpen(ctx.week)) return errorJson("not_open", 403);
-    if (isAfterDue(ctx.week)) return errorJson("read_only", 403);
+    if (isBeforeOpen(ctx.module)) return errorJson("not_open", 403);
+    if (isAfterDue(ctx.module)) return errorJson("read_only", 403);
 
-    const result = await submitAttempt(ctx.attempt, ctx.week);
+    const result = await submitAttempt(ctx.attempt, ctx.module);
     if (!result.ok) return errorJson(result.error ?? "bad_request", 400);
 
     return json({ ok: true, is_submitted: true });

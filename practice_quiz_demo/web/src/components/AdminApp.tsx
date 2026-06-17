@@ -26,7 +26,7 @@ export default function AdminApp() {
   // Detect an existing admin cookie by probing a protected endpoint.
   useEffect(() => {
     (async () => {
-      const res = await fetch("/api/admin/progress?week=1", { cache: "no-store" });
+      const res = await fetch("/api/admin/students", { cache: "no-store" });
       setAuthed(res.ok);
       setChecking(false);
     })();
@@ -81,7 +81,7 @@ export default function AdminApp() {
 }
 
 function AdminDashboard() {
-  const [week, setWeek] = useState(1);
+  const [moduleSlug, setModuleSlug] = useState("");
   const [students, setStudents] = useState<Student[]>([]);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -91,8 +91,12 @@ function AdminDashboard() {
   const [msg, setMsg] = useState<string | null>(null);
   const [rosterLoading, setRosterLoading] = useState(true);
 
-  const refreshProgress = async (w: number) => {
-    const res = await fetch(`/api/admin/progress?week=${w}`, { cache: "no-store" });
+  const refreshProgress = async (slug: string) => {
+    if (!slug) return;
+    const res = await fetch(
+      `/api/admin/progress?module=${encodeURIComponent(slug)}`,
+      { cache: "no-store" }
+    );
     if (res.ok) {
       const body = (await res.json()) as { rows: ProgressRow[] };
       setProgress(body.rows);
@@ -110,7 +114,7 @@ function AdminDashboard() {
     });
 
   useEffect(() => {
-    refreshProgress(week);
+    refreshProgress(moduleSlug);
     // Load the full roster so existing students (not just ones added this
     // session) can be given codes.
     (async () => {
@@ -133,17 +137,17 @@ function AdminDashboard() {
           Quick edits and monitoring. The seed scripts handle bulk loading; this
           page mirrors them.
         </p>
-        <label htmlFor="wk">Week</label>
+        <label htmlFor="mod">Module (slug)</label>
         <div className="row">
           <input
-            id="wk"
-            type="number"
-            min="1"
-            style={{ width: 80 }}
-            value={week}
-            onChange={(e) => setWeek(Number(e.target.value) || 1)}
+            id="mod"
+            type="text"
+            style={{ width: 200 }}
+            value={moduleSlug}
+            placeholder="e.g. week1, vibe-coding"
+            onChange={(e) => setModuleSlug(e.target.value.trim())}
           />
-          <button className="secondary" onClick={() => refreshProgress(week)}>
+          <button className="secondary" onClick={() => refreshProgress(moduleSlug)}>
             Refresh completion
           </button>
         </div>
@@ -199,7 +203,7 @@ function AdminDashboard() {
           </p>
         ) : (
           <div style={{ marginTop: 16 }}>
-            <h2>Generate codes for week {week}</h2>
+            <h2>Generate codes for {moduleSlug}</h2>
             <table>
               <thead>
                 <tr>
@@ -234,14 +238,14 @@ function AdminDashboard() {
                   const res = await fetch("/api/admin/codes", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ week, student_ids: ids }),
+                    body: JSON.stringify({ module: moduleSlug, student_ids: ids }),
                   });
                   if (res.ok) {
                     const body = (await res.json()) as {
                       codes: { student_id: string; code: string }[];
                     };
                     setCodes(body.codes);
-                    refreshProgress(week);
+                    refreshProgress(moduleSlug);
                   } else {
                     setMsg("Could not generate codes.");
                   }
@@ -278,9 +282,9 @@ function AdminDashboard() {
       </div>
 
       <div className="card">
-        <h2>Completion — week {week}</h2>
+        <h2>Completion — {moduleSlug}</h2>
         {progress.length === 0 ? (
-          <p className="muted">No students with codes for this week yet.</p>
+          <p className="muted">No students with codes for this module yet.</p>
         ) : (
           <table>
             <thead>

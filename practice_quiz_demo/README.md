@@ -1,8 +1,11 @@
 # DSO 576 Practice Quiz App
 
-A reusable, closed-book weekly practice app for DSO 576. One deployment serves
-every week; content is tagged by week and the URL carries `?week=N`. Students
-enter an access code, answer a **stratified-random but equivalent** quiz (same
+A reusable, closed-book practice app for DSO 576. One deployment serves every
+module; content is tagged by a module **slug** and the URL carries
+`?module=<slug>` (e.g. `?module=week1`). A "module" is one content unit — a week,
+a topic like `vibe-coding`, anything — identified by its slug (= the data file
+prefix = the URL param). Students enter an access code, answer a
+**stratified-random but equivalent** quiz (same
 shape and difficulty sum for everyone), submit (hard lock), review their own
 answers — **never the correct ones** — and download their Q&A. Instructors seed
 content/roster, monitor completion, and run an offline grade → feedback-email
@@ -16,16 +19,22 @@ practice_quiz_demo/
   .env.example           # all env vars (no values) + where each one lives
   db/schema.sql          # Postgres schema + RLS deny-all
   data/
-    week1.json           # Week 1 blueprint + timing
-    mcqs-week1.json       # 30 authored MCQs (predict-output / debug)
+    _module-template.json # starting point for a new module
+    <slug>.json          # a module's blueprint + timing (+ optional sources/next)
+    mcqs-<slug>.json      # that module's authored MCQs (optional)
+    week1.json mcqs-week1.json   # the shipped example module (slug = week1)
   web/                   # Next.js (App Router, TS) app — deploy this to Vercel
     src/lib/             # auth, selection, strip, download, attempt, admin
     src/app/api/         # route handlers (session, attempt, response, submit, …)
     src/components/      # StudentApp, AdminApp, PromptView
   scripts/               # offline Python pipeline (uv)
-    seed_questions.py seed_roster.py pull_responses.py grade_and_email.py
+    seed_questions.py seed_roster.py pull_responses.py export_grades.py grade_and_email.py
     roster.csv           # sample roster (~10)
 ```
+
+**Adding a module is pure data:** drop `data/<slug>.json` (+ optional
+`data/mcqs-<slug>.json`), run `seed_questions.py --module <slug>` (or `--all`).
+No code or frontend edits.
 
 ## Prerequisites
 
@@ -51,14 +60,16 @@ cd scripts
 cp ../.env.example .env        # fill in DATABASE_URL (postgresql+psycopg://...)
 uv sync
 
-uv run seed_questions.py --week 1 --app-link https://YOUR-APP.vercel.app
-uv run seed_roster.py    --week 1        # writes codes-week1.csv
+uv run seed_questions.py --module week1 --app-link https://YOUR-APP.vercel.app
+uv run seed_roster.py    --module week1        # writes codes-week1.csv
 ```
 
-`seed_questions.py` parses both interview banks + `data/mcqs-week1.json`,
+Every script takes `--module <slug>` (one module) or `--all` (every
+`data/<slug>.json`). `seed_questions.py` loads the module's sources (interview
+banks + `data/mcqs-<slug>.json`, overridable in the data file's `sources` block),
 **validates the blueprint** (fails loudly if any slot's stratum is short), and
 upserts everything idempotently. `seed_roster.py` upserts students and mints one
-access code per student for the week.
+access code per student for the module.
 
 ## 3. Web app
 
@@ -67,34 +78,45 @@ cd web
 cp ../.env.example .env.local  # keep the APP vars: NEXT_PUBLIC_SUPABASE_URL,
                               # SUPABASE_SERVICE_ROLE_KEY, SESSION_SECRET, ADMIN_PASSWORD
 npm install
-npm run dev                   # http://localhost:3000/?week=1
+npm run dev                   # http://localhost:3000/?module=week1
 npm test                      # selection / stripping / submit-gate tests
 ```
 
-- Student: open `/?week=1`, enter a code from `codes-week1.csv`.
+- Student: open `/?module=week1`, enter a code from `codes-week1.csv`.
 - Admin: open `/admin`, log in with `ADMIN_PASSWORD`.
 
 ### Deploy to Vercel
 
 Set the four APP env vars in the Vercel project, then deploy the `web/`
-directory. Point the stable URL's `?week=N` at the deployment, and make sure
-`weeks.app_link` matches (set it via `seed_questions.py --app-link` or admin).
+directory. Point the stable URL's `?module=<slug>` at the deployment, and make
+sure each module's `modules.app_link` matches (set it via
+`seed_questions.py --app-link` or admin).
 
 ## 4. Offline grading pipeline
 
 ```bash
 cd scripts
-uv run pull_responses.py  --week 1     # out/week1/<student>.md  (with keys+rubrics)
-uv run seed_roster.py     --week 2     # mint NEXT week's codes first
-uv run grade_and_email.py --week 1     # out/week1/emails/<student>.md drafts (mode a)
+uv run pull_responses.py  --module week1   # out/week1/<student>.md  (with keys+rubrics)
+uv run export_grades.py   --module week1   # out/week1/responses.csv + summary.csv (MCQs auto-graded)
+uv run seed_roster.py     --module <next>  # mint the NEXT module's codes first
+uv run grade_and_email.py --module week1   # out/week1/emails/<student>.md drafts (mode a)
 ```
 
+`export_grades.py` is the easy "extract entries + grade" path: it writes
+spreadsheet-ready CSVs (`responses.csv`, `summary.csv`) with MCQs **auto-graded**
+(we hold the key) and short-answer `score`/`comment` columns left blank to fill
+by hand. Open them in Excel / Sheets / pandas.
+
 `grade_and_email.py` defaults to **mode (a)**: it writes per-student draft
-scaffolds (email template + embedded grading context) for Claude in Claude Code
-to fill. Pass `--mode api` to fill them via the Anthropic API
-(`ANTHROPIC_API_KEY` + the optional `anthropic` dep). The feedback email is the
-**only** place correct answers are revealed, and it carries next week's access
-code + link. Sending is manual / via the Gmail MCP.
+scaffolds (email template + embedded grading context) with **no API key**, for
+you to fill in any agent you have a subscription for — Claude Code, or OpenAI
+Codex CLI / ChatGPT. Pass `--mode api` to fill them via an LLM API; the provider
+is chosen by `LLM_PROVIDER` (`anthropic` default, or `openai` for OpenAI /
+OpenRouter / a gateway). See
+[`scripts/README.md`](./scripts/README.md#choosing-the-feedback-llm-anthropic--openai--openrouter--gateways--subscription).
+The feedback email is the **only** place correct answers are revealed; if the
+module declares a `next` slug it also carries that module's access code + link.
+Sending is manual / via the Gmail MCP.
 
 ## Security model (PRD §4)
 
