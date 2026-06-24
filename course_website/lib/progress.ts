@@ -4,20 +4,20 @@ import type { OS } from "@/content/site";
 
 export const LAST_OS_KEY = "dso576:lastOS";
 export const DETAIL_KEY = "dso576:detail";
-export const LEVEL_KEY = "dso576:level";
+export const MODE_KEY = "dso576:mode";
 
-/** "quick" = experienced (default, fewer clicks); "guided" = true beginner. */
-export type Level = "quick" | "guided";
+/** "walk" = step-by-step walk-through (default); "expert" = all commands at once. */
+export type Mode = "walk" | "expert";
 
-export function loadLevel(): Level | null {
+export function loadMode(): Mode | null {
   if (typeof window === "undefined") return null;
-  const raw = window.localStorage.getItem(LEVEL_KEY);
-  return raw === "quick" || raw === "guided" ? raw : null;
+  const raw = window.localStorage.getItem(MODE_KEY);
+  return raw === "walk" || raw === "expert" ? raw : null;
 }
 
-export function saveLevel(level: Level): void {
+export function saveMode(mode: Mode): void {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(LEVEL_KEY, level);
+  window.localStorage.setItem(MODE_KEY, mode);
 }
 
 export function progKey(os: OS): string {

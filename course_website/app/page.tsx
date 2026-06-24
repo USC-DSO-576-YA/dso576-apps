@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Header, Footer } from "@/components/Chrome";
 import { OS, OS_LABEL, OS_LIST } from "@/content/site";
-import { loadDone } from "@/lib/progress";
 
 function detectOS(): OS | null {
   if (typeof navigator === "undefined") return null;
@@ -17,16 +16,9 @@ function detectOS(): OS | null {
 
 export default function Landing() {
   const [suggested, setSuggested] = useState<OS | null>(null);
-  const [resume, setResume] = useState<{ os: OS; count: number } | null>(null);
 
   useEffect(() => {
     setSuggested(detectOS());
-    let best: { os: OS; count: number } | null = null;
-    for (const os of OS_LIST) {
-      const c = loadDone(os).size;
-      if (c > 0 && (!best || c > best.count)) best = { os, count: c };
-    }
-    setResume(best);
   }, []);
 
   return (
@@ -38,18 +30,6 @@ export default function Landing() {
           <p className="lead">No experience needed — you only copy and paste.</p>
           <p className="reassure-line">About 30–40 minutes · all free · just copy and paste</p>
         </section>
-
-        {resume && (
-          <div className="resume-banner">
-            <span>
-              Welcome back — you&apos;ve done {resume.count} step{resume.count === 1 ? "" : "s"} on{" "}
-              <b>{OS_LABEL[resume.os]}</b>.
-            </span>
-            <Link className="btn btn-primary" href={`/setup/${resume.os}`}>
-              Resume
-            </Link>
-          </div>
-        )}
 
         <h2 style={{ textAlign: "center", marginTop: 28 }}>First, pick your computer</h2>
         <div className="os-picker">

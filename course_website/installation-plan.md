@@ -1,6 +1,6 @@
 # DSO-576 Setup & IT Help Website — Interface & Build Plan
 
-> **Status:** ✅ BUILT & DEPLOYED (v3). Live at **https://dso576-setup.vercel.app** (public, no login). Built with Next.js. **v3 (post-launch feedback) replaced the click-heavy accordion pathway with a two-flow model — see §1b, which is the authoritative UX spec; the older §5–§8 describe the superseded v1 layout.** v2 incorporated a four-agent review; v2.1 folded in the instructor's decisions (§15). Source in `course_website/`.
+> **Status:** ✅ BUILT & DEPLOYED (v4). Live at **https://dso576-setup.vercel.app** (public, no login). Built with Next.js. **§1b is the authoritative UX spec (v4: walk-through default with click-to-expand chapters + an expert "all commands" switch). §5–§8 describe the superseded v1 layout.** v2 = four-agent review; v2.1 = instructor decisions (§15); v3 = first declutter pass. Source in `course_website/`.
 > **Deliverable:** A public, interactive, zero-prerequisite website that walks a student with *no computer experience* through every install in the syllabus, helps them create a GitHub account and join GitHub Education, and serves as the course's one-stop IT-help hub. Deployed to the public Internet via Vercel so students who **cannot yet access Brightspace** can use it from a single shared link.
 
 ---
@@ -16,25 +16,24 @@
 
 ---
 
-## 1b. CORE UX MODEL — two flows behind one question (v3, post-launch feedback)
+## 1b. CORE UX MODEL — walk-through default + expert switch (v4, authoritative)
 
-> This supersedes the earlier "single guided pathway with progressive accordions." After real use, that version had **too many clicks, too many on-screen controls, and too much reading**, and it separated instructions from the commands. The model below is the one to build/one-shot.
+> Evolution of feedback: v1 (collapsible stepper) was too busy; v3 made everything a flat single scroll, which was **overwhelming — too much info at once**. v4 is the keeper: **progressive disclosure by default (expand as you click, one chapter at a time), with a switch to an all-commands view for experienced users.** No upfront gate. The model below is the one to build/one-shot.
 
-**Ask ONE question, then branch.** The first time a student opens `/setup/[os]`, show a single gate — *"How should we guide you?"* — with two choices (default first):
-1. **"Just give me the commands"** → **Quick flow** (the default; most students).
-2. **"Walk me through every step"** → **Guided flow** (true beginners only).
+**No gate. Default to the walk-through.** Opening `/setup/[os]` lands directly in **Walk-through mode**. A small top-bar link offers the switch; the choice is saved in `localStorage` (`dso576:mode` = `walk`|`expert`, default `walk`).
 
-Store the choice in `localStorage` (`dso576:level` = `quick`|`guided`); returning students skip the gate. A tiny "switch" link in the top bar flips modes anytime.
+**Walk-through mode (DEFAULT — never overwhelm):**
+- Chapters render as an **accordion: one chapter open at a time.** All others collapse to a single header row (number + title + `+`). Clicking a header opens it and closes the rest. The first chapter is open on load.
+- An open chapter shows its handful of steps: **heading → command(s) with Copy → inline "You'll see: …" line.** Deeper help is **click-to-expand**: a muted "Why this step?" and "Didn't work?" `<details>` per step (closed by default).
+- At the bottom of each open chapter, a **"Next: <chapter> →" button** opens the next chapter and smooth-scrolls to it — this is the "walk." No per-step checkboxes, no progress bar.
+- Includes the `beginnerOnly` chapters/steps (orientation, terminal, password/"reopen terminal" reassurances) — the careful path is the default.
 
-**Quick flow (default — optimize for fewest clicks/least reading):**
-- **One continuous scroll. No click-to-expand chapters, no per-step checkboxes, no progress bar.** Total interaction ≈ one gate click + the Copy buttons.
-- **Skips the orientation and "meet your computer/terminal" chapters entirely** (marked `beginnerOnly`). Starts at "Create your GitHub account."
-- Per step: **short heading → command(s) with Copy → one inline "You'll see: …" line.** No "Explain this," no separate "what you should see" accordion. A muted "Didn't work?" `<details>` is the only collapsible, and only where a real fix exists.
+**Expert mode (the switch — "experienced? show all commands"):**
+- **Flat single scroll**, all chapters expanded, condensed: **heading → command → inline result.** No per-step body, no "Why this step?". **Skips the `beginnerOnly` chapters/steps.** For someone who just wants to copy down the list.
 
-**Guided flow (true beginners):**
-- Same single-scroll layout, but **includes the beginnerOnly chapters/steps**, shows **inline explanations**, the Homebrew sub-steps, and **per-step "Mark done" checkboxes** with a small "X/Y done" counter. The password/"reopen terminal" reassurances live here.
+**Switching:** top-bar link toggles modes instantly (`walk` ⇄ `expert`) and persists. Same `getStages(os)` content feeds both; the renderer filters `beginnerOnly` only in expert mode. Files: `components/Pathway.tsx` (both renderers + accordion state + Next), `content/stages.ts` (`beginnerOnly` flags), `lib/progress.ts` (`loadMode`/`saveMode`).
 
-**Declutter rules (BOTH flows) — keep it calm and professional:**
+**Declutter rules (BOTH modes) — keep it calm and professional:**
 - **No decorative emoji anywhere** (no ⏱️🆓📋😟🎉👋🛠️📖, no penguin/OS glyphs).
 - **No floating "Stuck?" FAB.** Help lives in the header link and the footer HelpDesk line; the AI-debug recipe lives at the top of `/help`.
 - **No red numbered circles** for chapters — use a plain cardinal numeral + a thin gold underline as the chapter divider.

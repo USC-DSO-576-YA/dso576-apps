@@ -8,86 +8,43 @@ import { CommandBlock } from "@/components/CommandBlock";
 import { getStages } from "@/content/stages";
 import type { Stage, Step } from "@/content/types";
 import { OS, OS_LABEL } from "@/content/site";
-import { loadDone, saveDone, loadLevel, saveLevel, type Level } from "@/lib/progress";
+import { loadMode, saveMode, type Mode } from "@/lib/progress";
 
 export function Pathway({ os }: { os: OS }) {
   const router = useRouter();
   const allStages = useMemo(() => getStages(os), [os]);
 
-  const [level, setLevel] = useState<Level | null>(null);
-  const [decided, setDecided] = useState(false); // have we read localStorage yet
-  const [done, setDone] = useState<Set<string>>(new Set());
+  const [mode, setModeState] = useState<Mode>("walk"); // deterministic for SSR
+  const [open, setOpen] = useState<string>(allStages[0]?.id ?? "");
 
+  // Read the saved preference after mount.
   useEffect(() => {
-    setLevel(loadLevel());
-    setDone(loadDone(os));
-    setDecided(true);
+    const saved = loadMode();
+    if (saved) setModeState(saved);
   }, [os]);
 
-  function chooseLevel(l: Level) {
-    setLevel(l);
-    saveLevel(l);
-  }
-
-  const k = (stageId: string, stepId: string) => `${stageId}/${stepId}`;
-  function toggle(stage: Stage, step: Step) {
-    const key = k(stage.id, step.id);
-    const next = new Set(done);
-    next.has(key) ? next.delete(key) : next.add(key);
-    setDone(next);
-    saveDone(os, next);
+  function setMode(m: Mode) {
+    setModeState(m);
+    saveMode(m);
   }
 
   function changeOS() {
-    if (window.confirm(`Switch to a different computer? Your ${OS_LABEL[os]} progress is saved.`)) {
+    if (window.confirm(`Switch to a different computer? (Your choice of view is saved.)`)) {
       router.push("/");
     }
   }
 
-  // Wait until we've read localStorage to avoid a flash of the wrong view.
-  if (!decided) {
-    return (
-      <>
-        <Header />
-        <main className="container" style={{ minHeight: "50vh" }} />
-        <Footer />
-      </>
-    );
+  const walkStages = allStages; // walk-through shows everything
+  const expertStages = allStages.filter((s) => !s.beginnerOnly);
+  const visibleSteps = (s: Stage, expert: boolean) =>
+    s.steps.filter((st) => !expert || !st.beginnerOnly);
+
+  function openAndScroll(id: string) {
+    setOpen(id);
+    requestAnimationFrame(() => {
+      document.getElementById("ch-" + id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
   }
-
-  // First visit (no saved level): ask the one question.
-  if (level === null) {
-    return (
-      <>
-        <Header />
-        <main className="container">
-          <div className="gate">
-            <p className="gate-os">Setting up {OS_LABEL[os]}</p>
-            <h1>How should we guide you?</h1>
-            <div className="gate-opts">
-              <button className="gate-card primary" onClick={() => chooseLevel("quick")}>
-                <b>Just give me the commands</b>
-                <span>For anyone who&apos;s opened a terminal before. A short list to copy and run.</span>
-              </button>
-              <button className="gate-card" onClick={() => chooseLevel("guided")}>
-                <b>Walk me through every step</b>
-                <span>New to all this? Full explanations, screenshots of what to expect, and a checklist.</span>
-              </button>
-            </div>
-            <p className="muted gate-foot">You can switch anytime. Most people pick the first one.</p>
-          </div>
-        </main>
-        <Footer />
-      </>
-    );
-  }
-
-  const guided = level === "guided";
-  const stages = allStages.filter((s) => guided || !s.beginnerOnly);
-  const visibleSteps = (s: Stage) => s.steps.filter((st) => guided || !st.beginnerOnly);
-
-  const totalSteps = stages.reduce((n, s) => n + visibleSteps(s).length, 0);
-  const doneSteps = guided ? done.size : 0;
 
   return (
     <>
@@ -101,70 +58,99 @@ export function Pathway({ os }: { os: OS }) {
               change
             </a>
           </span>
-          {guided ? (
+          {mode === "walk" ? (
             <span className="muted">
-              {doneSteps}/{totalSteps} done ·{" "}
-              <a href="#" onClick={(e) => (e.preventDefault(), chooseLevel("quick"))}>
-                switch to quick
+              Step-by-step ·{" "}
+              <a href="#" onClick={(e) => (e.preventDefault(), setMode("expert"))}>
+                experienced? show all commands
               </a>
             </span>
           ) : (
             <span className="muted">
-              Quick setup ·{" "}
-              <a href="#" onClick={(e) => (e.preventDefault(), chooseLevel("guided"))}>
-                new to this? walk me through it
+              All commands ·{" "}
+              <a href="#" onClick={(e) => (e.preventDefault(), setMode("walk"))}>
+                switch to step-by-step
               </a>
             </span>
           )}
         </div>
       </div>
 
-      <main className="container flow">
-        {stages.map((stage) => (
-          <section key={stage.id} className="chapter">
-            <div className="chapter-h">
-              <span className="cnum">{stage.num}</span>
-              <h2>{stage.title}</h2>
-            </div>
-            {stage.steps.length > 0 &&
-              visibleSteps(stage).map((step) => (
-                <StepView
-                  key={step.id}
-                  step={step}
-                  guided={guided}
-                  checked={done.has(k(stage.id, step.id))}
-                  onToggle={() => toggle(stage, step)}
-                />
+      {mode === "walk" ? (
+        <main className="container walk">
+          <p className="muted walk-intro">
+            Click a step to open it. Do them top to bottom — each one has a button to the next.
+          </p>
+          {walkStages.map((stage, i) => {
+            const isOpen = open === stage.id;
+            const next = walkStages[i + 1];
+            return (
+              <section key={stage.id} id={"ch-" + stage.id} className={`wchapter${isOpen ? " open" : ""}`}>
+                <button
+                  className="wchapter-h"
+                  aria-expanded={isOpen}
+                  onClick={() => setOpen(isOpen ? "" : stage.id)}
+                >
+                  <span className="cnum">{stage.num}</span>
+                  <span className="wtitle">
+                    <b>{stage.title}</b>
+                    {stage.intro && <small>{stage.intro}</small>}
+                  </span>
+                  <span className="chev" aria-hidden="true">
+                    {isOpen ? "−" : "+"}
+                  </span>
+                </button>
+                {isOpen && (
+                  <div className="wbody">
+                    {visibleSteps(stage, false).map((step) => (
+                      <StepView key={step.id} step={step} expert={false} />
+                    ))}
+                    {next ? (
+                      <button className="btn btn-primary nextbtn" onClick={() => openAndScroll(next.id)}>
+                        Next: {next.title} →
+                      </button>
+                    ) : (
+                      <p className="muted" style={{ marginTop: 14 }}>
+                        That&apos;s everything. Bookmark this page — the <Link href="/help">Help section</Link>{" "}
+                        stays useful all semester.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </main>
+      ) : (
+        <main className="container flow">
+          <p className="muted walk-intro">All commands in order. Copy each, top to bottom.</p>
+          {expertStages.map((stage) => (
+            <section key={stage.id} className="chapter">
+              <div className="chapter-h">
+                <span className="cnum">{stage.num}</span>
+                <h2>{stage.title}</h2>
+              </div>
+              {visibleSteps(stage, true).map((step) => (
+                <StepView key={step.id} step={step} expert={true} />
               ))}
-          </section>
-        ))}
-
-        <p className="muted end-note">
-          Done? Bookmark this page — the <Link href="/help">Help section</Link> stays useful all
-          semester.
-        </p>
-      </main>
+            </section>
+          ))}
+          <p className="muted end-note">
+            Done? Bookmark this page — the <Link href="/help">Help section</Link> stays useful all semester.
+          </p>
+        </main>
+      )}
 
       <Footer />
     </>
   );
 }
 
-function StepView({
-  step,
-  guided,
-  checked,
-  onToggle,
-}: {
-  step: Step;
-  guided: boolean;
-  checked: boolean;
-  onToggle: () => void;
-}) {
+function StepView({ step, expert }: { step: Step; expert: boolean }) {
   return (
     <div className="step2">
       <h4>{step.title}</h4>
-      {step.body && <p className="lead2">{step.body}</p>}
+      {!expert && step.body && <p className="lead2">{step.body}</p>}
 
       {step.commands?.map((c, i) => (
         <CommandBlock key={i} cmd={c} />
@@ -186,20 +172,18 @@ function StepView({
         </p>
       )}
 
-      {guided && step.explain && <p className="explain2">{step.explain}</p>}
+      {!expert && step.explain && (
+        <details className="trouble">
+          <summary>Why this step?</summary>
+          <div>{step.explain}</div>
+        </details>
+      )}
 
       {step.didntWork && (
         <details className="trouble">
           <summary>Didn&apos;t work?</summary>
           <div>{step.didntWork}</div>
         </details>
-      )}
-
-      {guided && (step.commands || step.link) && (
-        <label className="checkrow">
-          <input type="checkbox" checked={checked} onChange={onToggle} />
-          {checked ? "Done" : "Mark done"}
-        </label>
       )}
     </div>
   );

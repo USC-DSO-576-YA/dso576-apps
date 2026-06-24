@@ -868,6 +868,89 @@ footer.site-footer .container {
   font-size: 14px;
 }
 
+/* ---------- Walk-through (default): click-to-expand chapters ---------- */
+.walk {
+  padding: 12px 0 30px;
+}
+.walk-intro {
+  font-size: 14px;
+  margin: 12px 0 14px;
+}
+.wchapter {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  margin: 10px 0;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  scroll-margin-top: 64px;
+}
+.wchapter.open {
+  border-color: var(--border-strong);
+}
+.wchapter-h {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  font: inherit;
+  cursor: pointer;
+  padding: 15px 18px;
+}
+.wchapter-h:hover {
+  background: var(--panel);
+}
+.wchapter-h .cnum {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--cardinal);
+  font-weight: 800;
+  font-size: 14px;
+}
+.wchapter.open .wchapter-h .cnum {
+  background: var(--cardinal);
+  color: #fff;
+}
+.wchapter-h .wtitle {
+  flex: 1;
+  min-width: 0;
+}
+.wchapter-h .wtitle b {
+  font-size: 17px;
+  font-weight: 700;
+}
+.wchapter-h .wtitle small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 13.5px;
+}
+.wchapter-h .chev {
+  flex: none;
+  color: var(--muted);
+  font-size: 24px;
+  line-height: 1;
+  width: 1em;
+  text-align: center;
+}
+.wbody {
+  padding: 0 18px 18px;
+}
+.wbody .step2:first-of-type {
+  border-top: 1px solid var(--border);
+}
+.nextbtn {
+  margin-top: 16px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
