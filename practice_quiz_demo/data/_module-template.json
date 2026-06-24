@@ -1,25 +1,22 @@
 {
-  "_README": "A module is one content unit, identified by its slug = this file's prefix. Copy this to <slug>.json (e.g. vibe-coding.json, module3.json), add an mcqs-<slug>.json if you use MCQs, then run `uv run seed_questions.py --module <slug>` (or `--all`). The app URL becomes ?module=<slug>. Delete the _README and _comment_* keys. The leading underscore keeps this template out of auto-discovery.",
+  "_README": "A module is one quiz, identified by its slug = this file's prefix (quiz-01 .. quiz-13). Copy this to quiz-NN.json, add an mcqs-quiz-NN.json if you use MCQs, then run `uv run seed_questions.py --module quiz-NN` (or `--all`). v2: there is no ?module= URL and no open/due timing — which quiz a student sees comes from their section's current_module_id (or a debug pin). Delete the _README and _comment_* keys before seeding (leading-underscore keys are ignored by seeding).",
 
-  "label": "Vibe Coding — <topic>",
-  "open_at": "2026-01-01T00:00:00Z",
-  "due_at": "2026-12-31T23:59:59Z",
-
-  "_comment_next": "OPTIONAL. Slug of the module to point students to in their feedback email. Omit if there is no next module.",
-  "next": null,
+  "label": "Quiz N — <topic>",
+  "quiz_number": 0,
+  "description": "One or two sentences naming the skills and question types this quiz covers. Shown on the student landing page.",
 
   "_comment_sources": "OPTIONAL. Omit to use defaults: short-answer banks general/general-sample.md + whiteboard-coding/whiteboard-coding-sample.md, and mcqs-<slug>.json. round1/round2 are relative to BANKS_DIR; mcqs is relative to data/. Set any to null to disable (e.g. an all-MCQ module).",
   "sources": {
     "round1": "general/general-sample.md",
     "round2": "whiteboard-coding/whiteboard-coding-sample.md",
-    "mcqs": "mcqs-vibe-coding.json"
+    "mcqs": "mcqs-quiz-NN.json"
   },
 
-  "_comment_blueprint": "The graded quiz: one slot per question. Every (type, topic_group, difficulty) must have enough matching questions in the sources above, or seeding fails loudly. topic_group values: mcq-predict-output, mcq-debug (MCQs); python-coding, python-core, agentic, data-eng, cross-cutting (short-answer). difficulty: 1=easy 2=medium 3=medium-hard 4=hard.",
+  "_comment_blueprint": "The graded 'homework' set: one slot per question; required_count = blueprint length. The whole bank beyond these slots becomes optional practice. Every (type, topic_group, difficulty) must have enough matching questions in the sources above, or seeding fails loudly. topic_group values: mcq-predict-output, mcq-debug (MCQs); python-coding, python-core, agentic, data-eng, cross-cutting (short-answer). difficulty: 1=easy 2=medium 3=medium-hard 4=hard.",
   "blueprint": [
-    { "slot": 1,  "type": "mcq",          "topic_group": "mcq-predict-output", "difficulty": 2 },
-    { "slot": 2,  "type": "mcq",          "topic_group": "mcq-debug",          "difficulty": 3 },
-    { "slot": 3,  "type": "short_answer", "topic_group": "python-coding",      "difficulty": 2 },
-    { "slot": 4,  "type": "short_answer", "topic_group": "python-core",        "difficulty": 3 }
+    { "slot": 1, "type": "mcq",          "topic_group": "mcq-predict-output", "difficulty": 2 },
+    { "slot": 2, "type": "mcq",          "topic_group": "mcq-debug",          "difficulty": 3 },
+    { "slot": 3, "type": "short_answer", "topic_group": "python-coding",      "difficulty": 2 },
+    { "slot": 4, "type": "short_answer", "topic_group": "python-core",        "difficulty": 3 }
   ]
 }

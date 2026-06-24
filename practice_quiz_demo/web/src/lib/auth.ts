@@ -9,7 +9,6 @@ export const ADMIN_COOKIE = "pq_admin";
 
 export interface SessionPayload {
   access_code_id: string;
-  module_id: string;
 }
 
 const isProd = () => process.env.NODE_ENV === "production";

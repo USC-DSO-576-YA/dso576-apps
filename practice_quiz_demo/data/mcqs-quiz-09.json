@@ -1,0 +1,218 @@
+[
+  {
+    "id": "MCQ-01",
+    "type": "mcq",
+    "topic_group": "mcq-predict-output",
+    "difficulty": 2,
+    "prompt": "What does this print?\n\n```python\nprint(\"ab\" * 3)\n```",
+    "choices": [
+      {
+        "id": "a",
+        "text": "\"ababab\""
+      },
+      {
+        "id": "b",
+        "text": "\"abababab\""
+      },
+      {
+        "id": "c",
+        "text": "\"ab3\""
+      },
+      {
+        "id": "d",
+        "text": "TypeError"
+      }
+    ],
+    "correct_choice": "a",
+    "explanation": "Multiplying a string by an int repeats it that many times: 'ab' * 3 -> 'ababab'."
+  },
+  {
+    "id": "MCQ-02",
+    "type": "mcq",
+    "topic_group": "mcq-predict-output",
+    "difficulty": 2,
+    "prompt": "What does this print?\n\n```python\nprint({1, 2, 2, 3})\n```",
+    "choices": [
+      {
+        "id": "a",
+        "text": "{1, 2, 3}"
+      },
+      {
+        "id": "b",
+        "text": "{1, 2, 2, 3}"
+      },
+      {
+        "id": "c",
+        "text": "[1, 2, 3]"
+      },
+      {
+        "id": "d",
+        "text": "{1, 3}"
+      }
+    ],
+    "correct_choice": "a",
+    "explanation": "A set stores only unique elements, so the duplicate 2 is collapsed."
+  },
+  {
+    "id": "MCQ-03",
+    "type": "mcq",
+    "topic_group": "mcq-predict-output",
+    "difficulty": 3,
+    "prompt": "What does this print?\n\n```python\nprint(7 // 2, 7 % 2)\n```",
+    "choices": [
+      {
+        "id": "a",
+        "text": "3 1"
+      },
+      {
+        "id": "b",
+        "text": "3.5 1"
+      },
+      {
+        "id": "c",
+        "text": "3 0"
+      },
+      {
+        "id": "d",
+        "text": "4 1"
+      }
+    ],
+    "correct_choice": "a",
+    "explanation": "`//` is floor division (3) and `%` is the remainder (1)."
+  },
+  {
+    "id": "MCQ-04",
+    "type": "mcq",
+    "topic_group": "mcq-predict-output",
+    "difficulty": 3,
+    "prompt": "What does this print?\n\n```python\nprint(tuple([1, 2]) == (1, 2))\n```",
+    "choices": [
+      {
+        "id": "a",
+        "text": "True"
+      },
+      {
+        "id": "b",
+        "text": "False"
+      },
+      {
+        "id": "c",
+        "text": "TypeError"
+      },
+      {
+        "id": "d",
+        "text": "None"
+      }
+    ],
+    "correct_choice": "a",
+    "explanation": "tuple([1,2]) builds (1, 2), which compares equal to the literal (1, 2)."
+  },
+  {
+    "id": "MCQ-05",
+    "type": "mcq",
+    "topic_group": "mcq-debug",
+    "difficulty": 2,
+    "prompt": "What does this print, and why?\n\n```python\nfor i in range(3):\n    pass\nprint(i)\n```",
+    "choices": [
+      {
+        "id": "a",
+        "text": "0"
+      },
+      {
+        "id": "b",
+        "text": "2 \u2014 the loop variable persists after the loop"
+      },
+      {
+        "id": "c",
+        "text": "3"
+      },
+      {
+        "id": "d",
+        "text": "NameError"
+      }
+    ],
+    "correct_choice": "b",
+    "explanation": "The loop variable keeps its last value (2) after the loop completes in Python."
+  },
+  {
+    "id": "MCQ-06",
+    "type": "mcq",
+    "topic_group": "mcq-debug",
+    "difficulty": 2,
+    "prompt": "This is meant to swap. What happens?\n\n```python\na, b = 1, 2\na = b\nb = a\nprint(a, b)\n```",
+    "choices": [
+      {
+        "id": "a",
+        "text": "2 1"
+      },
+      {
+        "id": "b",
+        "text": "2 2 \u2014 the first assignment clobbers a before it is used"
+      },
+      {
+        "id": "c",
+        "text": "1 2"
+      },
+      {
+        "id": "d",
+        "text": "It raises an error"
+      }
+    ],
+    "correct_choice": "b",
+    "explanation": "Sequential assignment loses the original a; use tuple swap `a, b = b, a` instead."
+  },
+  {
+    "id": "MCQ-07",
+    "type": "mcq",
+    "topic_group": "mcq-debug",
+    "difficulty": 3,
+    "prompt": "What does this print?\n\n```python\nd = {\"a\": 1}\nprint(d[\"b\"])\n```",
+    "choices": [
+      {
+        "id": "a",
+        "text": "None"
+      },
+      {
+        "id": "b",
+        "text": "0"
+      },
+      {
+        "id": "c",
+        "text": "KeyError"
+      },
+      {
+        "id": "d",
+        "text": "''"
+      }
+    ],
+    "correct_choice": "c",
+    "explanation": "Indexing a missing key raises KeyError; use d.get('b') for a default of None."
+  },
+  {
+    "id": "MCQ-08",
+    "type": "mcq",
+    "topic_group": "mcq-debug",
+    "difficulty": 3,
+    "prompt": "This should count items. What happens?\n\n```python\nitems = [\"x\", \"y\"]\nfor i in range(len(items) + 1):\n    print(items[i])\n```",
+    "choices": [
+      {
+        "id": "a",
+        "text": "It prints x then y"
+      },
+      {
+        "id": "b",
+        "text": "IndexError on the third iteration"
+      },
+      {
+        "id": "c",
+        "text": "It prints x, y, None"
+      },
+      {
+        "id": "d",
+        "text": "It prints nothing"
+      }
+    ],
+    "correct_choice": "b",
+    "explanation": "range(len+1) goes one index too far, so items[2] is out of range -> IndexError."
+  }
+]

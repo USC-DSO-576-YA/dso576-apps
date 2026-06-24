@@ -6,6 +6,7 @@ import InputsBox from "./InputsBox";
 import QuestionField from "./QuestionField";
 import NameField from "./NameField";
 import SaveIndicator, { type SaveStatus } from "./SaveIndicator";
+import CourseNav from "./CourseNav";
 import type { ClientField } from "@/lib/types";
 
 interface LiveQuestion {
@@ -266,12 +267,15 @@ export default function StudentLive() {
   }, [notify]);
 
   const Brand = (
-    <div className="brandbar">
-      <div className="inner">
-        <span className="title">USC DSO 576 — In-Class Work</span>
-        <span className="sub">Live response collection</span>
+    <>
+      <CourseNav current="inclass" />
+      <div className="brandbar">
+        <div className="inner">
+          <span className="title">USC DSO 576 — In-Class Work</span>
+          <span className="sub">Live response collection</span>
+        </div>
       </div>
-    </div>
+    </>
   );
 
   if (loading) {

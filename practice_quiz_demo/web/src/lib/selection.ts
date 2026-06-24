@@ -98,3 +98,57 @@ export function randomPermutation<T>(arr: T[], rand: () => number = Math.random)
   }
   return a;
 }
+
+export interface OrderedItem {
+  question_id: string;
+  order_index: number;
+  is_homework: boolean;
+}
+
+// Display ordering within a phase: MCQ first, then R1 short-answer (non-coding),
+// then R2 coding problems last. Shuffled WITHIN each rank for per-student variety.
+function categoryRank(m: QuestionMeta | undefined): number {
+  if (!m || m.type === "mcq") return 0;
+  return m.topic_group === "python-coding" ? 2 : 1;
+}
+
+function orderByCategory(metas: QuestionMeta[], rand: () => number): QuestionMeta[] {
+  return randomPermutation(metas, rand).sort(
+    (a, b) => categoryRank(a) - categoryRank(b)
+  );
+}
+
+/**
+ * Persisted v2 ordering: the FULL module pool, homework-first. The blueprint
+ * picks (the required_count "homework" set) get order_index 0..R-1; the
+ * remaining bank questions are appended in shuffled, category-grouped order.
+ * `is_homework` is purely a function of position (order_index < required_count),
+ * so it never needs to be stored. PURE — stability comes from persisting this.
+ */
+export function buildPoolOrder(
+  blueprint: BlueprintSlot[],
+  pool: QuestionMeta[],
+  rand: () => number = Math.random,
+  onWarn: (msg: string) => void = () => {}
+): OrderedItem[] {
+  const metaById = new Map(pool.map((q) => [q.id, q]));
+  const picks = selectQuestions(blueprint, pool, rand, onWarn);
+  const homeworkIds = new Set(picks.map((p) => p.question_id));
+  const required = picks.length;
+
+  const homeworkMetas = picks
+    .map((p) => metaById.get(p.question_id))
+    .filter((m): m is QuestionMeta => !!m);
+  const restMetas = pool.filter((q) => !homeworkIds.has(q.id));
+
+  const ordered = [
+    ...orderByCategory(homeworkMetas, rand),
+    ...orderByCategory(restMetas, rand),
+  ];
+
+  return ordered.map((m, i) => ({
+    question_id: m.id,
+    order_index: i,
+    is_homework: i < required,
+  }));
+}

@@ -1,20 +1,22 @@
 import { NextRequest } from "next/server";
 import { json, errorJson, guard } from "@/lib/http";
 import { readAdmin } from "@/lib/auth";
-import { getModuleProgress } from "@/lib/admin";
+import { getQuizProgress } from "@/lib/admin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// GET /api/admin/progress?module=<slug> — admin only.
+// GET /api/admin/progress?quiz=<n>&section=<id?> — admin only.
 export async function GET(req: NextRequest) {
   return guard(async () => {
     if (!readAdmin(req)) return errorJson("unauthorized", 401);
 
-    const slug = (req.nextUrl.searchParams.get("module") ?? "").trim();
-    if (!slug) return errorJson("invalid_module", 400);
-
-    const rows = await getModuleProgress(slug);
-    return json({ ok: true, module: slug, rows });
+    const quiz = Number(req.nextUrl.searchParams.get("quiz"));
+    if (!Number.isInteger(quiz) || quiz < 1 || quiz > 13) {
+      return errorJson("invalid_quiz", 400);
+    }
+    const section = req.nextUrl.searchParams.get("section") || undefined;
+    const rows = await getQuizProgress(quiz, section);
+    return json({ ok: true, quiz, rows });
   });
 }

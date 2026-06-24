@@ -1,46 +1,38 @@
 import { NextRequest, NextResponse } from "next/server";
 import { errorJson, guard } from "@/lib/http";
 import { readSession } from "@/lib/auth";
-import { resolveSession, getAttemptState, getStudentForCode } from "@/lib/attempt";
+import { loadSession, getAttemptState } from "@/lib/attempt";
 import { buildDownloadMarkdown, slugifyName } from "@/lib/download";
-import { assertNoInstructorFields } from "@/lib/strip";
-import type { ClientResponse } from "@/lib/types";
+import { assertNoNeverClient } from "@/lib/strip";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// GET /api/download — Markdown of the student's questions + their own answers.
-// NO correct answers anywhere (PRD §10).
+// GET /api/download — Markdown of every COMMITTED item: prompt, the student's
+// answer, the correct/model answer + explanation, and the AI evaluation. Built
+// from the same client-safe state (reveal), so the rubric can never leak.
 export async function GET(req: NextRequest) {
   return guard(async () => {
     const session = readSession(req);
     if (!session) return errorJson("unauthorized", 401);
 
-    const ctx = await resolveSession(session);
-    if (!ctx) return errorJson("unauthorized", 401);
+    const ctx = await loadSession(session.access_code_id);
+    if (!ctx) return errorJson("no_active_quiz", 409);
 
-    const state = await getAttemptState(ctx.attempt, ctx.module);
-    assertNoInstructorFields(state.questions);
-
-    const student = await getStudentForCode(session.access_code_id);
-    const name = student?.name ?? "Student";
-
-    const respByQ = new Map<string, ClientResponse>(
-      state.responses.map((r) => [r.question_id, r])
-    );
+    const state = await getAttemptState(ctx.attempt, ctx.module, ctx.login);
+    assertNoNeverClient(state);
 
     const md = buildDownloadMarkdown({
-      studentName: name,
+      studentName: ctx.login.name,
       moduleSlug: ctx.module.slug,
       moduleLabel: ctx.module.label,
+      quizNumber: ctx.module.quiz_number,
       dateISO: new Date().toISOString().slice(0, 10),
-      questions: state.questions,
-      responsesByQuestion: respByQ,
+      items: state.items,
     });
 
-    // Short suffix from the attempt id avoids same-name filename collisions.
     const suffix = ctx.attempt.id.slice(0, 4);
-    const filename = `${ctx.module.slug}-${slugifyName(name)}-${suffix}.md`;
+    const filename = `${ctx.module.slug}-${slugifyName(ctx.login.name)}-${suffix}.md`;
 
     return new NextResponse(md, {
       status: 200,

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import QuestionManager from "./QuestionManager";
+import CourseNav from "./CourseNav";
 import type { QuestionRow } from "@/lib/types";
 
 interface LiveInfo {
@@ -133,12 +134,15 @@ export default function AdminLive() {
   };
 
   const Brand = (
-    <div className="brandbar">
-      <div className="inner">
-        <span className="title">USC DSO 576 — Instructor Console</span>
-        <span className="sub">In-Class Work</span>
+    <>
+      <CourseNav current="inclass" />
+      <div className="brandbar">
+        <div className="inner">
+          <span className="title">USC DSO 576 — Instructor Console</span>
+          <span className="sub">In-Class Work</span>
+        </div>
       </div>
-    </div>
+    </>
   );
 
   if (authed === null) {

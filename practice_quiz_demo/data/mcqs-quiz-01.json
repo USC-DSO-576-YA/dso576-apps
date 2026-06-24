@@ -1,0 +1,452 @@
+[
+  {
+    "id": "MCQ-01",
+    "type": "mcq",
+    "topic_group": "mcq-predict-output",
+    "difficulty": 2,
+    "prompt": "What does this print?\n\n```python\nx = [1, 2, 3]\ny = x\ny.append(4)\nprint(len(x))\n```",
+    "choices": [
+      { "id": "a", "text": "3" },
+      { "id": "b", "text": "4" },
+      { "id": "c", "text": "TypeError" },
+      { "id": "d", "text": "1" }
+    ],
+    "correct_choice": "b",
+    "explanation": "`y = x` binds y to the same list object as x (it does not copy). Appending through y mutates the one shared list, so len(x) is 4."
+  },
+  {
+    "id": "MCQ-02",
+    "type": "mcq",
+    "topic_group": "mcq-predict-output",
+    "difficulty": 2,
+    "prompt": "What does this print?\n\n```python\nprint(2 ** 3 ** 2)\n```",
+    "choices": [
+      { "id": "a", "text": "64" },
+      { "id": "b", "text": "512" },
+      { "id": "c", "text": "512.0" },
+      { "id": "d", "text": "36" }
+    ],
+    "correct_choice": "b",
+    "explanation": "`**` is right-associative, so it evaluates as 2 ** (3 ** 2) = 2 ** 9 = 512. Integer base/exponent gives an int, not a float."
+  },
+  {
+    "id": "MCQ-03",
+    "type": "mcq",
+    "topic_group": "mcq-predict-output",
+    "difficulty": 2,
+    "prompt": "What does this print?\n\n```python\ns = \"python\"\nprint(s[1:4])\n```",
+    "choices": [
+      { "id": "a", "text": "\"pyt\"" },
+      { "id": "b", "text": "\"yth\"" },
+      { "id": "c", "text": "\"ytho\"" },
+      { "id": "d", "text": "\"yt\"" }
+    ],
+    "correct_choice": "b",
+    "explanation": "Slicing is start-inclusive, stop-exclusive: indices 1,2,3 -> 'y','t','h' -> 'yth'."
+  },
+  {
+    "id": "MCQ-04",
+    "type": "mcq",
+    "topic_group": "mcq-predict-output",
+    "difficulty": 2,
+    "prompt": "What does this print?\n\n```python\nprint(list(range(1, 10, 3)))\n```",
+    "choices": [
+      { "id": "a", "text": "[1, 4, 7]" },
+      { "id": "b", "text": "[1, 4, 7, 10]" },
+      { "id": "c", "text": "[1, 3, 6, 9]" },
+      { "id": "d", "text": "[1, 2, 3, 4, 5, 6, 7, 8, 9]" }
+    ],
+    "correct_choice": "a",
+    "explanation": "range(start=1, stop=10, step=3) yields 1, 4, 7 and stops before reaching/passing 10 (stop is exclusive)."
+  },
+  {
+    "id": "MCQ-05",
+    "type": "mcq",
+    "topic_group": "mcq-predict-output",
+    "difficulty": 2,
+    "prompt": "What does this print?\n\n```python\nd = {\"a\": 1, \"b\": 2}\nprint(d.get(\"c\", 0))\n```",
+    "choices": [
+      { "id": "a", "text": "None" },
+      { "id": "b", "text": "0" },
+      { "id": "c", "text": "KeyError" },
+      { "id": "d", "text": "\"c\"" }
+    ],
+    "correct_choice": "b",
+    "explanation": "`.get(key, default)` returns the default (0) when the key is absent instead of raising KeyError."
+  },
+  {
+    "id": "MCQ-06",
+    "type": "mcq",
+    "topic_group": "mcq-predict-output",
+    "difficulty": 2,
+    "prompt": "What does this print?\n\n```python\nprint(bool([]), bool([0]))\n```",
+    "choices": [
+      { "id": "a", "text": "False True" },
+      { "id": "b", "text": "True True" },
+      { "id": "c", "text": "False False" },
+      { "id": "d", "text": "None None" }
+    ],
+    "correct_choice": "a",
+    "explanation": "An empty list is falsy -> False. A non-empty list is truthy regardless of its contents, so [0] -> True (the element being 0 is irrelevant)."
+  },
+  {
+    "id": "MCQ-27",
+    "type": "mcq",
+    "topic_group": "mcq-predict-output",
+    "difficulty": 2,
+    "prompt": "What does this print?\n\n```python\nprint(10 == 10.0)\n```",
+    "choices": [
+      { "id": "a", "text": "True" },
+      { "id": "b", "text": "False" },
+      { "id": "c", "text": "TypeError" },
+      { "id": "d", "text": "\"10\"" }
+    ],
+    "correct_choice": "a",
+    "explanation": "Python compares numeric values across int and float, so 10 == 10.0 is True. (Identity `is` would differ, but `==` compares value.)"
+  },
+  {
+    "id": "MCQ-28",
+    "type": "mcq",
+    "topic_group": "mcq-predict-output",
+    "difficulty": 2,
+    "prompt": "What does this print?\n\n```python\nprint(len(\"hello\"), len([1, [2, 3]]))\n```",
+    "choices": [
+      { "id": "a", "text": "5 2" },
+      { "id": "b", "text": "5 3" },
+      { "id": "c", "text": "4 2" },
+      { "id": "d", "text": "5 [1, 2]" }
+    ],
+    "correct_choice": "a",
+    "explanation": "'hello' has 5 characters. The list has 2 top-level elements (the int 1 and the nested list); len counts top-level elements only, not nested ones."
+  },
+  {
+    "id": "MCQ-07",
+    "type": "mcq",
+    "topic_group": "mcq-predict-output",
+    "difficulty": 3,
+    "prompt": "What does this print?\n\n```python\na = [[0] * 2] * 3\na[0][0] = 1\nprint(a)\n```",
+    "choices": [
+      { "id": "a", "text": "[[1, 0], [0, 0], [0, 0]]" },
+      { "id": "b", "text": "[[1, 0], [1, 0], [1, 0]]" },
+      { "id": "c", "text": "[[1, 1], [0, 0], [0, 0]]" },
+      { "id": "d", "text": "TypeError" }
+    ],
+    "correct_choice": "b",
+    "explanation": "`[inner] * 3` stores three references to the SAME inner list, not three copies. Mutating a[0][0] changes the one shared inner list, so all three rows show it."
+  },
+  {
+    "id": "MCQ-08",
+    "type": "mcq",
+    "topic_group": "mcq-predict-output",
+    "difficulty": 3,
+    "prompt": "What does this print?\n\n```python\ndef f(x, lst=[]):\n    lst.append(x)\n    return lst\n\nprint(f(1), f(2))\n```",
+    "choices": [
+      { "id": "a", "text": "[1] [2]" },
+      { "id": "b", "text": "[1] [1, 2]" },
+      { "id": "c", "text": "[1, 2] [1, 2]" },
+      { "id": "d", "text": "[1, 2] [2]" }
+    ],
+    "correct_choice": "c",
+    "explanation": "The default list is created once and reused across calls, so f(1) then f(2) both mutate the same list to [1, 2]. Since print holds references to that one list object, both arguments display as [1, 2]."
+  },
+  {
+    "id": "MCQ-09",
+    "type": "mcq",
+    "topic_group": "mcq-predict-output",
+    "difficulty": 3,
+    "prompt": "What does this print?\n\n```python\nprint(sorted([3, 1, 2], reverse=True)[1])\n```",
+    "choices": [
+      { "id": "a", "text": "1" },
+      { "id": "b", "text": "2" },
+      { "id": "c", "text": "3" },
+      { "id": "d", "text": "[3, 2, 1]" }
+    ],
+    "correct_choice": "b",
+    "explanation": "sorted(..., reverse=True) gives [3, 2, 1]; index [1] is the second element, 2."
+  },
+  {
+    "id": "MCQ-10",
+    "type": "mcq",
+    "topic_group": "mcq-predict-output",
+    "difficulty": 3,
+    "prompt": "What does this print?\n\n```python\nd = {\"x\": 1}\nd[\"y\"] = d.get(\"x\", 0) + 10\nprint(d)\n```",
+    "choices": [
+      { "id": "a", "text": "{'x': 1, 'y': 11}" },
+      { "id": "b", "text": "{'x': 1, 'y': 10}" },
+      { "id": "c", "text": "{'x': 11, 'y': 11}" },
+      { "id": "d", "text": "{'x': 1}" }
+    ],
+    "correct_choice": "a",
+    "explanation": "d.get('x', 0) is 1, plus 10 is 11, assigned to the new key 'y'. Dicts preserve insertion order, so 'x' prints before 'y'."
+  },
+  {
+    "id": "MCQ-11",
+    "type": "mcq",
+    "topic_group": "mcq-predict-output",
+    "difficulty": 3,
+    "prompt": "What does this print?\n\n```python\nprint(list(zip([1, 2, 3], [\"a\", \"b\"])))\n```",
+    "choices": [
+      { "id": "a", "text": "[(1, 'a'), (2, 'b')]" },
+      { "id": "b", "text": "[(1, 'a'), (2, 'b'), (3, None)]" },
+      { "id": "c", "text": "[(1, 2, 3), ('a', 'b')]" },
+      { "id": "d", "text": "ValueError" }
+    ],
+    "correct_choice": "a",
+    "explanation": "zip stops at the shortest iterable, so the unmatched 3 is dropped (no None padding without itertools.zip_longest)."
+  },
+  {
+    "id": "MCQ-12",
+    "type": "mcq",
+    "topic_group": "mcq-predict-output",
+    "difficulty": 4,
+    "prompt": "What does this print?\n\n```python\nprint({k: v for v, k in enumerate(\"abc\")})\n```",
+    "choices": [
+      { "id": "a", "text": "{'a': 0, 'b': 1, 'c': 2}" },
+      { "id": "b", "text": "{0: 'a', 1: 'b', 2: 'c'}" },
+      { "id": "c", "text": "{'a': 1, 'b': 2, 'c': 3}" },
+      { "id": "d", "text": "SyntaxError" }
+    ],
+    "correct_choice": "a",
+    "explanation": "enumerate yields (index, char) pairs; unpacking `for v, k` makes v the index and k the char. The comprehension builds {char: index}, i.e. {'a':0,'b':1,'c':2}."
+  },
+  {
+    "id": "MCQ-13",
+    "type": "mcq",
+    "topic_group": "mcq-predict-output",
+    "difficulty": 4,
+    "prompt": "What does this print?\n\n```python\na = (1, 2, [3, 4])\na[2].append(5)\nprint(a)\n```",
+    "choices": [
+      { "id": "a", "text": "(1, 2, [3, 4, 5])" },
+      { "id": "b", "text": "TypeError: 'tuple' object does not support item assignment" },
+      { "id": "c", "text": "(1, 2, [3, 4])" },
+      { "id": "d", "text": "(1, 2, 3, 4, 5)" }
+    ],
+    "correct_choice": "a",
+    "explanation": "A tuple is immutable in its references, but it holds a reference to a mutable list. Calling .append mutates that list in place — no reassignment of a tuple slot occurs — so no error and the list grows."
+  },
+  {
+    "id": "MCQ-14",
+    "type": "mcq",
+    "topic_group": "mcq-debug",
+    "difficulty": 2,
+    "prompt": "This function should return the average of a list. What happens when it runs as shown?\n\n```python\ndef average(nums):\n    total = 0\n    for n in nums:\n        total += n\n    return total / len(nums)\n\nprint(average([]))\n```",
+    "choices": [
+      { "id": "a", "text": "It returns 0" },
+      { "id": "b", "text": "It returns None" },
+      { "id": "c", "text": "It raises ZeroDivisionError" },
+      { "id": "d", "text": "It returns 0.0" }
+    ],
+    "correct_choice": "c",
+    "explanation": "len([]) is 0, so total / len(nums) divides by zero -> ZeroDivisionError. A robust version must guard the empty-list case before dividing."
+  },
+  {
+    "id": "MCQ-15",
+    "type": "mcq",
+    "topic_group": "mcq-debug",
+    "difficulty": 2,
+    "prompt": "This is meant to sum the integers 1 through 4. What does it actually print, and why?\n\n```python\ntotal = 0\nfor i in range(1, 5):\n    total = i\nprint(total)\n```",
+    "choices": [
+      { "id": "a", "text": "10" },
+      { "id": "b", "text": "4 — each pass overwrites total instead of adding to it" },
+      { "id": "c", "text": "0" },
+      { "id": "d", "text": "15" }
+    ],
+    "correct_choice": "b",
+    "explanation": "`total = i` reassigns total each iteration rather than accumulating; the last value of i (4) wins. The fix is `total += i`, which would give 10."
+  },
+  {
+    "id": "MCQ-16",
+    "type": "mcq",
+    "topic_group": "mcq-debug",
+    "difficulty": 2,
+    "prompt": "What does this print, and what is the bug?\n\n```python\ndef is_even(n):\n    if n % 2 == 0:\n        return True\n\nprint(is_even(3))\n```",
+    "choices": [
+      { "id": "a", "text": "False" },
+      { "id": "b", "text": "None — the function has no return for the odd case" },
+      { "id": "c", "text": "0" },
+      { "id": "d", "text": "It raises an error" }
+    ],
+    "correct_choice": "b",
+    "explanation": "There is no else / explicit return for odd inputs, so the function falls off the end and implicitly returns None. It should `return n % 2 == 0`."
+  },
+  {
+    "id": "MCQ-17",
+    "type": "mcq",
+    "topic_group": "mcq-debug",
+    "difficulty": 2,
+    "prompt": "What happens when this runs?\n\n```python\nprices = {\"apple\": 1.0, \"banana\": 0.5}\nfor fruit in prices:\n    prices[fruit + \"s\"] = prices[fruit] * 2\nprint(prices)\n```",
+    "choices": [
+      { "id": "a", "text": "It prints the dict with four entries" },
+      { "id": "b", "text": "RuntimeError: dictionary changed size during iteration" },
+      { "id": "c", "text": "It prints the original two-entry dict" },
+      { "id": "d", "text": "KeyError" }
+    ],
+    "correct_choice": "b",
+    "explanation": "Adding keys to a dict while iterating over it changes its size mid-loop, which raises RuntimeError. Iterate over a snapshot (e.g. list(prices)) or build a new dict instead."
+  },
+  {
+    "id": "MCQ-18",
+    "type": "mcq",
+    "topic_group": "mcq-debug",
+    "difficulty": 2,
+    "prompt": "What happens when this runs?\n\n```python\ns = \"Hello\"\ns[0] = \"J\"\nprint(s)\n```",
+    "choices": [
+      { "id": "a", "text": "It prints \"Jello\"" },
+      { "id": "b", "text": "TypeError: 'str' object does not support item assignment" },
+      { "id": "c", "text": "It prints \"Hello\"" },
+      { "id": "d", "text": "IndexError" }
+    ],
+    "correct_choice": "b",
+    "explanation": "Strings are immutable, so item assignment raises TypeError. You must build a new string, e.g. 'J' + s[1:]."
+  },
+  {
+    "id": "MCQ-19",
+    "type": "mcq",
+    "topic_group": "mcq-debug",
+    "difficulty": 2,
+    "prompt": "This is meant to remove every even number. What does it print, and why?\n\n```python\nnums = [1, 2, 2, 3]\nfor n in nums:\n    if n % 2 == 0:\n        nums.remove(n)\nprint(nums)\n```",
+    "choices": [
+      { "id": "a", "text": "[1, 3]" },
+      { "id": "b", "text": "[1, 2, 3] — a 2 survives because removal shifts indices during iteration" },
+      { "id": "c", "text": "[1, 2, 2, 3]" },
+      { "id": "d", "text": "It raises an error" }
+    ],
+    "correct_choice": "b",
+    "explanation": "Removing items while iterating shifts later elements left, so the loop skips the element that moves into the just-vacated index. One 2 is skipped. Iterate over a copy or build a filtered list instead."
+  },
+  {
+    "id": "MCQ-29",
+    "type": "mcq",
+    "topic_group": "mcq-debug",
+    "difficulty": 2,
+    "prompt": "What happens when this runs?\n\n```python\ndef greet(name):\n    print(\"Hi \" + name)\n\ngreet(\"Sam\", \"Lee\")\n```",
+    "choices": [
+      { "id": "a", "text": "It prints \"Hi Sam\"" },
+      { "id": "b", "text": "It prints \"Hi SamLee\"" },
+      { "id": "c", "text": "TypeError: greet() takes 1 positional argument but 2 were given" },
+      { "id": "d", "text": "It prints \"Hi Sam Lee\"" }
+    ],
+    "correct_choice": "c",
+    "explanation": "greet is defined with one parameter but called with two positional arguments, which raises a TypeError before the body runs."
+  },
+  {
+    "id": "MCQ-30",
+    "type": "mcq",
+    "topic_group": "mcq-debug",
+    "difficulty": 2,
+    "prompt": "What happens when this runs?\n\n```python\nx = 5\ndef inc():\n    x = x + 1\n    return x\n\nprint(inc())\n```",
+    "choices": [
+      { "id": "a", "text": "It prints 6" },
+      { "id": "b", "text": "It prints 5" },
+      { "id": "c", "text": "UnboundLocalError: local variable 'x' referenced before assignment" },
+      { "id": "d", "text": "It prints 1" }
+    ],
+    "correct_choice": "c",
+    "explanation": "Assigning to x inside inc makes x a local variable for the whole function, so `x + 1` reads the local x before it is assigned -> UnboundLocalError. Use a parameter or `global`/`nonlocal` as appropriate."
+  },
+  {
+    "id": "MCQ-20",
+    "type": "mcq",
+    "topic_group": "mcq-debug",
+    "difficulty": 3,
+    "prompt": "What is the value of `a` after this runs?\n\n```python\nimport numpy as np\na = np.array([1, 2, 3])\nb = a\nb += 1\nprint(a)\n```",
+    "choices": [
+      { "id": "a", "text": "[1 2 3]" },
+      { "id": "b", "text": "[2 3 4] — b is the same array object, and += mutates it in place" },
+      { "id": "c", "text": "It raises an error" },
+      { "id": "d", "text": "[2 3 4] but a stays [1 2 3]" }
+    ],
+    "correct_choice": "b",
+    "explanation": "`b = a` does not copy; b refers to the same ndarray. `b += 1` is an in-place operation on that array, so a sees the change too. Use a = a + 1 or a.copy() to avoid aliasing."
+  },
+  {
+    "id": "MCQ-21",
+    "type": "mcq",
+    "topic_group": "mcq-debug",
+    "difficulty": 3,
+    "prompt": "What does `df[\"a\"].tolist()` print, and why?\n\n```python\nimport pandas as pd\ndf = pd.DataFrame({\"a\": [1, 2, 3]})\nsub = df[df[\"a\"] > 1]\nsub[\"a\"] = 0\nprint(df[\"a\"].tolist())\n```",
+    "choices": [
+      { "id": "a", "text": "[0, 0, 0]" },
+      { "id": "b", "text": "[1, 0, 0]" },
+      { "id": "c", "text": "[1, 2, 3] — sub is a separate copy, so df is unchanged" },
+      { "id": "d", "text": "It raises an error" }
+    ],
+    "correct_choice": "c",
+    "explanation": "Boolean filtering returns a new DataFrame (a copy). Assigning into sub modifies that copy (and triggers a SettingWithCopyWarning); df is untouched. To edit df in place, use df.loc[df['a'] > 1, 'a'] = 0."
+  },
+  {
+    "id": "MCQ-22",
+    "type": "mcq",
+    "topic_group": "mcq-debug",
+    "difficulty": 3,
+    "prompt": "What does the final print show, and what is the bug?\n\n```python\ndef add_item(item, basket=[]):\n    basket.append(item)\n    return basket\n\nadd_item(\"a\")\nprint(add_item(\"b\"))\n```",
+    "choices": [
+      { "id": "a", "text": "['b']" },
+      { "id": "b", "text": "['a', 'b'] — the default list persists across calls" },
+      { "id": "c", "text": "['a']" },
+      { "id": "d", "text": "It raises an error" }
+    ],
+    "correct_choice": "b",
+    "explanation": "A mutable default argument is created once at definition time and shared between calls, so the first call's 'a' is still present. Use basket=None and create a new list inside the function."
+  },
+  {
+    "id": "MCQ-23",
+    "type": "mcq",
+    "topic_group": "mcq-debug",
+    "difficulty": 3,
+    "prompt": "What does this print, and why might it surprise you?\n\n```python\nprint(0.1 + 0.2 == 0.3)\n```",
+    "choices": [
+      { "id": "a", "text": "True" },
+      { "id": "b", "text": "False — binary floating-point rounding makes 0.1 + 0.2 slightly off 0.3" },
+      { "id": "c", "text": "It raises an error" },
+      { "id": "d", "text": "None" }
+    ],
+    "correct_choice": "b",
+    "explanation": "0.1, 0.2, and 0.3 are not exactly representable in binary float; 0.1 + 0.2 is 0.30000000000000004, so the exact == comparison is False. Compare with math.isclose or a tolerance."
+  },
+  {
+    "id": "MCQ-24",
+    "type": "mcq",
+    "topic_group": "mcq-debug",
+    "difficulty": 3,
+    "prompt": "This is meant to total values per key. What happens when it runs?\n\n```python\ndata = [(\"a\", 1), (\"b\", 2), (\"a\", 3)]\nresult = {}\nfor k, v in data:\n    result[k] += v\nprint(result)\n```",
+    "choices": [
+      { "id": "a", "text": "{'a': 4, 'b': 2}" },
+      { "id": "b", "text": "KeyError — result[k] is read before the key exists" },
+      { "id": "c", "text": "{'a': 1, 'b': 2}" },
+      { "id": "d", "text": "{'a': 3, 'b': 2}" }
+    ],
+    "correct_choice": "b",
+    "explanation": "`result[k] += v` expands to result[k] = result[k] + v, which reads result[k] first; on the first occurrence the key is missing -> KeyError. Use result.get(k, 0) + v or collections.defaultdict(int)."
+  },
+  {
+    "id": "MCQ-25",
+    "type": "mcq",
+    "topic_group": "mcq-debug",
+    "difficulty": 4,
+    "prompt": "What does this print, and why?\n\n```python\nfuncs = [lambda: i for i in range(3)]\nprint([f() for f in funcs])\n```",
+    "choices": [
+      { "id": "a", "text": "[0, 1, 2]" },
+      { "id": "b", "text": "[2, 2, 2] — each lambda captures the variable i, not its value, and i ends at 2" },
+      { "id": "c", "text": "[3, 3, 3]" },
+      { "id": "d", "text": "It raises an error" }
+    ],
+    "correct_choice": "b",
+    "explanation": "Closures capture the variable by reference (late binding), not its value at creation. By the time the lambdas are called, the loop has finished and i is 2, so all three return 2. Bind per-iteration with a default arg: lambda i=i: i."
+  },
+  {
+    "id": "MCQ-26",
+    "type": "mcq",
+    "topic_group": "mcq-debug",
+    "difficulty": 4,
+    "prompt": "What does this print, and why?\n\n```python\nimport numpy as np\na = np.array([1, 2, 3])\na[0] = 3.9\nprint(a[0])\n```",
+    "choices": [
+      { "id": "a", "text": "3.9" },
+      { "id": "b", "text": "3 — the array's int dtype truncates the assigned float" },
+      { "id": "c", "text": "4" },
+      { "id": "d", "text": "It raises an error" }
+    ],
+    "correct_choice": "b",
+    "explanation": "np.array([1, 2, 3]) infers an integer dtype. Assigning 3.9 casts it to that dtype, truncating toward zero to 3 (no rounding, no error). Create the array with dtype=float to keep decimals."
+  }
+]

@@ -1,8 +1,7 @@
-import type { ClientResponse } from "./types";
-import type { QuestionType } from "./types";
+import type { DraftAnswer, QuestionType } from "./types";
 
 // The single definition of "answered" used EVERYWHERE (progress indicator,
-// submit gate, admin completion, grading parity). PRD §5:
+// commit gate, admin completion). v2:
 //   short_answer -> trim(answer_text).length >= 1
 //   mcq          -> a selected_choice is present
 //
@@ -22,10 +21,10 @@ export function isAnswered(
   return typeof resp.answer_text === "string" && resp.answer_text.trim().length >= 1;
 }
 
-/** Count answered graded questions given the question types and responses. */
+/** Count answered questions given the question types and draft answers. */
 export function countAnswered(
   graded: { question_id: string; type: QuestionType }[],
-  responsesByQuestion: Map<string, ClientResponse>
+  responsesByQuestion: Map<string, DraftAnswer>
 ): number {
   let n = 0;
   for (const q of graded) {

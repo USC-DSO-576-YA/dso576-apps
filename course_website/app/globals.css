@@ -1016,3 +1016,45 @@ footer.site-footer .container {
     scroll-behavior: auto !important;
   }
 }
+
+/* --- Shared cross-app navigation bar ------------------------------------ */
+.course-nav {
+  background: var(--cardinal, #990000);
+  color: #fff;
+  border-bottom: 4px solid var(--gold, #ffcc00);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 20px;
+}
+.course-nav .brand {
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  font-size: 1.02rem;
+  white-space: nowrap;
+}
+.course-nav .links {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.course-nav a,
+.course-nav .current {
+  color: #fff;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 0.92rem;
+  padding: 2px 0;
+}
+.course-nav a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.course-nav .current {
+  color: var(--gold, #ffcc00);
+  border-bottom: 2px solid var(--gold, #ffcc00);
+  cursor: default;
+}
+@media (max-width: 560px) {
+  .course-nav { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .course-nav .links { gap: 14px; }
+}

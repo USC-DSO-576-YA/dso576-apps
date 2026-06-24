@@ -1,14 +1,16 @@
-// Shared domain types. Instructor-only fields are intentionally NOT part of any
-// client-bound type (see strip.ts and the ClientQuestion type below).
+// Shared domain types (v2). Reveal-only and never-client fields are NOT part of
+// the pre-commit ClientQuestion type; they appear only inside ItemReveal, which
+// the server attaches once an item is committed (see strip.ts).
 
 export type QuestionType = "short_answer" | "mcq";
+export type Verdict = "correct" | "partial" | "incorrect";
 
 export interface Choice {
   id: string;
   text: string;
 }
 
-/** A blueprint slot (PRD §7). The blueprint array IS the graded quiz. */
+/** A blueprint slot. The blueprint array IS the graded "homework" set. */
 export interface BlueprintSlot {
   slot: number;
   type: QuestionType;
@@ -16,7 +18,7 @@ export interface BlueprintSlot {
   difficulty: number;
 }
 
-/** Full question row as stored in Postgres (includes instructor-only fields). */
+/** Full question row as stored in Postgres (includes reveal-only + rubric). */
 export interface QuestionRow {
   id: string;
   module_id: string;
@@ -24,14 +26,17 @@ export interface QuestionRow {
   prompt: string;
   source: string;
   choices: Choice[] | null;
-  // instructor-only — keep in sync with INSTRUCTOR_ONLY_FIELDS in strip.ts
-  correct_choice: string | null; // instructor-only
-  explanation: string | null; // instructor-only
-  ideal_answer: string | null; // instructor-only
-  rubric: string | null; // instructor-only
+  // reveal-only — shown ONLY after the item is committed (see strip.ts):
+  correct_choice: string | null;
+  explanation: string | null;
+  choice_explanations: Record<string, string> | null;
+  ideal_answer: string | null;
+  // NEVER sent to the client at all:
+  rubric: string | null;
   topic: string | null;
   topic_group: string;
   difficulty: number;
+  inputs: string | null;
 }
 
 /** Minimal question metadata needed to run stratified selection. */
@@ -42,34 +47,66 @@ export interface QuestionMeta {
   difficulty: number;
 }
 
-/** What a student is allowed to see: NO keys, NO rubric, NO ideal answer. */
+/** What a student may see BEFORE committing: NO keys, NO rubric, NO ideal answer. */
 export interface ClientQuestion {
   id: string;
   type: QuestionType;
   prompt: string;
   choices: Choice[] | null; // MCQ options (no correct flag)
-  slot_index: number | null;
   order_index: number;
-  is_practice: boolean;
+  is_homework: boolean; // order_index < required_count
   // True for R2 short-answer coding problems (topic_group "python-coding"): the
-  // UI shows a Python code editor instead of a plain textarea. Derived
-  // server-side; not instructor-only.
+  // UI shows a Python code editor instead of a plain textarea. Derived server-side.
   is_coding: boolean;
-  // Copyable input data (tables / dicts / lists) for coding questions, as raw
-  // Markdown. Null for non-coding questions. NOT instructor-only.
+  // Copyable input data for coding questions, as raw Markdown. Null otherwise.
   inputs_md: string | null;
 }
 
-export interface ClientResponse {
-  question_id: string;
-  answer_text: string | null;
-  selected_choice: string | null;
+/** Short-answer AI evaluation lifecycle, surfaced to the client. */
+export type EvalStatus = "none" | "pending" | "done" | "failed";
+
+/** What the server attaches to a COMMITTED item (the reveal). */
+export interface ItemReveal {
+  is_correct: boolean | null; // MCQ
+  verdict: Verdict | null; // short_answer
+  correct_choice: string | null; // MCQ
+  explanation: string | null; // MCQ
+  choice_explanations: Record<string, string> | null; // MCQ
+  ideal_answer: string | null; // short_answer model answer
+  ai_evaluation: { verdict?: string; feedback_markdown?: string } | null;
+  eval_status: EvalStatus;
 }
 
-export interface ModuleTiming {
+/** One question + the student's draft/committed state, as sent to the client. */
+export interface ClientItem {
+  question: ClientQuestion;
+  answer_text: string | null;
+  selected_choice: string | null;
+  is_committed: boolean;
+  reveal: ItemReveal | null; // present iff is_committed
+}
+
+export interface ClientModule {
   slug: string;
   label: string;
+  description: string | null;
+  quiz_number: number;
   required_count: number;
-  open_at: string | null;
-  due_at: string | null;
+}
+
+/** Full client-safe state for an attempt (GET /api/attempt). */
+export interface AttemptState {
+  student_name: string;
+  section_id: string | null;
+  module: ClientModule;
+  items: ClientItem[];
+  homework_committed: number; // committed among the first required_count
+  pool_committed: number; // committed across the whole pool
+  pool_size: number;
+}
+
+/** Minimal answer shape used by answered.ts and autosave. */
+export interface DraftAnswer {
+  answer_text?: string | null;
+  selected_choice?: string | null;
 }

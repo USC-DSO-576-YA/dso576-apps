@@ -1,43 +1,34 @@
 import { getServiceClient } from "./supabase";
-import { selectQuestions, randomPermutation } from "./selection";
-import { toClientQuestion } from "./strip";
-import { isAnswered } from "./answered";
+import { buildPoolOrder } from "./selection";
+import { toClientQuestion, buildReveal, type CommittedItemFields } from "./strip";
+import { generateCode } from "./codes";
+import { answerHash, gradeShortAnswer } from "./llm";
 import type {
-  BlueprintSlot,
-  ClientQuestion,
-  ClientResponse,
+  AttemptState,
+  ClientItem,
+  ClientModule,
+  ItemReveal,
   QuestionMeta,
-  ModuleTiming,
+  Verdict,
 } from "./types";
 
-// DB-bound orchestration: code validation, attempt creation + persisted
-// stratified selection, state assembly, response upsert, submit, practice-more.
-// A "module" is one content unit, identified by its `slug` (the data file prefix
-// and the ?module=<slug> URL value). All reads list only client-safe columns;
-// instructor-only fields never appear in any select used by a student-facing route.
-
-const MODULE_COLUMNS = "id, slug, label, blueprint, required_count, open_at, due_at";
+// DB-bound orchestration for v2: code login (section/pin aware), attempt creation
+// with the FULL pool persisted, per-question draft autosave, commit -> reveal, and
+// async short-answer AI evaluation. All student-facing reads list only the columns
+// they need; `rubric` is never selected by any student route.
 
 export interface ModuleRow {
   id: string;
   slug: string;
+  quiz_number: number;
   label: string;
-  blueprint: BlueprintSlot[];
+  description: string | null;
+  blueprint: { slot: number; type: "mcq" | "short_answer"; topic_group: string; difficulty: number }[];
   required_count: number;
-  open_at: string | null;
-  due_at: string | null;
 }
 
-export async function getModuleBySlug(slug: string): Promise<ModuleRow | null> {
-  const db = getServiceClient();
-  const { data, error } = await db
-    .from("modules")
-    .select(MODULE_COLUMNS)
-    .eq("slug", slug)
-    .maybeSingle();
-  if (error) throw error;
-  return (data as ModuleRow) ?? null;
-}
+const MODULE_COLUMNS =
+  "id, slug, quiz_number, label, description, blueprint, required_count";
 
 export async function getModuleById(moduleId: string): Promise<ModuleRow | null> {
   const db = getServiceClient();
@@ -50,343 +41,354 @@ export async function getModuleById(moduleId: string): Promise<ModuleRow | null>
   return (data as ModuleRow) ?? null;
 }
 
-export function isBeforeOpen(mod: ModuleRow, now = new Date()): boolean {
-  return !!mod.open_at && now < new Date(mod.open_at);
+export function toClientModule(mod: ModuleRow): ClientModule {
+  return {
+    slug: mod.slug,
+    label: mod.label,
+    description: mod.description,
+    quiz_number: mod.quiz_number,
+    required_count: mod.required_count,
+  };
 }
 
-export function isAfterDue(mod: ModuleRow, now = new Date()): boolean {
-  return !!mod.due_at && now > new Date(mod.due_at);
+// ---------------------------------------------------------------------------
+// Login: resolve student + section + active quiz (debug pin wins via coalesce).
+// ---------------------------------------------------------------------------
+export interface LoginResult {
+  access_code_id: string;
+  student_id: string;
+  name: string;
+  section_id: string | null;
+  active_module_id: string | null;
 }
 
-export interface CodeValidation {
-  ok: boolean;
-  reason?: "invalid_code" | "wrong_module";
-  access_code_id?: string;
+interface LoginJoinRow {
+  id: string;
+  students: {
+    id: string;
+    name: string;
+    section_id: string | null;
+    pinned_module_id: string | null;
+    sections: { current_module_id: string | null } | null;
+  } | null;
 }
 
-/** Validate a code against a specific module. */
-export async function validateCode(
-  moduleId: string,
+/** Run the single login query for a code. Returns null for an unknown code. */
+export async function resolveStudentByCode(
   code: string
-): Promise<CodeValidation> {
+): Promise<LoginResult | null> {
   const db = getServiceClient();
   const trimmed = code.trim().toUpperCase();
-  if (!trimmed) return { ok: false, reason: "invalid_code" };
+  if (!trimmed) return null;
 
   const { data, error } = await db
     .from("access_codes")
-    .select("id, module_id")
+    .select(
+      "id, students(id, name, section_id, pinned_module_id, sections(current_module_id))"
+    )
     .eq("code", trimmed)
     .maybeSingle();
   if (error) throw error;
-  if (!data) return { ok: false, reason: "invalid_code" };
-  if (data.module_id !== moduleId) return { ok: false, reason: "wrong_module" };
-  return { ok: true, access_code_id: data.id as string };
+  const row = data as unknown as LoginJoinRow | null;
+  if (!row || !row.students) return null;
+  const s = row.students;
+  const activeModuleId = s.pinned_module_id ?? s.sections?.current_module_id ?? null;
+  return {
+    access_code_id: row.id,
+    student_id: s.id,
+    name: s.name,
+    section_id: s.section_id,
+    active_module_id: activeModuleId,
+  };
 }
 
-export interface AttemptRow {
-  id: string;
-  access_code_id: string;
-  is_submitted: boolean;
-  submitted_at: string | null;
-}
-
-/** Resolve {attempt, module} from a verified session payload, or null. */
-export async function resolveSession(session: {
-  access_code_id: string;
-  module_id: string;
-}): Promise<{ attempt: AttemptRow; module: ModuleRow } | null> {
-  const mod = await getModuleById(session.module_id);
-  if (!mod) return null;
-  const attempt = await getAttemptByCode(session.access_code_id);
-  if (!attempt) return null;
-  return { attempt, module: mod };
-}
-
-/** Student name + email for the access code on a session (for download/header). */
-export async function getStudentForCode(
+/** Resolve the active module for an already-known student (used per request). */
+export async function getActiveModuleForCode(
   accessCodeId: string
-): Promise<{ name: string; email: string } | null> {
+): Promise<{ login: LoginResult; module: ModuleRow } | null> {
   const db = getServiceClient();
   const { data, error } = await db
     .from("access_codes")
-    .select("students(name, email)")
+    .select(
+      "id, students(id, name, section_id, pinned_module_id, sections(current_module_id))"
+    )
     .eq("id", accessCodeId)
     .maybeSingle();
   if (error) throw error;
-  const s = (data as unknown as { students: { name: string; email: string } | null } | null)?.students;
-  if (!s) return null;
-  return { name: s.name, email: s.email };
+  const row = data as unknown as LoginJoinRow | null;
+  if (!row || !row.students) return null;
+  const s = row.students;
+  const activeModuleId = s.pinned_module_id ?? s.sections?.current_module_id ?? null;
+  if (!activeModuleId) return null;
+  const module = await getModuleById(activeModuleId);
+  if (!module) return null;
+  return {
+    login: {
+      access_code_id: row.id,
+      student_id: s.id,
+      name: s.name,
+      section_id: s.section_id,
+      active_module_id: activeModuleId,
+    },
+    module,
+  };
 }
 
-async function getAttemptByCode(accessCodeId: string): Promise<AttemptRow | null> {
+/**
+ * Resolve a request's full context from the session's access code: the student,
+ * their CURRENT active module (so a mid-session section flip is picked up), and a
+ * ready attempt for it. Returns null if the code/section no longer yields a quiz.
+ */
+export async function loadSession(
+  accessCodeId: string
+): Promise<{ login: LoginResult; module: ModuleRow; attempt: AttemptRow } | null> {
+  const ctx = await getActiveModuleForCode(accessCodeId);
+  if (!ctx) return null;
+  const attempt = await ensureAttempt(ctx.login.student_id, ctx.module);
+  return { login: ctx.login, module: ctx.module, attempt };
+}
+
+/** Mint (or return the existing) single personal code for a student. */
+export async function ensurePersonalCode(studentId: string): Promise<string> {
+  const db = getServiceClient();
+  const { data: existing } = await db
+    .from("access_codes")
+    .select("code")
+    .eq("student_id", studentId)
+    .maybeSingle();
+  if (existing) return existing.code as string;
+
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const code = generateCode();
+    const { error } = await db
+      .from("access_codes")
+      .insert({ student_id: studentId, code });
+    if (!error) return code;
+    if (!`${error.message}`.toLowerCase().includes("duplicate")) {
+      // A concurrent insert may have created this student's code; re-read.
+      const { data: now } = await db
+        .from("access_codes")
+        .select("code")
+        .eq("student_id", studentId)
+        .maybeSingle();
+      if (now) return now.code as string;
+      throw error;
+    }
+  }
+  throw new Error("could not mint a unique code after retries");
+}
+
+// ---------------------------------------------------------------------------
+// Attempts + the persisted full pool.
+// ---------------------------------------------------------------------------
+export interface AttemptRow {
+  id: string;
+  student_id: string;
+  module_id: string;
+}
+
+async function getAttempt(
+  studentId: string,
+  moduleId: string
+): Promise<AttemptRow | null> {
   const db = getServiceClient();
   const { data, error } = await db
     .from("attempts")
-    .select("id, access_code_id, is_submitted, submitted_at")
-    .eq("access_code_id", accessCodeId)
+    .select("id, student_id, module_id")
+    .eq("student_id", studentId)
+    .eq("module_id", moduleId)
     .maybeSingle();
   if (error) throw error;
   return (data as AttemptRow) ?? null;
 }
 
 /**
- * Ensure an attempt exists for this access code, running the stratified
- * selection ONCE on first creation and persisting it to attempt_questions
- * (which is the source of stability on every later reload).
+ * Ensure an attempt exists, persisting the FULL ordered pool (homework-first)
+ * to attempt_items exactly once. Reloads are stable because the order is stored.
  */
 export async function ensureAttempt(
-  accessCodeId: string,
+  studentId: string,
   mod: ModuleRow
 ): Promise<AttemptRow> {
   const db = getServiceClient();
-
-  let attempt = await getAttemptByCode(accessCodeId);
+  let attempt = await getAttempt(studentId, mod.id);
   if (!attempt) {
-    // Insert; if a concurrent request beat us, the unique constraint will fire
-    // and we fall back to re-reading the existing row.
     const { data, error } = await db
       .from("attempts")
-      .insert({ access_code_id: accessCodeId })
-      .select("id, access_code_id, is_submitted, submitted_at")
+      .insert({ student_id: studentId, module_id: mod.id })
+      .select("id, student_id, module_id")
       .maybeSingle();
     if (error) {
-      attempt = await getAttemptByCode(accessCodeId);
+      attempt = await getAttempt(studentId, mod.id);
       if (!attempt) throw error;
     } else {
       attempt = data as AttemptRow;
     }
   }
 
-  // Persist the graded set if not already present.
   const { count, error: cErr } = await db
-    .from("attempt_questions")
+    .from("attempt_items")
     .select("id", { count: "exact", head: true })
     .eq("attempt_id", attempt.id);
   if (cErr) throw cErr;
-
-  if ((count ?? 0) === 0) {
-    await persistSelection(attempt.id, mod);
-  }
+  if ((count ?? 0) === 0) await persistPool(attempt.id, mod);
 
   return attempt;
 }
 
-async function persistSelection(attemptId: string, mod: ModuleRow): Promise<void> {
+async function persistPool(attemptId: string, mod: ModuleRow): Promise<void> {
   const db = getServiceClient();
-
   const { data: pool, error } = await db
     .from("questions")
     .select("id, type, topic_group, difficulty")
     .eq("module_id", mod.id);
   if (error) throw error;
 
-  const picks = selectQuestions(
+  const ordered = buildPoolOrder(
     mod.blueprint,
     (pool ?? []) as QuestionMeta[],
     Math.random,
     (msg) => console.warn(`[selection] ${msg}`)
   );
-
-  // Display order: group by category — MCQ first, then R1 short-answer (no
-  // coding), then R2 coding problems last — randomized WITHIN each group.
-  const metaById = new Map((pool ?? []).map((q) => [q.id, q as QuestionMeta]));
-  const categoryRank = (questionId: string): number => {
-    const m = metaById.get(questionId);
-    if (!m || m.type === "mcq") return 0;
-    return m.topic_group === "python-coding" ? 2 : 1;
-  };
-  // Shuffle first (within-group variety), then stable-sort by category rank.
-  const ordered = randomPermutation(picks).sort(
-    (a, b) => categoryRank(a.question_id) - categoryRank(b.question_id)
-  );
-  const rows = ordered.map((p, i) => ({
+  const rows = ordered.map((o) => ({
     attempt_id: attemptId,
-    question_id: p.question_id,
-    slot_index: p.slot_index,
-    order_index: i,
-    is_practice: false,
+    question_id: o.question_id,
+    order_index: o.order_index,
   }));
 
-  const { error: insErr } = await db
-    .from("attempt_questions")
-    .insert(rows);
+  const { error: insErr } = await db.from("attempt_items").insert(rows);
   if (insErr) {
-    // A concurrent selection (or the partial-unique index on slot_index) may
-    // have already persisted the graded set; treat duplicate-key as benign.
+    // A concurrent persist may have already filled the pool; treat dup as benign.
     if (`${insErr.message}`.toLowerCase().includes("duplicate")) return;
     throw insErr;
   }
-
-  // Integrity guard (PRD §7): the graded set must have exactly required_count
-  // rows. If a concurrent insert left a partial/over-filled set, log loudly so
-  // it can be investigated — getAttemptState still gates submit on distinct
-  // slots, so a partial set simply can't be submitted.
-  const { count: gradedCount, error: gcErr } = await db
-    .from("attempt_questions")
-    .select("id", { count: "exact", head: true })
-    .eq("attempt_id", attemptId)
-    .eq("is_practice", false);
-  if (gcErr) throw gcErr;
-  if ((gradedCount ?? 0) !== mod.required_count) {
-    console.error(
-      `[selection] graded-set integrity: attempt ${attemptId} has ` +
-        `${gradedCount ?? 0} graded rows, expected ${mod.required_count}`
-    );
-  }
 }
 
-export interface AttemptState {
-  is_submitted: boolean;
-  questions: ClientQuestion[]; // client-safe, ordered by order_index
-  responses: ClientResponse[];
-  answered: number;
-  required_count: number;
-  module: ModuleTiming;
-}
+// Question columns a COMMITTED item may reveal — note: NO rubric.
+const QUESTION_REVEAL_COLUMNS =
+  "id, type, prompt, choices, topic_group, inputs, correct_choice, explanation, choice_explanations, ideal_answer";
 
-interface AQJoinRow {
-  slot_index: number | null;
+interface ItemJoinRow {
+  question_id: string;
   order_index: number;
-  is_practice: boolean;
+  answer_text: string | null;
+  selected_choice: string | null;
+  is_committed: boolean;
+  is_correct: boolean | null;
+  verdict: Verdict | null;
+  ai_evaluation: CommittedItemFields["ai_evaluation"];
+  ai_evaluated_at: string | null;
   questions: {
     id: string;
-    type: "short_answer" | "mcq";
+    type: "mcq" | "short_answer";
     prompt: string;
     choices: { id: string; text: string }[] | null;
     topic_group: string;
     inputs: string | null;
+    correct_choice: string | null;
+    explanation: string | null;
+    choice_explanations: Record<string, string> | null;
+    ideal_answer: string | null;
   } | null;
 }
 
-/** Assemble the full client-safe state for an attempt. */
+/** Assemble the full client-safe state for an attempt (GET /api/attempt). */
 export async function getAttemptState(
   attempt: AttemptRow,
-  mod: ModuleRow
+  mod: ModuleRow,
+  login: { name: string; section_id: string | null }
 ): Promise<AttemptState> {
   const db = getServiceClient();
-
-  const { data: aq, error: aqErr } = await db
-    .from("attempt_questions")
+  const { data, error } = await db
+    .from("attempt_items")
     .select(
-      "slot_index, order_index, is_practice, questions(id, type, prompt, choices, topic_group, inputs)"
+      `question_id, order_index, answer_text, selected_choice, is_committed, is_correct, verdict, ai_evaluation, ai_evaluated_at, questions(${QUESTION_REVEAL_COLUMNS})`
     )
     .eq("attempt_id", attempt.id)
-    .order("order_index", { ascending: true })
-    .order("id", { ascending: true });
-  if (aqErr) throw aqErr;
+    .order("order_index", { ascending: true });
+  if (error) throw error;
 
-  const rows = (aq ?? []) as unknown as AQJoinRow[];
-  const questions: ClientQuestion[] = rows.map((r) => {
+  const rows = (data ?? []) as unknown as ItemJoinRow[];
+  const items: ClientItem[] = rows.map((r) => {
     if (!r.questions) {
-      throw new Error(
-        `attempt_questions row for attempt ${attempt.id} has no joined question`
-      );
+      throw new Error(`attempt_item for attempt ${attempt.id} has no joined question`);
     }
-    return toClientQuestion(r.questions, {
-      slot_index: r.slot_index,
-      order_index: r.order_index,
-      is_practice: r.is_practice,
-    });
+    const isHomework = r.order_index < mod.required_count;
+    const reveal: ItemReveal | null = r.is_committed
+      ? buildReveal(r.questions, {
+          selected_choice: r.selected_choice,
+          is_correct: r.is_correct,
+          verdict: r.verdict,
+          ai_evaluation: r.ai_evaluation,
+          ai_evaluated_at: r.ai_evaluated_at,
+        })
+      : null;
+    return {
+      question: toClientQuestion(r.questions, {
+        order_index: r.order_index,
+        is_homework: isHomework,
+      }),
+      answer_text: r.answer_text,
+      selected_choice: r.selected_choice,
+      is_committed: r.is_committed,
+      reveal,
+    };
   });
 
-  const { data: resp, error: rErr } = await db
-    .from("responses")
-    .select("question_id, answer_text, selected_choice")
-    .eq("attempt_id", attempt.id);
-  if (rErr) throw rErr;
-
-  const responses = (resp ?? []) as ClientResponse[];
-  const respByQ = new Map(responses.map((r) => [r.question_id, r]));
-
-  const graded = questions.filter((q) => !q.is_practice);
-  // Count distinct ANSWERED graded slots (not just answered rows): the submit
-  // gate is "every blueprint slot answered", so we key on slot_index. With the
-  // partial-unique index on (attempt_id, slot_index) each slot has at most one
-  // row, but counting distinct slots is robust even if that ever fails.
-  const answeredSlots = new Set<number>();
-  for (const q of graded) {
-    if (q.slot_index != null && isAnswered(q.type, respByQ.get(q.id))) {
-      answeredSlots.add(q.slot_index);
-    }
-  }
-  const answered = answeredSlots.size;
+  const homeworkCommitted = rows.filter(
+    (r) => r.order_index < mod.required_count && r.is_committed
+  ).length;
+  const poolCommitted = rows.filter((r) => r.is_committed).length;
 
   return {
-    is_submitted: attempt.is_submitted,
-    questions,
-    responses,
-    answered,
-    required_count: mod.required_count,
-    module: {
-      slug: mod.slug,
-      label: mod.label,
-      required_count: mod.required_count,
-      open_at: mod.open_at,
-      due_at: mod.due_at,
-    },
+    student_name: login.name,
+    section_id: login.section_id,
+    module: toClientModule(mod),
+    items,
+    homework_committed: homeworkCommitted,
+    pool_committed: poolCommitted,
+    pool_size: rows.length,
   };
 }
 
-/** True if every graded slot is answered (the submit gate). */
-export async function allGradedAnswered(
-  attempt: AttemptRow,
-  mod: ModuleRow
-): Promise<boolean> {
-  const state = await getAttemptState(attempt, mod);
-  return state.answered >= mod.required_count;
-}
-
+// ---------------------------------------------------------------------------
+// Draft autosave (unchanged semantics from v1's /api/response).
+// ---------------------------------------------------------------------------
 export interface UpsertResult {
   ok: boolean;
-  error?: "not_found" | "wrong_type" | "bad_choice";
+  error?: "not_found" | "locked" | "bad_choice";
 }
 
-/**
- * Upsert a response (autosave). Caller has already enforced submit/due
- * read-only rules for graded questions. Exactly one of answer_text /
- * selected_choice is stored, picked by the question's type. Empty/whitespace
- * values normalise to NULL so a non-answer satisfies §5 ("exactly one of
- * answer_text/selected_choice populated"). For MCQ, a selected_choice that
- * isn't one of the question's actual choice ids is rejected (bad_choice).
- */
-export async function upsertResponse(
+export async function saveDraft(
   attempt: AttemptRow,
   questionId: string,
   body: { answer_text?: string | null; selected_choice?: string | null }
 ): Promise<UpsertResult> {
   const db = getServiceClient();
-
-  // The question must belong to this attempt; read its type, choices + flag.
-  const { data: aq, error } = await db
-    .from("attempt_questions")
-    .select("is_practice, questions(type, choices)")
+  const { data: item, error } = await db
+    .from("attempt_items")
+    .select("is_committed, questions(type, choices)")
     .eq("attempt_id", attempt.id)
     .eq("question_id", questionId)
     .maybeSingle();
   if (error) throw error;
-  if (!aq) return { ok: false, error: "not_found" };
-
-  const question = (
-    aq as unknown as {
-      questions: { type: string; choices: { id: string }[] | null } | null;
-    }
-  ).questions;
-  if (!question) {
-    throw new Error(`attempt_question ${questionId} has no joined question`);
+  if (!item) return { ok: false, error: "not_found" };
+  if ((item as { is_committed: boolean }).is_committed) {
+    return { ok: false, error: "locked" }; // committed answers are final
   }
-  const type = question.type;
-  const isPractice = (aq as unknown as { is_practice: boolean }).is_practice;
 
-  // Normalise: empty/whitespace short-answer or empty MCQ choice -> null.
+  const question = (item as unknown as {
+    questions: { type: string; choices: { id: string }[] | null } | null;
+  }).questions;
+  if (!question) throw new Error(`attempt_item ${questionId} has no joined question`);
+
   let answerText: string | null = null;
   let selectedChoice: string | null = null;
-  if (type === "short_answer") {
+  if (question.type === "short_answer") {
     const t = typeof body.answer_text === "string" ? body.answer_text : "";
     answerText = t.trim().length >= 1 ? t : null;
-  } else if (type === "mcq") {
-    const c =
-      typeof body.selected_choice === "string" ? body.selected_choice.trim() : "";
+  } else {
+    const c = typeof body.selected_choice === "string" ? body.selected_choice.trim() : "";
     if (c.length > 0) {
       const valid = (question.choices ?? []).some((ch) => ch.id === c);
       if (!valid) return { ok: false, error: "bad_choice" };
@@ -394,108 +396,249 @@ export async function upsertResponse(
     }
   }
 
-  const row = {
-    attempt_id: attempt.id,
-    question_id: questionId,
-    answer_text: answerText,
-    selected_choice: selectedChoice,
-    is_practice: isPractice,
-    updated_at: new Date().toISOString(),
-  };
-
   const { error: upErr } = await db
-    .from("responses")
-    .upsert(row, { onConflict: "attempt_id,question_id" });
+    .from("attempt_items")
+    .update({
+      answer_text: answerText,
+      selected_choice: selectedChoice,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("attempt_id", attempt.id)
+    .eq("question_id", questionId);
   if (upErr) throw upErr;
   return { ok: true };
 }
 
-/** True if a graded question (slot) belongs to this attempt. */
-export async function isGradedQuestion(
+// ---------------------------------------------------------------------------
+// Commit -> reveal.
+// ---------------------------------------------------------------------------
+export interface CommitResult {
+  ok: boolean;
+  error?: "not_found" | "no_answer";
+  reveal?: ItemReveal;
+  needs_eval?: boolean; // short answer: caller should kick off async grading
+}
+
+/**
+ * Commit one item: idempotent on (attempt, question). MCQ is graded synchronously.
+ * Short answer commits immediately (eval runs async). Re-commit returns the stored
+ * reveal without re-grading.
+ */
+export async function commitItem(
   attempt: AttemptRow,
   questionId: string
-): Promise<boolean> {
+): Promise<CommitResult> {
   const db = getServiceClient();
   const { data, error } = await db
-    .from("attempt_questions")
-    .select("is_practice")
+    .from("attempt_items")
+    .select(
+      `answer_text, selected_choice, is_committed, is_correct, verdict, ai_evaluation, ai_evaluated_at, questions(${QUESTION_REVEAL_COLUMNS})`
+    )
     .eq("attempt_id", attempt.id)
     .eq("question_id", questionId)
     .maybeSingle();
   if (error) throw error;
-  if (!data) return false;
-  return !(data as { is_practice: boolean }).is_practice;
-}
+  if (!data) return { ok: false, error: "not_found" };
 
-export async function submitAttempt(
-  attempt: AttemptRow,
-  mod: ModuleRow
-): Promise<{ ok: boolean; error?: "incomplete" }> {
-  if (attempt.is_submitted) return { ok: true }; // idempotent no-op
-  const ready = await allGradedAnswered(attempt, mod);
-  if (!ready) return { ok: false, error: "incomplete" };
+  const row = data as unknown as ItemJoinRow;
+  const q = row.questions;
+  if (!q) throw new Error(`attempt_item ${questionId} has no joined question`);
 
-  const db = getServiceClient();
-  const { error } = await db
-    .from("attempts")
-    .update({ is_submitted: true, submitted_at: new Date().toISOString() })
-    .eq("id", attempt.id);
-  if (error) throw error;
-  return { ok: true };
+  const buildFrom = (item: CommittedItemFields): ItemReveal => buildReveal(q, item);
+
+  // Idempotent: re-commit returns the existing reveal.
+  if (row.is_committed) {
+    return {
+      ok: true,
+      reveal: buildFrom({
+        selected_choice: row.selected_choice,
+        is_correct: row.is_correct,
+        verdict: row.verdict,
+        ai_evaluation: row.ai_evaluation,
+        ai_evaluated_at: row.ai_evaluated_at,
+      }),
+      needs_eval: q.type === "short_answer" && !row.ai_evaluation,
+    };
+  }
+
+  // Require an answer to commit.
+  const hasAnswer =
+    q.type === "mcq"
+      ? !!row.selected_choice
+      : !!(row.answer_text && row.answer_text.trim().length > 0);
+  if (!hasAnswer) return { ok: false, error: "no_answer" };
+
+  const nowIso = new Date().toISOString();
+  const update: Record<string, unknown> = {
+    is_committed: true,
+    committed_at: nowIso,
+  };
+  if (q.type === "mcq") {
+    update.is_correct = row.selected_choice === q.correct_choice;
+  }
+  const { error: upErr } = await db
+    .from("attempt_items")
+    .update(update)
+    .eq("attempt_id", attempt.id)
+    .eq("question_id", questionId);
+  if (upErr) throw upErr;
+
+  return {
+    ok: true,
+    reveal: buildFrom({
+      selected_choice: row.selected_choice,
+      is_correct: q.type === "mcq" ? row.selected_choice === q.correct_choice : null,
+      verdict: null,
+      ai_evaluation: null,
+      ai_evaluated_at: null,
+    }),
+    needs_eval: q.type === "short_answer",
+  };
 }
 
 /**
- * Practice-more: draw ONE unused question at random across the module's bank
- * (blueprint ignored), append an attempt_questions row (slot null, practice
- * true). Returns the new client-safe question, or null when the bank is dry.
+ * Run (or reuse a cached) short-answer evaluation for a committed item. Safe to
+ * call repeatedly: a no-op once ai_evaluation is set. Never throws to the caller
+ * — a failed grade is stored as {error:true} so the reveal shows "failed".
  */
-export async function addPracticeQuestion(
-  attempt: AttemptRow,
-  mod: ModuleRow
-): Promise<ClientQuestion | null> {
+export async function evaluateItem(
+  attemptId: string,
+  questionId: string
+): Promise<void> {
   const db = getServiceClient();
+  const { data, error } = await db
+    .from("attempt_items")
+    .select(
+      "answer_text, is_committed, ai_evaluation, questions(type, prompt, ideal_answer, rubric, inputs)"
+    )
+    .eq("attempt_id", attemptId)
+    .eq("question_id", questionId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return;
+  const row = data as unknown as {
+    answer_text: string | null;
+    is_committed: boolean;
+    ai_evaluation: unknown;
+    questions: {
+      type: string;
+      prompt: string;
+      ideal_answer: string | null;
+      rubric: string | null;
+      inputs: string | null;
+    } | null;
+  };
+  if (!row.is_committed || row.ai_evaluation || !row.questions) return; // already done / not gradeable
+  if (row.questions.type !== "short_answer") return;
+  const answer = (row.answer_text ?? "").trim();
+  if (!answer) return;
 
-  const { data: used, error: usedErr } = await db
-    .from("attempt_questions")
-    .select("question_id, order_index")
-    .eq("attempt_id", attempt.id);
-  if (usedErr) throw usedErr;
-  const usedIds = new Set((used ?? []).map((r) => r.question_id as string));
-  const maxOrder = (used ?? []).reduce(
-    (m, r) => Math.max(m, r.order_index as number),
-    -1
-  );
+  const hash = answerHash(answer);
+  // eval_cache first (cross-student dedup).
+  const { data: cached } = await db
+    .from("eval_cache")
+    .select("verdict, feedback_markdown, model")
+    .eq("question_id", questionId)
+    .eq("answer_hash", hash)
+    .maybeSingle();
 
-  const { data: pool, error: poolErr } = await db
-    .from("questions")
-    .select("id, type, prompt, choices, topic_group, inputs")
-    .eq("module_id", mod.id);
-  if (poolErr) throw poolErr;
+  let verdict: Verdict;
+  let feedback: string;
+  let model: string;
+  if (cached && cached.verdict) {
+    verdict = cached.verdict as Verdict;
+    feedback = (cached.feedback_markdown as string) ?? "";
+    model = (cached.model as string) ?? "cache";
+  } else {
+    try {
+      const graded = await gradeShortAnswer({
+        prompt: row.questions.prompt,
+        idealAnswer: row.questions.ideal_answer,
+        rubric: row.questions.rubric,
+        inputs: row.questions.inputs,
+        studentAnswer: answer,
+      });
+      verdict = graded.verdict;
+      feedback = graded.feedback_markdown;
+      model = graded.model;
+    } catch (e) {
+      console.error(`[eval] grading failed for ${questionId}:`, e);
+      await db
+        .from("attempt_items")
+        .update({
+          ai_evaluation: { error: true },
+          ai_evaluated_at: new Date().toISOString(),
+        })
+        .eq("attempt_id", attemptId)
+        .eq("question_id", questionId);
+      return;
+    }
+    // Populate the cross-student cache (best-effort).
+    await db
+      .from("eval_cache")
+      .upsert(
+        { question_id: questionId, answer_hash: hash, verdict, feedback_markdown: feedback, model },
+        { onConflict: "question_id,answer_hash" }
+      );
+  }
 
-  const available = (pool ?? []).filter((q) => !usedIds.has(q.id as string));
-  if (available.length === 0) return null;
+  await db
+    .from("attempt_items")
+    .update({
+      verdict,
+      ai_evaluation: { verdict, feedback_markdown: feedback },
+      ai_model: model,
+      ai_evaluated_at: new Date().toISOString(),
+    })
+    .eq("attempt_id", attemptId)
+    .eq("question_id", questionId);
+}
 
-  const pick = available[Math.floor(Math.random() * available.length)];
-  const orderIndex = maxOrder + 1;
+/** Clear a failed ({error:true}) evaluation so a manual re-eval can run again. */
+export async function clearFailedEvaluation(
+  attemptId: string,
+  questionId: string
+): Promise<void> {
+  const db = getServiceClient();
+  const { data } = await db
+    .from("attempt_items")
+    .select("ai_evaluation")
+    .eq("attempt_id", attemptId)
+    .eq("question_id", questionId)
+    .maybeSingle();
+  const ev = (data as { ai_evaluation: { error?: boolean } | null } | null)?.ai_evaluation;
+  if (ev && ev.error) {
+    await db
+      .from("attempt_items")
+      .update({ ai_evaluation: null, ai_evaluated_at: null })
+      .eq("attempt_id", attemptId)
+      .eq("question_id", questionId);
+  }
+}
 
-  const { error: insErr } = await db.from("attempt_questions").insert({
-    attempt_id: attempt.id,
-    question_id: pick.id,
-    slot_index: null,
-    order_index: orderIndex,
-    is_practice: true,
+/** Read just one item's reveal (GET /api/evaluation polling). */
+export async function getItemReveal(
+  attempt: AttemptRow,
+  questionId: string
+): Promise<ItemReveal | null> {
+  const db = getServiceClient();
+  const { data, error } = await db
+    .from("attempt_items")
+    .select(
+      `selected_choice, is_committed, is_correct, verdict, ai_evaluation, ai_evaluated_at, questions(${QUESTION_REVEAL_COLUMNS})`
+    )
+    .eq("attempt_id", attempt.id)
+    .eq("question_id", questionId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  const row = data as unknown as ItemJoinRow;
+  if (!row.questions || !row.is_committed) return null;
+  return buildReveal(row.questions, {
+    selected_choice: row.selected_choice,
+    is_correct: row.is_correct,
+    verdict: row.verdict,
+    ai_evaluation: row.ai_evaluation,
+    ai_evaluated_at: row.ai_evaluated_at,
   });
-  if (insErr) throw insErr;
-
-  return toClientQuestion(
-    {
-      id: pick.id as string,
-      type: pick.type as "short_answer" | "mcq",
-      prompt: pick.prompt as string,
-      choices: (pick.choices as { id: string; text: string }[] | null) ?? null,
-      topic_group: pick.topic_group as string,
-      inputs: (pick.inputs as string | null) ?? null,
-    },
-    { slot_index: null, order_index: orderIndex, is_practice: true }
-  );
 }
