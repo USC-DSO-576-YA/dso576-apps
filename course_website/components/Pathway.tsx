@@ -16,8 +16,7 @@ export function Pathway({ os }: { os: OS }) {
 
   const [done, setDone] = useState<Set<string>>(new Set());
   const [detail, setDetail] = useState(true);
-  const [expanded, setExpanded] = useState<string | null>(null);
-  const [ready, setReady] = useState(false);
+  const [expanded, setExpanded] = useState<string | null>(stages[0]?.id ?? null);
 
   const key = (stageId: string, stepId: string) => `${stageId}/${stepId}`;
   const stageDone = (s: Stage) => s.steps.every((st) => done.has(key(s.id, st.id)));
@@ -31,7 +30,6 @@ export function Pathway({ os }: { os: OS }) {
     const firstOpen =
       stages.find((s) => !s.steps.every((st) => d.has(`${s.id}/${st.id}`)))?.id ?? stages[0].id;
     setExpanded(firstOpen);
-    setReady(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [os]);
 
@@ -77,17 +75,6 @@ export function Pathway({ os }: { os: OS }) {
     stages.findIndex((s) => s.id === expanded)
   );
   const mainStages = stages.filter((s) => typeof s.num === "number").length;
-
-  if (!ready) {
-    // Avoid a hydration flash; render the shell.
-    return (
-      <>
-        <Header />
-        <main className="container" style={{ minHeight: "60vh" }} />
-        <Footer />
-      </>
-    );
-  }
 
   return (
     <>
