@@ -1,6 +1,6 @@
 # DSO-576 Setup & IT Help Website — Interface & Build Plan
 
-> **Status:** Draft v2.1 for instructor approval (gate before any build). v2 incorporated a four-agent review (efficiency · beginner accessibility · comprehensiveness · navigation); v2.1 folds in the instructor's decisions — see §15.
+> **Status:** ✅ BUILT & DEPLOYED. Live at **https://dso576-setup.vercel.app** (public, no login). Built with Next.js per this plan; v2 incorporated a four-agent review (efficiency · beginner accessibility · comprehensiveness · navigation); v2.1 folded in the instructor's decisions — see §15. The site source lives in `course_website/`.
 > **Deliverable:** A public, interactive, zero-prerequisite website that walks a student with *no computer experience* through every install in the syllabus, helps them create a GitHub account and join GitHub Education, and serves as the course's one-stop IT-help hub. Deployed to the public Internet via Vercel so students who **cannot yet access Brightspace** can use it from a single shared link.
 
 ---
