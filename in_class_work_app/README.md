@@ -11,6 +11,16 @@ It is a simpler sibling of [`../practice_quiz_demo`](../practice_quiz_demo) and 
 same Supabase project** (its tables are prefixed `icw_` to stay isolated). Same closed-book
 anti-copy protections; deployed to Vercel.
 
+## Live deployment
+
+- **Students:** <https://dso576-in-class-work.vercel.app/>
+- **Instructor:** <https://dso576-in-class-work.vercel.app/admin> (log in with `ADMIN_PASSWORD`)
+- Vercel project: `peng-shi-s-projects/dso576-in-class-work` (Root Directory `in_class_work_app/web`;
+  the 4 env vars are set in the project). The Supabase `icw_*` tables are created and the 3
+  starter questions are already imported.
+- Re-deploy after changes: `cd in_class_work_app/web && vercel deploy --prod`, or connect the
+  GitHub repo to the Vercel project for automatic deploys on push.
+
 ## Question types
 
 Questions use a unified **field** model, so one mechanism covers everything:
