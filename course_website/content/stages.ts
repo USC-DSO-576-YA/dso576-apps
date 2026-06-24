@@ -1,0 +1,507 @@
+import type { Stage } from "./types";
+import { OS, OS_LABEL, REPO_CLONE, REPO_FOLDER } from "./site";
+
+// Build the full guided pathway for a given operating system.
+// All OS-conditional content is resolved here so the UI just renders.
+export function getStages(os: OS): Stage[] {
+  const term = os === "windows" ? "PowerShell" : "Terminal";
+  const osName = OS_LABEL[os];
+
+  // ---- Stage 1: open the terminal (per-OS) ----
+  const openTerminal =
+    os === "mac"
+      ? "Press Cmd + Space, type Terminal, and press Enter. A text window opens — this is where you paste commands."
+      : os === "windows"
+      ? "Press the Windows key, type PowerShell, and open Windows PowerShell. This is where you paste commands."
+      : "Press Ctrl + Alt + T. A text window (the terminal) opens. This is where you paste commands.";
+
+  const pasteHow =
+    os === "windows"
+      ? "Click the Copy button on this site, then click in the PowerShell window and right-click (or press Ctrl + V) to paste. Press Enter to run."
+      : "Click the Copy button on this site, then click in the Terminal window and press Cmd/Ctrl + V to paste. Press Enter to run.";
+
+  // ---- Stage 4: install core software (per-OS) ----
+  const installCoreSteps =
+    os === "mac"
+      ? [
+          {
+            id: "admin-pw",
+            title: "About the password it will ask for",
+            body:
+              "This is the only chapter that may ask for your computer's admin password. That's expected — it's how a Mac lets you install software.",
+            note:
+              "When you type your password, nothing shows up on screen — no dots, no stars. That is normal. Type it and press Enter.",
+          },
+          {
+            id: "xcode",
+            title: "Install Apple's command-line tools",
+            body: "Paste this and press Enter. If a popup appears, click Install and wait for it to finish.",
+            commands: [{ code: "xcode-select --install" }],
+            whatYouSee:
+              "Either a popup asking to install (click Install), or a message that the tools are already installed. Both are fine.",
+          },
+          {
+            id: "homebrew-1",
+            title: "Install Homebrew — paste the official installer",
+            body:
+              "Homebrew is the standard tool for installing software on a Mac. Paste this whole line. It is the official installer and it is safe.",
+            commands: [
+              {
+                code: '/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"',
+              },
+            ],
+            explain:
+              "The line looks long because it downloads Homebrew's official install script and runs it in one step. It prints a lot of text while it works — that is good, it means it is installing.",
+            note:
+              "It will PAUSE and say \"Press RETURN to continue\" — that's expected. Press Return. Then it asks for your password (which shows nothing as you type). This takes a few minutes.",
+          },
+          {
+            id: "homebrew-2",
+            title: "Turn on Homebrew (Apple Silicon Macs: M1–M4)",
+            body:
+              "When Homebrew finishes it prints two lines starting with eval. On Apple Silicon Macs, run these so brew works in new windows. (On older Intel Macs you can skip this.)",
+            commands: [
+              {
+                code: 'echo \'eval "$(/opt/homebrew/bin/brew shellenv)"\' >> ~/.zprofile\neval "$(/opt/homebrew/bin/brew shellenv)"',
+              },
+            ],
+            explain:
+              "Not sure which Mac you have? Apple menu → About This Mac. If the Chip says \"Apple M1/M2/M3/M4\", run these. If it says \"Intel\", you can skip them.",
+            didntWork:
+              "Run brew --version. If you see a version number, Homebrew is ready. If it says \"command not found\", close and reopen the Terminal and try again.",
+          },
+          {
+            id: "vscode",
+            title: "Install VS Code (your editor)",
+            commands: [{ code: "brew install --cask visual-studio-code" }],
+          },
+          {
+            id: "git-gh",
+            title: "Install git and the GitHub tool",
+            commands: [{ code: "brew install git gh" }],
+            whatYouSee: "Lots of progress text, ending without an error. That's success.",
+          },
+        ]
+      : os === "windows"
+      ? [
+          {
+            id: "admin-pw",
+            title: "Heads up: Windows may ask permission to install",
+            body:
+              "This is the only chapter where Windows may pop up a \"Do you want to allow this app to make changes?\" box. Click Yes — that's expected.",
+          },
+          {
+            id: "vscode",
+            title: "Install VS Code (your editor)",
+            body: "Windows has a built-in installer called winget. Paste this and press Enter.",
+            commands: [{ code: "winget install --id Microsoft.VisualStudioCode -e" }],
+          },
+          {
+            id: "git",
+            title: "Install Git",
+            commands: [{ code: "winget install --id Git.Git -e" }],
+            note: "Git is required — don't skip it.",
+          },
+          {
+            id: "gh",
+            title: "Install the GitHub tool",
+            commands: [{ code: "winget install --id GitHub.cli -e" }],
+          },
+          {
+            id: "reopen",
+            title: "Close and reopen PowerShell",
+            body:
+              "Fully close the PowerShell window and open a new one. This lets Windows find the tools you just installed.",
+            explain:
+              "Newly installed tools are only recognized in windows opened *after* the install. Closing and reopening refreshes that — it does not undo anything.",
+          },
+        ]
+      : [
+          {
+            id: "admin-pw",
+            title: "About sudo (the admin password)",
+            body:
+              "Commands that start with sudo install system software and will ask for your password. That's expected in this chapter only.",
+            note: "When you type your password, nothing appears on screen. That is normal — type it and press Enter.",
+          },
+          {
+            id: "apt",
+            title: "Update and install the basics",
+            commands: [{ code: "sudo apt update\nsudo apt install -y curl git build-essential" }],
+          },
+          {
+            id: "vscode",
+            title: "Install VS Code (your editor)",
+            body: "Easiest option, works on most systems:",
+            commands: [{ code: "sudo snap install --classic code" }],
+            didntWork:
+              "No snap? Download the .deb from code.visualstudio.com/Download, then in your Downloads folder run:  sudo apt install ./code_*.deb",
+          },
+          {
+            id: "gh",
+            title: "Install the GitHub tool",
+            commands: [{ code: "sudo apt install -y gh" }],
+            didntWork:
+              "If that gives an old version or fails, use GitHub's official source (see the Help page article \"Install gh on Linux\").",
+          },
+        ];
+
+  // ---- Stage 5: per-OS installers for uv and the AI tools ----
+  const uvInstall =
+    os === "windows"
+      ? 'powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"'
+      : "curl -LsSf https://astral.sh/uv/install.sh | sh";
+
+  const aiTools =
+    os === "windows"
+      ? [
+          {
+            code:
+              'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"',
+            caption: "OpenAI Codex (you have this via your ChatGPT EDU account)",
+          },
+          { code: "winget install --id GitHub.Copilot -e", caption: "GitHub Copilot CLI (free via GitHub Education)" },
+        ]
+      : [
+          {
+            code: "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
+            caption: "OpenAI Codex (you have this via your ChatGPT EDU account)",
+          },
+          {
+            code: "curl -fsSL https://gh.io/copilot-install | bash",
+            caption: "GitHub Copilot CLI (free via GitHub Education)",
+          },
+        ];
+
+  return [
+    // ===================== STAGE 0 =====================
+    {
+      id: "orientation",
+      num: 0,
+      title: "Start here",
+      intro: "What we're about to do, and why it's easier than it looks.",
+      steps: [
+        {
+          id: "welcome",
+          title: `Let's get your laptop ready for ${osName}`,
+          body:
+            "In about 30–40 minutes you'll have everything this course needs. You only ever copy and paste — you don't have to understand the commands.",
+        },
+        {
+          id: "outcomes",
+          title: "What you'll end up with",
+          body:
+            "1) VS Code, the editor you'll work in.  2) Python, set up automatically.  3) Free AI coding assistants (Copilot and Codex).  4) A GitHub account connected to your computer.",
+        },
+        {
+          id: "safety",
+          title: "If anything breaks, you're not stuck",
+          body:
+            "Every step has an \"It didn't work?\" helper, and the \"Stuck?\" button is on every screen. Take it one step at a time and check the box as you go — the site remembers your place.",
+        },
+      ],
+    },
+
+    // ===================== STAGE 1 =====================
+    {
+      id: "terminal",
+      num: 1,
+      title: "Meet your computer",
+      intro: "The basics of the terminal and files. New to this? Read it. Done it before? Skip ahead.",
+      skippable: true,
+      steps: [
+        {
+          id: "what-terminal",
+          title: "What the terminal is",
+          body:
+            "The terminal is a window where you type commands instead of clicking. It looks plain, but it's just a place to paste the lines this guide gives you.",
+        },
+        {
+          id: "open-terminal",
+          title: `Open the ${term}`,
+          body: openTerminal,
+        },
+        {
+          id: "download-file",
+          title: "Downloading a file and finding it again",
+          body:
+            "Sometimes you'll download a file. It lands in your Downloads folder. To find it: open your file browser, click Downloads on the side, and your most recent download is at the top. Double-click a downloaded installer to run it.",
+          explain:
+            "On a Mac, the Downloads folder is in Finder's sidebar (and on the right of the Dock). On Windows, open File Explorer → Downloads. You rarely need this in setup, but it's good to know.",
+        },
+        {
+          id: "run-command",
+          title: "How to run a command",
+          body: pasteHow,
+        },
+        {
+          id: "invisible-pw",
+          title: "Two things that surprise beginners",
+          body:
+            "1) When a command asks for your password, nothing appears as you type — that's normal, just type it and press Enter.  2) Sometimes you'll be told to \"close and reopen the terminal\" — that just refreshes it so it can find newly installed tools. It never undoes your work.",
+          note: "Remember these two — they come up a few times and they are always expected, never a sign something broke.",
+        },
+        {
+          id: "done-command",
+          title: "How to tell a command finished",
+          body:
+            "When a command is done, the prompt (the short text with a blinking cursor) comes back and waits for you. If it's still printing text, just wait.",
+        },
+      ],
+    },
+
+    // ===================== STAGE 2 =====================
+    {
+      id: "github-account",
+      num: 2,
+      title: "Create your GitHub account",
+      intro: "GitHub stores your code online. The account is free.",
+      steps: [
+        {
+          id: "signup",
+          title: "Go to the GitHub sign-up page",
+          body: "Open this page and start the sign-up:",
+          link: { href: "https://github.com/signup", text: "Open github.com/signup" },
+        },
+        {
+          id: "email",
+          title: "Use your USC email",
+          body:
+            "Enter your USC email (the @usc.edu one). Using your school email is what makes the next step — free Copilot — fast.",
+        },
+        {
+          id: "username",
+          title: "Pick a professional username",
+          body:
+            "Choose a password, then a username you wouldn't mind a future employer seeing — your real name or initials work well.",
+          note: "Write your username and password somewhere safe. You'll sign in again from the terminal in Stage 4.",
+        },
+        {
+          id: "verify",
+          title: "Verify your email",
+          body:
+            "GitHub emails you a code. Enter it to confirm your address. (You can't create projects until your email is verified.) If asked to personalize, you can click \"Skip personalization.\"",
+        },
+      ],
+    },
+
+    // ===================== STAGE 3 =====================
+    {
+      id: "github-education",
+      num: 3,
+      title: "Start GitHub Education",
+      intro: "This makes GitHub Copilot free for you. Start it now — it can approve in the background.",
+      steps: [
+        {
+          id: "why",
+          title: "Why this matters",
+          body:
+            "GitHub Education (the Student Developer Pack) is what makes the GitHub Copilot AI assistant free for you. Start the application now.",
+        },
+        {
+          id: "apply",
+          title: "Open the application and click \"Start an application\"",
+          link: {
+            href: "https://github.com/settings/education/benefits",
+            text: "Open GitHub Education benefits",
+          },
+          body:
+            "Verify with your USC email when asked. If GitHub recognizes the school, approval can take just minutes.",
+        },
+        {
+          id: "fallback",
+          title: "If the email check doesn't work",
+          body:
+            "Upload a document showing your name, USC, and a recent date (within ~6 months): a photo of your student ID, your class schedule, your transcript, or an enrollment letter. A person reviews it.",
+        },
+        {
+          id: "dont-wait",
+          title: "Don't wait — keep going",
+          body:
+            "Approval can take a while. That's fine. Click Submit, then continue to Stage 4 and keep installing. Come back when you get the approval email.",
+          note: "You do NOT need to wait for approval to finish the rest of setup.",
+        },
+      ],
+    },
+
+    // ===================== STAGE 4 =====================
+    {
+      id: "core-software",
+      num: 4,
+      title: "Install the core software",
+      intro: `Install VS Code, git, and the GitHub tool. This is the only chapter that may ask for a password. Use the ${term}.`,
+      steps: [
+        ...installCoreSteps,
+        {
+          id: "gh-login",
+          title: "Sign in to GitHub from the terminal",
+          body: "Run this and answer the prompts:",
+          commands: [{ code: "gh auth login" }],
+          whatYouSee:
+            "Choose: GitHub.com → HTTPS → Yes (authenticate Git) → Login with a web browser. Copy the one-time code it shows, press Enter, paste the code in the browser, and click Authorize.",
+          didntWork:
+            "If the browser didn't open, copy the link it printed and open it yourself. If the code expired, just run gh auth login again for a fresh one.",
+        },
+        {
+          id: "gh-status",
+          title: "Confirm you're signed in",
+          commands: [{ code: "gh auth status" }],
+          whatYouSee: "It should say you're logged in to github.com as your username.",
+        },
+      ],
+    },
+
+    // ===================== STAGE 5 =====================
+    {
+      id: "python-ai",
+      num: 5,
+      title: "Set up Python and your AI tools",
+      intro: "No password needed from here on. All copy-and-paste.",
+      steps: [
+        {
+          id: "uv",
+          title: "Install uv (it manages Python for you)",
+          commands: [{ code: uvInstall }],
+          body: "Paste this, then close and reopen your terminal so it's recognized.",
+          whatYouSee: "After reopening, run uv --version — you should see a version number.",
+        },
+        {
+          id: "ai-clis",
+          title: "Install the AI command-line tools",
+          body: "These are free for you. Paste each one:",
+          commands: aiTools,
+          explain:
+            "Claude Code is optional and is not included in the course — it needs your own paid Claude plan. You can add it later from the Extras page. Skip it for now.",
+        },
+        {
+          id: "extensions",
+          title: "Add the VS Code extensions",
+          body:
+            "Open VS Code → click the Extensions icon on the left (or press Ctrl/Cmd + Shift + X). Search for each name, check the publisher matches, and click Install:",
+          whatYouSee:
+            "Python (Microsoft) · Jupyter (Microsoft) · GitHub Copilot (GitHub) · Codex / ChatGPT (OpenAI) · Excel Viewer (MESCIUS / GrapeCity).",
+          note:
+            "There are copycat extensions with similar names. Always match the publisher: Microsoft, GitHub, OpenAI.",
+        },
+        {
+          id: "clone",
+          title: "Download the course project",
+          body:
+            "This downloads the course files and installs every Python package the course uses, all from one place — so everyone's setup is identical and you can't break it.",
+          commands: [{ code: `git clone ${REPO_CLONE}\ncd ${REPO_FOLDER}\nuv sync` }],
+          whatYouSee:
+            "uv sync prints a list of installed packages and finishes without an error. The first time can take a few minutes.",
+        },
+        {
+          id: "signin-ai",
+          title: "Sign in to the AI assistants",
+          body:
+            "In VS Code: click the Copilot icon and sign in with your GitHub account; click the Codex icon and \"Sign in with ChatGPT\" using your USC SSO at chatgpt.com.",
+          explain:
+            "Gemini is also available if you want it — sign in at gemini.google.com with your USC SSO. It's optional and not needed to start class.",
+        },
+      ],
+    },
+
+    // ===================== STAGE 6 =====================
+    {
+      id: "verify",
+      num: 6,
+      title: "Check everything works",
+      intro: "Two quick tests. When both pass, you're ready for class.",
+      steps: [
+        {
+          id: "check",
+          title: "Run the setup check",
+          body: "From inside the course folder, run:",
+          commands: [{ code: "uv run python 1-onboarding/check_setup.py" }],
+          whatYouSee: "You should see OK next to every package and \"All good!\" at the end.",
+          didntWork: "If any line says FAIL, run uv sync again from the course folder, then re-run this.",
+        },
+        {
+          id: "streamlit",
+          title: "Run the test app",
+          body: "Now confirm Streamlit opens in your browser:",
+          commands: [{ code: "uv run streamlit run 1-onboarding/app.py" }],
+          whatYouSee:
+            "Your browser opens a page titled \"Setup works!\" with a chart. Press Ctrl + C in the terminal to stop it.",
+        },
+        {
+          id: "done",
+          title: "🎉 You're ready",
+          body:
+            "That's it — your laptop is set up for the course. Bookmark this page: it's also your IT help all semester. If something comes up later, check the Help page.",
+        },
+      ],
+    },
+
+    // ===================== EXTRAS =====================
+    {
+      id: "extras",
+      num: "★",
+      title: "Optional add-ons",
+      intro: "You don't need these to start class — most are set up together in class. Here when you need them.",
+      optional: true,
+      steps: [
+        {
+          id: "claude",
+          title: "Claude Code (optional, needs your own paid plan)",
+          body:
+            "Not required and not provided by the course. It needs your own paid Claude plan — Pro ($20/mo) includes Claude Code; Max ($100/$200) gives much more usage. There is no free tier.",
+          commands: [
+            {
+              code:
+                os === "windows"
+                  ? "irm https://claude.ai/install.ps1 | iex"
+                  : "curl -fsSL https://claude.ai/install.sh | bash",
+              caption: "Install Claude Code",
+            },
+          ],
+          explain:
+            "After installing, run claude inside your project folder to start it, and claude doctor to check its health. Ask it to explain an error, plan before editing, or review changes.",
+        },
+        {
+          id: "postgres",
+          title: "PostgreSQL database",
+          body:
+            "The course Python packages already let you connect to a PostgreSQL database (installed by uv sync). For a database on your own machine, install a local server:",
+          commands: [
+            {
+              code:
+                os === "mac"
+                  ? "brew install postgresql@16\nbrew services start postgresql@16"
+                  : os === "windows"
+                  ? "winget install --id PostgreSQL.PostgreSQL.16 -e"
+                  : "sudo apt install -y postgresql",
+              caption: "Local PostgreSQL server (optional)",
+            },
+          ],
+          explain:
+            "When connecting from Python with SQLAlchemy, use a URL that starts with postgresql+psycopg:// (not just postgresql://) — otherwise it looks for the old psycopg2 driver and fails. For the team project, a hosted Supabase database is recommended.",
+        },
+        {
+          id: "deploy",
+          title: "Deploy your app (team project)",
+          body:
+            "The team project must be a live, deployed app. Two free options, both set up in class: Streamlit Community Cloud (share.streamlit.io) and Hugging Face Spaces (huggingface.co/spaces). Both deploy straight from a GitHub repo.",
+        },
+        {
+          id: "node",
+          title: "Node.js (only if you add JavaScript / Next.js work)",
+          body:
+            "Nothing in the core setup needs Node. If a later project uses JavaScript, install the current LTS:",
+          commands: [
+            {
+              code:
+                os === "mac"
+                  ? "brew install node"
+                  : os === "windows"
+                  ? "winget install --id OpenJS.NodeJS.LTS -e"
+                  : "# Use a version manager like fnm — see the Help page",
+            },
+          ],
+        },
+      ],
+    },
+  ];
+}
