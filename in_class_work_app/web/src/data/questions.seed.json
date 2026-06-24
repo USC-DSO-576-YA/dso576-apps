@@ -1,0 +1,65 @@
+{
+  "questions": [
+    {
+      "slug": "end-of-class-reflection",
+      "title": "End-of-Class Reflection",
+      "prompt": "Reflect on today's session — your honest answers shape the next class.",
+      "default_minutes": 5,
+      "fields": [
+        {
+          "id": "interesting",
+          "type": "text",
+          "label": "Most interesting thing you learned today",
+          "required": true
+        },
+        {
+          "id": "confusing",
+          "type": "text",
+          "label": "Most confusing or unclear point (it's OK to say none)",
+          "required": false
+        }
+      ]
+    },
+    {
+      "slug": "one-minute-check",
+      "title": "One-Minute Check",
+      "prompt": "A quick gut-check on today's material.",
+      "default_minutes": 3,
+      "fields": [
+        {
+          "id": "summary",
+          "type": "text",
+          "label": "In one sentence, what was today's class about?",
+          "required": true
+        }
+      ]
+    },
+    {
+      "slug": "mcq-example-predict-output",
+      "title": "Quick Check: Predict the Output",
+      "prompt": "What does this Python snippet print?\n\n```python\nxs = [1, 2, 3]\nprint(xs[-1] + xs[0])\n```",
+      "default_minutes": 5,
+      "fields": [
+        {
+          "id": "answer",
+          "type": "mcq",
+          "label": "The output is:",
+          "required": true,
+          "choices": [
+            { "id": "a", "text": "3" },
+            { "id": "b", "text": "4" },
+            { "id": "c", "text": "6" },
+            { "id": "d", "text": "An error" }
+          ],
+          "correct_choice": "b"
+        },
+        {
+          "id": "why",
+          "type": "text",
+          "label": "Briefly, why? (one line)",
+          "required": false
+        }
+      ]
+    }
+  ]
+}

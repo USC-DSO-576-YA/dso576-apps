@@ -1,0 +1,260 @@
+// DB operations for the live-question lifecycle and submissions. Uses the
+// service-role client. Pure time/validation logic lives in live.ts.
+
+import { getServiceClient } from "./supabase";
+import { isLive } from "./live";
+import { toClientFields } from "./questions";
+import type { ClientField, QuestionRow, SessionRow, SubmissionRow } from "./types";
+
+function rowToSession(r: Record<string, unknown>): SessionRow {
+  return {
+    id: String(r.id),
+    question_id: r.question_id ? String(r.question_id) : null,
+    question_slug: r.question_slug ? String(r.question_slug) : null,
+    question_title: String(r.question_title),
+    question_prompt: typeof r.question_prompt === "string" ? r.question_prompt : "",
+    inputs: typeof r.inputs === "string" ? r.inputs : null,
+    fields: (r.fields as SessionRow["fields"]) ?? [],
+    label: r.label ? String(r.label) : null,
+    opened_at: String(r.opened_at),
+    closes_at: String(r.closes_at),
+    closed_at: r.closed_at ? String(r.closed_at) : null,
+    created_at: r.created_at ? String(r.created_at) : undefined,
+  };
+}
+
+function rowToSubmission(r: Record<string, unknown>): SubmissionRow {
+  return {
+    id: String(r.id),
+    session_id: String(r.session_id),
+    student_name: String(r.student_name),
+    name_key: String(r.name_key),
+    identity_key: String(r.identity_key),
+    student_id: r.student_id ? String(r.student_id) : null,
+    email: r.email ? String(r.email) : null,
+    responses: (r.responses as Record<string, string>) ?? {},
+    submitted_at: r.submitted_at ? String(r.submitted_at) : null,
+    updated_at: String(r.updated_at),
+    created_at: r.created_at ? String(r.created_at) : undefined,
+  };
+}
+
+/** The single not-yet-closed session row, if any (may be expired). */
+export async function getOpenSessionRow(): Promise<SessionRow | null> {
+  const db = getServiceClient();
+  const { data, error } = await db
+    .from("icw_sessions")
+    .select("*")
+    .is("closed_at", null)
+    .order("opened_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? rowToSession(data) : null;
+}
+
+/** The live session (open AND before closes_at), else null. */
+export async function getLiveSession(now: number): Promise<SessionRow | null> {
+  const row = await getOpenSessionRow();
+  if (row && isLive(row, now)) return row;
+  return null;
+}
+
+export interface ClientLiveSession {
+  session_id: string;
+  title: string;
+  prompt: string;
+  inputs: string | null;
+  fields: ClientField[];
+  closes_at: string;
+  server_now: string;
+}
+
+/** Strip a session to the client-safe live payload (no correct_choice). */
+export function toClientLive(session: SessionRow, now: number): ClientLiveSession {
+  return {
+    session_id: session.id,
+    title: session.question_title,
+    prompt: session.question_prompt,
+    inputs: session.inputs,
+    fields: toClientFields(session.fields),
+    closes_at: session.closes_at,
+    server_now: new Date(now).toISOString(),
+  };
+}
+
+/**
+ * Open a question: close any currently-open session, then insert a fresh one
+ * with a snapshot of the question. The partial unique index guarantees at most
+ * one open row; a lost race surfaces as a duplicate-key error.
+ */
+export async function openSession(
+  question: QuestionRow,
+  minutes: number,
+  now: number
+): Promise<SessionRow> {
+  const db = getServiceClient();
+  const nowIso = new Date(now).toISOString();
+
+  // Close any open session (including an expired-but-not-closed one).
+  const { error: closeErr } = await db
+    .from("icw_sessions")
+    .update({ closed_at: nowIso })
+    .is("closed_at", null);
+  if (closeErr) throw new Error(closeErr.message);
+
+  const closesIso = new Date(now + minutes * 60_000).toISOString();
+  const { data, error } = await db
+    .from("icw_sessions")
+    .insert({
+      question_id: question.id,
+      question_slug: question.slug,
+      question_title: question.title,
+      question_prompt: question.prompt,
+      inputs: question.inputs,
+      fields: question.fields,
+      opened_at: nowIso,
+      closes_at: closesIso,
+    })
+    .select("*")
+    .single();
+  if (error) {
+    // 23505 = unique_violation (lost the open race against a concurrent open).
+    if ((error as { code?: string }).code === "23505") throw new Error("already_open");
+    throw new Error(error.message);
+  }
+  return rowToSession(data);
+}
+
+/** Add `minutes` to the live session's closes_at. Returns the updated row or null. */
+export async function extendSession(minutes: number, now: number): Promise<SessionRow | null> {
+  const live = await getLiveSession(now);
+  if (!live) return null;
+  const db = getServiceClient();
+  const newCloses = new Date(Date.parse(live.closes_at) + minutes * 60_000).toISOString();
+  const { data, error } = await db
+    .from("icw_sessions")
+    .update({ closes_at: newCloses })
+    .eq("id", live.id)
+    .select("*")
+    .single();
+  if (error) throw new Error(error.message);
+  return rowToSession(data);
+}
+
+/** Close the open session now and auto-finalize its drafts. Returns the row or null. */
+export async function closeOpenSession(now: number): Promise<SessionRow | null> {
+  const row = await getOpenSessionRow();
+  if (!row) return null;
+  const db = getServiceClient();
+  const nowIso = new Date(now).toISOString();
+  const { data, error } = await db
+    .from("icw_sessions")
+    .update({ closed_at: nowIso })
+    .eq("id", row.id)
+    .select("*")
+    .single();
+  if (error) throw new Error(error.message);
+  // Tidiness: stamp drafts so submitted_at is materialized (grading also derives
+  // this via effectiveSubmittedAt, so this is belt-and-suspenders).
+  await db
+    .from("icw_submissions")
+    .update({ submitted_at: nowIso })
+    .eq("session_id", row.id)
+    .is("submitted_at", null);
+  return rowToSession(data);
+}
+
+export async function getSession(id: string): Promise<SessionRow | null> {
+  const db = getServiceClient();
+  const { data, error } = await db.from("icw_sessions").select("*").eq("id", id).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? rowToSession(data) : null;
+}
+
+export interface SessionSummary extends SessionRow {
+  submission_count: number;
+}
+
+export async function listSessions(): Promise<SessionSummary[]> {
+  const db = getServiceClient();
+  const { data, error } = await db
+    .from("icw_sessions")
+    .select("*")
+    .order("opened_at", { ascending: false });
+  if (error) throw new Error(error.message);
+  const sessions = (data ?? []).map(rowToSession);
+
+  const { data: subs, error: subErr } = await db.from("icw_submissions").select("session_id");
+  if (subErr) throw new Error(subErr.message);
+  const counts = new Map<string, number>();
+  for (const s of subs ?? []) {
+    const k = String((s as { session_id: unknown }).session_id);
+    counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  return sessions.map((s) => ({ ...s, submission_count: counts.get(s.id) ?? 0 }));
+}
+
+export async function listSubmissions(sessionId: string): Promise<SubmissionRow[]> {
+  const db = getServiceClient();
+  const { data, error } = await db
+    .from("icw_submissions")
+    .select("*")
+    .eq("session_id", sessionId)
+    .order("updated_at", { ascending: true });
+  if (error) throw new Error(error.message);
+  return (data ?? []).map(rowToSubmission);
+}
+
+export async function getSubmissionByIdentity(
+  sessionId: string,
+  identityKey: string
+): Promise<SubmissionRow | null> {
+  const db = getServiceClient();
+  const { data, error } = await db
+    .from("icw_submissions")
+    .select("*")
+    .eq("session_id", sessionId)
+    .eq("identity_key", identityKey)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? rowToSubmission(data) : null;
+}
+
+export interface UpsertSubmissionInput {
+  session_id: string;
+  student_name: string;
+  name_key: string;
+  identity_key: string;
+  student_id: string | null;
+  email: string | null;
+  responses: Record<string, string>;
+  finalize: boolean;
+  now: number;
+}
+
+export async function upsertSubmission(input: UpsertSubmissionInput): Promise<SubmissionRow> {
+  const db = getServiceClient();
+  const nowIso = new Date(input.now).toISOString();
+  const row: Record<string, unknown> = {
+    session_id: input.session_id,
+    student_name: input.student_name,
+    name_key: input.name_key,
+    identity_key: input.identity_key,
+    student_id: input.student_id,
+    email: input.email,
+    responses: input.responses,
+    updated_at: nowIso,
+  };
+  // Only set submitted_at on explicit finalize, so autosaves don't clobber an
+  // earlier finalize (omitted columns aren't touched on conflict-update).
+  if (input.finalize) row.submitted_at = nowIso;
+
+  const { data, error } = await db
+    .from("icw_submissions")
+    .upsert(row, { onConflict: "session_id,identity_key" })
+    .select("*")
+    .single();
+  if (error) throw new Error(error.message);
+  return rowToSubmission(data);
+}
