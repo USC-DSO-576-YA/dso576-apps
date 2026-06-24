@@ -27,6 +27,7 @@ export function getStages(os: OS): Stage[] {
           {
             id: "admin-pw",
             title: "About the password it will ask for",
+            beginnerOnly: true,
             body:
               "This is the only chapter that may ask for your computer's admin password. That's expected — it's how a Mac lets you install software.",
             note:
@@ -87,6 +88,7 @@ export function getStages(os: OS): Stage[] {
           {
             id: "admin-pw",
             title: "Heads up: Windows may ask permission to install",
+            beginnerOnly: true,
             body:
               "This is the only chapter where Windows may pop up a \"Do you want to allow this app to make changes?\" box. Click Yes — that's expected.",
           },
@@ -120,6 +122,7 @@ export function getStages(os: OS): Stage[] {
           {
             id: "admin-pw",
             title: "About sudo (the admin password)",
+            beginnerOnly: true,
             body:
               "Commands that start with sudo install system software and will ask for your password. That's expected in this chapter only.",
             note: "When you type your password, nothing appears on screen. That is normal — type it and press Enter.",
@@ -180,6 +183,7 @@ export function getStages(os: OS): Stage[] {
       num: 0,
       title: "Start here",
       intro: "What we're about to do, and why it's easier than it looks.",
+      beginnerOnly: true,
       steps: [
         {
           id: "welcome",
@@ -207,8 +211,9 @@ export function getStages(os: OS): Stage[] {
       id: "terminal",
       num: 1,
       title: "Meet your computer",
-      intro: "The basics of the terminal and files. New to this? Read it. Done it before? Skip ahead.",
+      intro: "The basics of the terminal and files — for first-timers.",
       skippable: true,
+      beginnerOnly: true,
       steps: [
         {
           id: "what-terminal",
@@ -336,17 +341,14 @@ export function getStages(os: OS): Stage[] {
           id: "gh-login",
           title: "Sign in to GitHub from the terminal",
           body: "Run this and answer the prompts:",
-          commands: [{ code: "gh auth login" }],
+          commands: [
+            { code: "gh auth login" },
+            { code: "gh auth status", caption: "Then confirm it worked:" },
+          ],
           whatYouSee:
-            "Choose: GitHub.com → HTTPS → Yes (authenticate Git) → Login with a web browser. Copy the one-time code it shows, press Enter, paste the code in the browser, and click Authorize.",
+            "Choose: GitHub.com → HTTPS → Yes → Login with a web browser. Copy the one-time code, press Enter, paste it in the browser, click Authorize. gh auth status should then show you logged in as your username.",
           didntWork:
-            "If the browser didn't open, copy the link it printed and open it yourself. If the code expired, just run gh auth login again for a fresh one.",
-        },
-        {
-          id: "gh-status",
-          title: "Confirm you're signed in",
-          commands: [{ code: "gh auth status" }],
-          whatYouSee: "It should say you're logged in to github.com as your username.",
+            "If the browser didn't open, copy the link it printed and open it yourself. If the code expired, run gh auth login again for a fresh one.",
         },
       ],
     },
@@ -428,7 +430,7 @@ export function getStages(os: OS): Stage[] {
         },
         {
           id: "done",
-          title: "🎉 You're ready",
+          title: "You're ready",
           body:
             "That's it — your laptop is set up for the course. Bookmark this page: it's also your IT help all semester. If something comes up later, check the Help page.",
         },

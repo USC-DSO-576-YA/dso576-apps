@@ -4,6 +4,21 @@ import type { OS } from "@/content/site";
 
 export const LAST_OS_KEY = "dso576:lastOS";
 export const DETAIL_KEY = "dso576:detail";
+export const LEVEL_KEY = "dso576:level";
+
+/** "quick" = experienced (default, fewer clicks); "guided" = true beginner. */
+export type Level = "quick" | "guided";
+
+export function loadLevel(): Level | null {
+  if (typeof window === "undefined") return null;
+  const raw = window.localStorage.getItem(LEVEL_KEY);
+  return raw === "quick" || raw === "guided" ? raw : null;
+}
+
+export function saveLevel(level: Level): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(LEVEL_KEY, level);
+}
 
 export function progKey(os: OS): string {
   return `dso576:progress:${os}`;

@@ -1,64 +1,41 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Header, Footer } from "@/components/Chrome";
 import { CommandBlock } from "@/components/CommandBlock";
-import { StuckDrawer } from "@/components/StuckDrawer";
 import { getStages } from "@/content/stages";
 import type { Stage, Step } from "@/content/types";
 import { OS, OS_LABEL } from "@/content/site";
-import { loadDone, saveDone, loadDetail, saveDetail } from "@/lib/progress";
+import { loadDone, saveDone, loadLevel, saveLevel, type Level } from "@/lib/progress";
 
 export function Pathway({ os }: { os: OS }) {
   const router = useRouter();
-  const stages = useMemo(() => getStages(os), [os]);
+  const allStages = useMemo(() => getStages(os), [os]);
 
+  const [level, setLevel] = useState<Level | null>(null);
+  const [decided, setDecided] = useState(false); // have we read localStorage yet
   const [done, setDone] = useState<Set<string>>(new Set());
-  const [detail, setDetail] = useState(true);
-  const [expanded, setExpanded] = useState<string | null>(stages[0]?.id ?? null);
 
-  const key = (stageId: string, stepId: string) => `${stageId}/${stepId}`;
-  const stageDone = (s: Stage) => s.steps.every((st) => done.has(key(s.id, st.id)));
-
-  // Load saved state once.
   useEffect(() => {
-    const d = loadDone(os);
-    setDone(d);
-    setDetail(loadDetail());
-    // Open the first not-yet-complete stage.
-    const firstOpen =
-      stages.find((s) => !s.steps.every((st) => d.has(`${s.id}/${st.id}`)))?.id ?? stages[0].id;
-    setExpanded(firstOpen);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setLevel(loadLevel());
+    setDone(loadDone(os));
+    setDecided(true);
   }, [os]);
 
-  function persist(next: Set<string>) {
-    setDone(new Set(next));
+  function chooseLevel(l: Level) {
+    setLevel(l);
+    saveLevel(l);
+  }
+
+  const k = (stageId: string, stepId: string) => `${stageId}/${stepId}`;
+  function toggle(stage: Stage, step: Step) {
+    const key = k(stage.id, step.id);
+    const next = new Set(done);
+    next.has(key) ? next.delete(key) : next.add(key);
+    setDone(next);
     saveDone(os, next);
-  }
-
-  function toggleStep(stage: Stage, step: Step) {
-    const k = key(stage.id, step.id);
-    const next = new Set(done);
-    if (next.has(k)) next.delete(k);
-    else next.add(k);
-    persist(next);
-    // If this completed the stage, advance to the next one.
-    if (stage.steps.every((st) => next.has(key(stage.id, st.id)))) {
-      const idx = stages.findIndex((s) => s.id === stage.id);
-      const nextStage = stages[idx + 1];
-      if (nextStage) setExpanded(nextStage.id);
-    }
-  }
-
-  function skipStage(stage: Stage) {
-    const next = new Set(done);
-    stage.steps.forEach((st) => next.add(key(stage.id, st.id)));
-    persist(next);
-    const idx = stages.findIndex((s) => s.id === stage.id);
-    const nextStage = stages[idx + 1];
-    if (nextStage) setExpanded(nextStage.id);
   }
 
   function changeOS() {
@@ -67,112 +44,107 @@ export function Pathway({ os }: { os: OS }) {
     }
   }
 
-  const totalSteps = stages.reduce((n, s) => n + s.steps.length, 0);
-  const doneSteps = done.size;
-  const pct = totalSteps ? Math.round((doneSteps / totalSteps) * 100) : 0;
-  const currentIdx = Math.max(
-    0,
-    stages.findIndex((s) => s.id === expanded)
-  );
-  const mainStages = stages.filter((s) => typeof s.num === "number").length;
+  // Wait until we've read localStorage to avoid a flash of the wrong view.
+  if (!decided) {
+    return (
+      <>
+        <Header />
+        <main className="container" style={{ minHeight: "50vh" }} />
+        <Footer />
+      </>
+    );
+  }
+
+  // First visit (no saved level): ask the one question.
+  if (level === null) {
+    return (
+      <>
+        <Header />
+        <main className="container">
+          <div className="gate">
+            <p className="gate-os">Setting up {OS_LABEL[os]}</p>
+            <h1>How should we guide you?</h1>
+            <div className="gate-opts">
+              <button className="gate-card primary" onClick={() => chooseLevel("quick")}>
+                <b>Just give me the commands</b>
+                <span>For anyone who&apos;s opened a terminal before. A short list to copy and run.</span>
+              </button>
+              <button className="gate-card" onClick={() => chooseLevel("guided")}>
+                <b>Walk me through every step</b>
+                <span>New to all this? Full explanations, screenshots of what to expect, and a checklist.</span>
+              </button>
+            </div>
+            <p className="muted gate-foot">You can switch anytime. Most people pick the first one.</p>
+          </div>
+        </main>
+        <Footer />
+      </>
+    );
+  }
+
+  const guided = level === "guided";
+  const stages = allStages.filter((s) => guided || !s.beginnerOnly);
+  const visibleSteps = (s: Stage) => s.steps.filter((st) => guided || !st.beginnerOnly);
+
+  const totalSteps = stages.reduce((n, s) => n + visibleSteps(s).length, 0);
+  const doneSteps = guided ? done.size : 0;
 
   return (
     <>
       <Header />
 
-      <div className="pathway-top">
+      <div className="bar">
         <div className="container">
-          <div className="progress-wrap">
-            <div className="progress-label">
-              {pct}% done · Stage {Math.min(currentIdx + 1, mainStages)} of {mainStages}
-            </div>
-            <div className="progress-bar">
-              <i style={{ width: `${pct}%` }} />
-            </div>
-          </div>
-          <label className="toggle">
-            <input
-              type="checkbox"
-              checked={detail}
-              onChange={(e) => {
-                setDetail(e.target.checked);
-                saveDetail(e.target.checked);
-              }}
-            />
-            Show detailed help
-          </label>
+          <span className="muted">
+            {OS_LABEL[os]} ·{" "}
+            <a href="#" onClick={(e) => (e.preventDefault(), changeOS())}>
+              change
+            </a>
+          </span>
+          {guided ? (
+            <span className="muted">
+              {doneSteps}/{totalSteps} done ·{" "}
+              <a href="#" onClick={(e) => (e.preventDefault(), chooseLevel("quick"))}>
+                switch to quick
+              </a>
+            </span>
+          ) : (
+            <span className="muted">
+              Quick setup ·{" "}
+              <a href="#" onClick={(e) => (e.preventDefault(), chooseLevel("guided"))}>
+                new to this? walk me through it
+              </a>
+            </span>
+          )}
         </div>
       </div>
 
-      <main className="container pathway">
-        <div className="os-switch">
-          Setting up <b>{OS_LABEL[os]}</b>.{" "}
-          <a
-            href="#"
-            onClick={(e) => {
-              e.preventDefault();
-              changeOS();
-            }}
-          >
-            Change computer
-          </a>
-        </div>
+      <main className="container flow">
+        {stages.map((stage) => (
+          <section key={stage.id} className="chapter">
+            <div className="chapter-h">
+              <span className="cnum">{stage.num}</span>
+              <h2>{stage.title}</h2>
+            </div>
+            {stage.steps.length > 0 &&
+              visibleSteps(stage).map((step) => (
+                <StepView
+                  key={step.id}
+                  step={step}
+                  guided={guided}
+                  checked={done.has(k(stage.id, step.id))}
+                  onToggle={() => toggle(stage, step)}
+                />
+              ))}
+          </section>
+        ))}
 
-        {stages.map((stage) => {
-          const isDone = stageDone(stage);
-          const isOpen = expanded === stage.id;
-          return (
-            <section key={stage.id} className={`stage${isDone ? " done" : ""}${isOpen ? " expanded" : ""}`}>
-              <button
-                className="stage-head"
-                aria-expanded={isOpen}
-                onClick={() => setExpanded(isOpen ? null : stage.id)}
-              >
-                <span className={`num${stage.optional ? " optional" : ""}`} aria-hidden="true">
-                  {isDone ? "✓" : stage.num}
-                </span>
-                <span className="titles">
-                  <b>{stage.title}</b>
-                  {stage.intro && <small>{stage.intro}</small>}
-                </span>
-                {stage.optional && <span className="tag-pill">optional</span>}
-                {stage.skippable && !isDone && <span className="tag-pill">skippable</span>}
-                <span className="chev" aria-hidden="true">
-                  ›
-                </span>
-              </button>
-
-              {isOpen && (
-                <div className="stage-body">
-                  {stage.skippable && (
-                    <div className="skip-row">
-                      <button onClick={() => skipStage(stage)}>I already know this — skip →</button>
-                    </div>
-                  )}
-                  {stage.steps.map((step, i) => (
-                    <StepView
-                      key={step.id}
-                      step={step}
-                      index={i}
-                      total={stage.steps.length}
-                      detail={detail}
-                      checked={done.has(key(stage.id, step.id))}
-                      onToggle={() => toggleStep(stage, step)}
-                    />
-                  ))}
-                </div>
-              )}
-            </section>
-          );
-        })}
-
-        <p className="muted" style={{ marginTop: 22, fontSize: 14 }}>
-          Finished? Bookmark this page — the <a href="/help">Help section</a> stays useful all
+        <p className="muted end-note">
+          Done? Bookmark this page — the <Link href="/help">Help section</Link> stays useful all
           semester.
         </p>
       </main>
 
-      <StuckDrawer />
       <Footer />
     </>
   );
@@ -180,85 +152,53 @@ export function Pathway({ os }: { os: OS }) {
 
 function StepView({
   step,
-  index,
-  total,
-  detail,
+  guided,
   checked,
   onToggle,
 }: {
   step: Step;
-  index: number;
-  total: number;
-  detail: boolean;
+  guided: boolean;
   checked: boolean;
   onToggle: () => void;
 }) {
   return (
-    <div className="step">
-      <h3>
-        <span className="stepnum">
-          {index + 1}/{total}
-        </span>
-        {step.title}
-      </h3>
-      {step.body && <p>{step.body}</p>}
+    <div className="step2">
+      <h4>{step.title}</h4>
+      {step.body && <p className="lead2">{step.body}</p>}
 
       {step.commands?.map((c, i) => (
         <CommandBlock key={i} cmd={c} />
       ))}
 
-      {step.note && <div className="note">{step.note}</div>}
-
       {step.link && (
         <p>
           <a className="btn btn-primary" href={step.link.href} target="_blank" rel="noopener noreferrer">
-            {step.link.text} ↗
+            {step.link.text}
           </a>
         </p>
       )}
 
+      {step.note && <div className="note">{step.note}</div>}
+
       {step.whatYouSee && (
-        <details className="acc">
-          <summary>
-            <span className="mk">›</span> What you should see
-          </summary>
-          <div className="acc-body">{step.whatYouSee}</div>
-        </details>
+        <p className="result">
+          <span>You&apos;ll see:</span> {step.whatYouSee}
+        </p>
       )}
 
-      {step.explain &&
-        (detail ? (
-          <div className="note" style={{ background: "var(--panel)", borderColor: "var(--border)" }}>
-            {step.explain}
-          </div>
-        ) : (
-          <details className="acc">
-            <summary>
-              <span className="mk">›</span> Explain this
-            </summary>
-            <div className="acc-body">{step.explain}</div>
-          </details>
-        ))}
+      {guided && step.explain && <p className="explain2">{step.explain}</p>}
 
       {step.didntWork && (
-        <details className="acc didnt">
-          <summary>
-            <span className="mk">›</span> It didn&apos;t work?
-          </summary>
-          <div className="acc-body">{step.didntWork}</div>
+        <details className="trouble">
+          <summary>Didn&apos;t work?</summary>
+          <div>{step.didntWork}</div>
         </details>
       )}
 
-      {(step.commands || step.link) && (
+      {guided && (step.commands || step.link) && (
         <label className="checkrow">
           <input type="checkbox" checked={checked} onChange={onToggle} />
-          {checked ? "Done" : "I did this"}
-        </label>
-      )}
-      {!step.commands && !step.link && (
-        <label className="checkrow">
-          <input type="checkbox" checked={checked} onChange={onToggle} />
-          {checked ? "Got it" : "Got it"}
+          {checked ? "Done" : "Mark done"}
         </label>
       )}
     </div>

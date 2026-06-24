@@ -1,6 +1,6 @@
 # DSO-576 Setup & IT Help Website — Interface & Build Plan
 
-> **Status:** ✅ BUILT & DEPLOYED. Live at **https://dso576-setup.vercel.app** (public, no login). Built with Next.js per this plan; v2 incorporated a four-agent review (efficiency · beginner accessibility · comprehensiveness · navigation); v2.1 folded in the instructor's decisions — see §15. The site source lives in `course_website/`.
+> **Status:** ✅ BUILT & DEPLOYED (v3). Live at **https://dso576-setup.vercel.app** (public, no login). Built with Next.js. **v3 (post-launch feedback) replaced the click-heavy accordion pathway with a two-flow model — see §1b, which is the authoritative UX spec; the older §5–§8 describe the superseded v1 layout.** v2 incorporated a four-agent review; v2.1 folded in the instructor's decisions (§15). Source in `course_website/`.
 > **Deliverable:** A public, interactive, zero-prerequisite website that walks a student with *no computer experience* through every install in the syllabus, helps them create a GitHub account and join GitHub Education, and serves as the course's one-stop IT-help hub. Deployed to the public Internet via Vercel so students who **cannot yet access Brightspace** can use it from a single shared link.
 
 ---
@@ -13,6 +13,36 @@
 - **Replaces:** the Brightspace reference in the syllabus's tech-requirements section becomes a link to this site. (Brightspace will *also* link to it; the site is the source of truth for setup.)
 
 **Canonical content already exists** in `student-setup-guide.md` (the full per-OS command set, package list, verification script, troubleshooting, Claude Code notes). This site **restructures that proven content** into an interactive, progressively-disclosed experience — it does not invent new install steps. The Markdown guide stays as the printable/instructor reference; the website becomes the student-facing front door.
+
+---
+
+## 1b. CORE UX MODEL — two flows behind one question (v3, post-launch feedback)
+
+> This supersedes the earlier "single guided pathway with progressive accordions." After real use, that version had **too many clicks, too many on-screen controls, and too much reading**, and it separated instructions from the commands. The model below is the one to build/one-shot.
+
+**Ask ONE question, then branch.** The first time a student opens `/setup/[os]`, show a single gate — *"How should we guide you?"* — with two choices (default first):
+1. **"Just give me the commands"** → **Quick flow** (the default; most students).
+2. **"Walk me through every step"** → **Guided flow** (true beginners only).
+
+Store the choice in `localStorage` (`dso576:level` = `quick`|`guided`); returning students skip the gate. A tiny "switch" link in the top bar flips modes anytime.
+
+**Quick flow (default — optimize for fewest clicks/least reading):**
+- **One continuous scroll. No click-to-expand chapters, no per-step checkboxes, no progress bar.** Total interaction ≈ one gate click + the Copy buttons.
+- **Skips the orientation and "meet your computer/terminal" chapters entirely** (marked `beginnerOnly`). Starts at "Create your GitHub account."
+- Per step: **short heading → command(s) with Copy → one inline "You'll see: …" line.** No "Explain this," no separate "what you should see" accordion. A muted "Didn't work?" `<details>` is the only collapsible, and only where a real fix exists.
+
+**Guided flow (true beginners):**
+- Same single-scroll layout, but **includes the beginnerOnly chapters/steps**, shows **inline explanations**, the Homebrew sub-steps, and **per-step "Mark done" checkboxes** with a small "X/Y done" counter. The password/"reopen terminal" reassurances live here.
+
+**Declutter rules (BOTH flows) — keep it calm and professional:**
+- **No decorative emoji anywhere** (no ⏱️🆓📋😟🎉👋🛠️📖, no penguin/OS glyphs).
+- **No floating "Stuck?" FAB.** Help lives in the header link and the footer HelpDesk line; the AI-debug recipe lives at the top of `/help`.
+- **No red numbered circles** for chapters — use a plain cardinal numeral + a thin gold underline as the chapter divider.
+- **Notes** = quiet cardinal **left-border**, white background (never a full gold fill, no 💡).
+- **One muted status pill** only ("detected", "optional") — no gold pills, no "looks like yours".
+- Instruction sits **directly above its command**; expected output sits **directly below it** (inline, never hidden).
+
+Content data carries `beginnerOnly?: boolean` on both `Stage` and `Step` so the same `getStages(os)` source feeds both flows; the renderer filters by level. Files: `components/Pathway.tsx` (gate + both renderers), `content/stages.ts` (flags), `lib/progress.ts` (`loadLevel`/`saveLevel`).
 
 ---
 

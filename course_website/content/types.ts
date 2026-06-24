@@ -23,8 +23,10 @@ export interface Step {
   didntWork?: string;
   /** Optional external link shown as a button (e.g. github.com/signup). */
   link?: { href: string; text: string };
-  /** Marks an important reassurance/callout (rendered as a colored box). */
+  /** A genuine warning/callout (rendered as a quiet cardinal-bordered note). */
   note?: string;
+  /** Only shown in the Guided (true-beginner) flow; hidden in Quick. */
+  beginnerOnly?: boolean;
 }
 
 export interface Stage {
@@ -39,5 +41,7 @@ export interface Stage {
   skippable?: boolean;
   /** If true, this chapter is optional / "later in the course". */
   optional?: boolean;
+  /** Whole chapter only shown in the Guided (true-beginner) flow. */
+  beginnerOnly?: boolean;
   steps: Step[];
 }

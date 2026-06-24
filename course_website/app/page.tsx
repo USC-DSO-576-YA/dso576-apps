@@ -6,8 +6,6 @@ import { Header, Footer } from "@/components/Chrome";
 import { OS, OS_LABEL, OS_LIST } from "@/content/site";
 import { loadDone } from "@/lib/progress";
 
-const OS_ICON: Record<OS, string> = { mac: "", windows: "⊞", linux: "🐧" };
-
 function detectOS(): OS | null {
   if (typeof navigator === "undefined") return null;
   const ua = (navigator.userAgent + " " + navigator.platform).toLowerCase();
@@ -23,7 +21,6 @@ export default function Landing() {
 
   useEffect(() => {
     setSuggested(detectOS());
-    // Find the OS with the most progress, if any.
     let best: { os: OS; count: number } | null = null;
     for (const os of OS_LIST) {
       const c = loadDone(os).size;
@@ -37,28 +34,24 @@ export default function Landing() {
       <Header />
       <main className="container">
         <section className="hero">
-          <h1>Let&apos;s get your laptop ready for DSO-576</h1>
-          <p className="lead">One small step at a time. No computer experience needed — you only copy and paste.</p>
-          <div className="reassure">
-            <span>⏱️ about 30–40 minutes</span>
-            <span>🆓 all free</span>
-            <span>📋 just copy &amp; paste</span>
-          </div>
+          <h1>Get your laptop ready for DSO-576</h1>
+          <p className="lead">No experience needed — you only copy and paste.</p>
+          <p className="reassure-line">About 30–40 minutes · all free · just copy and paste</p>
         </section>
 
         {resume && (
           <div className="resume-banner">
             <span>
-              👋 Welcome back — you&apos;ve done {resume.count} step{resume.count === 1 ? "" : "s"} on{" "}
+              Welcome back — you&apos;ve done {resume.count} step{resume.count === 1 ? "" : "s"} on{" "}
               <b>{OS_LABEL[resume.os]}</b>.
             </span>
             <Link className="btn btn-primary" href={`/setup/${resume.os}`}>
-              Resume →
+              Resume
             </Link>
           </div>
         )}
 
-        <h2 style={{ textAlign: "center", marginTop: 30 }}>First, pick your computer</h2>
+        <h2 style={{ textAlign: "center", marginTop: 28 }}>First, pick your computer</h2>
         <div className="os-picker">
           {OS_LIST.map((os) => (
             <Link
@@ -66,11 +59,8 @@ export default function Landing() {
               href={`/setup/${os}`}
               className={`os-card${suggested === os ? " suggested" : ""}`}
             >
-              <span className="os-icon" aria-hidden="true">
-                {OS_ICON[os]}
-              </span>
               <span className="os-name">{OS_LABEL[os]}</span>
-              {suggested === os && <span className="os-tag">looks like yours</span>}
+              {suggested === os && <span className="os-tag">detected</span>}
             </Link>
           ))}
         </div>
@@ -80,8 +70,8 @@ export default function Landing() {
         </p>
 
         <div className="secondary-links">
-          <Link href="/help">🛠️ I just need IT help</Link>
-          <Link href="/glossary">📖 What do these words mean?</Link>
+          <Link href="/help">IT help</Link>
+          <Link href="/glossary">Glossary</Link>
         </div>
       </main>
       <Footer />
