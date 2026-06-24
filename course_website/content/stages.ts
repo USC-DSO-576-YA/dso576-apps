@@ -176,7 +176,7 @@ export function getStages(os: OS): Stage[] {
           },
         ];
 
-  return [
+  const stages: Stage[] = [
     // ===================== STAGE 0 =====================
     {
       id: "orientation",
@@ -350,6 +350,21 @@ export function getStages(os: OS): Stage[] {
           didntWork:
             "If the browser didn't open, copy the link it printed and open it yourself. If the code expired, run gh auth login again for a fresh one.",
         },
+        {
+          id: "git-config",
+          title: "Finish your Git setup",
+          body: "Connect Git to GitHub and tell it who you are. Replace the name and email with your own (use the email on your GitHub account).",
+          commands: [
+            { code: "gh auth setup-git", caption: "Let GitHub handle Git sign-ins:" },
+            {
+              code: 'git config --global user.name "Your Name"\ngit config --global user.email "you@email.com"',
+              caption: "Set your identity (put your real name and GitHub email):",
+            },
+            { code: "git config --global init.defaultBranch main", caption: "Use 'main' as the default branch name:" },
+          ],
+          whatYouSee:
+            "These print nothing when they work. Check with: git config --global user.name — it should show the name you set.",
+        },
       ],
     },
 
@@ -506,4 +521,20 @@ export function getStages(os: OS): Stage[] {
       ],
     },
   ];
+
+  // Flag the must-do steps. Walk-through mode shows a checkbox on these and
+  // counts them in the progress bar so students don't skip something important.
+  const ESSENTIAL_IDS = new Set([
+    "verify", // created + verified GitHub account
+    "apply", // started GitHub Education
+    "xcode", "homebrew-1", "apt", "vscode", "git", "gh", "git-gh", // installs (per-OS)
+    "gh-login", "git-config", // sign in + git identity
+    "uv", "ai-clis", "extensions", "clone", "signin-ai", // python + AI tools
+    "check", "streamlit", // confirm it works
+  ]);
+  for (const s of stages) {
+    if (s.optional) continue;
+    for (const st of s.steps) if (ESSENTIAL_IDS.has(st.id)) st.essential = true;
+  }
+  return stages;
 }

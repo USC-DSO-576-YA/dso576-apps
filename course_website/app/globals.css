@@ -951,6 +951,65 @@ footer.site-footer .container {
   margin-top: 16px;
 }
 
+/* Walk-through progress bar */
+.walkprog {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0 4px;
+}
+.walkprog .progress-bar {
+  flex: 1;
+}
+.walkprog span {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* Completed-chapter check on the number badge */
+.wchapter-h .cnum.ok,
+.wchapter.open .wchapter-h .cnum.ok {
+  background: var(--good);
+  color: #fff;
+}
+
+/* Step heading row with checkbox on the RIGHT */
+.step2-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.step2-top h4 {
+  flex: 1;
+  margin: 0 0 6px;
+}
+.checkbtn {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 2px solid var(--border-strong);
+  background: var(--card);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+.checkbtn:hover {
+  border-color: var(--good);
+}
+.checkbtn.on {
+  background: var(--good);
+  border-color: var(--good);
+}
+.step2.done > .step2-top h4 {
+  color: var(--muted);
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;

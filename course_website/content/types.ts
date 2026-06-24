@@ -27,6 +27,10 @@ export interface Step {
   note?: string;
   /** Only shown in the Guided (true-beginner) flow; hidden in Quick. */
   beginnerOnly?: boolean;
+  /** A must-do action. In walk-through mode these get a checkbox and count
+   *  toward the progress bar, so students don't skip them. Reading/explainer
+   *  steps leave this false to avoid checkbox clutter. */
+  essential?: boolean;
 }
 
 export interface Stage {

@@ -23,10 +23,11 @@
 **No gate. Default to the walk-through.** Opening `/setup/[os]` lands directly in **Walk-through mode**. A small top-bar link offers the switch; the choice is saved in `localStorage` (`dso576:mode` = `walk`|`expert`, default `walk`).
 
 **Walk-through mode (DEFAULT — never overwhelm):**
-- Chapters render as an **accordion: one chapter open at a time.** All others collapse to a single header row (number + title + `+`). Clicking a header opens it and closes the rest. The first chapter is open on load.
+- Chapters render as an **accordion: one chapter open at a time.** All others collapse to a single header row (number + title + `+`). Clicking a header opens it and closes the rest. The first chapter is open on load. A chapter's number badge turns into a **green ✓** when all its essential steps are checked.
 - An open chapter shows its handful of steps: **heading → command(s) with Copy → inline "You'll see: …" line.** Deeper help is **click-to-expand**: a muted "Why this step?" and "Didn't work?" `<details>` per step (closed by default).
-- At the bottom of each open chapter, a **"Next: <chapter> →" button** opens the next chapter and smooth-scrolls to it — this is the "walk." No per-step checkboxes, no progress bar.
-- Includes the `beginnerOnly` chapters/steps (orientation, terminal, password/"reopen terminal" reassurances) — the careful path is the default.
+- **Essential steps get a checkbox on the RIGHT of the step heading (a box that fills green ✓ when done), and a top progress bar — "X of Y key steps done."** Only must-do actions are flagged `essential` (≈14–15/OS: account, education, each install, gh login + git config, uv/AI tools/extensions/clone/sign-in, the two verify-it-works steps). Reading/explainer steps have **no** checkbox, to avoid clutter. This is so students don't skip something important. (Expert mode shows no checkboxes.) Progress persists per-OS in `localStorage` via `loadDone`/`saveDone`; essential flags are set by id in `getStages` (`ESSENTIAL_IDS`).
+- At the bottom of each open chapter, a **"Next: <chapter> →" button** opens the next chapter and smooth-scrolls to it — this is the "walk."
+- Includes the `beginnerOnly` chapters/steps (orientation, terminal, password/"reopen terminal" reassurances) — the careful path is the default. Git setup includes `gh auth setup-git`, `git config --global user.name/user.email`, and `init.defaultBranch main`.
 
 **Expert mode (the switch — "experienced? show all commands"):**
 - **Flat single scroll**, all chapters expanded, condensed: **heading → command → inline result.** No per-step body, no "Why this step?". **Skips the `beginnerOnly` chapters/steps.** For someone who just wants to copy down the list.
