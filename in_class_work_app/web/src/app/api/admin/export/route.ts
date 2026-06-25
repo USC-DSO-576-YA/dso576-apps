@@ -23,8 +23,12 @@ export async function GET(req: NextRequest) {
 
     const subs = await listSubmissions(sessionId);
     const csv = buildSessionCsv(session, subs, Date.now());
+    // Prefer the instructor's run label (it's chosen to be unique + readable);
+    // fall back to date + question slug/title.
     const datePart = session.opened_at.slice(0, 10);
-    const filename = `${datePart}-${safeName(session.question_slug ?? session.question_title)}.csv`;
+    const filename = session.label
+      ? `${safeName(session.label)}.csv`
+      : `${datePart}-${safeName(session.question_slug ?? session.question_title)}.csv`;
 
     return new Response(csv, {
       status: 200,

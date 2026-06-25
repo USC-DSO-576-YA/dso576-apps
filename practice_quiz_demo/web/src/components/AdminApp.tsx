@@ -1,21 +1,40 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 
 interface Student {
   id: string;
   name: string;
-  email: string;
+  email: string | null;
+  section_id: string | null;
+  code: string | null;
+}
+interface SectionRow {
+  id: string;
+  label: string;
+  is_real: boolean;
+  current_quiz_number: number | null;
+  current_slug: string | null;
 }
 interface ProgressRow {
   student_id: string;
   name: string;
-  email: string;
-  code: string;
-  answered: number;
+  email: string | null;
+  section_id: string | null;
+  code: string | null;
+  homework_committed: number;
+  pool_committed: number;
   required_count: number;
-  is_submitted: boolean;
+  last_activity: string | null;
+  status: "not_started" | "behind" | "done";
 }
+
+const QUIZ_NUMBERS = Array.from({ length: 13 }, (_, i) => i + 1);
+const SECTION_NAMES: Record<string, string> = {
+  mon_wed: "Mon/Wed",
+  tue_thu: "Tue/Thu",
+  debug: "Debug",
+};
 
 export default function AdminApp() {
   const [authed, setAuthed] = useState(false);
@@ -23,7 +42,6 @@ export default function AdminApp() {
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
 
-  // Detect an existing admin cookie by probing a protected endpoint.
   useEffect(() => {
     (async () => {
       const res = await fetch("/api/admin/students", { cache: "no-store" });
@@ -58,17 +76,8 @@ export default function AdminApp() {
           }}
         >
           <label htmlFor="pw">Admin password</label>
-          <input
-            id="pw"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          {loginError && (
-            <p className="error small" style={{ marginTop: 8 }}>
-              {loginError}
-            </p>
-          )}
+          <input id="pw" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          {loginError && <p className="error small" style={{ marginTop: 8 }}>{loginError}</p>}
           <div style={{ marginTop: 16 }}>
             <button type="submit">Log in</button>
           </div>
@@ -81,239 +90,354 @@ export default function AdminApp() {
 }
 
 function AdminDashboard() {
-  const [moduleSlug, setModuleSlug] = useState("");
-  const [students, setStudents] = useState<Student[]>([]);
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [selected, setSelected] = useState<Record<string, boolean>>({});
-  const [codes, setCodes] = useState<{ student_id: string; code: string }[]>([]);
-  const [progress, setProgress] = useState<ProgressRow[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
-  const [rosterLoading, setRosterLoading] = useState(true);
-
-  const refreshProgress = async (slug: string) => {
-    if (!slug) return;
-    const res = await fetch(
-      `/api/admin/progress?module=${encodeURIComponent(slug)}`,
-      { cache: "no-store" }
-    );
-    if (res.ok) {
-      const body = (await res.json()) as { rows: ProgressRow[] };
-      setProgress(body.rows);
-    }
-  };
-
-  // Merge a student into the selectable list without dropping just-added ones.
-  const mergeStudents = (incoming: Student[]) =>
-    setStudents((prev) => {
-      const byId = new Map(prev.map((s) => [s.id, s]));
-      for (const s of incoming) byId.set(s.id, s);
-      return Array.from(byId.values()).sort((a, b) =>
-        a.name.localeCompare(b.name)
-      );
-    });
-
-  useEffect(() => {
-    refreshProgress(moduleSlug);
-    // Load the full roster so existing students (not just ones added this
-    // session) can be given codes.
-    (async () => {
-      setRosterLoading(true);
-      const res = await fetch("/api/admin/students", { cache: "no-store" });
-      if (res.ok) {
-        const body = (await res.json()) as { students: Student[] };
-        mergeStudents(body.students);
-      }
-      setRosterLoading(false);
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   return (
     <>
       <div className="card">
         <h1>Instructor admin</h1>
         <p className="muted small">
-          Quick edits and monitoring. The seed scripts handle bulk loading; this
-          page mirrors them.
+          Flip which quiz each section sees, manage the roster + codes, and watch per-quiz progress.
         </p>
-        <label htmlFor="mod">Module (slug)</label>
-        <div className="row">
-          <input
-            id="mod"
-            type="text"
-            style={{ width: 200 }}
-            value={moduleSlug}
-            placeholder="e.g. week1, vibe-coding"
-            onChange={(e) => setModuleSlug(e.target.value.trim())}
-          />
-          <button className="secondary" onClick={() => refreshProgress(moduleSlug)}>
-            Refresh completion
-          </button>
-        </div>
-        {msg && <p className="good small" style={{ marginTop: 8 }}>{msg}</p>}
+        {msg && <p className="good small">{msg}</p>}
       </div>
-
-      <div className="card">
-        <h2>Add student</h2>
-        <div className="row">
-          <input
-            type="text"
-            placeholder="Name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-          <input
-            type="email"
-            placeholder="Email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-          <button
-            onClick={async () => {
-              if (!name.trim() || !email.trim()) return;
-              const res = await fetch("/api/admin/students", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ name, email }),
-              });
-              if (res.ok) {
-                const body = (await res.json()) as { student: Student };
-                mergeStudents([body.student]);
-                setName("");
-                setEmail("");
-                setMsg(`Added ${body.student.name}.`);
-              } else {
-                setMsg("Could not add student.");
-              }
-            }}
-          >
-            Add
-          </button>
-        </div>
-
-        {rosterLoading ? (
-          <p className="muted small" style={{ marginTop: 16 }}>
-            Loading the student roster…
-          </p>
-        ) : students.length === 0 ? (
-          <p className="muted small" style={{ marginTop: 16 }}>
-            No students yet. Add one above (or run the seed script) to generate
-            codes.
-          </p>
-        ) : (
-          <div style={{ marginTop: 16 }}>
-            <h2>Generate codes for {moduleSlug}</h2>
-            <table>
-              <thead>
-                <tr>
-                  <th></th>
-                  <th>Name</th>
-                  <th>Email</th>
-                </tr>
-              </thead>
-              <tbody>
-                {students.map((s) => (
-                  <tr key={s.id}>
-                    <td>
-                      <input
-                        type="checkbox"
-                        checked={!!selected[s.id]}
-                        onChange={(e) =>
-                          setSelected((sel) => ({ ...sel, [s.id]: e.target.checked }))
-                        }
-                      />
-                    </td>
-                    <td>{s.name}</td>
-                    <td>{s.email}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <div style={{ marginTop: 12 }}>
-              <button
-                onClick={async () => {
-                  const ids = students.map((s) => s.id).filter((id) => selected[id]);
-                  if (ids.length === 0) return;
-                  const res = await fetch("/api/admin/codes", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ module: moduleSlug, student_ids: ids }),
-                  });
-                  if (res.ok) {
-                    const body = (await res.json()) as {
-                      codes: { student_id: string; code: string }[];
-                    };
-                    setCodes(body.codes);
-                    refreshProgress(moduleSlug);
-                  } else {
-                    setMsg("Could not generate codes.");
-                  }
-                }}
-              >
-                Generate codes
-              </button>
-            </div>
-            {codes.length > 0 && (
-              <table style={{ marginTop: 12 }}>
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Code</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {codes.map((c) => {
-                    const s = students.find((x) => x.id === c.student_id);
-                    return (
-                      <tr key={c.student_id}>
-                        <td>{s?.name ?? c.student_id}</td>
-                        <td>
-                          <code>{c.code}</code>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
-          </div>
-        )}
-      </div>
-
-      <div className="card">
-        <h2>Completion — {moduleSlug}</h2>
-        {progress.length === 0 ? (
-          <p className="muted">No students with codes for this module yet.</p>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Code</th>
-                <th>Answered</th>
-                <th>Submitted</th>
-              </tr>
-            </thead>
-            <tbody>
-              {progress.map((r) => (
-                <tr key={r.student_id}>
-                  <td>{r.name}</td>
-                  <td className="small muted">{r.email}</td>
-                  <td>
-                    <code>{r.code}</code>
-                  </td>
-                  <td>
-                    {r.answered} / {r.required_count}
-                  </td>
-                  <td>{r.is_submitted ? "✅" : "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <SectionSwitcher setMsg={setMsg} />
+      <Roster setMsg={setMsg} />
+      <ProgressPanel />
+      <DebugCodes />
     </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+function SectionSwitcher({ setMsg }: { setMsg: (s: string) => void }) {
+  const [sections, setSections] = useState<SectionRow[]>([]);
+  const [scheduled, setScheduled] = useState<Record<string, number>>({});
+  const [pending, setPending] = useState<Record<string, number>>({});
+
+  const load = useCallback(async () => {
+    const res = await fetch("/api/admin/sections", { cache: "no-store" });
+    if (res.ok) {
+      const body = (await res.json()) as { sections: SectionRow[]; scheduled: Record<string, number> };
+      setSections(body.sections);
+      setScheduled(body.scheduled);
+    }
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const setQuiz = async (sectionId: string, quizNumber: number) => {
+    const res = await fetch("/api/admin/sections", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ section_id: sectionId, quiz_number: quizNumber }),
+    });
+    if (res.ok) {
+      setMsg(`${SECTION_NAMES[sectionId] ?? sectionId} set to Quiz ${quizNumber}.`);
+      await load();
+    } else setMsg("Could not set the section's quiz.");
+  };
+
+  return (
+    <div className="card">
+      <h2>Section switcher</h2>
+      <p className="muted small">
+        Each section&apos;s students see its current quiz. Setting it here flips the whole section at
+        once (no redeploy). The cron also auto-advances at class time.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Section</th>
+            <th>Current quiz</th>
+            <th>Schedule says</th>
+            <th>Set</th>
+          </tr>
+        </thead>
+        <tbody>
+          {sections
+            .filter((s) => s.is_real)
+            .map((s) => {
+              const diverges = scheduled[s.id] != null && scheduled[s.id] !== s.current_quiz_number;
+              return (
+                <tr key={s.id}>
+                  <td>{s.label}</td>
+                  <td>{s.current_quiz_number ?? "—"}</td>
+                  <td className={diverges ? "error small" : "muted small"}>
+                    {scheduled[s.id] ?? "—"}
+                    {diverges ? " ⚠︎" : ""}
+                  </td>
+                  <td>
+                    <div className="row">
+                      <select
+                        value={pending[s.id] ?? s.current_quiz_number ?? 1}
+                        onChange={(e) =>
+                          setPending((p) => ({ ...p, [s.id]: Number(e.target.value) }))
+                        }
+                      >
+                        {QUIZ_NUMBERS.map((n) => (
+                          <option key={n} value={n}>
+                            Quiz {n}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        className="secondary"
+                        onClick={() => setQuiz(s.id, pending[s.id] ?? s.current_quiz_number ?? 1)}
+                      >
+                        Set
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+function Roster({ setMsg }: { setMsg: (s: string) => void }) {
+  const [students, setStudents] = useState<Student[]>([]);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [section, setSection] = useState("mon_wed");
+  const [csv, setCsv] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const res = await fetch("/api/admin/students", { cache: "no-store" });
+    if (res.ok) {
+      const body = (await res.json()) as { students: Student[] };
+      setStudents(body.students);
+    }
+    setLoading(false);
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const addOne = async () => {
+    if (!name.trim()) return;
+    const res = await fetch("/api/admin/students", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, email, section }),
+    });
+    if (res.ok) {
+      setName("");
+      setEmail("");
+      setMsg(`Added ${name}.`);
+      await load();
+    } else setMsg("Could not add student (check name + section).");
+  };
+
+  const importCsv = async () => {
+    if (!csv.trim()) return;
+    const res = await fetch("/api/admin/roster", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ csv }),
+    });
+    const body = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      imported?: unknown[];
+      errors?: string[];
+    };
+    if (res.ok && body.ok) {
+      setMsg(`Imported ${body.imported?.length ?? 0} students${body.errors?.length ? ` (${body.errors.length} skipped)` : ""}.`);
+      setCsv("");
+      await load();
+    } else {
+      setMsg(`Import failed: ${(body.errors ?? ["unknown error"]).join("; ")}`);
+    }
+  };
+
+  const downloadCodes = () => {
+    const lines = ["name,email,section,code"];
+    for (const s of students) {
+      lines.push(
+        [s.name, s.email ?? "", s.section_id ?? "", s.code ?? ""]
+          .map((c) => (/[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c))
+          .join(",")
+      );
+    }
+    const blob = new Blob([lines.join("\n") + "\n"], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "codes.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="card">
+      <h2>Roster &amp; codes</h2>
+      <div className="row">
+        <input type="text" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
+        <input type="email" placeholder="Email (optional)" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <select value={section} onChange={(e) => setSection(e.target.value)}>
+          <option value="mon_wed">Mon/Wed</option>
+          <option value="tue_thu">Tue/Thu</option>
+        </select>
+        <button onClick={addOne}>Add + mint code</button>
+      </div>
+
+      <div style={{ marginTop: 16 }}>
+        <label htmlFor="csv">Bulk import (CSV: name,email,section)</label>
+        <textarea
+          id="csv"
+          value={csv}
+          placeholder={"Ada Lovelace,ada@usc.edu,mon_wed\nAlan Turing,alan@usc.edu,tue_thu"}
+          onChange={(e) => setCsv(e.target.value)}
+          style={{ minHeight: 90 }}
+        />
+        <div className="row" style={{ marginTop: 8 }}>
+          <button onClick={importCsv}>Import roster</button>
+          <button className="secondary" onClick={downloadCodes} disabled={students.length === 0}>
+            Download codes.csv
+          </button>
+        </div>
+      </div>
+
+      {loading ? (
+        <p className="muted small" style={{ marginTop: 16 }}>Loading roster…</p>
+      ) : students.length === 0 ? (
+        <p className="muted small" style={{ marginTop: 16 }}>No students yet.</p>
+      ) : (
+        <table style={{ marginTop: 16 }}>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Email</th>
+              <th>Section</th>
+              <th>Code</th>
+            </tr>
+          </thead>
+          <tbody>
+            {students.map((s) => (
+              <tr key={s.id}>
+                <td>{s.name}</td>
+                <td className="small muted">{s.email ?? "—"}</td>
+                <td className="small">{SECTION_NAMES[s.section_id ?? ""] ?? s.section_id ?? "—"}</td>
+                <td><code>{s.code ?? "—"}</code></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+function ProgressPanel() {
+  const [quiz, setQuiz] = useState(1);
+  const [section, setSection] = useState("");
+  const [rows, setRows] = useState<ProgressRow[]>([]);
+  const [loaded, setLoaded] = useState(false);
+
+  const load = useCallback(async () => {
+    const params = new URLSearchParams({ quiz: String(quiz) });
+    if (section) params.set("section", section);
+    const res = await fetch(`/api/admin/progress?${params.toString()}`, { cache: "no-store" });
+    if (res.ok) {
+      const body = (await res.json()) as { rows: ProgressRow[] };
+      setRows(body.rows);
+      setLoaded(true);
+    }
+  }, [quiz, section]);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  return (
+    <div className="card">
+      <h2>Per-quiz progress</h2>
+      <div className="row">
+        <select value={quiz} onChange={(e) => setQuiz(Number(e.target.value))}>
+          {QUIZ_NUMBERS.map((n) => (
+            <option key={n} value={n}>Quiz {n}</option>
+          ))}
+        </select>
+        <select value={section} onChange={(e) => setSection(e.target.value)}>
+          <option value="">All sections</option>
+          <option value="mon_wed">Mon/Wed</option>
+          <option value="tue_thu">Tue/Thu</option>
+        </select>
+        <button className="secondary" onClick={load}>Refresh</button>
+      </div>
+      {!loaded ? null : rows.length === 0 ? (
+        <p className="muted small" style={{ marginTop: 12 }}>No students for this filter.</p>
+      ) : (
+        <table style={{ marginTop: 12 }}>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Section</th>
+              <th>Homework</th>
+              <th>Practiced</th>
+              <th>Last activity</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.student_id}>
+                <td>{r.name}</td>
+                <td className="small">{SECTION_NAMES[r.section_id ?? ""] ?? "—"}</td>
+                <td>{r.homework_committed} / {r.required_count}</td>
+                <td>{r.pool_committed}</td>
+                <td className="small muted">
+                  {r.last_activity ? new Date(r.last_activity).toLocaleDateString() : "—"}
+                </td>
+                <td>
+                  <span className={`status-${r.status}`}>
+                    {r.status === "done" ? "✅ done" : r.status === "behind" ? "⏳ behind" : "— not started"}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+function DebugCodes() {
+  const codes = QUIZ_NUMBERS.map((n) => ({ n, code: `DEBUG-${String(n).padStart(2, "0")}` }));
+  return (
+    <div className="card">
+      <h2>Debug codes (preview)</h2>
+      <p className="muted small">
+        Each opens a fixed quiz forever (pinned, section <code>debug</code>, excluded from rosters and
+        progress). Sign in on the student page with one of these to preview. Seed them with{" "}
+        <code>seed_debug_codes.py</code>.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Quiz</th>
+            <th>Code</th>
+          </tr>
+        </thead>
+        <tbody>
+          {codes.map((c) => (
+            <tr key={c.code}>
+              <td>Quiz {c.n}</td>
+              <td><code>{c.code}</code></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

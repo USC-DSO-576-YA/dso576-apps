@@ -32,6 +32,7 @@ function rowToSubmission(r: Record<string, unknown>): SubmissionRow {
     identity_key: String(r.identity_key),
     student_id: r.student_id ? String(r.student_id) : null,
     email: r.email ? String(r.email) : null,
+    cohort: r.cohort ? String(r.cohort) : null,
     responses: (r.responses as Record<string, string>) ?? {},
     submitted_at: r.submitted_at ? String(r.submitted_at) : null,
     updated_at: String(r.updated_at),
@@ -91,7 +92,8 @@ export function toClientLive(session: SessionRow, now: number): ClientLiveSessio
 export async function openSession(
   question: QuestionRow,
   minutes: number,
-  now: number
+  now: number,
+  label: string | null = null
 ): Promise<SessionRow> {
   const db = getServiceClient();
   const nowIso = new Date(now).toISOString();
@@ -107,12 +109,13 @@ export async function openSession(
   const { data, error } = await db
     .from("icw_sessions")
     .insert({
-      question_id: question.id,
+      question_id: question.id || null, // null for a blank/ad-hoc question
       question_slug: question.slug,
       question_title: question.title,
       question_prompt: question.prompt,
       inputs: question.inputs,
       fields: question.fields,
+      label: label && label.trim() ? label.trim() : null,
       opened_at: nowIso,
       closes_at: closesIso,
     })
@@ -228,6 +231,7 @@ export interface UpsertSubmissionInput {
   identity_key: string;
   student_id: string | null;
   email: string | null;
+  cohort: string | null;
   responses: Record<string, string>;
   finalize: boolean;
   now: number;
@@ -243,6 +247,7 @@ export async function upsertSubmission(input: UpsertSubmissionInput): Promise<Su
     identity_key: input.identity_key,
     student_id: input.student_id,
     email: input.email,
+    cohort: input.cohort,
     responses: input.responses,
     updated_at: nowIso,
   };

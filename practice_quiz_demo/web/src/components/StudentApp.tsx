@@ -4,8 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import PromptView from "./PromptView";
 import CodeAnswer from "./CodeAnswer";
 import InputsBox from "./InputsBox";
+import { generateMorePrompt, GENERATE_MORE_STEPS } from "@/data/generate-more-prompt";
+import { buildDownloadMarkdown, renderRevealItem, slugifyName } from "@/lib/download";
+import { fetchRetry } from "@/lib/clientFetch";
 
-// ---- Types mirroring the /api/attempt payload (client-safe; NO keys) --------
+// ---- Types mirroring /api/attempt (client-safe) ---------------------------
 interface Choice {
   id: string;
   text: string;
@@ -15,63 +18,76 @@ interface ClientQuestion {
   type: "short_answer" | "mcq";
   prompt: string;
   choices: Choice[] | null;
-  slot_index: number | null;
   order_index: number;
-  is_practice: boolean;
+  is_homework: boolean;
   is_coding: boolean;
   inputs_md: string | null;
+  min_answer_chars: number;
 }
-interface ClientResponse {
-  question_id: string;
+type EvalStatus = "none" | "pending" | "done" | "failed";
+interface ItemReveal {
+  is_correct: boolean | null;
+  correct_choice: string | null;
+  explanation: string | null;
+  choice_explanations: Record<string, string> | null;
+  ideal_answer: string | null;
+  ai_evaluation: { feedback_markdown?: string } | null;
+  eval_status: EvalStatus;
+}
+interface ClientItem {
+  question: ClientQuestion;
   answer_text: string | null;
   selected_choice: string | null;
+  is_committed: boolean;
+  reveal: ItemReveal | null;
+}
+interface ClientModule {
+  slug: string;
+  label: string;
+  description: string | null;
+  quiz_number: number;
+  required_count: number;
 }
 interface AttemptState {
-  is_submitted: boolean;
-  questions: ClientQuestion[];
-  responses: ClientResponse[];
-  answered: number;
-  required_count: number;
-  read_only: boolean;
-  module: { slug: string; label: string };
+  student_name: string;
+  section_id: string | null;
+  module: ClientModule;
+  items: ClientItem[];
+  homework_committed: number;
+  pool_committed: number;
+  pool_size: number;
 }
 
-type Answer = { answer_text: string; selected_choice: string };
-
-// Toast variants: red for real errors, amber for closed-book "heads-up" notices.
 type Notice = { msg: string; kind: "error" | "notice" };
+
+const CODE_KEY = "pq_code";
 
 const ERROR_MESSAGES: Record<string, string> = {
   invalid_code: "That code isn't valid. Check it and try again.",
-  wrong_module: "This code isn't for this module.",
-  not_open: "This module isn't open yet.",
-  invalid_module: "This link is invalid.",
-  read_only: "This module is closed — your answers are read-only.",
-  locked: "Your answers are submitted and locked.",
-  not_submitted: "Submit your quiz first.",
-  bad_choice: "That answer choice isn't valid. Please pick one of the options.",
+  no_active_quiz: "No quiz is open for you yet. Check back at class time.",
+  no_answer: "Answer the question before committing.",
+  locked: "This question is already committed — its answer is final.",
   bad_request: "Something went wrong with that request. Please try again.",
   server_error: "Something went wrong. Please try again.",
 };
 
-const SHORT_WARN = 10;
+const SECTION_LABEL: Record<string, string> = {
+  mon_wed: "Mon/Wed",
+  tue_thu: "Tue/Thu",
+  debug: "Debug",
+};
 
-// Messages shown when a student attempts a blocked (closed-book) action. The
-// point is habit-building, so we explain WHY rather than fail silently.
 const BLOCK_MESSAGES = {
-  copy: "Copying is disabled — treat this like an in-person interview. Read it and reason it out; don't hand it to an AI.",
+  copy: "Copying is disabled — treat this like an in-person interview. Read it and reason it out.",
   cut: "Cutting is disabled — this is a closed-book exercise.",
   contextmenu: "Right-click is disabled here — closed-book by design.",
   drag: "Dragging text is disabled — closed-book by design.",
   paste: "Pasting is disabled by design — type out your own response.",
   pasteCode:
-    "Pasting is disabled — you can copy your draft OUT to test on your computer, but retype any fixes here so you understand every line.",
-  devtools:
-    "Developer tools are discouraged — this is a closed-book exercise. Reason it out yourself.",
+    "Pasting is disabled — you can copy your draft OUT to test, but retype any fixes here so you understand every line.",
+  devtools: "Developer tools are discouraged — this is a closed-book exercise.",
 };
 
-// Build the copy/cut/right-click/drag handlers for question content. Each blocks
-// the action AND surfaces a short explanation via `notify`.
 function blockHandlers(notify: (m: string) => void) {
   return {
     onContextMenu: (e: React.SyntheticEvent) => {
@@ -93,29 +109,22 @@ function blockHandlers(notify: (m: string) => void) {
   };
 }
 
-export default function StudentApp({ moduleSlug }: { moduleSlug: string }) {
+export default function StudentApp() {
   const [loading, setLoading] = useState(true);
-  const [phase, setPhase] = useState<"entry" | "quiz" | "review">("entry");
+  const [phase, setPhase] = useState<"entry" | "quiz">("entry");
   const [state, setState] = useState<AttemptState | null>(null);
-  const [answers, setAnswers] = useState<Record<string, Answer>>({});
   const [entryCode, setEntryCode] = useState("");
   const [entryError, setEntryError] = useState<string | null>(null);
   const [toast, setToastState] = useState<Notice | null>(null);
-  // Red error toast vs amber closed-book "heads-up" notice.
-  const setToast = useCallback(
-    (msg: string) => setToastState({ msg, kind: "error" }),
-    []
-  );
-  const notify = useCallback(
-    (msg: string) => setToastState({ msg, kind: "notice" }),
-    []
-  );
+  // Track the quiz number we loaded so a mid-session section flip is detectable.
+  const loadedQuiz = useRef<number | null>(null);
+  const [movedTo, setMovedTo] = useState<number | null>(null);
+
+  const setToast = useCallback((msg: string) => setToastState({ msg, kind: "error" }), []);
+  const notify = useCallback((msg: string) => setToastState({ msg, kind: "notice" }), []);
   const clearToast = useCallback(() => setToastState(null), []);
 
-  // Keyboard deterrents (PRD §11). Copying/cutting is allowed inside answer
-  // fields (so students can copy their own draft OUT to test) but blocked over
-  // question content; pasting is always blocked during the quiz (retype it);
-  // dev-tools shortcuts are best-effort/cosmetic. Each shows an amber notice.
+  // Anti-cheat keyboard deterrents (kept from v1).
   useEffect(() => {
     const inAnswerField = () => {
       const el = document.activeElement as HTMLElement | null;
@@ -134,18 +143,14 @@ export default function StudentApp({ moduleSlug }: { moduleSlug: string }) {
     const onKey = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
       const mod = e.ctrlKey || e.metaKey;
-      if (
-        e.key === "F12" ||
-        (mod && e.shiftKey && ["i", "j", "c"].includes(k))
-      ) {
+      if (e.key === "F12" || (mod && e.shiftKey && ["i", "j", "c"].includes(k))) {
         e.preventDefault();
         notify(BLOCK_MESSAGES.devtools);
         return;
       }
-      if (phase === "entry") return; // don't touch the access-code field
+      if (phase === "entry") return;
       if (mod && !e.shiftKey && !e.altKey) {
         if (k === "c" || k === "x") {
-          // Allow copying/cutting the student's own answer, or the inputs box.
           if (inAnswerField() || selectionInInputs()) return;
           e.preventDefault();
           notify(k === "c" ? BLOCK_MESSAGES.copy : BLOCK_MESSAGES.cut);
@@ -159,39 +164,87 @@ export default function StudentApp({ moduleSlug }: { moduleSlug: string }) {
     return () => document.removeEventListener("keydown", onKey);
   }, [phase, notify]);
 
-  const buildAnswers = (resp: ClientResponse[]): Record<string, Answer> => {
-    const m: Record<string, Answer> = {};
-    for (const r of resp) {
-      m[r.question_id] = {
-        answer_text: r.answer_text ?? "",
-        selected_choice: r.selected_choice ?? "",
-      };
-    }
-    return m;
-  };
-
-  const loadAttempt = useCallback(async () => {
-    const res = await fetch("/api/attempt", { cache: "no-store" });
+  const loadAttempt = useCallback(async (): Promise<boolean> => {
+    const res = await fetchRetry("/api/attempt", { cache: "no-store" });
     if (res.status === 401) {
       setPhase("entry");
       setLoading(false);
-      return;
+      return false;
     }
     if (!res.ok) {
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      // 409 no_active_quiz: signed in but section has no quiz yet.
+      if (res.status === 409) {
+        setState(null);
+        setPhase("quiz");
+        setLoading(false);
+        setToast(ERROR_MESSAGES[body.error ?? ""] ?? ERROR_MESSAGES.server_error);
+        return false;
+      }
       setToast(ERROR_MESSAGES.server_error);
       setLoading(false);
-      return;
+      return false;
     }
     const data = (await res.json()) as AttemptState;
+    if (loadedQuiz.current !== null && loadedQuiz.current !== data.module.quiz_number) {
+      setMovedTo(data.module.quiz_number);
+    }
+    loadedQuiz.current = data.module.quiz_number;
     setState(data);
-    setAnswers(buildAnswers(data.responses));
-    setPhase(data.is_submitted || data.read_only ? "review" : "quiz");
+    setPhase("quiz");
     setLoading(false);
+    return true;
+  }, [setToast]);
+
+  // Silent re-login from a cached code, else the entry screen.
+  useEffect(() => {
+    (async () => {
+      const ok = await loadAttempt();
+      if (ok) return;
+      const cached = typeof window !== "undefined" ? localStorage.getItem(CODE_KEY) : null;
+      if (cached) {
+        const res = await fetchRetry("/api/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: cached }),
+        });
+        if (res.ok) {
+          setLoading(true);
+          await loadAttempt();
+        } else {
+          localStorage.removeItem(CODE_KEY); // stale code: avoid a 401 loop
+        }
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    loadAttempt();
-  }, [loadAttempt]);
+  const signIn = async () => {
+    setEntryError(null);
+    const code = entryCode.trim();
+    const res = await fetchRetry("/api/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code }),
+    });
+    if (res.ok) {
+      localStorage.setItem(CODE_KEY, code);
+      setLoading(true);
+      await loadAttempt();
+    } else {
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      setEntryError(ERROR_MESSAGES[body.error ?? ""] ?? ERROR_MESSAGES.server_error);
+    }
+  };
+
+  const signOut = async () => {
+    await fetchRetry("/api/session", { method: "DELETE" }).catch(() => {});
+    localStorage.removeItem(CODE_KEY);
+    loadedQuiz.current = null;
+    setState(null);
+    setEntryCode("");
+    setPhase("entry");
+  };
 
   if (loading) {
     return (
@@ -204,63 +257,53 @@ export default function StudentApp({ moduleSlug }: { moduleSlug: string }) {
   if (phase === "entry") {
     return (
       <EntryScreen
-        moduleSlug={moduleSlug}
         code={entryCode}
         setCode={setEntryCode}
         error={entryError}
-        onSubmit={async () => {
-          setEntryError(null);
-          const res = await fetch("/api/session", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ module: moduleSlug, code: entryCode }),
-          });
-          if (res.ok) {
-            setLoading(true);
-            await loadAttempt();
-          } else {
-            const body = (await res.json().catch(() => ({}))) as { error?: string };
-            setEntryError(ERROR_MESSAGES[body.error ?? ""] ?? ERROR_MESSAGES.server_error);
-          }
-        }}
+        onSubmit={signIn}
       />
     );
   }
 
-  if (!state) return null;
-
   return (
-    <QuizScreen
-      phase={phase}
-      state={state}
-      answers={answers}
-      setAnswers={setAnswers}
-      setToast={setToast}
-      notify={notify}
-      onSubmitted={async () => {
-        setLoading(true);
-        await loadAttempt();
-      }}
-      onPracticeAdded={(q) =>
-        setState((prev) =>
-          prev ? { ...prev, questions: [...prev.questions, q] } : prev
-        )
-      }
-      toast={toast}
-      clearToast={clearToast}
-    />
+    <>
+      {toast && <Toast notice={toast} onClose={clearToast} />}
+      <IdentityChip code={localStorageCode()} onSignOut={signOut} />
+      {movedTo !== null && (
+        <div className="banner" role="alert">
+          Your section moved to Quiz {movedTo}.{" "}
+          <button className="secondary" onClick={() => window.location.reload()}>
+            Reload
+          </button>
+        </div>
+      )}
+      {state ? (
+        <QuizRunner state={state} setState={setState} setToast={setToast} notify={notify} />
+      ) : (
+        <div className="card">
+          <h1>No quiz open yet</h1>
+          <p className="muted">
+            You&apos;re signed in, but your section doesn&apos;t have a quiz open right now.
+            It opens at class time.
+          </p>
+        </div>
+      )}
+    </>
   );
+}
+
+function localStorageCode(): string {
+  if (typeof window === "undefined") return "";
+  return localStorage.getItem(CODE_KEY) ?? "";
 }
 
 // ---------------------------------------------------------------------------
 function EntryScreen({
-  moduleSlug,
   code,
   setCode,
   error,
   onSubmit,
 }: {
-  moduleSlug: string;
   code: string;
   setCode: (s: string) => void;
   error: string | null;
@@ -268,10 +311,10 @@ function EntryScreen({
 }) {
   return (
     <div className="card">
-      <h1>DSO 576 Practice Quiz — {moduleSlug}</h1>
+      <h1>USC DSO 576 — Practice Quiz</h1>
       <p className="muted">
-        Closed-book practice. Enter your access code to begin. Completing the
-        required questions is your homework for this module.
+        Closed-book practice with instant feedback. Enter your personal access code to begin —
+        it&apos;s on your roster welcome email (and in the course setup site).
       </p>
       <form
         onSubmit={(e) => {
@@ -300,209 +343,577 @@ function EntryScreen({
   );
 }
 
+function IdentityChip({ code, onSignOut }: { code: string; onSignOut: () => void }) {
+  const masked = code ? `••••${code.slice(-2)}` : "signed in";
+  return (
+    <div className="identity-chip">
+      <span className="muted small">code {masked}</span>
+      <button className="secondary" onClick={onSignOut}>
+        Sign out
+      </button>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------
-function QuizScreen({
-  phase,
+function QuizRunner({
   state,
-  answers,
-  setAnswers,
+  setState,
   setToast,
   notify,
-  onSubmitted,
-  onPracticeAdded,
-  toast,
-  clearToast,
 }: {
-  phase: "quiz" | "review";
   state: AttemptState;
-  answers: Record<string, Answer>;
-  setAnswers: React.Dispatch<React.SetStateAction<Record<string, Answer>>>;
+  setState: React.Dispatch<React.SetStateAction<AttemptState | null>>;
   setToast: (s: string) => void;
   notify: (s: string) => void;
-  onSubmitted: () => void;
-  onPracticeAdded: (q: ClientQuestion) => void;
-  toast: Notice | null;
-  clearToast: () => void;
 }) {
-  const graded = state.questions
-    .filter((q) => !q.is_practice)
-    .sort((a, b) => a.order_index - b.order_index);
-  const practice = state.questions
-    .filter((q) => q.is_practice)
-    .sort((a, b) => a.order_index - b.order_index);
+  const items = [...state.items].sort(
+    (a, b) => a.question.order_index - b.question.order_index
+  );
+  const required = state.module.required_count;
+  const exhausted = state.pool_committed >= state.pool_size && state.pool_size > 0;
 
-  type SaveStatus = "idle" | "saving" | "saved" | "error";
+  const [idx, setIdx] = useState(() => {
+    const firstUncommitted = items.findIndex((it) => !it.is_committed);
+    return firstUncommitted >= 0 ? firstUncommitted : 0;
+  });
+  const [skipConfirm, setSkipConfirm] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
 
-  const isAnswered = useCallback(
-    (q: ClientQuestion): boolean => {
-      const a = answers[q.id];
-      if (!a) return false;
-      return q.type === "mcq"
-        ? a.selected_choice.length > 0
-        : a.answer_text.trim().length >= 1;
+  // Append-only review cache: question_id -> its rendered Markdown block. Maintained
+  // incrementally — exactly ONE block is (re)rendered whenever an item is committed
+  // or its eval lands (see patchItem). The review view and "Save to Markdown" are
+  // then served from in-memory state / this cache with no DB round-trip (amortized
+  // O(1) maintain; numbering is fixed up at render time).
+  const mdCache = useRef<Map<string, string>>(new Map());
+
+  const patchItem = useCallback(
+    (questionId: string, patch: Partial<ClientItem>) => {
+      setState((prev) => {
+        if (!prev) return prev;
+        const nextItems = prev.items.map((it) =>
+          it.question.id === questionId ? { ...it, ...patch } : it
+        );
+        const poolCommitted = nextItems.filter((it) => it.is_committed).length;
+        const homeworkCommitted = nextItems.filter(
+          (it) => it.is_committed && it.question.is_homework
+        ).length;
+        // Re-render just this one item's Markdown block if it's now committed.
+        const patched = nextItems.find((it) => it.question.id === questionId);
+        if (patched?.is_committed) {
+          mdCache.current.set(questionId, renderRevealItem(patched, 0));
+        }
+        return {
+          ...prev,
+          items: nextItems,
+          pool_committed: poolCommitted,
+          homework_committed: homeworkCommitted,
+        };
+      });
     },
-    [answers]
+    [setState]
   );
 
-  // A5: land on the first UNANSWERED graded question (instead of always 0).
-  const firstUnanswered = graded.findIndex((q) => !isAnswered(q));
-  const [idx, setIdx] = useState(firstUnanswered >= 0 ? firstUnanswered : 0);
+  if (exhausted) {
+    return (
+      <GenerateMore state={state} setToast={setToast} />
+    );
+  }
 
-  // A3: per-question save status keyed by question id.
-  const [saveStatus, setSaveStatus] = useState<Record<string, SaveStatus>>({});
-  const setStatus = (qid: string, s: SaveStatus) =>
-    setSaveStatus((prev) => ({ ...prev, [qid]: s }));
+  const item = items[idx];
 
-  // Debounce timer + the question/value it is pending for, so a page-hide
-  // handler can synchronously flush whatever is queued (A2).
+  const titleCard = (
+    <div className="card">
+      <div className="spread">
+        <h1 style={{ fontSize: "1.3rem" }}>
+          Quiz {state.module.quiz_number} — {state.module.label}
+        </h1>
+        <span className="muted small">
+          {state.section_id ? `${SECTION_LABEL[state.section_id] ?? state.section_id} section` : ""}
+        </span>
+      </div>
+      {state.module.description && (
+        <p className="muted small">{state.module.description}</p>
+      )}
+
+      <ProgressMeters homework={state.homework_committed} required={required} />
+    </div>
+  );
+
+  if (reviewing) {
+    return (
+      <>
+        {titleCard}
+        <ReviewSummary
+          state={state}
+          mdCache={mdCache}
+          onBack={() => setReviewing(false)}
+          setToast={setToast}
+          notify={notify}
+        />
+      </>
+    );
+  }
+
+  return (
+    <>
+      {titleCard}
+
+      <QuestionCard
+        key={item.question.id}
+        item={item}
+        skipConfirm={skipConfirm}
+        setSkipConfirm={setSkipConfirm}
+        onPatch={(patch) => patchItem(item.question.id, patch)}
+        setToast={setToast}
+        notify={notify}
+      />
+
+      <div className="card">
+        <div className="row">
+          <button className="secondary" onClick={() => setReviewing(true)}>
+            Review answers so far
+          </button>
+          <button
+            className="secondary"
+            disabled={idx === items.length - 1 || !item.is_committed}
+            onClick={() => setIdx(idx + 1)}
+          >
+            Next →
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function ProgressMeters({
+  homework,
+  required,
+}: {
+  homework: number;
+  required: number;
+}) {
+  const done = Math.min(homework, required);
+  const hwDone = homework >= required;
+  return (
+    <div style={{ marginTop: 8 }}>
+      <div className="row">
+        <div
+          className="progressbar"
+          role="progressbar"
+          aria-label="Homework progress"
+          aria-valuenow={done}
+          aria-valuemin={0}
+          aria-valuemax={required}
+        >
+          <span style={{ width: `${(done / Math.max(1, required)) * 100}%` }} />
+        </div>
+        <span className="small muted">
+          {hwDone ? "Homework complete ✓" : `Homework: ${done}/${required}`}
+        </span>
+      </div>
+      {hwDone && (
+        <p className="small muted" style={{ margin: "6px 0 0" }}>
+          Nice work — keep practicing as long as you like.
+        </p>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+function QuestionCard({
+  item,
+  skipConfirm,
+  setSkipConfirm,
+  onPatch,
+  setToast,
+  notify,
+}: {
+  item: ClientItem;
+  skipConfirm: boolean;
+  setSkipConfirm: (b: boolean) => void;
+  onPatch: (patch: Partial<ClientItem>) => void;
+  setToast: (s: string) => void;
+  notify: (s: string) => void;
+}) {
+  const q = item.question;
+  const [answerText, setAnswerText] = useState(item.answer_text ?? "");
+  const [selectedChoice, setSelectedChoice] = useState(item.selected_choice ?? "");
+  const [confirming, setConfirming] = useState(false);
+  const [committing, setCommitting] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pending = useRef<{ q: ClientQuestion; value: Answer } | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [practiceLoading, setPracticeLoading] = useState(false);
-  const [exhausted, setExhausted] = useState(false);
 
-  const answeredCount = graded.filter(isAnswered).length;
-  const allAnswered = answeredCount >= state.required_count;
+  const answered =
+    q.type === "mcq"
+      ? selectedChoice.length > 0
+      : answerText.trim().length >= q.min_answer_chars;
+  const tooShort =
+    q.type === "short_answer" && answerText.trim().length < q.min_answer_chars;
 
-  const saveResponse = useCallback(
-    async (q: ClientQuestion, value: Answer): Promise<boolean> => {
-      setStatus(q.id, "saving");
-      try {
-        const res = await fetch("/api/response", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            question_id: q.id,
-            answer_text: q.type === "short_answer" ? value.answer_text : null,
-            selected_choice: q.type === "mcq" ? value.selected_choice : null,
-          }),
-        });
-        if (!res.ok) throw new Error("save failed");
-        setStatus(q.id, "saved");
-        return true;
-      } catch {
-        setStatus(q.id, "error");
-        return false;
-      }
+  // Draft autosave (only while uncommitted).
+  const save = useCallback(
+    (value: { answer_text: string; selected_choice: string }) => {
+      void fetchRetry("/api/response", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          question_id: q.id,
+          answer_text: q.type === "short_answer" ? value.answer_text : null,
+          selected_choice: q.type === "mcq" ? value.selected_choice : null,
+        }),
+        keepalive: true,
+      });
     },
-    []
+    [q.id, q.type]
   );
 
-  // A1: MCQ (discrete) saves IMMEDIATELY; short_answer typing stays debounced.
-  const onChange = (q: ClientQuestion, value: Answer) => {
-    setAnswers((prev) => ({ ...prev, [q.id]: value }));
-    if (timer.current) {
-      clearTimeout(timer.current);
-      timer.current = null;
-    }
-    // If a DIFFERENT question has a queued debounce (possible when multiple
-    // practice cards are mounted at once), flush it before we reuse the shared
-    // timer/pending slot — otherwise its last edit would be silently dropped.
-    const queued = pending.current;
-    if (queued && queued.q.id !== q.id) {
-      pending.current = null;
-      saveResponse(queued.q, queued.value);
-    }
+  const onAnswerChange = (text: string, choice: string) => {
+    setAnswerText(text);
+    setSelectedChoice(choice);
+    if (timer.current) clearTimeout(timer.current);
     if (q.type === "mcq") {
-      pending.current = null;
-      saveResponse(q, value);
+      save({ answer_text: text, selected_choice: choice });
     } else {
-      pending.current = { q, value };
-      setStatus(q.id, "saving");
-      timer.current = setTimeout(() => {
-        pending.current = null;
-        saveResponse(q, value);
-      }, 800);
+      timer.current = setTimeout(() => save({ answer_text: text, selected_choice: choice }), 700);
     }
   };
 
-  // Flush the pending debounce for a question (on blur / navigation / submit).
-  // IMPORTANT: only save when there is an actual queued debounce for THIS
-  // question. If nothing is pending, the value was already saved (immediate MCQ
-  // save, or an earlier debounce/flush), so re-saving here would race with that
-  // save and could overwrite it with a stale closure value — the cause of
-  // "answers don't save when answering out of order".
-  const flush = useCallback(
-    async (q: ClientQuestion): Promise<boolean> => {
-      const p = pending.current;
-      if (!p || p.q.id !== q.id) return true; // nothing pending for this question
-      if (timer.current) {
-        clearTimeout(timer.current);
-        timer.current = null;
-      }
-      pending.current = null;
-      return saveResponse(p.q, p.value);
-    },
-    [saveResponse]
-  );
-
-  // Retry a FAILED save: re-send the current answer from state (a failed save
-  // already cleared `pending`, so flush() would be a no-op here).
-  const retry = useCallback(
-    (q: ClientQuestion): void => {
-      const value = answers[q.id];
-      if (value) void saveResponse(q, value);
-    },
-    [answers, saveResponse]
-  );
-
-  // A2: flush any pending save when the page is hidden / unloaded. Best-effort:
-  // sendBeacon survives unload; a normal flush covers the visibility case.
-  useEffect(() => {
-    const flushPending = (beacon: boolean) => {
-      const p = pending.current;
-      if (!p) return;
-      if (timer.current) {
-        clearTimeout(timer.current);
-        timer.current = null;
-      }
-      const body = JSON.stringify({
-        question_id: p.q.id,
-        answer_text: p.q.type === "short_answer" ? p.value.answer_text : null,
-        selected_choice: p.q.type === "mcq" ? p.value.selected_choice : null,
+  const pollEvaluation = useCallback(
+    async (attemptsLeft = 12) => {
+      if (attemptsLeft <= 0) return;
+      await new Promise((r) => setTimeout(r, 2000));
+      const res = await fetchRetry(`/api/evaluation?question_id=${encodeURIComponent(q.id)}`, {
+        cache: "no-store",
       });
-      pending.current = null;
-      if (beacon && typeof navigator.sendBeacon === "function") {
-        navigator.sendBeacon(
-          "/api/response",
-          new Blob([body], { type: "application/json" })
-        );
-      } else {
-        void fetch("/api/response", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body,
-          keepalive: true,
-        });
-      }
-    };
-    const onBeforeUnload = () => flushPending(true);
-    const onVisibility = () => {
-      if (document.visibilityState === "hidden") flushPending(true);
-    };
-    window.addEventListener("beforeunload", onBeforeUnload);
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      window.removeEventListener("beforeunload", onBeforeUnload);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, []);
+      if (!res.ok) return;
+      const body = (await res.json()) as { reveal: ItemReveal };
+      onPatch({ reveal: body.reveal });
+      if (body.reveal.eval_status === "pending") void pollEvaluation(attemptsLeft - 1);
+    },
+    [q.id, onPatch]
+  );
 
-  // A7: download via fetch -> blob -> temporary anchor, so a non-OK response
-  // surfaces a toast and keeps the student on the review screen.
-  const downloadQA = useCallback(async () => {
+  const doCommit = async () => {
+    setConfirming(false);
+    setCommitting(true);
+    if (timer.current) {
+      clearTimeout(timer.current);
+      save({ answer_text: answerText, selected_choice: selectedChoice });
+    }
     try {
-      const res = await fetch("/api/download");
+      const res = await fetchRetry("/api/commit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question_id: q.id }),
+      });
       if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        setToast(ERROR_MESSAGES[body.error ?? ""] ?? ERROR_MESSAGES.server_error);
+        const b = (await res.json().catch(() => ({}))) as { error?: string };
+        setToast(ERROR_MESSAGES[b.error ?? ""] ?? ERROR_MESSAGES.server_error);
+        setCommitting(false);
         return;
       }
-      const blob = await res.blob();
-      // Parse filename from Content-Disposition; fall back to <slug>.md.
-      const cd = res.headers.get("Content-Disposition") ?? "";
-      const match = /filename="?([^"]+)"?/i.exec(cd);
-      const filename = match ? match[1] : `${state.module.slug}.md`;
+      const body = (await res.json()) as { reveal: ItemReveal };
+      onPatch({
+        is_committed: true,
+        reveal: body.reveal,
+        answer_text: answerText,
+        selected_choice: selectedChoice,
+      });
+      if (body.reveal.eval_status === "pending") void pollEvaluation();
+    } catch {
+      setToast(ERROR_MESSAGES.server_error);
+    } finally {
+      setCommitting(false);
+    }
+  };
+
+  const onCommitClick = () => {
+    if (skipConfirm) return void doCommit();
+    setConfirming(true);
+  };
+
+  return (
+    <div className="card">
+      <div className="spread" style={{ marginBottom: 12 }}>
+        <span className="pill">
+          {q.type === "mcq" ? "Multiple choice" : "Short answer"}
+          {q.is_homework ? "" : " · extra practice"}
+        </span>
+      </div>
+
+      <div className="qcontent" {...blockHandlers(notify)}>
+        <PromptView text={q.prompt} />
+      </div>
+
+      {item.is_committed && item.reveal ? (
+        <Reveal item={item} answerText={answerText} selectedChoice={selectedChoice} setToast={setToast} />
+      ) : (
+        <>
+          <AnswerInput
+            q={q}
+            answerText={answerText}
+            selectedChoice={selectedChoice}
+            onChange={onAnswerChange}
+            notify={notify}
+          />
+          {!confirming ? (
+            <div style={{ marginTop: 16 }}>
+              <button disabled={!answered || committing} onClick={onCommitClick}>
+                {committing ? "Committing…" : "Commit answer"}
+              </button>
+              {!answered && (
+                <p className="small muted" style={{ marginTop: 6 }}>
+                  {tooShort
+                    ? `Write at least ${q.min_answer_chars} characters (you have ${answerText.trim().length}).`
+                    : "Answer the question to commit. Committing is final and reveals the answer."}
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="confirm-inline" style={{ marginTop: 16 }}>
+              <span className="small">Commit is final — reveal the answer?</span>
+              <div className="row" style={{ marginTop: 8 }}>
+                <button disabled={committing} onClick={doCommit}>
+                  Yes, commit
+                </button>
+                <button className="secondary" onClick={() => setConfirming(false)}>
+                  Keep editing
+                </button>
+                <label className="small muted" style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                  <input
+                    type="checkbox"
+                    onChange={(e) => setSkipConfirm(e.target.checked)}
+                    style={{ width: "auto" }}
+                  />
+                  Don&apos;t ask again this quiz
+                </label>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function AnswerInput({
+  q,
+  answerText,
+  selectedChoice,
+  onChange,
+  notify,
+}: {
+  q: ClientQuestion;
+  answerText: string;
+  selectedChoice: string;
+  onChange: (text: string, choice: string) => void;
+  notify: (m: string) => void;
+}) {
+  if (q.type === "mcq") {
+    return (
+      <div role="radiogroup" aria-label="Answer options">
+        {(q.choices ?? []).map((c) => {
+          const selected = selectedChoice === c.id;
+          return (
+            <label key={c.id} className={`choice${selected ? " selected" : ""}`}>
+              <input
+                type="radio"
+                name={`q-${q.id}`}
+                checked={selected}
+                onChange={() => onChange(answerText, c.id)}
+              />
+              <span>
+                <strong>({c.id})</strong> {c.text}
+              </span>
+            </label>
+          );
+        })}
+      </div>
+    );
+  }
+  if (q.is_coding) {
+    return (
+      <>
+        {q.inputs_md && <InputsBox md={q.inputs_md} />}
+        <p className="run-local-note">
+          ✍️ Think it through, then draft your code here. You can copy the inputs and your own draft
+          out to run locally; pasting back in is disabled — retype any fixes.
+        </p>
+        <CodeAnswer
+          value={answerText}
+          readOnly={false}
+          onChange={(code) => onChange(code, selectedChoice)}
+          onPasteBlocked={() => notify(BLOCK_MESSAGES.pasteCode)}
+        />
+      </>
+    );
+  }
+  return (
+    <>
+      <textarea
+        value={answerText}
+        placeholder="Type your answer here…"
+        aria-label="Your answer"
+        onPaste={(e) => {
+          e.preventDefault();
+          notify(BLOCK_MESSAGES.paste);
+        }}
+        onChange={(e) => onChange(e.target.value, selectedChoice)}
+      />
+      <p className="paste-hint">Pasting is disabled here — type your own answer.</p>
+    </>
+  );
+}
+
+function Reveal({
+  item,
+  answerText,
+  selectedChoice,
+  setToast,
+}: {
+  item: ClientItem;
+  answerText: string;
+  selectedChoice: string;
+  setToast: (s: string) => void;
+}) {
+  const q = item.question;
+  const r = item.reveal!;
+  const [reEvaluating, setReEvaluating] = useState(false);
+
+  if (q.type === "mcq") {
+    return (
+      <div className="reveal">
+        {(q.choices ?? []).map((c) => {
+          const isCorrect = r.correct_choice === c.id;
+          const isPicked = selectedChoice === c.id;
+          const mark = isCorrect ? "✓" : isPicked ? "✗" : "";
+          const cls = isCorrect ? "choice correct" : isPicked ? "choice incorrect" : "choice";
+          const rationale = r.choice_explanations?.[c.id];
+          const showRationale = isCorrect || isPicked;
+          return (
+            <div key={c.id} className={cls}>
+              <span style={{ minWidth: 18 }}>{mark}</span>
+              <span>
+                <strong>({c.id})</strong> {c.text}
+                {showRationale && rationale && (
+                  <span className="small muted" style={{ display: "block", marginTop: 4 }}>
+                    {rationale}
+                  </span>
+                )}
+              </span>
+            </div>
+          );
+        })}
+        {r.explanation && (
+          <p style={{ marginTop: 10 }}>
+            <strong>Why:</strong> {r.explanation}
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  // Short answer.
+  return (
+    <div className="reveal">
+      <p className="muted small" style={{ marginBottom: 4 }}>
+        Your answer:
+      </p>
+      {q.is_coding ? (
+        <CodeAnswer value={answerText} readOnly onChange={() => {}} />
+      ) : (
+        <p style={{ whiteSpace: "pre-wrap" }}>{answerText || "(not answered)"}</p>
+      )}
+
+      <div style={{ marginTop: 12 }}>
+        {r.eval_status === "pending" && (
+          <span className="verdict-chip pending">Checking your answer…</span>
+        )}
+        {r.eval_status === "failed" && (
+          <span className="verdict-chip failed">
+            Couldn&apos;t evaluate — your answer is recorded.{" "}
+            <button
+              className="secondary"
+              disabled={reEvaluating}
+              onClick={async () => {
+                setReEvaluating(true);
+                await fetchRetry("/api/evaluation", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ question_id: q.id }),
+                }).catch(() => setToast(ERROR_MESSAGES.server_error));
+                window.location.reload();
+              }}
+            >
+              Try again
+            </button>
+          </span>
+        )}
+      </div>
+
+      {r.eval_status === "done" && r.ai_evaluation?.feedback_markdown && (
+        <div className="ai-feedback">
+          <PromptView text={r.ai_evaluation.feedback_markdown} />
+          <p className="small muted" style={{ marginTop: 4 }}>
+            AI feedback is a study aid and can be wrong.
+          </p>
+        </div>
+      )}
+
+      {r.ideal_answer && (
+        <div style={{ marginTop: 12 }}>
+          <p className="muted small" style={{ marginBottom: 4 }}>
+            Model answer:
+          </p>
+          <div className="qcontent model-answer">
+            <PromptView text={r.ideal_answer} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Review: every committed item (prompt + answer + reveal), served from in-memory
+// state. "Save to Markdown" builds the doc client-side, reusing mdCache so only
+// changed items are re-rendered (no DB round-trip).
+function ReviewSummary({
+  state,
+  mdCache,
+  onBack,
+  setToast,
+  notify,
+}: {
+  state: AttemptState;
+  mdCache: React.MutableRefObject<Map<string, string>>;
+  onBack: () => void;
+  setToast: (s: string) => void;
+  notify: (s: string) => void;
+}) {
+  const committed = [...state.items]
+    .filter((it) => it.is_committed)
+    .sort((a, b) => a.question.order_index - b.question.order_index);
+
+  const onSave = () => {
+    try {
+      const md = buildDownloadMarkdown(
+        {
+          studentName: state.student_name,
+          moduleSlug: state.module.slug,
+          moduleLabel: state.module.label,
+          quizNumber: state.module.quiz_number,
+          dateISO: new Date().toISOString().slice(0, 10),
+          items: state.items,
+        },
+        mdCache.current
+      );
+      const filename = `quiz-${String(state.module.quiz_number).padStart(2, "0")}-${slugifyName(
+        state.student_name
+      )}.md`;
+      const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -514,460 +925,134 @@ function QuizScreen({
     } catch {
       setToast(ERROR_MESSAGES.server_error);
     }
-  }, [setToast, state.module.slug]);
-
-  // ---- REVIEW (post-submit or read-only) ----------------------------------
-  if (phase === "review") {
-    return (
-      <>
-        {toast && <Toast notice={toast} onClose={clearToast} />}
-        <div className="card">
-          <h1>{state.module.label}</h1>
-          {state.is_submitted ? (
-            <div className="banner">
-              ✅ Submitted. Your graded answers are locked. Correct answers are
-              not shown here — they arrive in your feedback email.
-            </div>
-          ) : (
-            <div className="banner">
-              This module is closed. Your answers are read-only.
-            </div>
-          )}
-          <div className="row">
-            <button onClick={downloadQA}>
-              Download my Q&amp;A (Markdown)
-            </button>
-            <span className="muted small">
-              Answered {answeredCount} / {state.required_count}
-            </span>
-          </div>
-          {state.read_only && !state.is_submitted && (
-            <p className="muted small" style={{ marginTop: 8 }}>
-              This module closed before you submitted, so your answers were never
-              finalized — that&apos;s why the count above may be below{" "}
-              {state.required_count}.
-            </p>
-          )}
-        </div>
-
-        {graded.map((q, i) => (
-          <ReadOnlyCard
-            key={q.id}
-            q={q}
-            n={i + 1}
-            answer={answers[q.id]}
-            notify={notify}
-          />
-        ))}
-
-        {state.is_submitted && !state.read_only && (
-          <div className="card">
-            <h2>Practice more (not graded)</h2>
-            <p className="muted small">
-              Optional extra questions from this module&apos;s bank. These are not
-              graded and correct answers stay hidden.
-            </p>
-            {practice.map((q, i) => (
-              <div key={q.id} style={{ marginTop: 16 }}>
-                <span className="pill">Extra practice #{i + 1}</span>
-                <QuestionBody
-                  q={q}
-                  value={answers[q.id] ?? { answer_text: "", selected_choice: "" }}
-                  readOnly={false}
-                  onChange={(v) => onChange(q, v)}
-                  onBlur={() => flush(q)}
-                  notify={notify}
-                />
-                <SaveIndicator
-                  status={saveStatus[q.id] ?? "idle"}
-                  onRetry={() => retry(q)}
-                />
-              </div>
-            ))}
-            {exhausted ? (
-              <p className="muted">No more questions in this module — nice work.</p>
-            ) : (
-              <button
-                className="secondary"
-                disabled={practiceLoading}
-                onClick={async () => {
-                  setPracticeLoading(true);
-                  try {
-                    const res = await fetch("/api/practice-more", { method: "POST" });
-                    const body = (await res.json()) as {
-                      question: ClientQuestion | null;
-                      exhausted?: boolean;
-                    };
-                    if (body.exhausted || !body.question) setExhausted(true);
-                    else onPracticeAdded(body.question);
-                  } catch {
-                    setToast("Couldn't load another question. Try again.");
-                  } finally {
-                    setPracticeLoading(false);
-                  }
-                }}
-              >
-                {practiceLoading ? "Loading…" : "Get a practice question"}
-              </button>
-            )}
-          </div>
-        )}
-      </>
-    );
-  }
-
-  // ---- QUIZ (one question at a time) --------------------------------------
-  const q = graded[idx];
-  const value = answers[q.id] ?? { answer_text: "", selected_choice: "" };
-
-  // Flush the current question, then jump to another index (A6 navigator + nav).
-  const goTo = async (target: number) => {
-    await flush(q);
-    setIdx(Math.max(0, Math.min(graded.length - 1, target)));
   };
 
   return (
-    <>
-      {toast && <Toast notice={toast} onClose={clearToast} />}
-      <div className="card">
-        <div className="spread">
-          <h1 style={{ fontSize: "1.3rem" }}>{state.module.label}</h1>
-          <span className="muted small">
-            Question {idx + 1} of {graded.length}
-          </span>
-        </div>
-        <div className="row" style={{ marginTop: 8 }}>
-          <div
-            className="progressbar"
-            role="progressbar"
-            aria-label="Questions answered"
-            aria-valuenow={answeredCount}
-            aria-valuemin={0}
-            aria-valuemax={state.required_count}
-          >
-            <span
-              style={{
-                width: `${(answeredCount / Math.max(1, state.required_count)) * 100}%`,
-              }}
+    <div className="card">
+      <div
+        className="row"
+        style={{
+          position: "sticky",
+          top: 0,
+          background: "var(--panel)",
+          padding: "8px 0",
+          marginBottom: 4,
+          borderBottom: "1px solid var(--border)",
+          zIndex: 1,
+        }}
+      >
+        <button onClick={onSave}>Save to Markdown</button>
+        <button className="secondary" onClick={onBack}>
+          ← Back to questions
+        </button>
+      </div>
+
+      {committed.length === 0 ? (
+        <p className="muted" style={{ marginTop: 12 }}>
+          You haven&apos;t committed any questions yet.
+        </p>
+      ) : (
+        committed.map((it, i) => (
+          <div key={it.question.id} style={{ marginTop: 20 }}>
+            <div className="spread" style={{ marginBottom: 8 }}>
+              <span className="pill">
+                {i + 1}. {it.question.type === "mcq" ? "Multiple choice" : "Short answer"}
+                {it.question.is_homework ? "" : " · extra practice"}
+              </span>
+            </div>
+            <div className="qcontent" {...blockHandlers(notify)}>
+              <PromptView text={it.question.prompt} />
+            </div>
+            <Reveal
+              item={it}
+              answerText={it.answer_text ?? ""}
+              selectedChoice={it.selected_choice ?? ""}
+              setToast={setToast}
             />
           </div>
-          <span className="small muted">
-            {answeredCount} / {state.required_count} answered
-          </span>
-        </div>
-
-        {/* A6: question navigator — jump to any question; shows what's left. */}
-        <div className="qnav" role="group" aria-label="Question navigator">
-          {graded.map((gq, i) => {
-            const done = isAnswered(gq);
-            return (
-              <button
-                key={gq.id}
-                className={`qnav-chip${done ? " answered" : ""}${
-                  i === idx ? " current" : ""
-                }`}
-                aria-current={i === idx ? "true" : undefined}
-                aria-label={`Question ${i + 1}${
-                  done ? ", answered" : ", not answered"
-                }${i === idx ? ", current" : ""}`}
-                onClick={() => goTo(i)}
-              >
-                {i + 1}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="card">
-        <div className="spread" style={{ marginBottom: 12 }}>
-          <span className="pill">
-            {q.type === "mcq" ? "Multiple choice" : "Short answer"}
-          </span>
-          <SaveIndicator
-            status={saveStatus[q.id] ?? "idle"}
-            onRetry={() => retry(q)}
-          />
-        </div>
-
-        <QuestionBody
-          q={q}
-          value={value}
-          readOnly={false}
-          onChange={(v) => onChange(q, v)}
-          onBlur={() => flush(q)}
-          notify={notify}
-        />
-
-        {q.type === "short_answer" &&
-          value.answer_text.trim().length > 0 &&
-          value.answer_text.trim().length < SHORT_WARN && (
-            <p className="small muted">
-              That&apos;s quite short — it still counts, but consider explaining
-              your reasoning.
-            </p>
-          )}
-
-        <div className="spread" style={{ marginTop: 20 }}>
-          <div className="row">
-            <button
-              className="secondary"
-              disabled={idx === 0}
-              onClick={() => goTo(idx - 1)}
-            >
-              ← Prev
-            </button>
-            <button
-              className="secondary"
-              disabled={idx === graded.length - 1}
-              onClick={() => goTo(idx + 1)}
-            >
-              Next →
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div className="card">
-        <div className="spread">
-          <div>
-            <h2 style={{ marginBottom: 4 }}>Submit (locks all answers)</h2>
-            <p className="muted small" style={{ margin: 0 }}>
-              {allAnswered
-                ? "All questions answered. Submitting makes them read-only and enables download."
-                : `Answer all ${state.required_count} questions to submit (${answeredCount} done).`}
-            </p>
-          </div>
-          <button
-            disabled={!allAnswered || submitting}
-            onClick={async () => {
-              setSubmitting(true);
-              // A4: flush the current question first; if its save fails, show a
-              // clear error and do NOT submit (the server gate would reject it).
-              const saved = await flush(q);
-              if (!saved) {
-                setToast(
-                  "Couldn't save your latest answer, so submit was cancelled. Use Retry, then submit again."
-                );
-                setSubmitting(false);
-                return;
-              }
-              try {
-                const res = await fetch("/api/submit", { method: "POST" });
-                if (res.ok) {
-                  onSubmitted();
-                } else {
-                  const b = (await res.json().catch(() => ({}))) as { error?: string };
-                  setToast(ERROR_MESSAGES[b.error ?? ""] ?? ERROR_MESSAGES.server_error);
-                  setSubmitting(false);
-                }
-              } catch {
-                setToast(ERROR_MESSAGES.server_error);
-                setSubmitting(false);
-              }
-            }}
-          >
-            {submitting ? "Submitting…" : "Submit"}
-          </button>
-        </div>
-      </div>
-    </>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Per-question save status (A3/B6). "error" is sticky with a Retry affordance
-// (A4) rather than auto-dismissing. aria-live="polite" announces updates.
-function SaveIndicator({
-  status,
-  onRetry,
-}: {
-  status: "idle" | "saving" | "saved" | "error";
-  onRetry: () => void;
-}) {
-  if (status === "error") {
-    return (
-      <span className="saveind error" role="alert" aria-live="assertive">
-        Couldn&apos;t save —{" "}
-        <button
-          type="button"
-          className="secondary"
-          style={{ padding: "2px 8px", fontSize: "0.8rem" }}
-          onClick={onRetry}
-        >
-          Retry
-        </button>
-      </span>
-    );
-  }
-  const label =
-    status === "saving" ? "Saving…" : status === "saved" ? "Saved ✓" : "";
-  return (
-    <span className="saveind" aria-live="polite">
-      {label}
-    </span>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Question content + answer input. Anti-cheat handlers live on the .qcontent
-// container only; the answer field below stays fully usable (except paste, which
-// is deliberately blocked to discourage pasting AI output back in).
-function QuestionBody({
-  q,
-  value,
-  readOnly,
-  onChange,
-  onBlur,
-  notify,
-}: {
-  q: ClientQuestion;
-  value: Answer;
-  readOnly: boolean;
-  onChange: (v: Answer) => void;
-  onBlur?: () => void;
-  notify: (m: string) => void;
-}) {
-  const promptId = `prompt-${q.id}`;
-  return (
-    <div>
-      <div id={promptId} className="qcontent" {...blockHandlers(notify)}>
-        <PromptView text={q.prompt} />
-      </div>
-
-      {q.type === "mcq" ? (
-        // B1: group the radios with a concise name + the prompt as description
-        // (referencing the full rendered prompt as the *name* is very verbose).
-        <div role="radiogroup" aria-label="Answer options" aria-describedby={promptId}>
-          {(q.choices ?? []).map((c) => {
-            const selected = value.selected_choice === c.id;
-            return (
-              <label
-                key={c.id}
-                className={`choice${selected ? " selected" : ""}`}
-              >
-                <input
-                  type="radio"
-                  name={`q-${q.id}`}
-                  checked={selected}
-                  disabled={readOnly}
-                  onChange={() =>
-                    onChange({ ...value, selected_choice: c.id })
-                  }
-                />
-                <span>
-                  <strong>({c.id})</strong> {c.text}
-                </span>
-              </label>
-            );
-          })}
-        </div>
-      ) : q.is_coding ? (
-        // R2 coding problem: copyable inputs + Python code editor + guidance.
-        <>
-          {q.inputs_md && <InputsBox md={q.inputs_md} />}
-          {!readOnly && (
-            <p className="run-local-note">
-              ✍️ Treat this like a whiteboard interview. Think it through (writing
-              it out by hand helps it stick), then draft your code here. You can{" "}
-              <strong>copy the inputs</strong> above — and{" "}
-              <strong>copy your own draft out</strong> — to run on your computer.
-              Pasting back in is disabled: retype any fixes so you understand
-              every line.
-            </p>
-          )}
-          <CodeAnswer
-            value={value.answer_text}
-            readOnly={readOnly}
-            onChange={(code) => onChange({ ...value, answer_text: code })}
-            onBlur={onBlur}
-            onPasteBlocked={() => notify(BLOCK_MESSAGES.pasteCode)}
-          />
-        </>
-      ) : (
-        <>
-          <textarea
-            value={value.answer_text}
-            readOnly={readOnly}
-            placeholder="Type your answer here…"
-            aria-label="Your answer"
-            aria-describedby={promptId}
-            onPaste={(e) => {
-              e.preventDefault();
-              notify(BLOCK_MESSAGES.paste);
-            }}
-            onChange={(e) => onChange({ ...value, answer_text: e.target.value })}
-            onBlur={onBlur}
-          />
-          {!readOnly && (
-            // A9: pasting is intentionally disabled — make that explicit so it
-            // doesn't read as a bug.
-            <p className="paste-hint">
-              Pasting is disabled here — type your own answer.
-            </p>
-          )}
-        </>
+        ))
       )}
     </div>
   );
 }
 
-function ReadOnlyCard({
-  q,
-  n,
-  answer,
-  notify,
-}: {
-  q: ClientQuestion;
-  n: number;
-  answer?: Answer;
-  notify: (m: string) => void;
-}) {
-  const picked =
-    q.type === "mcq" && answer?.selected_choice
-      ? (q.choices ?? []).find((c) => c.id === answer.selected_choice)
-      : undefined;
+function DownloadButton({ setToast }: { setToast: (s: string) => void }) {
   return (
-    <div className="card">
-      <div className="spread" style={{ marginBottom: 8 }}>
-        <span className="pill">
-          {n}. {q.type === "mcq" ? "Multiple choice" : "Short answer"}
-        </span>
+    <button
+      className="secondary"
+      onClick={async () => {
+        try {
+          const res = await fetchRetry("/api/download");
+          if (!res.ok) {
+            setToast(ERROR_MESSAGES.server_error);
+            return;
+          }
+          const blob = await res.blob();
+          const cd = res.headers.get("Content-Disposition") ?? "";
+          const match = /filename="?([^"]+)"?/i.exec(cd);
+          const filename = match ? match[1] : "practice-quiz.md";
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+        } catch {
+          setToast(ERROR_MESSAGES.server_error);
+        }
+      }}
+    >
+      Download everything so far (Markdown)
+    </button>
+  );
+}
+
+function GenerateMore({
+  state,
+  setToast,
+}: {
+  state: AttemptState;
+  setToast: (s: string) => void;
+}) {
+  const prompt = generateMorePrompt({
+    quizNumber: state.module.quiz_number,
+    label: state.module.label,
+    description: state.module.description,
+  });
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="card generate-more">
+      <h1>Practice complete — copying allowed here ✅</h1>
+      <p className="muted">
+        You&apos;ve committed every question in Quiz {state.module.quiz_number}. Nice work. To keep
+        going, generate more with your school AI:
+      </p>
+      <ol>
+        {GENERATE_MORE_STEPS.map((s, i) => (
+          <li key={i}>{s}</li>
+        ))}
+      </ol>
+      <div className="row">
+        <DownloadButton setToast={setToast} />
+        <button
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(prompt);
+              setCopied(true);
+              setTimeout(() => setCopied(false), 2000);
+            } catch {
+              setToast("Couldn't copy — select the text below and copy manually.");
+            }
+          }}
+        >
+          {copied ? "Copied ✓" : "Copy the prompt"}
+        </button>
       </div>
-      <div className="qcontent" {...blockHandlers(notify)}>
-        <PromptView text={q.prompt} />
-      </div>
-      {q.type === "mcq" ? (
-        <p>
-          <span className="muted small">Your choice: </span>
-          {picked ? (
-            <span>
-              <strong>({picked.id})</strong> {picked.text}
-            </span>
-          ) : (
-            <span className="muted">(not answered)</span>
-          )}
-        </p>
-      ) : (
-        <>
-          <p className="muted small" style={{ marginBottom: 4 }}>
-            Your answer:
-          </p>
-          {answer?.answer_text?.trim() ? (
-            q.is_coding ? (
-              <CodeAnswer
-                value={answer.answer_text}
-                readOnly
-                onChange={() => {}}
-              />
-            ) : (
-              <p style={{ whiteSpace: "pre-wrap" }}>{answer.answer_text}</p>
-            )
-          ) : (
-            <p className="muted">(not answered)</p>
-          )}
-        </>
-      )}
+      <pre className="generate-more-prompt" style={{ userSelect: "text", whiteSpace: "pre-wrap" }}>
+        {prompt}
+      </pre>
     </div>
   );
 }

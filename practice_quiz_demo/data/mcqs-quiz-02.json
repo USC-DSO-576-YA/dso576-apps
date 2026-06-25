@@ -1,0 +1,152 @@
+[
+  {
+    "id": "MCQ-01",
+    "type": "mcq",
+    "topic_group": "mcq-predict-output",
+    "difficulty": 2,
+    "prompt": "What does this print?\n\n```python\na = [1, 2, 3]\nb = a[:]\nb.append(4)\nprint(a, b)\n```",
+    "choices": [
+      { "id": "a", "text": "[1, 2, 3] [1, 2, 3, 4]" },
+      { "id": "b", "text": "[1, 2, 3, 4] [1, 2, 3, 4]" },
+      { "id": "c", "text": "[1, 2, 3] [1, 2, 3]" },
+      { "id": "d", "text": "[1, 2, 3, 4] [4]" }
+    ],
+    "correct_choice": "a",
+    "explanation": "`a[:]` builds a shallow copy, so b is a separate list. Appending to b leaves a unchanged, unlike `b = a` which would alias the same object."
+  },
+  {
+    "id": "MCQ-02",
+    "type": "mcq",
+    "topic_group": "mcq-predict-output",
+    "difficulty": 2,
+    "prompt": "What does this print?\n\n```python\ns = \"hello\"\ns.upper()\nprint(s)\n```",
+    "choices": [
+      { "id": "a", "text": "\"HELLO\"" },
+      { "id": "b", "text": "\"hello\"" },
+      { "id": "c", "text": "\"Hello\"" },
+      { "id": "d", "text": "None" }
+    ],
+    "correct_choice": "b",
+    "explanation": "Strings are immutable, so `s.upper()` returns a NEW uppercased string instead of changing s. The return value is discarded here, so s is still 'hello'."
+  },
+  {
+    "id": "MCQ-03",
+    "type": "mcq",
+    "topic_group": "mcq-predict-output",
+    "difficulty": 3,
+    "prompt": "What does this print?\n\n```python\nx = [1, 2]\ny = [1, 2]\nprint(x == y, x is y)\n```",
+    "choices": [
+      { "id": "a", "text": "True False" },
+      { "id": "b", "text": "True True" },
+      { "id": "c", "text": "False False" },
+      { "id": "d", "text": "False True" }
+    ],
+    "correct_choice": "a",
+    "explanation": "`==` compares values, and the two lists hold equal contents -> True. `is` compares identity, and these are two distinct list objects in memory -> False."
+  },
+  {
+    "id": "MCQ-04",
+    "type": "mcq",
+    "topic_group": "mcq-predict-output",
+    "difficulty": 3,
+    "prompt": "What does this print?\n\n```python\nprint(bool(\"\"), bool(\"0\"), bool(\"False\"))\n```",
+    "choices": [
+      { "id": "a", "text": "False True True" },
+      { "id": "b", "text": "False False False" },
+      { "id": "c", "text": "False False True" },
+      { "id": "d", "text": "True True True" }
+    ],
+    "correct_choice": "a",
+    "explanation": "Only the empty string is falsy. Any non-empty string is truthy regardless of its characters, so '0' and 'False' are both True (their textual content is irrelevant)."
+  },
+  {
+    "id": "MCQ-05",
+    "type": "mcq",
+    "topic_group": "mcq-predict-output",
+    "difficulty": 4,
+    "prompt": "What does this print?\n\n```python\npairs = [(\"a\", 1), (\"b\", 2), (\"a\", 3)]\nprint({k: v for k, v in pairs})\n```",
+    "choices": [
+      { "id": "a", "text": "{'a': 3, 'b': 2}" },
+      { "id": "b", "text": "{'a': 1, 'b': 2}" },
+      { "id": "c", "text": "{'a': 1, 'b': 2, 'a': 3}" },
+      { "id": "d", "text": "{'a': [1, 3], 'b': 2}" }
+    ],
+    "correct_choice": "a",
+    "explanation": "Dict keys are unique, so the later ('a', 3) overwrites the earlier ('a', 1). The key 'a' keeps its original insertion position (before 'b') but takes the new value 3."
+  },
+  {
+    "id": "MCQ-06",
+    "type": "mcq",
+    "topic_group": "mcq-debug",
+    "difficulty": 2,
+    "prompt": "This is meant to collect every item. What does it actually print, and why?\n\n```python\nitems = [\"a\", \"b\", \"c\"]\nresult = []\nfor i in range(1, len(items)):\n    result.append(items[i])\nprint(result)\n```",
+    "choices": [
+      { "id": "a", "text": "['a', 'b', 'c']" },
+      { "id": "b", "text": "['b', 'c'] — starting range at 1 skips index 0" },
+      { "id": "c", "text": "['a', 'b']" },
+      { "id": "d", "text": "IndexError" }
+    ],
+    "correct_choice": "b",
+    "explanation": "List indices start at 0, but range(1, len(items)) yields 1 and 2, so items[0] ('a') is never visited. Use range(len(items)) (or just iterate the list directly)."
+  },
+  {
+    "id": "MCQ-07",
+    "type": "mcq",
+    "topic_group": "mcq-debug",
+    "difficulty": 3,
+    "prompt": "This should report whether a word contains a vowel. What does it print, and what is the bug?\n\n```python\ndef has_vowel(word):\n    for ch in word:\n        if ch in \"aeiou\":\n            return True\n        else:\n            return False\n\nprint(has_vowel(\"sky\"), has_vowel(\"cat\"))\n```",
+    "choices": [
+      { "id": "a", "text": "False True" },
+      { "id": "b", "text": "False False — the else returns on the first letter, so only word[0] is ever checked" },
+      { "id": "c", "text": "True True" },
+      { "id": "d", "text": "True False" }
+    ],
+    "correct_choice": "b",
+    "explanation": "The `else: return False` fires as soon as the FIRST character is not a vowel, so the loop never reaches later letters. 'cat' returns False on 'c' even though 'a' is a vowel. Return False only after the loop finishes."
+  },
+  {
+    "id": "MCQ-08",
+    "type": "mcq",
+    "topic_group": "mcq-debug",
+    "difficulty": 3,
+    "prompt": "This is meant to capture the sorted list. What does it print, and why?\n\n```python\nnums = [3, 1, 2]\nordered = nums.sort()\nprint(ordered)\n```",
+    "choices": [
+      { "id": "a", "text": "[1, 2, 3]" },
+      { "id": "b", "text": "None — list.sort() sorts in place and returns None" },
+      { "id": "c", "text": "[3, 1, 2]" },
+      { "id": "d", "text": "It raises an error" }
+    ],
+    "correct_choice": "b",
+    "explanation": "`list.sort()` mutates the list in place and returns None, so `ordered` is None (though nums itself becomes [1, 2, 3]). Use `sorted(nums)` to get a new sorted list as a value."
+  },
+  {
+    "id": "MCQ-09",
+    "type": "mcq",
+    "topic_group": "mcq-debug",
+    "difficulty": 3,
+    "prompt": "What does the final call print, and what is the bug?\n\n```python\ndef tally(item, counts={}):\n    counts[item] = counts.get(item, 0) + 1\n    return counts\n\ntally(\"x\")\ntally(\"x\")\nprint(tally(\"y\"))\n```",
+    "choices": [
+      { "id": "a", "text": "{'y': 1}" },
+      { "id": "b", "text": "{'x': 2, 'y': 1} — the default dict is created once and shared across calls" },
+      { "id": "c", "text": "{'x': 1, 'y': 1}" },
+      { "id": "d", "text": "It raises an error" }
+    ],
+    "correct_choice": "b",
+    "explanation": "A mutable default ({}) is created once at definition time and reused by every call that omits the argument, so the two 'x' counts persist into the third call. Use counts=None and create a fresh dict inside."
+  },
+  {
+    "id": "MCQ-10",
+    "type": "mcq",
+    "topic_group": "mcq-debug",
+    "difficulty": 4,
+    "prompt": "What does this print, and why?\n\n```python\nfuncs = []\nfor i in range(3):\n    def f():\n        return i\n    funcs.append(f)\n\nprint(funcs[0](), funcs[1](), funcs[2]())\n```",
+    "choices": [
+      { "id": "a", "text": "0 1 2" },
+      { "id": "b", "text": "2 2 2 — each function captures the variable i, not its value, and i ends at 2" },
+      { "id": "c", "text": "0 0 0" },
+      { "id": "d", "text": "It raises an error" }
+    ],
+    "correct_choice": "b",
+    "explanation": "All three functions close over the same loop variable i (late binding), not a snapshot. They are called after the loop ends, when i is 2, so each returns 2. Bind per iteration with a default arg: `def f(i=i): return i`."
+  }
+]

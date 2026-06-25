@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { toClientQuestion, assertNoInstructorFields, INSTRUCTOR_ONLY_FIELDS } from "./strip";
+import {
+  toClientQuestion,
+  buildReveal,
+  assertNoNeverClient,
+  NEVER_CLIENT,
+  REVEAL_ONLY,
+} from "./strip";
 import type { QuestionRow } from "./types";
 
 const mcqRow: QuestionRow = {
@@ -14,11 +20,13 @@ const mcqRow: QuestionRow = {
   ],
   correct_choice: "b",
   explanation: "because reasons",
+  choice_explanations: { a: "a is wrong", b: "b is right" },
   ideal_answer: null,
   rubric: null,
   topic: "x",
   topic_group: "mcq-debug",
   difficulty: 2,
+  inputs: null,
 };
 
 const saRow: QuestionRow = {
@@ -30,49 +38,98 @@ const saRow: QuestionRow = {
   choices: null,
   correct_choice: null,
   explanation: null,
+  choice_explanations: null,
   ideal_answer: "the secret ideal answer",
   rubric: "the secret rubric",
   topic: "Python core",
   topic_group: "python-core",
   difficulty: 2,
+  inputs: null,
 };
 
-describe("instructor-field stripping boundary (PRD §4, §16)", () => {
-  it("toClientQuestion drops every instructor-only field", () => {
-    const c = toClientQuestion(mcqRow, { slot_index: 1, order_index: 0, is_practice: false });
+describe("strip boundary (v2): pre-commit hides keys AND rubric", () => {
+  it("toClientQuestion drops every reveal-only and never-client field", () => {
+    const c = toClientQuestion(mcqRow, { order_index: 0, is_homework: true });
     const keys = Object.keys(c);
-    for (const f of INSTRUCTOR_ONLY_FIELDS) {
+    for (const f of [...REVEAL_ONLY, ...NEVER_CLIENT]) {
       expect(keys).not.toContain(f);
     }
-    // choices preserved verbatim but with no correctness marker
-    expect(c.choices).toEqual(mcqRow.choices);
+    expect(c.choices).toEqual(mcqRow.choices); // verbatim, no correctness marker
     expect(JSON.stringify(c)).not.toContain("because reasons");
-    // No "correct_choice" property anywhere (the choice ids themselves are fine).
+    expect(JSON.stringify(c)).not.toContain("b is right");
     expect(c).not.toHaveProperty("correct_choice");
   });
 
   it("short-answer client question carries no ideal_answer or rubric", () => {
-    const c = toClientQuestion(saRow, { slot_index: 2, order_index: 1, is_practice: false });
+    const c = toClientQuestion(saRow, { order_index: 1, is_homework: true });
     const s = JSON.stringify(c);
     expect(s).not.toContain("secret ideal");
     expect(s).not.toContain("secret rubric");
     expect(c.choices).toBeNull();
   });
+});
 
-  it("assertNoInstructorFields passes on a clean payload", () => {
-    const clean = {
-      questions: [
-        toClientQuestion(mcqRow, { slot_index: 1, order_index: 0, is_practice: false }),
-        toClientQuestion(saRow, { slot_index: 2, order_index: 1, is_practice: false }),
-      ],
-    };
-    expect(() => assertNoInstructorFields(clean)).not.toThrow();
+describe("strip boundary (v2): reveal exposes keys only after commit", () => {
+  it("buildReveal returns the MCQ key + per-choice rationale, never the rubric", () => {
+    const r = buildReveal(mcqRow, {
+      selected_choice: "a",
+      is_correct: false,
+      ai_evaluation: null,
+      ai_evaluated_at: null,
+    });
+    expect(r.correct_choice).toBe("b");
+    expect(r.choice_explanations).toEqual({ a: "a is wrong", b: "b is right" });
+    expect(r.is_correct).toBe(false);
+    expect(r.eval_status).toBe("none");
+    expect(JSON.stringify(r)).not.toContain("rubric");
   });
 
-  it("assertNoInstructorFields throws if a key leaks at any depth", () => {
-    expect(() => assertNoInstructorFields({ a: { b: [{ correct_choice: "b" }] } })).toThrow();
-    expect(() => assertNoInstructorFields({ ideal_answer: "x" })).toThrow();
-    expect(() => assertNoInstructorFields({ deep: { rubric: "x" } })).toThrow();
-    expect(() => assertNoInstructorFields({ explanation: "x" })).toThrow();
+  it("short-answer reveal shows the model answer and eval lifecycle", () => {
+    const pending = buildReveal(saRow, {
+      selected_choice: null,
+      is_correct: null,
+      ai_evaluation: null,
+      ai_evaluated_at: null,
+    });
+    expect(pending.ideal_answer).toBe("the secret ideal answer");
+    expect(pending.eval_status).toBe("pending");
+
+    const done = buildReveal(saRow, {
+      selected_choice: null,
+      is_correct: null,
+      ai_evaluation: { feedback_markdown: "close!" },
+      ai_evaluated_at: "2026-09-01T00:00:00Z",
+    });
+    expect(done.ai_evaluation?.feedback_markdown).toBe("close!");
+    expect(done.eval_status).toBe("done");
+    // The rubric must never appear even on a fully-revealed short answer.
+    expect(JSON.stringify(done)).not.toContain("secret rubric");
+  });
+});
+
+describe("assertNoNeverClient", () => {
+  it("passes on a clean payload (reveal fields are allowed)", () => {
+    const clean = {
+      items: [
+        { question: toClientQuestion(mcqRow, { order_index: 0, is_homework: true }) },
+        {
+          reveal: buildReveal(mcqRow, {
+            selected_choice: "b",
+            is_correct: true,
+            ai_evaluation: null,
+            ai_evaluated_at: null,
+          }),
+        },
+      ],
+    };
+    expect(() => assertNoNeverClient(clean)).not.toThrow();
+  });
+
+  it("throws only if the rubric leaks, at any depth", () => {
+    expect(() => assertNoNeverClient({ a: { b: [{ rubric: "x" }] } })).toThrow();
+    expect(() => assertNoNeverClient({ deep: { rubric: "x" } })).toThrow();
+    // reveal-only keys do NOT trip the guard:
+    expect(() => assertNoNeverClient({ correct_choice: "b" })).not.toThrow();
+    expect(() => assertNoNeverClient({ explanation: "x" })).not.toThrow();
   });
 });

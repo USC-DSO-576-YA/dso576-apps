@@ -1,56 +1,39 @@
 import { NextRequest } from "next/server";
 import { json, errorJson, guard } from "@/lib/http";
-import { setSessionCookie } from "@/lib/auth";
-import {
-  getModuleBySlug,
-  validateCode,
-  ensureAttempt,
-  isBeforeOpen,
-} from "@/lib/attempt";
+import { setSessionCookie, SESSION_COOKIE } from "@/lib/auth";
+import { resolveStudentByCode, getModuleById, ensureAttempt } from "@/lib/attempt";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// POST /api/session  { module, code }
-// Validates the code for the module (identified by its slug), creates/resumes
-// the attempt (persisting the stratified selection on first creation), and sets
-// the signed pq_session cookie.
+// POST /api/session  { code }
+// Module-less in v2: the code resolves the student, their section, and the active
+// quiz (debug pin wins). Creates/resumes the attempt and sets the signed cookie.
 export async function POST(req: NextRequest) {
   return guard(async () => {
-    const body = (await req.json().catch(() => null)) as
-      | { module?: unknown; code?: unknown }
-      | null;
-    if (!body) return errorJson("bad_request", 400);
+    const body = (await req.json().catch(() => null)) as { code?: unknown } | null;
+    const code = body && typeof body.code === "string" ? body.code : "";
+    if (!code.trim()) return errorJson("invalid_code", 400);
 
-    const slug = typeof body.module === "string" ? body.module.trim() : "";
-    const code = typeof body.code === "string" ? body.code : "";
-    if (!slug) return errorJson("invalid_module", 400);
+    const login = await resolveStudentByCode(code);
+    if (!login) return errorJson("invalid_code", 401);
+    if (!login.active_module_id) return errorJson("no_active_quiz", 409);
 
-    const mod = await getModuleBySlug(slug);
-    if (!mod) return errorJson("invalid_module", 404);
+    const mod = await getModuleById(login.active_module_id);
+    if (!mod) return errorJson("no_active_quiz", 409);
 
-    if (isBeforeOpen(mod)) return errorJson("not_open", 403);
+    await ensureAttempt(login.student_id, mod);
 
-    const v = await validateCode(mod.id, code);
-    if (!v.ok || !v.access_code_id) {
-      return errorJson(v.reason ?? "invalid_code", 401);
-    }
-
-    const attempt = await ensureAttempt(v.access_code_id, mod);
-
-    const res = json({
-      ok: true,
-      is_submitted: attempt.is_submitted,
-      module: mod.slug,
-    });
-    const expires = mod.due_at
-      ? new Date(mod.due_at)
-      : new Date(Date.now() + 1000 * 60 * 60 * 24 * 30);
-    setSessionCookie(
-      res,
-      { access_code_id: v.access_code_id, module_id: mod.id },
-      expires
-    );
+    const res = json({ ok: true, quiz_number: mod.quiz_number });
+    const expires = new Date(Date.now() + 1000 * 60 * 60 * 24 * 120); // ~ a semester
+    setSessionCookie(res, { access_code_id: login.access_code_id }, expires);
     return res;
   });
+}
+
+// DELETE /api/session — sign out (clear the cookie). localStorage is cleared client-side.
+export async function DELETE() {
+  const res = json({ ok: true });
+  res.cookies.set(SESSION_COOKIE, "", { path: "/", maxAge: 0 });
+  return res;
 }

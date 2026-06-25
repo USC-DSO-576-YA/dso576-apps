@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { HELPDESK_EMAIL, HELPDESK_PHONE } from "@/content/site";
+import CourseNav from "@/components/CourseNav";
 
 export function Header() {
   return (
-    <header className="site-header">
+    <>
+      <CourseNav current="setup" />
+      <header className="site-header">
       <div className="container">
         <Link href="/" className="brand">
           <span className="dot" aria-hidden="true" />
@@ -14,7 +17,8 @@ export function Header() {
           <Link href="/glossary">Glossary</Link>
         </nav>
       </div>
-    </header>
+      </header>
+    </>
   );
 }
 

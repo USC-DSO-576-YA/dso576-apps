@@ -1,20 +1,23 @@
-import type { ClientQuestion, ClientResponse } from "./types";
-import { isAnswered } from "./answered";
+import type { ClientItem } from "./types";
 
-// Server-side Markdown builder for the student download (PRD §10). NO correct
-// answers anywhere — not MCQ keys, not short-answer ideals. Only the student's
-// own questions and their own answers.
+// Server-side Markdown builder for the student "download everything" (v2). Unlike
+// v1, this DOES include correct/model answers + explanations + the AI evaluation —
+// but ONLY for committed items, and built from ClientItem.reveal, so the rubric
+// (never part of a reveal) cannot appear. Pure: caller supplies the date.
 
 export interface DownloadInput {
   studentName: string;
   moduleSlug: string;
   moduleLabel: string;
-  dateISO: string; // caller supplies the date (keeps this function pure)
-  questions: ClientQuestion[]; // already client-safe (no keys)
-  responsesByQuestion: Map<string, ClientResponse>;
+  quizNumber: number;
+  dateISO: string;
+  items: ClientItem[]; // already client-safe; only committed items are rendered
 }
 
-function renderItem(q: ClientQuestion, resp: ClientResponse | undefined, n: number): string {
+/** One committed item as a Markdown block. Exported for the review cache. */
+export function renderRevealItem(item: ClientItem, n: number): string {
+  const q = item.question;
+  const r = item.reveal;
   const lines: string[] = [];
   lines.push(`### ${n}. ${q.type === "mcq" ? "Multiple choice" : "Short answer"}`);
   lines.push("");
@@ -24,68 +27,90 @@ function renderItem(q: ClientQuestion, resp: ClientResponse | undefined, n: numb
   if (q.type === "mcq") {
     const choices = q.choices ?? [];
     for (const c of choices) {
-      lines.push(`- (${c.id}) ${c.text}`);
+      const mark = r?.correct_choice === c.id ? " ✅" : "";
+      lines.push(`- (${c.id}) ${c.text}${mark}`);
+      // Per-choice rationale (matches the on-screen Reveal) as a nested note.
+      const rationale = r?.choice_explanations?.[c.id];
+      if (rationale) lines.push(`  - _${rationale}_`);
     }
     lines.push("");
-    const picked = resp?.selected_choice
-      ? choices.find((c) => c.id === resp.selected_choice)
+    const picked = item.selected_choice
+      ? choices.find((c) => c.id === item.selected_choice)
       : undefined;
     lines.push(
-      `**Your choice:** ${picked ? `(${picked.id}) ${picked.text}` : "_(not answered)_"}`
+      `**Your choice:** ${picked ? `(${picked.id}) ${picked.text}` : "_(not answered)_"}` +
+        (r?.is_correct == null ? "" : r.is_correct ? " — correct ✅" : " — incorrect ❌")
     );
+    if (r?.correct_choice) lines.push(`**Correct answer:** (${r.correct_choice})`);
+    if (r?.explanation) {
+      lines.push("");
+      lines.push(`**Why:** ${r.explanation}`);
+    }
   } else {
-    const text = resp?.answer_text?.trim();
     lines.push(`**Your answer:**`);
     lines.push("");
-    lines.push(text && text.length > 0 ? text : "_(not answered)_");
+    lines.push(item.answer_text?.trim() ? item.answer_text : "_(not answered)_");
+    lines.push("");
+    if (r?.ai_evaluation?.feedback_markdown) {
+      lines.push("");
+      lines.push(`**AI feedback:** ${r.ai_evaluation.feedback_markdown}`);
+    }
+    if (r?.ideal_answer) {
+      lines.push("");
+      lines.push(`**Model answer:**`);
+      lines.push("");
+      lines.push(r.ideal_answer);
+    }
   }
   lines.push("");
   return lines.join("\n");
 }
 
-export function buildDownloadMarkdown(input: DownloadInput): string {
-  const graded = input.questions
-    .filter((q) => !q.is_practice)
-    .sort((a, b) => a.order_index - b.order_index || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  const practice = input.questions
-    .filter((q) => q.is_practice)
-    .sort((a, b) => a.order_index - b.order_index || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-
-  const answeredCount = graded.filter((q) =>
-    isAnswered(q.type, input.responsesByQuestion.get(q.id))
-  ).length;
+/**
+ * Build the full Markdown doc. An optional `cache` (question_id -> a pre-rendered
+ * block, see renderRevealItem(item, 0)) lets the client serve a download WITHOUT
+ * re-rendering every committed item: each cached block is reused, only its leading
+ * heading number is fixed up. The server passes no cache and renders directly.
+ */
+export function buildDownloadMarkdown(
+  input: DownloadInput,
+  cache?: Map<string, string>
+): string {
+  const committed = input.items
+    .filter((i) => i.is_committed)
+    .sort((a, b) => a.question.order_index - b.question.order_index);
 
   const out: string[] = [];
   out.push(`# ${input.moduleLabel} — Practice Quiz`);
   out.push("");
   out.push(`- **Student:** ${input.studentName}`);
-  out.push(`- **Module:** ${input.moduleSlug}`);
+  out.push(`- **Quiz:** ${input.quizNumber} (${input.moduleSlug})`);
   out.push(`- **Date:** ${input.dateISO}`);
-  out.push(`- **Answered:** ${answeredCount} / ${graded.length}`);
+  out.push(`- **Committed:** ${committed.length}`);
   out.push("");
   out.push(
-    "> This file contains your questions and your own answers only. Correct " +
-      "answers are not included — they arrive in your weekly feedback email."
+    "> Your committed questions, your answers, the correct/model answers, and the " +
+      "AI feedback. AI feedback is a study aid and can be wrong."
   );
   out.push("");
   out.push("---");
   out.push("");
 
-  graded.forEach((q, i) => {
-    out.push(renderItem(q, input.responsesByQuestion.get(q.id), i + 1));
+  if (committed.length === 0) {
+    out.push("_You haven't committed any questions yet. Answer and commit a question, then download again._");
+    out.push("");
+    return out.join("\n").trimEnd() + "\n";
+  }
+
+  committed.forEach((item, i) => {
+    const cached = cache?.get(item.question.id);
+    const block = cached
+      ? cached.replace(/^### \d+\./, `### ${i + 1}.`) // fix up numbering only
+      : renderRevealItem(item, i + 1);
+    out.push(block);
     out.push("---");
     out.push("");
   });
-
-  if (practice.length > 0) {
-    out.push("## Extra practice (not graded)");
-    out.push("");
-    practice.forEach((q, i) => {
-      out.push(renderItem(q, input.responsesByQuestion.get(q.id), i + 1));
-      out.push("---");
-      out.push("");
-    });
-  }
 
   return out.join("\n").trimEnd() + "\n";
 }

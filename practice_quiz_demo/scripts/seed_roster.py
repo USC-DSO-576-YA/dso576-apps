@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Seed the roster and mint per-module access codes (PRD §13).
+"""Seed the roster and mint ONE personal access code per student (v2).
 
-Reads roster.csv (name,email), upserts students, generates one unique access
-code per student for the given module, and writes codes-<slug>.csv
-(name,email,code) for emailing. Idempotent: re-running reuses existing codes.
+Reads roster.csv (name,email,section), upserts students into their section, mints
+exactly one unique code each (module-independent), and writes codes.csv
+(name,email,section,code) for distribution. Idempotent: re-running reuses codes.
+
+`section` must be one of: mon_wed, tue_thu. (Debug students are seeded separately
+by seed_debug_codes.py.) Sections must already exist (created by the v2 migration).
 
 Usage:
-  uv run seed_roster.py --module week1
-  uv run seed_roster.py --all                     # mint codes for every module
-  uv run seed_roster.py --module vibe-coding --roster roster.csv
+  uv run seed_roster.py
+  uv run seed_roster.py --roster roster.csv
 """
 
 from __future__ import annotations
@@ -19,48 +21,45 @@ import secrets
 
 from sqlalchemy import text
 
-from db import get_engine, ROOT, all_slugs
+from db import get_engine, ROOT
 
-# Unambiguous alphabet (no 0/O/1/I/L/U), 8 chars (PRD §16).
-ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ"
+ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ"  # no 0/O/1/I/L/U
 CODE_LEN = 8
+VALID_SECTIONS = {"mon_wed", "tue_thu"}
 
 
 def generate_code() -> str:
     return "".join(secrets.choice(ALPHABET) for _ in range(CODE_LEN))
 
 
-def get_module_id(conn, slug: str) -> str:
-    row = conn.execute(
-        text("select id from modules where slug = :s"), {"s": slug}
-    ).first()
-    if not row:
-        raise SystemExit(
-            f"module '{slug}' not found — run seed_questions.py --module {slug} first"
-        )
+def upsert_student(conn, name: str, email: str | None, section: str) -> str:
+    if email:
+        row = conn.execute(
+            text(
+                """
+                insert into students (name, email, section_id)
+                values (:n, :e, :sec)
+                on conflict (email)
+                  do update set name = excluded.name, section_id = excluded.section_id
+                returning id
+                """
+            ),
+            {"n": name, "e": email, "sec": section},
+        ).first()
+    else:
+        row = conn.execute(
+            text(
+                "insert into students (name, email, section_id) values (:n, null, :sec) returning id"
+            ),
+            {"n": name, "sec": section},
+        ).first()
     return str(row[0])
 
 
-def upsert_student(conn, name: str, email: str) -> str:
-    row = conn.execute(
-        text(
-            """
-            insert into students (name, email) values (:n, :e)
-            on conflict (email) do update set name = excluded.name
-            returning id
-            """
-        ),
-        {"n": name, "e": email},
-    ).first()
-    return str(row[0])
-
-
-def ensure_code(conn, student_id: str, module_id: str) -> str:
+def ensure_code(conn, student_id: str) -> str:
     existing = conn.execute(
-        text(
-            "select code from access_codes where student_id = :s and module_id = :m"
-        ),
-        {"s": student_id, "m": module_id},
+        text("select code from access_codes where student_id = :s"),
+        {"s": student_id},
     ).first()
     if existing:
         return str(existing[0])
@@ -69,18 +68,20 @@ def ensure_code(conn, student_id: str, module_id: str) -> str:
         code = generate_code()
         try:
             conn.execute(
-                text(
-                    """
-                    insert into access_codes (student_id, module_id, code)
-                    values (:s, :m, :c)
-                    """
-                ),
-                {"s": student_id, "m": module_id, "c": code},
+                text("insert into access_codes (student_id, code) values (:s, :c)"),
+                {"s": student_id, "c": code},
             )
             return code
-        except Exception as e:  # unique violation -> retry
-            if "duplicate" not in str(e).lower() and "unique" not in str(e).lower():
+        except Exception as e:  # unique violation -> retry (code) or re-read (student)
+            msg = str(e).lower()
+            if "duplicate" not in msg and "unique" not in msg:
                 raise
+            again = conn.execute(
+                text("select code from access_codes where student_id = :s"),
+                {"s": student_id},
+            ).first()
+            if again:
+                return str(again[0])
     raise SystemExit("could not mint a unique code after retries")
 
 
@@ -88,52 +89,45 @@ def read_roster(roster: str) -> list[dict]:
     roster_path = ROOT / roster
     if not roster_path.exists():
         raise SystemExit(f"roster file not found: {roster_path}")
+    rows: list[dict] = []
     with roster_path.open(newline="", encoding="utf-8") as f:
-        students = [
-            {"name": r["name"].strip(), "email": r["email"].strip()}
-            for r in csv.DictReader(f)
-            if r.get("email", "").strip()
-        ]
-    if not students:
+        for r in csv.DictReader(f):
+            name = (r.get("name") or "").strip()
+            section = (r.get("section") or "").strip()
+            email = (r.get("email") or "").strip() or None
+            if not name or section not in VALID_SECTIONS:
+                raise SystemExit(
+                    f"bad roster row {r!r}: need name and section in {sorted(VALID_SECTIONS)}"
+                )
+            rows.append({"name": name, "email": email, "section": section})
+    if not rows:
         raise SystemExit("roster is empty")
-    return students
-
-
-def mint_for_module(conn, slug: str, students: list[dict]) -> None:
-    module_id = get_module_id(conn, slug)
-    out_rows: list[dict] = []
-    for s in students:
-        sid = upsert_student(conn, s["name"], s["email"])
-        code = ensure_code(conn, sid, module_id)
-        out_rows.append({"name": s["name"], "email": s["email"], "code": code})
-
-    out_path = ROOT / f"codes-{slug}.csv"
-    with out_path.open("w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=["name", "email", "code"])
-        writer.writeheader()
-        writer.writerows(out_rows)
-    print(f"[{slug}] seeded {len(out_rows)} students; wrote {out_path}")
-    for r in out_rows:
-        print(f"  {r['name']:<22} {r['code']}")
+    return rows
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    g = ap.add_mutually_exclusive_group(required=True)
-    g.add_argument("--module", help="Slug of the module to mint codes for.")
-    g.add_argument("--all", action="store_true", help="Mint codes for every module.")
     ap.add_argument("--roster", default="roster.csv")
     args = ap.parse_args()
 
     students = read_roster(args.roster)
     engine = get_engine()
+    out_rows: list[dict] = []
     with engine.begin() as conn:
-        # --all walks every SEEDED module (DB), not data files
-        slugs = all_slugs(conn) if args.all else [args.module]
-        if args.all and not slugs:
-            raise SystemExit("no modules seeded yet — run seed_questions.py first.")
-        for slug in slugs:
-            mint_for_module(conn, slug, students)
+        for s in students:
+            sid = upsert_student(conn, s["name"], s["email"], s["section"])
+            code = ensure_code(conn, sid)
+            out_rows.append({**s, "code": code})
+
+    out_path = ROOT / "codes.csv"
+    with out_path.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=["name", "email", "section", "code"])
+        writer.writeheader()
+        for r in out_rows:
+            writer.writerow({**r, "email": r["email"] or ""})
+    print(f"seeded {len(out_rows)} students; wrote {out_path}")
+    for r in out_rows:
+        print(f"  {r['name']:<22} {r['section']:<8} {r['code']}")
 
 
 if __name__ == "__main__":

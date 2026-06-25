@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import CourseNav from "@/components/CourseNav";
 
 export const metadata: Metadata = {
   title: "DSO 576 Practice Quiz",
@@ -13,7 +14,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <CourseNav current="practice" />
+        {children}
+      </body>
     </html>
   );
 }

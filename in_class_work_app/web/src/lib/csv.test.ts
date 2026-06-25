@@ -47,6 +47,7 @@ const sub = (over: Partial<SubmissionRow>): SubmissionRow => ({
   identity_key: "ava martinez",
   student_id: "123",
   email: null,
+  cohort: null,
   responses: { interesting: "loops", q: "b" },
   submitted_at: null,
   updated_at: "2026-09-01T18:04:30Z",
@@ -59,7 +60,7 @@ describe("buildSessionCsv", () => {
   it("emits header with field labels and mcq_score (gradable MCQ present)", () => {
     const csv = buildSessionCsv(session, [sub({})], after);
     const header = csv.split("\r\n")[0];
-    expect(header).toBe("student_name,student_id,Most interesting,Predict,mcq_score,submitted_at,updated_at");
+    expect(header).toBe("student_name,student_id,email,cohort,Most interesting,Predict,mcq_score,submitted_at,updated_at");
   });
 
   it("renders MCQ as choice text and auto-scores it", () => {
@@ -84,7 +85,7 @@ describe("buildSessionCsv", () => {
       fields: [{ id: "interesting", type: "text", label: "Most interesting", required: true }],
     };
     const csv = buildSessionCsv(textOnly, [sub({ responses: { interesting: "x" } })], after);
-    expect(csv.split("\r\n")[0]).toBe("student_name,student_id,Most interesting,submitted_at,updated_at");
+    expect(csv.split("\r\n")[0]).toBe("student_name,student_id,email,cohort,Most interesting,submitted_at,updated_at");
   });
 
   it("escapes a formula-injection answer", () => {

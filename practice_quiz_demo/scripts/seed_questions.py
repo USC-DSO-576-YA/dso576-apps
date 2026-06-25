@@ -10,17 +10,16 @@ Adding a module is **pure data**: drop a `data/<slug>.json` (blueprint + timing)
 and a `data/mcqs-<slug>.json` next to the others, then run this script. No code
 changes.
 
-  uv run seed_questions.py --module vibe-coding
+  uv run seed_questions.py --module quiz-01
   uv run seed_questions.py --all                    # seed every data/<slug>.json
-  uv run seed_questions.py --module week1 --app-link https://your-app.vercel.app
 
-Each module's content comes from its data file (all keys optional; defaults apply):
+Each module's content comes from its data file (v2):
   data/<slug>.json
     {
       "label": "...",                 // human title (required)
-      "blueprint": [ ... ],           // the graded quiz (required)
-      "open_at": "...", "due_at": "...",
-      "next": "<slug>",               // optional: module to advance to in feedback
+      "quiz_number": 1,               // 1..13 (required in v2)
+      "description": "...",           // skills + types, shown on the landing (optional)
+      "blueprint": [ ... ],           // the graded "homework" set (required)
       "sources": {                    // optional content sources
         "round1": "general/general-sample.md",            // rel. to BANKS_DIR
         "round2": "whiteboard-coding/whiteboard-coding-sample.md",
@@ -108,6 +107,13 @@ def load_questions(slug: str, cfg: dict) -> list[dict]:
         if not mcq_path.exists():
             raise SystemExit(f"{mcq_path} not found (module '{slug}' mcqs source).")
         for m in json.loads(mcq_path.read_text()):
+            # Bank schema check: required fields present and well-formed.
+            for field in ("id", "type", "topic_group", "difficulty", "prompt",
+                          "choices", "correct_choice"):
+                if field not in m:
+                    raise SystemExit(f"MCQ in {mcq_path.name} missing field '{field}': {m!r}")
+            if not isinstance(m["choices"], list) or not m["choices"]:
+                raise SystemExit(f"{m['id']} choices must be a non-empty list")
             if len(m["choices"]) != 4:
                 raise SystemExit(f"{m['id']} must have exactly 4 choices")
             ids = {c["id"] for c in m["choices"]}
@@ -159,26 +165,28 @@ def validate_blueprint(blueprint: list[dict], questions: list[dict]) -> None:
         raise SystemExit("blueprint validation FAILED — fix the bank or blueprint.")
 
 
-def upsert_module(conn, slug: str, cfg: dict, app_link: str | None) -> str:
+def upsert_module(conn, slug: str, cfg: dict) -> str:
     blueprint = cfg["blueprint"]
     required = len(blueprint)
     if cfg.get("required_count") not in (None, required):
         raise SystemExit("required_count in config does not match len(blueprint)")
+    if cfg.get("quiz_number") is None:
+        raise SystemExit(f"[{slug}] data file is missing quiz_number (1..13)")
+    # v2 schema: module timing/routing columns (app_link/next_slug/open_at/due_at)
+    # were dropped — a quiz is owned by its section's current_module_id.
     row = conn.execute(
         text(
             """
             insert into modules
-              (slug, label, blueprint, required_count, app_link, next_slug, open_at, due_at)
+              (slug, label, blueprint, required_count, quiz_number, description)
             values
-              (:slug, :label, cast(:bp as jsonb), :rc, :app, :next, :open, :due)
+              (:slug, :label, cast(:bp as jsonb), :rc, :quiz_number, :description)
             on conflict (slug) do update set
               label = excluded.label,
               blueprint = excluded.blueprint,
               required_count = excluded.required_count,
-              app_link = coalesce(excluded.app_link, modules.app_link),
-              next_slug = excluded.next_slug,
-              open_at = excluded.open_at,
-              due_at = excluded.due_at
+              quiz_number = excluded.quiz_number,
+              description = excluded.description
             returning id
             """
         ),
@@ -187,10 +195,8 @@ def upsert_module(conn, slug: str, cfg: dict, app_link: str | None) -> str:
             "label": cfg["label"],
             "bp": json.dumps(blueprint),
             "rc": required,
-            "app": app_link,
-            "next": cfg.get("next"),
-            "open": cfg.get("open_at"),
-            "due": cfg.get("due_at"),
+            "quiz_number": cfg.get("quiz_number"),
+            "description": cfg.get("description"),
         },
     ).first()
     return str(row[0])
@@ -241,7 +247,7 @@ def upsert_questions(conn, module_id: str, questions: list[dict]) -> None:
         )
 
 
-def seed_one(conn, slug: str, app_link_base: str | None) -> None:
+def seed_one(conn, slug: str) -> None:
     cfg = load_module_config(slug)
     questions = load_questions(slug, cfg)
     print(f"[{slug}] parsed {len(questions)} questions.")
@@ -249,12 +255,9 @@ def seed_one(conn, slug: str, app_link_base: str | None) -> None:
     validate_blueprint(cfg["blueprint"], questions)
     print(f"[{slug}] blueprint OK (every slot's stratum is satisfied)")
 
-    app_link = f"{app_link_base.rstrip('/')}/?module={slug}" if app_link_base else None
-    module_id = upsert_module(conn, slug, cfg, app_link)
+    module_id = upsert_module(conn, slug, cfg)
     upsert_questions(conn, module_id, questions)
     print(f"[{slug}] seeded (id={module_id}) with {len(questions)} questions.")
-    if app_link:
-        print(f"[{slug}] app_link set to {app_link}")
 
 
 def main() -> None:
@@ -264,11 +267,6 @@ def main() -> None:
     g.add_argument(
         "--all", action="store_true",
         help="Seed every data/<slug>.json found (auto-populate all modules).",
-    )
-    ap.add_argument(
-        "--app-link",
-        default=None,
-        help="Stable deployment base URL; stored as app_link + ?module=<slug>.",
     )
     args = ap.parse_args()
 
@@ -282,7 +280,7 @@ def main() -> None:
     engine = get_engine()
     with engine.begin() as conn:
         for slug in slugs:
-            seed_one(conn, slug, args.app_link)
+            seed_one(conn, slug)
 
 
 if __name__ == "__main__":

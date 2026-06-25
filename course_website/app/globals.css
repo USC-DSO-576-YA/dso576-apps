@@ -1016,3 +1016,166 @@ footer.site-footer .container {
     scroll-behavior: auto !important;
   }
 }
+
+/* --- Shared cross-app navigation bar ------------------------------------ */
+.course-nav {
+  background: var(--cardinal, #990000);
+  color: #fff;
+  border-bottom: 4px solid var(--gold, #ffcc00);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 20px;
+}
+.course-nav .brand {
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  font-size: 1.02rem;
+  white-space: nowrap;
+}
+.course-nav .links {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.course-nav a,
+.course-nav .current {
+  color: #fff;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 0.92rem;
+  padding: 2px 0;
+}
+.course-nav a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.course-nav .current {
+  color: var(--gold, #ffcc00);
+  border-bottom: 2px solid var(--gold, #ffcc00);
+  cursor: default;
+}
+@media (max-width: 560px) {
+  .course-nav { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .course-nav .links { gap: 14px; }
+}
+
+/* ---------- Landing summary (what we'll do) ---------- */
+.summary {
+  max-width: 520px;
+  margin: 22px auto 0;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--cardinal);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow);
+  padding: 16px 20px;
+}
+.summary p { margin: 0 0 8px; }
+.summary p.muted { margin: 10px 0 0; font-size: 14.5px; }
+.summary ul { margin: 0; padding-left: 20px; }
+.summary li { margin: 3px 0; }
+
+/* ---------- Top bar: salient mode switch + linked pill ---------- */
+.modeswitch {
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  color: var(--cardinal);
+  background: var(--card);
+  border: 1.5px solid var(--cardinal);
+  border-radius: 999px;
+  padding: 5px 13px;
+  white-space: nowrap;
+}
+.modeswitch:hover { background: var(--cardinal); color: #fff; }
+.linkpill {
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  color: var(--good);
+  background: var(--good-bg);
+  border: 1px solid #bfe3cd;
+  border-radius: 999px;
+  padding: 4px 12px;
+  white-space: nowrap;
+}
+.linkpill b { font-weight: 700; }
+
+/* ---------- Locked / gated chapters ---------- */
+.wchapter.locked { opacity: 0.62; box-shadow: none; }
+.wchapter.locked .wchapter-h { cursor: not-allowed; }
+.wchapter.locked .wchapter-h:hover { background: none; }
+.wchapter.locked .wchapter-h .cnum { background: var(--panel); color: var(--muted); }
+.lockmsg {
+  font-size: 14px;
+  color: var(--muted);
+  padding: 0 18px 15px;
+  margin-top: -2px;
+}
+.nextbtn:disabled { opacity: 0.45; cursor: not-allowed; }
+.nexthint { font-size: 13px; margin: 7px 0 0; }
+.linklike {
+  font: inherit;
+  color: var(--cardinal);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ---------- Account-link widget ---------- */
+.account { margin: 6px 0 2px; }
+.account-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0 0 12px;
+  padding-left: 20px;
+  font-size: 13.5px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.account-steps li { margin: 0; }
+.account-form {
+  display: grid;
+  gap: 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 16px;
+  margin-bottom: 12px;
+}
+.account-form label {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.account-form input,
+.account-form select {
+  font: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  padding: 9px 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--text);
+}
+.account-form .btn { justify-self: start; }
+.account-saved {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 14px 16px;
+  margin-bottom: 12px;
+}
+.account-linked { margin: 0 0 10px; font-size: 15px; }
+.account-linked b { color: var(--good); }
+.account-linked .linklike { margin-left: 8px; font-size: 13px; }
+.account-err { color: var(--bad); font-size: 14px; margin: 4px 0 0; }
+.account-clone .lead2 { margin: 0 0 9px; color: var(--muted); font-size: 15.5px; }
+

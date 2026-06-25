@@ -3,38 +3,68 @@ import { json, errorJson, guard } from "@/lib/http";
 import { readAdmin } from "@/lib/auth";
 import { getQuestion } from "@/lib/questions";
 import { openSession } from "@/lib/sessions";
+import type { QuestionRow } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MINUTES_MIN = 1;
 const MINUTES_MAX = 180;
+const MAX_LABEL = 120;
+const MAX_TITLE = 120;
+const DEFAULT_BLANK_TITLE = "In-class response";
 
-// POST /api/admin/open { question_id, minutes } — open a question for `minutes`.
-// Closes any currently-open session and snapshots the question.
+// A synthetic, un-stored question used for a "blank" ad-hoc box: the instructor
+// poses the question aloud and students answer in a single open text box.
+function blankQuestion(title: string): QuestionRow {
+  return {
+    id: "", // no source row; stored as a null question_id on the session
+    slug: "blank",
+    title: title.trim() || DEFAULT_BLANK_TITLE,
+    prompt: "",
+    inputs: null,
+    fields: [{ id: "response", type: "text", label: "Your response", required: true }],
+    default_minutes: 5,
+    sort_order: 0,
+    archived: false,
+  };
+}
+
+// POST /api/admin/open { question_id?, blank?, minutes, label?, title? }
+// Open a question (or a blank box) for `minutes`. Closes any open session and
+// snapshots the question. `label` names this run for the CSV / sessions list.
 export async function POST(req: NextRequest) {
   return guard(async () => {
     if (!readAdmin(req)) return errorJson("unauthorized", 401);
     const body = (await req.json().catch(() => null)) as
-      | { question_id?: unknown; minutes?: unknown }
+      | { question_id?: unknown; blank?: unknown; minutes?: unknown; label?: unknown; title?: unknown }
       | null;
-    const questionId = typeof body?.question_id === "string" ? body.question_id : "";
+
     const minutes = Number(body?.minutes);
-    if (!questionId) return errorJson("bad_request", 400);
     if (!Number.isFinite(minutes) || minutes < MINUTES_MIN || minutes > MINUTES_MAX) {
       return errorJson("bad_minutes", 400);
     }
+    const label = typeof body?.label === "string" ? body.label.trim().slice(0, MAX_LABEL) : "";
 
-    const question = await getQuestion(questionId);
-    if (!question || question.archived) return errorJson("invalid_question", 404);
+    let question: QuestionRow | null;
+    if (body?.blank === true) {
+      const title = typeof body?.title === "string" ? body.title.slice(0, MAX_TITLE) : "";
+      question = blankQuestion(title);
+    } else {
+      const questionId = typeof body?.question_id === "string" ? body.question_id : "";
+      if (!questionId) return errorJson("bad_request", 400);
+      question = await getQuestion(questionId);
+      if (!question || question.archived) return errorJson("invalid_question", 404);
+    }
 
     try {
-      const session = await openSession(question, Math.round(minutes), Date.now());
+      const session = await openSession(question, Math.round(minutes), Date.now(), label || null);
       return json({
         ok: true,
         session: {
           session_id: session.id,
           title: session.question_title,
+          label: session.label,
           opened_at: session.opened_at,
           closes_at: session.closes_at,
         },

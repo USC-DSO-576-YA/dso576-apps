@@ -76,13 +76,18 @@ create table if not exists icw_submissions (
   name_key      text not null,                  -- normalized (NFKD + collapsed ws + lowercase)
   identity_key  text not null,                  -- roster student_id when matched, else name_key
   student_id    text,                           -- from roster when matched
-  email         text,                           -- from roster when matched
+  email         text,                           -- from roster when matched, else self-entered
+  cohort        text,                           -- section label for self-added (off-roster) students
   responses     jsonb not null default '{}'::jsonb,  -- { fieldId: text-or-choiceId }
   submitted_at  timestamptz,                    -- set on final submit / auto-finalize on close
   updated_at    timestamptz not null default now(),
   created_at    timestamptz not null default now(),
   unique (session_id, identity_key)             -- upsert key; covers `where session_id=?`
 );
+
+-- Migration for already-deployed databases (the create-table above is a no-op
+-- once the table exists, so add newer columns explicitly + idempotently).
+alter table icw_submissions add column if not exists cohort text;
 
 -- -----------------------------------------------------------------------------
 -- RLS: enable on every table, define NO policies => deny-all for anon/auth keys.

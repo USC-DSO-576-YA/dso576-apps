@@ -1,23 +1,20 @@
 #!/usr/bin/env python3
-"""Export student entries to spreadsheet-ready CSVs for grading (PRD §13).
+"""Export a quiz's COMMITTED responses to spreadsheet-ready CSVs (v2, records-only).
 
-Pulls every student's graded answers for a module and writes two CSVs you can
-open in Excel / Google Sheets / pandas:
+v2: short answers are graded in-app by the AI; this just exports the stored
+verdicts/feedback. Writes two CSVs from the `export_responses` view:
 
-  out/<slug>/responses.csv  — long form: ONE ROW PER (student, question).
-      Includes the prompt, the student's answer, the key (instructor-only),
-      auto-computed `mcq_correct` for MCQs, and BLANK `score` / `comment`
-      columns for you (or an LLM) to fill for short-answers.
+  out/<slug>/responses.csv  — ONE ROW PER (student, committed question): prompt,
+      student answer, MCQ key + auto `mcq_correct`, and the stored AI verdict /
+      feedback / model for short answers, plus the instructor-only ideal/rubric.
 
-  out/<slug>/summary.csv    — ONE ROW PER student: submitted?, answered/required,
-      auto MCQ score (mcq_correct / mcq_total / mcq_pct), plus BLANK
-      `sa_score` / `total` columns to fill.
+  out/<slug>/summary.csv    — ONE ROW PER student: committed_homework/required,
+      total committed, auto MCQ score, and short-answer verdict tallies.
 
-MCQs are graded automatically (we hold the key). Short-answers are left blank —
-grade them by hand, or generate feedback with grade_and_email.py.
+Debug students (is_real=false) are excluded.
 
 Usage:
-  uv run export_grades.py --module week1
+  uv run export_grades.py --module quiz-01
   uv run export_grades.py --all
 """
 
@@ -29,24 +26,29 @@ import csv
 from sqlalchemy import text
 
 from db import get_engine, ROOT, all_slugs
-from pull_responses import iter_student_grading, slugify
+from pull_responses import iter_student_grading, slugify, _as_obj
 
 RESP_COLS = [
-    "module", "student_name", "email", "submitted", "order", "source", "type",
+    "module", "student_name", "email", "section", "order", "is_homework", "type",
     "topic_group", "difficulty", "prompt", "student_answer", "selected_choice",
-    "correct_choice", "mcq_correct", "ideal_answer", "rubric", "score", "comment",
+    "correct_choice", "mcq_correct", "ai_verdict", "ai_feedback", "ai_model",
+    "ideal_answer", "rubric",
 ]
 SUMMARY_COLS = [
-    "module", "student_name", "email", "submitted", "answered", "required",
-    "mcq_correct", "mcq_total", "mcq_pct", "sa_score", "total",
+    "module", "student_name", "email", "section", "committed_homework", "required",
+    "total_committed", "mcq_correct", "mcq_total", "mcq_pct",
+    "sa_correct", "sa_partial", "sa_incorrect",
 ]
 
 
 def mcq_is_correct(item: dict) -> bool | None:
-    """True/False for MCQs (auto-graded); None for short-answers."""
+    """True/False for MCQs (uses the stored is_correct); None for short-answers."""
     if item["type"] != "mcq":
         return None
-    return item.get("selected_choice") == item.get("correct_choice")
+    val = item.get("is_correct")
+    if val is None:  # fall back to comparing the key if is_correct wasn't set
+        return item.get("selected_choice") == item.get("correct_choice")
+    return bool(val)
 
 
 def export_module(conn, slug: str) -> int:
@@ -58,19 +60,24 @@ def export_module(conn, slug: str) -> int:
 
     for meta, items in iter_student_grading(conn, slug):
         mcq_total = mcq_correct = 0
+        sa_counts = {"correct": 0, "partial": 0, "incorrect": 0}
         for it in items:
             ok = mcq_is_correct(it)
             if it["type"] == "mcq":
                 mcq_total += 1
                 mcq_correct += 1 if ok else 0
+            ev = _as_obj(it.get("ai_evaluation"))
+            verdict = it.get("verdict") or (ev.get("verdict") if ev else None)
+            if it["type"] == "short_answer" and verdict in sa_counts:
+                sa_counts[verdict] += 1
             resp_rows.append(
                 {
                     "module": slug,
                     "student_name": meta["name"],
-                    "email": meta["email"],
-                    "submitted": meta["is_submitted"],
+                    "email": meta.get("email") or "",
+                    "section": meta.get("section") or "",
                     "order": it["order_index"],
-                    "source": it["source"],
+                    "is_homework": it["is_homework"],
                     "type": it["type"],
                     "topic_group": it.get("topic_group"),
                     "difficulty": it.get("difficulty"),
@@ -79,25 +86,28 @@ def export_module(conn, slug: str) -> int:
                     "selected_choice": it.get("selected_choice") or "",
                     "correct_choice": it.get("correct_choice") or "",
                     "mcq_correct": "" if ok is None else ok,
+                    "ai_verdict": verdict or "",
+                    "ai_feedback": (ev.get("feedback_markdown") if ev else "") or "",
+                    "ai_model": it.get("ai_model") or "",
                     "ideal_answer": (it.get("ideal_answer") or "").strip(),
                     "rubric": (it.get("rubric") or "").strip(),
-                    "score": "",     # fill for short-answers
-                    "comment": "",   # fill for short-answers
                 }
             )
         summary_rows.append(
             {
                 "module": slug,
                 "student_name": meta["name"],
-                "email": meta["email"],
-                "submitted": meta["is_submitted"],
-                "answered": meta["answered"],
+                "email": meta.get("email") or "",
+                "section": meta.get("section") or "",
+                "committed_homework": meta["committed_homework"],
                 "required": meta["required"],
+                "total_committed": meta["committed"],
                 "mcq_correct": mcq_correct,
                 "mcq_total": mcq_total,
                 "mcq_pct": round(100 * mcq_correct / mcq_total) if mcq_total else "",
-                "sa_score": "",  # fill (short-answer points)
-                "total": "",     # fill (mcq + short-answer)
+                "sa_correct": sa_counts["correct"],
+                "sa_partial": sa_counts["partial"],
+                "sa_incorrect": sa_counts["incorrect"],
             }
         )
 

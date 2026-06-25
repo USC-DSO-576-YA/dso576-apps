@@ -2,15 +2,15 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { selectQuestions, randomPermutation } from "./selection";
+import { selectQuestions, randomPermutation, buildPoolOrder } from "./selection";
 import type { BlueprintSlot, QuestionMeta } from "./types";
 
 // Load the REAL demo blueprint so the test tracks the shipped config (PRD §7).
 const here = path.dirname(fileURLToPath(import.meta.url));
-const week1 = JSON.parse(
-  readFileSync(path.join(here, "../../../data/week1.json"), "utf8")
+const quiz01 = JSON.parse(
+  readFileSync(path.join(here, "../../../data/quiz-01.json"), "utf8")
 );
-const blueprint: BlueprintSlot[] = week1.blueprint;
+const blueprint: BlueprintSlot[] = quiz01.blueprint;
 
 // Build a pool with several distinct questions per stratum the blueprint uses,
 // plus some decoys the selector must never pick.
@@ -119,5 +119,50 @@ describe("stratified selection invariants (PRD §7, §16)", () => {
     const arr = [1, 2, 3, 4, 5];
     const p = randomPermutation(arr);
     expect(p.sort()).toEqual(arr);
+  });
+});
+
+describe("buildPoolOrder: full-pool, homework-first (v2)", () => {
+  const pool = buildPool(4);
+
+  it("orders the entire pool, homework first, no dups, contiguous indices", () => {
+    const ordered = buildPoolOrder(blueprint, pool);
+    // The whole pool is persisted (homework + the rest), each question once.
+    expect(ordered).toHaveLength(pool.length);
+    expect(new Set(ordered.map((o) => o.question_id)).size).toBe(pool.length);
+    expect(ordered.map((o) => o.order_index)).toEqual(
+      ordered.map((_, i) => i)
+    );
+
+    const homework = ordered.filter((o) => o.is_homework);
+    expect(homework).toHaveLength(blueprint.length); // == required_count
+    // is_homework is purely positional.
+    expect(homework.every((o) => o.order_index < blueprint.length)).toBe(true);
+    expect(
+      ordered.filter((o) => !o.is_homework).every((o) => o.order_index >= blueprint.length)
+    ).toBe(true);
+  });
+
+  it("homework set satisfies the blueprint strata (delegates to selectQuestions)", () => {
+    const byId = new Map(pool.map((q) => [q.id, q]));
+    const ordered = buildPoolOrder(blueprint, pool);
+    const homework = ordered
+      .filter((o) => o.is_homework)
+      .map((o) => byId.get(o.question_id)!);
+    const groupCounts: Record<string, number> = {};
+    for (const q of homework)
+      groupCounts[q.topic_group] = (groupCounts[q.topic_group] ?? 0) + 1;
+    expect(groupCounts).toEqual(blueprintGroupCounts());
+  });
+
+  it("MCQs sort ahead of short-answer within the homework block", () => {
+    const byId = new Map(pool.map((q) => [q.id, q]));
+    const ordered = buildPoolOrder(blueprint, pool).filter((o) => o.is_homework);
+    const types = ordered.map((o) => byId.get(o.question_id)!.type);
+    const lastMcq = types.lastIndexOf("mcq");
+    const firstShort = types.indexOf("short_answer");
+    if (lastMcq >= 0 && firstShort >= 0) {
+      expect(lastMcq).toBeLessThan(firstShort);
+    }
   });
 });
