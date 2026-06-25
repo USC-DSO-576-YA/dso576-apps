@@ -5,7 +5,7 @@ import PromptView from "./PromptView";
 import InputsBox from "./InputsBox";
 import QuestionField from "./QuestionField";
 import IdentityField, { type Identity } from "./IdentityField";
-import SaveIndicator, { type SaveStatus } from "./SaveIndicator";
+import SaveIndicator, { type SaveStatus, type SaveErrorKind } from "./SaveIndicator";
 import CourseNav from "./CourseNav";
 import type { ClientField } from "@/lib/types";
 
@@ -58,6 +58,7 @@ export default function StudentLive() {
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
+  const [saveError, setSaveError] = useState<SaveErrorKind>("network");
   const [finalized, setFinalized] = useState(false);
   const [expired, setExpired] = useState(false);
   const [remainingMs, setRemainingMs] = useState<number | null>(null);
@@ -122,7 +123,10 @@ export default function StudentLive() {
 
   // Save the full current answer set. finalize=true stamps submitted_at.
   const save = useCallback(
-    async (finalize: boolean, beacon = false): Promise<{ ok: boolean; error?: string }> => {
+    async (
+      finalize: boolean,
+      beacon = false
+    ): Promise<{ ok: boolean; error?: string; mode?: SaveErrorKind }> => {
       const id = identityRef.current;
       const n = id?.name.trim();
       const sid = sessionRef.current;
@@ -147,16 +151,23 @@ export default function StudentLive() {
           keepalive: true,
         });
         if (!res.ok) {
-          setSaveStatus("error");
+          // We DID reach the server — this is a server-side failure, not the
+          // student's connection. Classify so the message is accurate.
           const d = (await res.json().catch(() => ({}))) as { error?: string };
-          return { ok: false, error: d.error };
+          const mode: SaveErrorKind =
+            res.status === 409 || d.error === "closed" ? "closed" : "server";
+          setSaveError(mode);
+          setSaveStatus("error");
+          return { ok: false, error: d.error, mode };
         }
         setSaveStatus("saved");
         if (finalize) setFinalized(true);
         return { ok: true };
       } catch {
+        // fetch threw / no response — a genuine connectivity problem.
+        setSaveError("network");
         setSaveStatus("error");
-        return { ok: false, error: "network" };
+        return { ok: false, error: "network", mode: "network" };
       }
     },
     []
@@ -175,9 +186,10 @@ export default function StudentLive() {
     if (!r.ok) {
       const msg =
         r.error === "incomplete" ? "Please fill in all required fields before submitting."
-        : r.error === "closed" ? "The question has closed — you can no longer submit."
+        : r.error === "closed" || r.mode === "closed" ? "This question just closed."
         : r.error === "no_identity" ? "Pick or add your name first."
-        : "Couldn't submit — please check your connection and try again.";
+        : r.mode === "network" ? "Couldn't submit — please check your connection and try again."
+        : "Something went wrong saving your response. Try again — if it keeps happening, let your instructor know.";
       setToast({ kind: "error", msg });
     }
   }, [live?.fields, save]);
@@ -407,7 +419,7 @@ export default function StudentLive() {
           </div>
 
           <div className="spread" style={{ marginTop: 8 }}>
-            <SaveIndicator status={saveStatus} onRetry={() => void save(false)} />
+            <SaveIndicator status={saveStatus} errorKind={saveError} onRetry={() => void save(false)} />
             {!expired ? (
               <button type="button" onClick={() => void onSubmit()} disabled={nameMissing}>
                 {finalized ? "Update my response" : "Submit"}
