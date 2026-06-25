@@ -1,71 +1,20 @@
 {
-  "_draft": true,
-  "label": "Quiz 2 \u2014 Problem Framing & Prompt Design",
+  "label": "Quiz 2 — Mutability, Aliasing & Common Python Gotchas",
   "quiz_number": 2,
-  "description": "DRAFT placeholder for Unit \"Envision\". Targets problem framing & prompt design skills in Python and AI orchestration. Mixes predict-the-output and debugging multiple-choice questions with short-answer coding and agentic-reasoning prompts.",
+  "description": "Builds on Quiz 1 with string/list methods, copy vs. aliasing, dict iteration and comprehensions, truthiness and `is` vs `==`, and integer/float gotchas. Mixes predict-the-output and find-the-bug multiple-choice (off-by-one ranges, mutable default arguments, late-binding closures) with short-answer coding and reasoning prompts.",
   "sources": {
     "mcqs": "mcqs-quiz-02.json"
   },
   "blueprint": [
-    {
-      "slot": 1,
-      "type": "mcq",
-      "topic_group": "mcq-predict-output",
-      "difficulty": 2
-    },
-    {
-      "slot": 2,
-      "type": "mcq",
-      "topic_group": "mcq-predict-output",
-      "difficulty": 3
-    },
-    {
-      "slot": 3,
-      "type": "mcq",
-      "topic_group": "mcq-predict-output",
-      "difficulty": 2
-    },
-    {
-      "slot": 4,
-      "type": "mcq",
-      "topic_group": "mcq-predict-output",
-      "difficulty": 3
-    },
-    {
-      "slot": 5,
-      "type": "mcq",
-      "topic_group": "mcq-debug",
-      "difficulty": 2
-    },
-    {
-      "slot": 6,
-      "type": "mcq",
-      "topic_group": "mcq-debug",
-      "difficulty": 3
-    },
-    {
-      "slot": 7,
-      "type": "mcq",
-      "topic_group": "mcq-debug",
-      "difficulty": 2
-    },
-    {
-      "slot": 8,
-      "type": "mcq",
-      "topic_group": "mcq-debug",
-      "difficulty": 3
-    },
-    {
-      "slot": 9,
-      "type": "short_answer",
-      "topic_group": "python-coding",
-      "difficulty": 2
-    },
-    {
-      "slot": 10,
-      "type": "short_answer",
-      "topic_group": "agentic",
-      "difficulty": 4
-    }
+    { "slot": 1,  "type": "mcq",          "topic_group": "mcq-predict-output", "difficulty": 2 },
+    { "slot": 2,  "type": "mcq",          "topic_group": "mcq-predict-output", "difficulty": 2 },
+    { "slot": 3,  "type": "mcq",          "topic_group": "mcq-predict-output", "difficulty": 3 },
+    { "slot": 4,  "type": "mcq",          "topic_group": "mcq-predict-output", "difficulty": 4 },
+    { "slot": 5,  "type": "mcq",          "topic_group": "mcq-debug",          "difficulty": 2 },
+    { "slot": 6,  "type": "mcq",          "topic_group": "mcq-debug",          "difficulty": 3 },
+    { "slot": 7,  "type": "mcq",          "topic_group": "mcq-debug",          "difficulty": 3 },
+    { "slot": 8,  "type": "mcq",          "topic_group": "mcq-debug",          "difficulty": 4 },
+    { "slot": 9,  "type": "short_answer", "topic_group": "python-core",        "difficulty": 2 },
+    { "slot": 10, "type": "short_answer", "topic_group": "agentic",            "difficulty": 2 }
   ]
 }
