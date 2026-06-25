@@ -3,6 +3,7 @@ import { json, errorJson, guard } from "@/lib/http";
 import { getOpenSessionRow, upsertSubmission } from "@/lib/sessions";
 import { validateSubmission } from "@/lib/live";
 import { resolveIdentity } from "@/lib/roster";
+import { cohortLabel } from "@/lib/cohorts";
 import { allow, clientIp } from "@/lib/ratelimit";
 
 export const runtime = "nodejs";
@@ -37,7 +38,14 @@ export async function POST(req: NextRequest) {
     const v = validateSubmission(session, body as Record<string, unknown>, now);
     if (!v.ok) return errorJson(v.error, v.error === "closed" ? 409 : 400);
 
-    const identity = resolveIdentity(v.name);
+    // Self-entered details from the off-roster "add me" flow (optional). A
+    // roster match still overrides these inside resolveIdentity.
+    const rawBody = body as Record<string, unknown>;
+    const selfEmailRaw = typeof rawBody.email === "string" ? rawBody.email.trim() : "";
+    const selfEmail = selfEmailRaw && selfEmailRaw.length <= 200 ? selfEmailRaw : null;
+    const selfCohort = cohortLabel(rawBody.cohort);
+
+    const identity = resolveIdentity(v.name, { email: selfEmail, cohort: selfCohort });
     if (!identity.name_key) return errorJson("no_name", 400);
 
     const saved = await upsertSubmission({
@@ -47,6 +55,7 @@ export async function POST(req: NextRequest) {
       identity_key: identity.identity_key,
       student_id: identity.student_id,
       email: identity.email,
+      cohort: identity.cohort,
       responses: v.responses,
       finalize: v.finalize,
       now,

@@ -260,6 +260,61 @@ button.small-btn { padding: 6px 12px; font-size: 0.85rem; }
 
 .minute-btns button { margin-right: 8px; margin-bottom: 8px; }
 
+/* Admin launch preview (what students will see, before opening) */
+.launch-preview {
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  padding: 16px;
+  margin-top: 12px;
+  background: var(--panel-2);
+}
+.launch-preview > :first-child { margin-top: 0; }
+
+/* Student identity picker / off-roster add flow */
+.identity-confirmed {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--gold-soft);
+  border: 1px solid var(--gold);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 18px;
+}
+.identity-confirmed .who { font-weight: 700; }
+.roster-list {
+  max-height: 240px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin-top: 8px;
+}
+.roster-list button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: #fff;
+  color: var(--text);
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  padding: 12px 14px;
+  font-weight: 600;
+  font-size: 1rem;
+}
+.roster-list button:last-child { border-bottom: none; }
+.roster-list button:hover { background: var(--panel-2); }
+.identity-add {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+  margin-bottom: 18px;
+  background: #fff;
+}
+.cohort-choice { display: block; margin-bottom: 8px; }
+
 .monitor-sub {
   border: 1px solid var(--border);
   border-radius: 8px;

@@ -74,6 +74,7 @@ export interface SubmissionRow {
   identity_key: string;
   student_id: string | null;
   email: string | null;
+  cohort: string | null;
   responses: Record<string, string>;
   submitted_at: string | null;
   updated_at: string;
@@ -84,4 +85,5 @@ export interface RosterEntry {
   name: string;
   id?: string;
   email?: string;
+  cohort?: string; // optional section label (e.g. "Mon–Wed 12:30pm")
 }

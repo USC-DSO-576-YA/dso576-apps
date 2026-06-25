@@ -26,6 +26,7 @@ export async function GET(req: NextRequest) {
             session_id: open!.id,
             title: open!.question_title,
             slug: open!.question_slug,
+            label: open!.label,
             opened_at: open!.opened_at,
             closes_at: open!.closes_at,
           }

@@ -29,6 +29,8 @@ Questions use a unified **field** model, so one mechanism covers everything:
 - **Short answer** — one `text` field.
 - **Multiple choice** — one `mcq` field (radio choices). An optional `correct_choice` is
   instructor-only (never sent to students) and is auto-scored in the CSV export.
+- **Blank response box** — an ad-hoc, un-stored single open box you open on the fly (no
+  authoring step). You pose the question aloud and students answer in the box.
 
 Questions are stored in the DB and managed in the **admin UI** (no redeploy to add one), with
 **Import/Export JSON** for backup. A starter set ships in
@@ -63,7 +65,9 @@ in_class_work_app/
 
 In the Supabase **SQL editor** for the project you already use for the quiz app, run
 [`db/schema.sql`](db/schema.sql). It's idempotent and only adds `icw_*` tables — the quiz
-app's tables are untouched.
+app's tables are untouched. **Re-run it after pulling this change**: it adds the new
+`icw_submissions.cohort` column (via `add column if not exists`) used by the off-roster
+add-yourself flow.
 
 ### 2. Environment variables
 
@@ -106,32 +110,47 @@ scratch with **+ New question**.)
 
 ## Day-to-day use
 
-**Run a question (instructor, `/admin` → Run tab):** click **Open (5m)** on a question (or a
-preset / custom minutes). While live you get a countdown, **Extend +1/+2/+5**, **Close now**,
-a live **submitted / roster** counter with a **not-yet-submitted** list, and **Export CSV**.
-Opening a new question closes the current one (with a confirm).
+**Run a question (instructor, `/admin` → Run tab):** click **Preview & open** on a saved
+question — or **Set up** the **Blank response box** — to open a **preview** showing exactly
+what students will see. There you set:
+
+- a **Run name** (pre-filled as `MM-DD-<slug>`, e.g. `06-25-end-of-class-reflection`) that
+  names this run for the CSV and the sessions list. The same question can be reused in
+  different classes / for different purposes — give each run its own name so the exports stay
+  separate. The CSV file is named after it.
+- a **Time limit** — presets (5/10/15/30m) **or a custom value** (1–180).
+
+Then **Open for the class**. While live you get a countdown, **Extend +1/+2/+5**, **Close
+now**, a live **submitted / roster** counter with a **not-yet-submitted** list, and **Export
+CSV**. Opening a new question closes the current one (with a confirm).
 
 **Students (`/`):** when nothing is open they see a branded "no question is open" screen that
-flips to the question automatically when you open one. They type their name (autocompleted
-from the roster if present), answer, and submit. Answers autosave; at the bell the latest
+flips to the question automatically when you open one. They identify themselves by **picking
+their name from the roster** (one tap). If they're not on the roster, **"I'm not on the
+roster →"** opens a deliberate add flow — name, email, and **section** (Mon–Wed 12:30pm or
+Tue–Thu 9:30am) with a review-and-confirm step. Their choice is remembered on the device, so
+it's one tap next class. They answer, and submit; answers autosave and at the bell the latest
 draft is recorded.
 
 **Grade:** in **Sessions & export**, download the per-session **CSV** (`student_name`,
-`student_id`, one column per field, `mcq_score` when applicable, `submitted_at`,
-`updated_at`; timestamps in America/Los_Angeles). Match names to your roster (exact when a
-roster is loaded) and award participation credit.
+`student_id`, `email`, `cohort`, one column per field, `mcq_score` when applicable,
+`submitted_at`, `updated_at`; timestamps in America/Los_Angeles). Match names to your roster
+(exact when a roster is loaded; `email`/`cohort` are filled in for off-roster students) and
+award participation credit.
 
-## Roster (optional but recommended)
+## Roster (recommended)
 
-Provide a roster so students pick their name from an autocomplete and submissions match your
-roster cleanly:
+Provide a roster so students pick their name from a list and submissions match cleanly:
 
-- Commit `web/src/data/roster.json` as `[{ "name": "Ava Martinez", "id": "123", "email": "…" }, …]`
+- Commit `web/src/data/roster.json` as
+  `[{ "name": "Ava Martinez", "id": "123", "email": "…", "cohort": "Mon–Wed 12:30pm" }, …]`
   (a class name list isn't sensitive; a gitignored file would not deploy), **or**
 - set a `ROSTER_JSON` env var to the same JSON.
 
-With no roster, the name field is free text and grading matches on a normalized name key
-(NFKD-folded, whitespace-collapsed, lowercased).
+`cohort` is optional per entry. With **no roster**, the student flow goes straight to the
+add-yourself form (name + email + section), so every submission still carries identifying
+info. Grading matches on a normalized name key (NFKD-folded, whitespace-collapsed, lowercased)
+or, when present, the roster `id`.
 
 ## Anti-copy & security
 

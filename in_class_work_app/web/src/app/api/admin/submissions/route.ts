@@ -37,6 +37,7 @@ export async function GET(req: NextRequest) {
       submissions: subs.map((s) => ({
         student_name: s.student_name,
         student_id: s.student_id,
+        cohort: s.cohort,
         responses: s.responses,
         submitted: effectiveSubmittedAt(s, session, now) != null,
         updated_at: s.updated_at,

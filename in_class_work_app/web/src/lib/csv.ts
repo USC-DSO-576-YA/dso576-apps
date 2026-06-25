@@ -50,6 +50,8 @@ export function buildSessionCsv(
   const header = [
     "student_name",
     "student_id",
+    "email",
+    "cohort",
     ...fields.map((f) => f.label),
     ...(hasScore ? ["mcq_score"] : []),
     "submitted_at",
@@ -63,7 +65,7 @@ export function buildSessionCsv(
   };
 
   const rows = submissions.map((sub) => {
-    const cells: string[] = [sub.student_name, sub.student_id ?? ""];
+    const cells: string[] = [sub.student_name, sub.student_id ?? "", sub.email ?? "", sub.cohort ?? ""];
     for (const f of fields) {
       const v = sub.responses?.[f.id] ?? "";
       cells.push(choiceText(f, v));
