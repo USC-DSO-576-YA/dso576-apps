@@ -3,6 +3,7 @@ import type {
   EvalStatus,
   ItemReveal,
   QuestionRow,
+  QuestionType,
 } from "./types";
 
 // The instructor-field boundary (v2). Two tiers:
@@ -21,11 +22,23 @@ export const REVEAL_ONLY = [
   "choice_explanations",
 ] as const;
 
+/**
+ * Per-question minimum answer length. mcq needs none; short answer scales with
+ * the (never-exposed) ideal answer — only this NUMBER ever reaches the client.
+ */
+function minAnswerChars(type: QuestionType, idealAnswer: string | null): number {
+  if (type !== "short_answer") return 0;
+  if (typeof idealAnswer === "string" && idealAnswer.length > 0) {
+    return Math.min(300, Math.max(40, Math.round(idealAnswer.length * 0.2)));
+  }
+  return 40;
+}
+
 /** Question fields the student may see before committing (no keys, no rubric). */
 export function toClientQuestion(
   q: Pick<
     QuestionRow,
-    "id" | "type" | "prompt" | "choices" | "topic_group" | "inputs"
+    "id" | "type" | "prompt" | "choices" | "topic_group" | "inputs" | "ideal_answer"
   >,
   placement: { order_index: number; is_homework: boolean }
 ): ClientQuestion {
@@ -39,6 +52,8 @@ export function toClientQuestion(
     is_homework: placement.is_homework,
     is_coding: isCoding,
     inputs_md: isCoding ? q.inputs ?? null : null,
+    // NOTE: derived number only — ideal_answer itself is never put on the client.
+    min_answer_chars: minAnswerChars(q.type, q.ideal_answer ?? null),
   };
 }
 

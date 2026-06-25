@@ -60,6 +60,9 @@ export interface ClientQuestion {
   is_coding: boolean;
   // Copyable input data for coding questions, as raw Markdown. Null otherwise.
   inputs_md: string | null;
+  // Minimum answer length the student must type before committing. Derived from
+  // the (never-exposed) ideal answer length; mcq is 0. Only the NUMBER is sent.
+  min_answer_chars: number;
 }
 
 /** Short-answer AI evaluation lifecycle, surfaced to the client. */

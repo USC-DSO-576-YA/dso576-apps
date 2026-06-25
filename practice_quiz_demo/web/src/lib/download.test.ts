@@ -16,6 +16,7 @@ function mcqItem(committed: boolean): ClientItem {
       is_homework: true,
       is_coding: false,
       inputs_md: null,
+      min_answer_chars: 0,
     },
     answer_text: null,
     selected_choice: "a",
@@ -45,6 +46,7 @@ function saItem(): ClientItem {
       is_homework: true,
       is_coding: false,
       inputs_md: null,
+      min_answer_chars: 40,
     },
     answer_text: "they share a reference",
     selected_choice: null,
@@ -70,6 +72,9 @@ describe("buildDownloadMarkdown (v2)", () => {
     expect(md).toContain("Correct answer:** (b)");
     expect(md).toContain("Model answer:");
     expect(md).toContain("AI feedback:** nice");
+    // per-choice rationale is included (FIX 1)
+    expect(md).toContain("_no_");
+    expect(md).toContain("_yes_");
   });
 
   it("skips uncommitted items and shows an empty state when nothing committed", () => {

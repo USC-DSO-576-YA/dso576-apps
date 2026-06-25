@@ -14,7 +14,8 @@ export interface DownloadInput {
   items: ClientItem[]; // already client-safe; only committed items are rendered
 }
 
-function renderItem(item: ClientItem, n: number): string {
+/** One committed item as a Markdown block. Exported for the review cache. */
+export function renderRevealItem(item: ClientItem, n: number): string {
   const q = item.question;
   const r = item.reveal;
   const lines: string[] = [];
@@ -28,6 +29,9 @@ function renderItem(item: ClientItem, n: number): string {
     for (const c of choices) {
       const mark = r?.correct_choice === c.id ? " ✅" : "";
       lines.push(`- (${c.id}) ${c.text}${mark}`);
+      // Per-choice rationale (matches the on-screen Reveal) as a nested note.
+      const rationale = r?.choice_explanations?.[c.id];
+      if (rationale) lines.push(`  - _${rationale}_`);
     }
     lines.push("");
     const picked = item.selected_choice
@@ -62,7 +66,16 @@ function renderItem(item: ClientItem, n: number): string {
   return lines.join("\n");
 }
 
-export function buildDownloadMarkdown(input: DownloadInput): string {
+/**
+ * Build the full Markdown doc. An optional `cache` (question_id -> a pre-rendered
+ * block, see renderRevealItem(item, 0)) lets the client serve a download WITHOUT
+ * re-rendering every committed item: each cached block is reused, only its leading
+ * heading number is fixed up. The server passes no cache and renders directly.
+ */
+export function buildDownloadMarkdown(
+  input: DownloadInput,
+  cache?: Map<string, string>
+): string {
   const committed = input.items
     .filter((i) => i.is_committed)
     .sort((a, b) => a.question.order_index - b.question.order_index);
@@ -90,7 +103,11 @@ export function buildDownloadMarkdown(input: DownloadInput): string {
   }
 
   committed.forEach((item, i) => {
-    out.push(renderItem(item, i + 1));
+    const cached = cache?.get(item.question.id);
+    const block = cached
+      ? cached.replace(/^### \d+\./, `### ${i + 1}.`) // fix up numbering only
+      : renderRevealItem(item, i + 1);
+    out.push(block);
     out.push("---");
     out.push("");
   });

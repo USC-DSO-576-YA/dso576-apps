@@ -7,10 +7,10 @@ import type { BlueprintSlot, QuestionMeta } from "./types";
 
 // Load the REAL demo blueprint so the test tracks the shipped config (PRD §7).
 const here = path.dirname(fileURLToPath(import.meta.url));
-const week1 = JSON.parse(
-  readFileSync(path.join(here, "../../../data/week1.json"), "utf8")
+const quiz01 = JSON.parse(
+  readFileSync(path.join(here, "../../../data/quiz-01.json"), "utf8")
 );
-const blueprint: BlueprintSlot[] = week1.blueprint;
+const blueprint: BlueprintSlot[] = quiz01.blueprint;
 
 // Build a pool with several distinct questions per stratum the blueprint uses,
 // plus some decoys the selector must never pick.

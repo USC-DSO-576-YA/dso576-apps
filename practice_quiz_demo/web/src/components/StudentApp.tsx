@@ -5,6 +5,7 @@ import PromptView from "./PromptView";
 import CodeAnswer from "./CodeAnswer";
 import InputsBox from "./InputsBox";
 import { generateMorePrompt, GENERATE_MORE_STEPS } from "@/data/generate-more-prompt";
+import { buildDownloadMarkdown, renderRevealItem, slugifyName } from "@/lib/download";
 
 // ---- Types mirroring /api/attempt (client-safe) ---------------------------
 interface Choice {
@@ -20,6 +21,7 @@ interface ClientQuestion {
   is_homework: boolean;
   is_coding: boolean;
   inputs_md: string | null;
+  min_answer_chars: number;
 }
 type EvalStatus = "none" | "pending" | "done" | "failed";
 interface ItemReveal {
@@ -375,6 +377,14 @@ function QuizRunner({
     return firstUncommitted >= 0 ? firstUncommitted : 0;
   });
   const [skipConfirm, setSkipConfirm] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+
+  // Append-only review cache: question_id -> its rendered Markdown block. Maintained
+  // incrementally — exactly ONE block is (re)rendered whenever an item is committed
+  // or its eval lands (see patchItem). The review view and "Save to Markdown" are
+  // then served from in-memory state / this cache with no DB round-trip (amortized
+  // O(1) maintain; numbering is fixed up at render time).
+  const mdCache = useRef<Map<string, string>>(new Map());
 
   const patchItem = useCallback(
     (questionId: string, patch: Partial<ClientItem>) => {
@@ -387,6 +397,11 @@ function QuizRunner({
         const homeworkCommitted = nextItems.filter(
           (it) => it.is_committed && it.question.is_homework
         ).length;
+        // Re-render just this one item's Markdown block if it's now committed.
+        const patched = nextItems.find((it) => it.question.id === questionId);
+        if (patched?.is_committed) {
+          mdCache.current.set(questionId, renderRevealItem(patched, 0));
+        }
         return {
           ...prev,
           items: nextItems,
@@ -406,26 +421,42 @@ function QuizRunner({
 
   const item = items[idx];
 
+  const titleCard = (
+    <div className="card">
+      <div className="spread">
+        <h1 style={{ fontSize: "1.3rem" }}>
+          Quiz {state.module.quiz_number} — {state.module.label}
+        </h1>
+        <span className="muted small">
+          {state.section_id ? `${SECTION_LABEL[state.section_id] ?? state.section_id} section` : ""}
+        </span>
+      </div>
+      {state.module.description && (
+        <p className="muted small">{state.module.description}</p>
+      )}
+
+      <ProgressMeters homework={state.homework_committed} required={required} />
+    </div>
+  );
+
+  if (reviewing) {
+    return (
+      <>
+        {titleCard}
+        <ReviewSummary
+          state={state}
+          mdCache={mdCache}
+          onBack={() => setReviewing(false)}
+          setToast={setToast}
+          notify={notify}
+        />
+      </>
+    );
+  }
+
   return (
     <>
-      <div className="card">
-        <div className="spread">
-          <h1 style={{ fontSize: "1.3rem" }}>
-            Quiz {state.module.quiz_number} — {state.module.label}
-          </h1>
-          <span className="muted small">
-            {state.section_id ? `${SECTION_LABEL[state.section_id] ?? state.section_id} section` : ""}
-          </span>
-        </div>
-        {state.module.description && (
-          <p className="muted small">{state.module.description}</p>
-        )}
-
-        <ProgressMeters
-          homework={state.homework_committed}
-          required={required}
-        />
-      </div>
+      {titleCard}
 
       <QuestionCard
         key={item.question.id}
@@ -439,17 +470,16 @@ function QuizRunner({
 
       <div className="card">
         <div className="row">
-          <button className="secondary" disabled={idx === 0} onClick={() => setIdx(idx - 1)}>
-            ← Prev
+          <button className="secondary" onClick={() => setReviewing(true)}>
+            Review answers so far
           </button>
           <button
             className="secondary"
-            disabled={idx === items.length - 1}
+            disabled={idx === items.length - 1 || !item.is_committed}
             onClick={() => setIdx(idx + 1)}
           >
             Next →
           </button>
-          <DownloadButton setToast={setToast} />
         </div>
       </div>
     </>
@@ -515,7 +545,11 @@ function QuestionCard({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const answered =
-    q.type === "mcq" ? selectedChoice.length > 0 : answerText.trim().length >= 1;
+    q.type === "mcq"
+      ? selectedChoice.length > 0
+      : answerText.trim().length >= q.min_answer_chars;
+  const tooShort =
+    q.type === "short_answer" && answerText.trim().length < q.min_answer_chars;
 
   // Draft autosave (only while uncommitted).
   const save = useCallback(
@@ -630,7 +664,9 @@ function QuestionCard({
               </button>
               {!answered && (
                 <p className="small muted" style={{ marginTop: 6 }}>
-                  Answer the question to commit. Committing is final and reveals the answer.
+                  {tooShort
+                    ? `Write at least ${q.min_answer_chars} characters (you have ${answerText.trim().length}).`
+                    : "Answer the question to commit. Committing is final and reveals the answer."}
                 </p>
               )}
             </div>
@@ -770,7 +806,7 @@ function Reveal({
           );
         })}
         {r.explanation && (
-          <p className="small" style={{ marginTop: 10 }}>
+          <p style={{ marginTop: 10 }}>
             <strong>Why:</strong> {r.explanation}
           </p>
         )}
@@ -834,6 +870,106 @@ function Reveal({
             <PromptView text={r.ideal_answer} />
           </div>
         </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Review: every committed item (prompt + answer + reveal), served from in-memory
+// state. "Save to Markdown" builds the doc client-side, reusing mdCache so only
+// changed items are re-rendered (no DB round-trip).
+function ReviewSummary({
+  state,
+  mdCache,
+  onBack,
+  setToast,
+  notify,
+}: {
+  state: AttemptState;
+  mdCache: React.MutableRefObject<Map<string, string>>;
+  onBack: () => void;
+  setToast: (s: string) => void;
+  notify: (s: string) => void;
+}) {
+  const committed = [...state.items]
+    .filter((it) => it.is_committed)
+    .sort((a, b) => a.question.order_index - b.question.order_index);
+
+  const onSave = () => {
+    try {
+      const md = buildDownloadMarkdown(
+        {
+          studentName: state.student_name,
+          moduleSlug: state.module.slug,
+          moduleLabel: state.module.label,
+          quizNumber: state.module.quiz_number,
+          dateISO: new Date().toISOString().slice(0, 10),
+          items: state.items,
+        },
+        mdCache.current
+      );
+      const filename = `quiz-${String(state.module.quiz_number).padStart(2, "0")}-${slugifyName(
+        state.student_name
+      )}.md`;
+      const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      setToast(ERROR_MESSAGES.server_error);
+    }
+  };
+
+  return (
+    <div className="card">
+      <div
+        className="row"
+        style={{
+          position: "sticky",
+          top: 0,
+          background: "var(--panel)",
+          padding: "8px 0",
+          marginBottom: 4,
+          borderBottom: "1px solid var(--border)",
+          zIndex: 1,
+        }}
+      >
+        <button onClick={onSave}>Save to Markdown</button>
+        <button className="secondary" onClick={onBack}>
+          ← Back to questions
+        </button>
+      </div>
+
+      {committed.length === 0 ? (
+        <p className="muted" style={{ marginTop: 12 }}>
+          You haven&apos;t committed any questions yet.
+        </p>
+      ) : (
+        committed.map((it, i) => (
+          <div key={it.question.id} style={{ marginTop: 20 }}>
+            <div className="spread" style={{ marginBottom: 8 }}>
+              <span className="pill">
+                {i + 1}. {it.question.type === "mcq" ? "Multiple choice" : "Short answer"}
+                {it.question.is_homework ? "" : " · extra practice"}
+              </span>
+            </div>
+            <div className="qcontent" {...blockHandlers(notify)}>
+              <PromptView text={it.question.prompt} />
+            </div>
+            <Reveal
+              item={it}
+              answerText={it.answer_text ?? ""}
+              selectedChoice={it.selected_choice ?? ""}
+              setToast={setToast}
+            />
+          </div>
+        ))
       )}
     </div>
   );
