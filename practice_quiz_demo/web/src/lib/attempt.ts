@@ -9,7 +9,6 @@ import type {
   ClientModule,
   ItemReveal,
   QuestionMeta,
-  Verdict,
 } from "./types";
 
 // DB-bound orchestration for v2: code login (section/pin aware), attempt creation
@@ -275,7 +274,6 @@ interface ItemJoinRow {
   selected_choice: string | null;
   is_committed: boolean;
   is_correct: boolean | null;
-  verdict: Verdict | null;
   ai_evaluation: CommittedItemFields["ai_evaluation"];
   ai_evaluated_at: string | null;
   questions: {
@@ -302,7 +300,7 @@ export async function getAttemptState(
   const { data, error } = await db
     .from("attempt_items")
     .select(
-      `question_id, order_index, answer_text, selected_choice, is_committed, is_correct, verdict, ai_evaluation, ai_evaluated_at, questions(${QUESTION_REVEAL_COLUMNS})`
+      `question_id, order_index, answer_text, selected_choice, is_committed, is_correct, ai_evaluation, ai_evaluated_at, questions(${QUESTION_REVEAL_COLUMNS})`
     )
     .eq("attempt_id", attempt.id)
     .order("order_index", { ascending: true });
@@ -318,7 +316,6 @@ export async function getAttemptState(
       ? buildReveal(r.questions, {
           selected_choice: r.selected_choice,
           is_correct: r.is_correct,
-          verdict: r.verdict,
           ai_evaluation: r.ai_evaluation,
           ai_evaluated_at: r.ai_evaluated_at,
         })
@@ -432,7 +429,7 @@ export async function commitItem(
   const { data, error } = await db
     .from("attempt_items")
     .select(
-      `answer_text, selected_choice, is_committed, is_correct, verdict, ai_evaluation, ai_evaluated_at, questions(${QUESTION_REVEAL_COLUMNS})`
+      `answer_text, selected_choice, is_committed, is_correct, ai_evaluation, ai_evaluated_at, questions(${QUESTION_REVEAL_COLUMNS})`
     )
     .eq("attempt_id", attempt.id)
     .eq("question_id", questionId)
@@ -453,7 +450,6 @@ export async function commitItem(
       reveal: buildFrom({
         selected_choice: row.selected_choice,
         is_correct: row.is_correct,
-        verdict: row.verdict,
         ai_evaluation: row.ai_evaluation,
         ai_evaluated_at: row.ai_evaluated_at,
       }),
@@ -488,7 +484,6 @@ export async function commitItem(
     reveal: buildFrom({
       selected_choice: row.selected_choice,
       is_correct: q.type === "mcq" ? row.selected_choice === q.correct_choice : null,
-      verdict: null,
       ai_evaluation: null,
       ai_evaluated_at: null,
     }),
@@ -537,17 +532,15 @@ export async function evaluateItem(
   // eval_cache first (cross-student dedup).
   const { data: cached } = await db
     .from("eval_cache")
-    .select("verdict, feedback_markdown, model")
+    .select("feedback_markdown, model")
     .eq("question_id", questionId)
     .eq("answer_hash", hash)
     .maybeSingle();
 
-  let verdict: Verdict;
   let feedback: string;
   let model: string;
-  if (cached && cached.verdict) {
-    verdict = cached.verdict as Verdict;
-    feedback = (cached.feedback_markdown as string) ?? "";
+  if (cached && cached.feedback_markdown) {
+    feedback = cached.feedback_markdown as string;
     model = (cached.model as string) ?? "cache";
   } else {
     try {
@@ -558,11 +551,10 @@ export async function evaluateItem(
         inputs: row.questions.inputs,
         studentAnswer: answer,
       });
-      verdict = graded.verdict;
       feedback = graded.feedback_markdown;
       model = graded.model;
     } catch (e) {
-      console.error(`[eval] grading failed for ${questionId}:`, e);
+      console.error(`[eval] feedback failed for ${questionId}:`, e);
       await db
         .from("attempt_items")
         .update({
@@ -577,7 +569,7 @@ export async function evaluateItem(
     await db
       .from("eval_cache")
       .upsert(
-        { question_id: questionId, answer_hash: hash, verdict, feedback_markdown: feedback, model },
+        { question_id: questionId, answer_hash: hash, feedback_markdown: feedback, model },
         { onConflict: "question_id,answer_hash" }
       );
   }
@@ -585,8 +577,7 @@ export async function evaluateItem(
   await db
     .from("attempt_items")
     .update({
-      verdict,
-      ai_evaluation: { verdict, feedback_markdown: feedback },
+      ai_evaluation: { feedback_markdown: feedback },
       ai_model: model,
       ai_evaluated_at: new Date().toISOString(),
     })
@@ -625,7 +616,7 @@ export async function getItemReveal(
   const { data, error } = await db
     .from("attempt_items")
     .select(
-      `selected_choice, is_committed, is_correct, verdict, ai_evaluation, ai_evaluated_at, questions(${QUESTION_REVEAL_COLUMNS})`
+      `selected_choice, is_committed, is_correct, ai_evaluation, ai_evaluated_at, questions(${QUESTION_REVEAL_COLUMNS})`
     )
     .eq("attempt_id", attempt.id)
     .eq("question_id", questionId)
@@ -637,7 +628,6 @@ export async function getItemReveal(
   return buildReveal(row.questions, {
     selected_choice: row.selected_choice,
     is_correct: row.is_correct,
-    verdict: row.verdict,
     ai_evaluation: row.ai_evaluation,
     ai_evaluated_at: row.ai_evaluated_at,
   });

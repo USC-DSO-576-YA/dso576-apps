@@ -24,12 +24,11 @@ interface ClientQuestion {
 type EvalStatus = "none" | "pending" | "done" | "failed";
 interface ItemReveal {
   is_correct: boolean | null;
-  verdict: "correct" | "partial" | "incorrect" | null;
   correct_choice: string | null;
   explanation: string | null;
   choice_explanations: Record<string, string> | null;
   ideal_answer: string | null;
-  ai_evaluation: { verdict?: string; feedback_markdown?: string } | null;
+  ai_evaluation: { feedback_markdown?: string } | null;
   eval_status: EvalStatus;
 }
 interface ClientItem {
@@ -816,10 +815,7 @@ function Reveal({
 
       <div style={{ marginTop: 12 }}>
         {r.eval_status === "pending" && (
-          <span className="verdict-chip pending">Grading…</span>
-        )}
-        {r.eval_status === "done" && r.verdict && (
-          <span className={`verdict-chip ${r.verdict}`}>{r.verdict}</span>
+          <span className="verdict-chip pending">Checking your answer…</span>
         )}
         {r.eval_status === "failed" && (
           <span className="verdict-chip failed">

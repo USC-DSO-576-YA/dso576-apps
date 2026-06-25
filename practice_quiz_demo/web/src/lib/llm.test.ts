@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildMessages, extractJson, normalizeAnswer, answerHash } from "./llm";
+import { buildMessages, normalizeAnswer, answerHash } from "./llm";
 import { LLM_CONFIG } from "../data/llm-config";
 
 const base = {
@@ -32,22 +32,6 @@ describe("buildMessages: stable prefix first, student answer last", () => {
     expect(
       buildMessages({ ...base, inputs: "data = [1,2,3]" })[1].content
     ).toContain("[INPUTS]");
-  });
-});
-
-describe("extractJson tolerates wrapped / lightly malformed output", () => {
-  it("parses clean JSON", () => {
-    expect(extractJson('{"verdict":"correct","feedback_markdown":"yes"}')).toEqual({
-      verdict: "correct",
-      feedback_markdown: "yes",
-    });
-  });
-  it("parses JSON wrapped in prose or fences", () => {
-    const wrapped = 'Sure!\n```json\n{"verdict":"partial","feedback_markdown":"close"}\n```';
-    expect(extractJson(wrapped)?.verdict).toBe("partial");
-  });
-  it("returns null when there is no object", () => {
-    expect(extractJson("no json here")).toBeNull();
   });
 });
 

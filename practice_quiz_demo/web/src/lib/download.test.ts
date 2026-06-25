@@ -23,7 +23,6 @@ function mcqItem(committed: boolean): ClientItem {
     reveal: committed
       ? {
           is_correct: false,
-          verdict: null,
           correct_choice: "b",
           explanation: "b is right",
           choice_explanations: { a: "no", b: "yes" },
@@ -52,12 +51,11 @@ function saItem(): ClientItem {
     is_committed: true,
     reveal: {
       is_correct: null,
-      verdict: "correct",
       correct_choice: null,
       explanation: null,
       choice_explanations: null,
       ideal_answer: "Both names point at the same object.",
-      ai_evaluation: { verdict: "correct", feedback_markdown: "nice" },
+      ai_evaluation: { feedback_markdown: "nice" },
       eval_status: "done",
     },
   };
@@ -71,7 +69,7 @@ describe("buildDownloadMarkdown (v2)", () => {
     expect(md).toContain("Quiz 1");
     expect(md).toContain("Correct answer:** (b)");
     expect(md).toContain("Model answer:");
-    expect(md).toContain("AI verdict:** correct");
+    expect(md).toContain("AI feedback:** nice");
   });
 
   it("skips uncommitted items and shows an empty state when nothing committed", () => {

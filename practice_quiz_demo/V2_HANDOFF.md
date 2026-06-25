@@ -106,18 +106,27 @@ Two meters drive the UI: "Homework: N/required" (committed among the first
 - `toClientQuestion()` (pre-commit) strips both tiers; `buildReveal()` adds the
   reveal-only fields back for committed items.
 
-### LLM grading (`web/src/lib/llm.ts` + `web/src/data/llm-config.ts`)
+### LLM feedback (`web/src/lib/llm.ts` + `web/src/data/llm-config.ts`)
+- **Short-answer FEEDBACK only — no grade/verdict, PLAIN-TEXT English (not JSON).**
+  This is a practice tool, not a graded one: the model just tells the student
+  what's right, what's wrong, and why. MCQ correctness is a deterministic
+  `selected_choice === correct_choice` compare at commit (no LLM). The
+  `attempt_items.verdict` / `eval_cache.verdict` columns are now unused (left
+  nullable — no migration needed).
 - All knobs are version-controlled in `llm-config.ts` (NOT env): an **ordered
   `models` fallback array** passed verbatim as OpenRouter's `models` (runtime
-  failover on 429/5xx/refusal), temperature 0, max_tokens ~400, the grading
-  system prompt. **Only `OPENROUTER_API_KEY` is a secret in env.**
+  failover on 429/5xx/refusal), temperature 0, max_tokens 500, the feedback
+  system prompt (English-only; "reply with only the feedback, no reasoning/steps"
+  — both proved load-bearing in testing). **Only `OPENROUTER_API_KEY` is a secret.**
 - `buildMessages()` is pure (stable prefix first, `[STUDENT ANSWER]` last);
-  `extractJson()` is a tolerant first-`{`..last-`}` parser (a model returned
-  slightly malformed JSON in testing). `eval_cache` + ≤1-call-per-student are the
-  real cost control (provider prefix-cache didn't fire on short prompts).
-- ⚠️ The default slugs (`deepseek/deepseek-v4-flash`, `z-ai/glm-4.7-flash`,
-  `deepseek/deepseek-chat`) are from the design session and **may not all exist** —
-  ONE bad slug 400s the whole request. Validate before deploy (see below).
+  `gradeShortAnswer()` returns the model's plain feedback text (no JSON parsing).
+  `eval_cache` + ≤1-call-per-student are the real cost control (provider
+  prefix-cache didn't fire on short prompts).
+- ✅ Model chain **validated live** (`llm-config.test.ts` slug test passes):
+  `qwen/qwen3.7-plus` (primary, ~$0.32/$1.28 per M) → `z-ai/glm-5.2` (quality
+  fallback) → `google/gemini-3.1-flash-lite` (cheap, different-provider last
+  resort). Chosen from a 12-model bake-off. Do NOT use `z-ai/glm-4.7-flash`
+  (malformed output) or `google/gemini-3.5-flash` (truncates + over budget).
 
 ---
 

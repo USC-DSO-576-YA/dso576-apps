@@ -1,16 +1,16 @@
 import crypto from "node:crypto";
 import { LLM_CONFIG } from "@/data/llm-config";
-import type { Verdict } from "./types";
 
-// Server-ONLY short-answer grader. `buildMessages()` is PURE (no fetch) so it can
-// be unit-tested for the stable-prefix-first layout. `gradeShortAnswer()` does the
-// OpenRouter call with the whole `models` fallback list and a tolerant JSON parse.
+// Server-ONLY short-answer feedback generator. `buildMessages()` is PURE (no fetch)
+// so it can be unit-tested for the stable-prefix-first layout. `gradeShortAnswer()`
+// does the OpenRouter call with the whole `models` fallback list and returns the
+// model's PLAIN-TEXT feedback (no JSON, no grade — see llm-config.ts).
 //
 // The rubric feeds the prompt here but is NEVER returned to the browser (callers
-// store only {verdict, feedback_markdown}). Provider prefix-caching did not fire
-// on short (~235-token) prompts in testing, so real cost control is the DB
-// eval_cache + the <=1-call-per-student rule; the stable-prefix layout is kept
-// because it is free and helps if prompts grow.
+// store only the feedback text). Provider prefix-caching did not fire on short
+// (~235-token) prompts in testing, so real cost control is the DB eval_cache + the
+// <=1-call-per-student rule; the stable-prefix layout is kept because it is free
+// and helps if prompts grow.
 
 export interface GradeInput {
   prompt: string;
@@ -21,7 +21,6 @@ export interface GradeInput {
 }
 
 export interface GradeResult {
-  verdict: Verdict;
   feedback_markdown: string;
   model: string; // which model actually served (from the response)
 }
@@ -68,29 +67,10 @@ export function buildMessages(input: GradeInput): ChatMessage[] {
 }
 
 /**
- * Tolerant JSON extractor: models occasionally wrap or lightly malform the JSON
- * (GLM did in testing), so we grab the first '{' .. last '}' and parse that.
- * Returns null if nothing parses.
- */
-export function extractJson(text: string): { verdict?: string; feedback_markdown?: string } | null {
-  const start = text.indexOf("{");
-  const end = text.lastIndexOf("}");
-  if (start === -1 || end <= start) return null;
-  try {
-    return JSON.parse(text.slice(start, end + 1));
-  } catch {
-    return null;
-  }
-}
-
-function coerceVerdict(v: unknown): Verdict {
-  return v === "correct" || v === "partial" || v === "incorrect" ? v : "partial";
-}
-
-/**
- * Grade one short answer. Passes the whole config `models` list to OpenRouter
- * (runtime failover). Throws on a transport/HTTP failure or unparseable body so
- * the caller can mark eval "failed" — grading never blocks commit/Next.
+ * Generate plain-text feedback for one short answer. Passes the whole config
+ * `models` list to OpenRouter (runtime failover). Throws on a transport/HTTP
+ * failure or an empty body so the caller can mark eval "failed" — feedback never
+ * blocks commit/Next.
  */
 export async function gradeShortAnswer(input: GradeInput): Promise<GradeResult> {
   const apiKey = process.env.OPENROUTER_API_KEY;
@@ -115,19 +95,15 @@ export async function gradeShortAnswer(input: GradeInput): Promise<GradeResult> 
   }
   const data = (await res.json()) as {
     model?: string;
-    choices?: { message?: { content?: string } }[];
+    choices?: { message?: { content?: string; reasoning?: string } }[];
   };
-  const content = data.choices?.[0]?.message?.content ?? "";
-  const parsed = extractJson(content);
-  if (!parsed) {
-    throw new Error("could not parse grader response");
+  const msg = data.choices?.[0]?.message;
+  const feedback = (msg?.content ?? msg?.reasoning ?? "").trim();
+  if (!feedback) {
+    throw new Error("empty grader response");
   }
   return {
-    verdict: coerceVerdict(parsed.verdict),
-    feedback_markdown:
-      typeof parsed.feedback_markdown === "string"
-        ? parsed.feedback_markdown
-        : content.trim(),
+    feedback_markdown: feedback,
     model: data.model ?? LLM_CONFIG.models[0],
   };
 }

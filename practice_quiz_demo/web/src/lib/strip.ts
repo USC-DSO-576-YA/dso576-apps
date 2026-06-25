@@ -3,7 +3,6 @@ import type {
   EvalStatus,
   ItemReveal,
   QuestionRow,
-  Verdict,
 } from "./types";
 
 // The instructor-field boundary (v2). Two tiers:
@@ -47,11 +46,8 @@ export function toClientQuestion(
 export interface CommittedItemFields {
   selected_choice: string | null;
   is_correct: boolean | null;
-  verdict: Verdict | null;
   // ai_evaluation may carry {error:true} once the fallback list is exhausted.
-  ai_evaluation:
-    | { verdict?: string; feedback_markdown?: string; error?: boolean }
-    | null;
+  ai_evaluation: { feedback_markdown?: string; error?: boolean } | null;
   ai_evaluated_at: string | null;
 }
 
@@ -81,14 +77,13 @@ export function buildReveal(
   }
   return {
     is_correct: q.type === "mcq" ? item.is_correct : null,
-    verdict: q.type === "short_answer" ? item.verdict : null,
     correct_choice: q.type === "mcq" ? q.correct_choice ?? null : null,
     explanation: q.type === "mcq" ? q.explanation ?? null : null,
     choice_explanations: q.type === "mcq" ? q.choice_explanations ?? null : null,
     ideal_answer: q.type === "short_answer" ? q.ideal_answer ?? null : null,
     ai_evaluation:
       q.type === "short_answer" && evalStatus === "done"
-        ? { verdict: ev?.verdict, feedback_markdown: ev?.feedback_markdown }
+        ? { feedback_markdown: ev?.feedback_markdown }
         : null,
     eval_status: evalStatus,
   };

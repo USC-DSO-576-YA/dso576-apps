@@ -47,7 +47,6 @@ function renderItem(item: ClientItem, n: number): string {
     lines.push("");
     lines.push(item.answer_text?.trim() ? item.answer_text : "_(not answered)_");
     lines.push("");
-    if (r?.verdict) lines.push(`**AI verdict:** ${r.verdict}`);
     if (r?.ai_evaluation?.feedback_markdown) {
       lines.push("");
       lines.push(`**AI feedback:** ${r.ai_evaluation.feedback_markdown}`);

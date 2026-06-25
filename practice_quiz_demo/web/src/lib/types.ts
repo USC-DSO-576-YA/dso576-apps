@@ -68,12 +68,12 @@ export type EvalStatus = "none" | "pending" | "done" | "failed";
 /** What the server attaches to a COMMITTED item (the reveal). */
 export interface ItemReveal {
   is_correct: boolean | null; // MCQ
-  verdict: Verdict | null; // short_answer
   correct_choice: string | null; // MCQ
   explanation: string | null; // MCQ
   choice_explanations: Record<string, string> | null; // MCQ
   ideal_answer: string | null; // short_answer model answer
-  ai_evaluation: { verdict?: string; feedback_markdown?: string } | null;
+  // Short-answer AI feedback (plain text, no grade). May be absent until graded.
+  ai_evaluation: { feedback_markdown?: string } | null;
   eval_status: EvalStatus;
 }
 

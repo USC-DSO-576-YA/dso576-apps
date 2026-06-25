@@ -74,7 +74,6 @@ describe("strip boundary (v2): reveal exposes keys only after commit", () => {
     const r = buildReveal(mcqRow, {
       selected_choice: "a",
       is_correct: false,
-      verdict: null,
       ai_evaluation: null,
       ai_evaluated_at: null,
     });
@@ -89,7 +88,6 @@ describe("strip boundary (v2): reveal exposes keys only after commit", () => {
     const pending = buildReveal(saRow, {
       selected_choice: null,
       is_correct: null,
-      verdict: null,
       ai_evaluation: null,
       ai_evaluated_at: null,
     });
@@ -99,11 +97,10 @@ describe("strip boundary (v2): reveal exposes keys only after commit", () => {
     const done = buildReveal(saRow, {
       selected_choice: null,
       is_correct: null,
-      verdict: "partial",
-      ai_evaluation: { verdict: "partial", feedback_markdown: "close!" },
+      ai_evaluation: { feedback_markdown: "close!" },
       ai_evaluated_at: "2026-09-01T00:00:00Z",
     });
-    expect(done.verdict).toBe("partial");
+    expect(done.ai_evaluation?.feedback_markdown).toBe("close!");
     expect(done.eval_status).toBe("done");
     // The rubric must never appear even on a fully-revealed short answer.
     expect(JSON.stringify(done)).not.toContain("secret rubric");
@@ -119,7 +116,6 @@ describe("assertNoNeverClient", () => {
           reveal: buildReveal(mcqRow, {
             selected_choice: "b",
             is_correct: true,
-            verdict: null,
             ai_evaluation: null,
             ai_evaluated_at: null,
           }),
