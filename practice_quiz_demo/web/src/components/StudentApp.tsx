@@ -6,6 +6,7 @@ import CodeAnswer from "./CodeAnswer";
 import InputsBox from "./InputsBox";
 import { generateMorePrompt, GENERATE_MORE_STEPS } from "@/data/generate-more-prompt";
 import { buildDownloadMarkdown, renderRevealItem, slugifyName } from "@/lib/download";
+import { fetchRetry } from "@/lib/clientFetch";
 
 // ---- Types mirroring /api/attempt (client-safe) ---------------------------
 interface Choice {
@@ -164,7 +165,7 @@ export default function StudentApp() {
   }, [phase, notify]);
 
   const loadAttempt = useCallback(async (): Promise<boolean> => {
-    const res = await fetch("/api/attempt", { cache: "no-store" });
+    const res = await fetchRetry("/api/attempt", { cache: "no-store" });
     if (res.status === 401) {
       setPhase("entry");
       setLoading(false);
@@ -202,7 +203,7 @@ export default function StudentApp() {
       if (ok) return;
       const cached = typeof window !== "undefined" ? localStorage.getItem(CODE_KEY) : null;
       if (cached) {
-        const res = await fetch("/api/session", {
+        const res = await fetchRetry("/api/session", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ code: cached }),
@@ -221,7 +222,7 @@ export default function StudentApp() {
   const signIn = async () => {
     setEntryError(null);
     const code = entryCode.trim();
-    const res = await fetch("/api/session", {
+    const res = await fetchRetry("/api/session", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ code }),
@@ -237,7 +238,7 @@ export default function StudentApp() {
   };
 
   const signOut = async () => {
-    await fetch("/api/session", { method: "DELETE" }).catch(() => {});
+    await fetchRetry("/api/session", { method: "DELETE" }).catch(() => {});
     localStorage.removeItem(CODE_KEY);
     loadedQuiz.current = null;
     setState(null);
@@ -554,7 +555,7 @@ function QuestionCard({
   // Draft autosave (only while uncommitted).
   const save = useCallback(
     (value: { answer_text: string; selected_choice: string }) => {
-      void fetch("/api/response", {
+      void fetchRetry("/api/response", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -583,7 +584,7 @@ function QuestionCard({
     async (attemptsLeft = 12) => {
       if (attemptsLeft <= 0) return;
       await new Promise((r) => setTimeout(r, 2000));
-      const res = await fetch(`/api/evaluation?question_id=${encodeURIComponent(q.id)}`, {
+      const res = await fetchRetry(`/api/evaluation?question_id=${encodeURIComponent(q.id)}`, {
         cache: "no-store",
       });
       if (!res.ok) return;
@@ -602,7 +603,7 @@ function QuestionCard({
       save({ answer_text: answerText, selected_choice: selectedChoice });
     }
     try {
-      const res = await fetch("/api/commit", {
+      const res = await fetchRetry("/api/commit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question_id: q.id }),
@@ -838,7 +839,7 @@ function Reveal({
               disabled={reEvaluating}
               onClick={async () => {
                 setReEvaluating(true);
-                await fetch("/api/evaluation", {
+                await fetchRetry("/api/evaluation", {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },
                   body: JSON.stringify({ question_id: q.id }),
@@ -981,7 +982,7 @@ function DownloadButton({ setToast }: { setToast: (s: string) => void }) {
       className="secondary"
       onClick={async () => {
         try {
-          const res = await fetch("/api/download");
+          const res = await fetchRetry("/api/download");
           if (!res.ok) {
             setToast(ERROR_MESSAGES.server_error);
             return;
