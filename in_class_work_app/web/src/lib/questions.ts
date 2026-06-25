@@ -34,7 +34,8 @@ export function validateField(field: unknown, seen: Set<string>): QuestionField 
   const required = f.required === true;
 
   if (type === "text") {
-    return { id, type, label, required };
+    const size = f.size === "short" || f.size === "long" ? f.size : undefined;
+    return { id, type, label, required, ...(size ? { size } : {}) };
   }
 
   // mcq
@@ -116,6 +117,7 @@ export function toClientField(f: QuestionField): ClientField {
     type: f.type,
     label: f.label,
     required: f.required === true,
+    size: f.type === "text" && (f.size === "short" || f.size === "long") ? f.size : null,
     choices: f.type === "mcq" ? (f.choices ?? []).map((c) => ({ id: c.id, text: c.text })) : null,
   };
 }

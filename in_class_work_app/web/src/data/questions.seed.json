@@ -10,13 +10,15 @@
           "id": "interesting",
           "type": "text",
           "label": "Most interesting thing you learned today",
-          "required": true
+          "required": true,
+          "size": "long"
         },
         {
           "id": "confusing",
           "type": "text",
           "label": "Most confusing or unclear point (it's OK to say none)",
-          "required": false
+          "required": false,
+          "size": "long"
         }
       ]
     },
@@ -30,7 +32,8 @@
           "id": "summary",
           "type": "text",
           "label": "In one sentence, what was today's class about?",
-          "required": true
+          "required": true,
+          "size": "short"
         }
       ]
     },
@@ -57,7 +60,8 @@
           "id": "why",
           "type": "text",
           "label": "Briefly, why? (one line)",
-          "required": false
+          "required": false,
+          "size": "short"
         }
       ]
     }

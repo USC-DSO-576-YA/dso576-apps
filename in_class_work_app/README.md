@@ -32,6 +32,9 @@ Questions use a unified **field** model, so one mechanism covers everything:
 - **Blank response box** — an ad-hoc, un-stored single open box you open on the fly (no
   authoring step). You pose the question aloud and students answer in the box.
 
+Each **text** field has an **answer box size** (short / normal / long) so a one-line answer
+and a paragraph-length reflection get an appropriately sized box.
+
 Questions are stored in the DB and managed in the **admin UI** (no redeploy to add one), with
 **Import/Export JSON** for backup. A starter set ships in
 [`web/src/data/questions.seed.json`](web/src/data/questions.seed.json).
@@ -121,8 +124,12 @@ what students will see. There you set:
 - a **Time limit** — presets (5/10/15/30m) **or a custom value** (1–180).
 
 Then **Open for the class**. While live you get a countdown, **Extend +1/+2/+5**, **Close
-now**, a live **submitted / roster** counter with a **not-yet-submitted** list, and **Export
-CSV**. Opening a new question closes the current one (with a confirm).
+now**, a live **submitted / roster** counter with a **not-yet-submitted** list, a live **MCQ
+result tally** (count + % bars, correct choice highlighted), and **Export CSV**. Opening a new
+question closes the current one (with a confirm).
+
+**Project join screen:** the Run tab has a **📲 Project join screen** button that shows the
+student URL big plus a **QR code** to put on the projector at the start of class.
 
 **Students (`/`):** when nothing is open they see a branded "no question is open" screen that
 flips to the question automatically when you open one. They identify themselves by **picking

@@ -36,8 +36,15 @@ interface SessionItem {
 type LaunchTarget =
   | { mode: "question"; question: QuestionRow }
   | { mode: "blank" };
+interface MonitorField {
+  id: string;
+  label: string;
+  type: string;
+  choices: { id: string; text: string }[] | null;
+  correct_choice: string | null;
+}
 interface Monitor {
-  fields: { id: string; label: string; type: string }[];
+  fields: MonitorField[];
   submissions: { student_name: string; student_id: string | null; cohort: string | null; responses: Record<string, string>; submitted: boolean; updated_at: string }[];
   submitted_count: number;
   roster_size: number;
@@ -59,6 +66,34 @@ function defaultRunLabel(slug: string): string {
   return `${mm}-${dd}-${slug}`;
 }
 
+// Live tally for one MCQ field: count per choice + % bars, correct one in green.
+function McqTally({ field, submissions }: { field: MonitorField; submissions: Monitor["submissions"] }) {
+  if (field.type !== "mcq" || !field.choices) return null;
+  const counts = new Map<string, number>();
+  let total = 0;
+  for (const s of submissions) {
+    const v = s.responses[field.id];
+    if (v) { counts.set(v, (counts.get(v) ?? 0) + 1); total += 1; }
+  }
+  return (
+    <div className="tally">
+      <div className="tally-q">{field.label} <span className="muted small">({total} answered)</span></div>
+      {field.choices.map((c) => {
+        const n = counts.get(c.id) ?? 0;
+        const pct = total ? Math.round((n / total) * 100) : 0;
+        const correct = field.correct_choice === c.id;
+        return (
+          <div key={c.id} className={`tally-row${correct ? " correct" : ""}`}>
+            <span className="tally-label">{c.text}{correct ? " ✓" : ""}</span>
+            <div className="tally-bar-wrap"><div className="tally-bar" style={{ width: `${pct}%` }} /></div>
+            <span className="tally-count">{n} ({pct}%)</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 // Strip the instructor-only correct_choice so the preview matches what students
 // see (mirrors the server's toClientField; kept local to avoid a server import).
 function toPreviewField(f: QuestionField): ClientField {
@@ -67,6 +102,7 @@ function toPreviewField(f: QuestionField): ClientField {
     type: f.type,
     label: f.label,
     required: f.required === true,
+    size: f.type === "text" && (f.size === "short" || f.size === "long") ? f.size : null,
     choices: f.type === "mcq" ? (f.choices ?? []).map((c) => ({ id: c.id, text: c.text })) : null,
   };
 }
@@ -85,6 +121,9 @@ export default function AdminLive() {
   const [launchLabel, setLaunchLabel] = useState<string>("");
   const [launchTitle, setLaunchTitle] = useState<string>("In-class response");
   const [now, setNow] = useState(Date.now());
+  const [showJoin, setShowJoin] = useState(false);
+  const [joinUrl, setJoinUrl] = useState("");
+  const [qr, setQr] = useState<string | null>(null);
   const clockOffset = useRef(0);
 
   const loadState = useCallback(async () => {
@@ -131,6 +170,19 @@ export default function AdminLive() {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
+
+  // Generate the join QR (student URL) when the projector overlay opens.
+  useEffect(() => {
+    if (!showJoin) return;
+    const url = `${window.location.origin}/`;
+    setJoinUrl(url);
+    let cancelled = false;
+    void import("qrcode")
+      .then((m) => m.default.toDataURL(url, { width: 480, margin: 1 }))
+      .then((d) => { if (!cancelled) setQr(d); })
+      .catch(() => { if (!cancelled) setQr(null); });
+    return () => { cancelled = true; };
+  }, [showJoin]);
 
   const login = async () => {
     setLoginErr(null);
@@ -225,6 +277,15 @@ export default function AdminLive() {
   return (
     <>
       {Brand}
+      {showJoin && (
+        <div className="join-overlay">
+          <button type="button" className="close-join small-btn" onClick={() => setShowJoin(false)}>✕ Close</button>
+          <h1>Join the in-class activity</h1>
+          <div className="join-url">{joinUrl.replace(/^https?:\/\//, "")}</div>
+          {qr ? <img src={qr} alt="QR code linking to the student join page" /> : <p>Generating QR…</p>}
+          <p>Open the link or scan the code on your phone.</p>
+        </div>
+      )}
       <div className="container wide">
         <div className="tabs">
           <button type="button" className={`tab${tab === "run" ? " active" : ""}`} onClick={() => setTab("run")}>Run</button>
@@ -235,6 +296,9 @@ export default function AdminLive() {
           <QuestionManager onChanged={() => void loadState()} />
         ) : (
           <>
+            <div className="row" style={{ marginBottom: 14 }}>
+              <button type="button" className="secondary small-btn" onClick={() => setShowJoin(true)}>📲 Project join screen (URL + QR)</button>
+            </div>
             {/* Live banner */}
             {live ? (
               <div className="card" style={{ borderColor: "var(--good)" }}>
@@ -258,6 +322,13 @@ export default function AdminLive() {
                       </strong>
                       <a className="copy-btn" href={`/api/admin/export?session=${live.session_id}`} download>Export CSV</a>
                     </div>
+                    {monitor.fields.some((f) => f.type === "mcq") && (
+                      <div style={{ marginTop: 14 }}>
+                        {monitor.fields.filter((f) => f.type === "mcq").map((f) => (
+                          <McqTally key={f.id} field={f} submissions={monitor.submissions} />
+                        ))}
+                      </div>
+                    )}
                     {monitor.roster_size > 0 && monitor.missing.length > 0 && (
                       <>
                         <p className="small muted" style={{ marginBottom: 4, marginTop: 10 }}>Not yet submitted:</p>
@@ -316,7 +387,7 @@ export default function AdminLive() {
                       <p className="small muted" style={{ marginTop: 6 }}>You pose the question aloud; students type their answer in the box below.</p>
                       <div className="stack" style={{ marginTop: 10 }}>
                         <QuestionFieldView
-                          field={{ id: "response", type: "text", label: "Your response", required: true, choices: null }}
+                          field={{ id: "response", type: "text", label: "Your response", required: true, size: null, choices: null }}
                           value=""
                           onChange={() => {}}
                           disabled

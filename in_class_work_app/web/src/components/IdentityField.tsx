@@ -138,13 +138,15 @@ export default function IdentityField({
           <input id="add-email" type="email" value={addEmail} disabled={disabled} onChange={(e) => setAddEmail(e.target.value)} placeholder="you@usc.edu" />
         </div>
         <div className="field-block">
-          <label>Section</label>
-          {COHORTS.map((c) => (
-            <label key={c.id} className={`choice cohort-choice${addCohort === c.id ? " selected" : ""}`}>
-              <input type="radio" name="cohort" value={c.id} checked={addCohort === c.id} disabled={disabled} onChange={() => setAddCohort(c.id)} />
-              <span>{c.label}</span>
-            </label>
-          ))}
+          <label id="cohort-label">Section</label>
+          <div role="radiogroup" aria-labelledby="cohort-label" aria-required="true">
+            {COHORTS.map((c) => (
+              <label key={c.id} className={`choice cohort-choice${addCohort === c.id ? " selected" : ""}`}>
+                <input type="radio" name="cohort" value={c.id} checked={addCohort === c.id} disabled={disabled} onChange={() => setAddCohort(c.id)} />
+                <span>{c.label}</span>
+              </label>
+            ))}
+          </div>
         </div>
         <button type="button" onClick={toReview} disabled={disabled}>Review →</button>
       </div>

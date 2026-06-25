@@ -122,11 +122,11 @@ export default function StudentLive() {
 
   // Save the full current answer set. finalize=true stamps submitted_at.
   const save = useCallback(
-    async (finalize: boolean, beacon = false): Promise<void> => {
+    async (finalize: boolean, beacon = false): Promise<{ ok: boolean; error?: string }> => {
       const id = identityRef.current;
       const n = id?.name.trim();
       const sid = sessionRef.current;
-      if (!n || !sid) return; // need an identity + a live session to save
+      if (!n || !sid) return { ok: false, error: "no_identity" }; // need identity + live session
       const body = JSON.stringify({
         name: n,
         email: id?.email ?? undefined,
@@ -136,7 +136,7 @@ export default function StudentLive() {
       });
       if (beacon && typeof navigator.sendBeacon === "function") {
         navigator.sendBeacon("/api/submit", new Blob([body], { type: "application/json" }));
-        return;
+        return { ok: true };
       }
       setSaveStatus("saving");
       try {
@@ -148,16 +148,39 @@ export default function StudentLive() {
         });
         if (!res.ok) {
           setSaveStatus("error");
-          return;
+          const d = (await res.json().catch(() => ({}))) as { error?: string };
+          return { ok: false, error: d.error };
         }
         setSaveStatus("saved");
         if (finalize) setFinalized(true);
+        return { ok: true };
       } catch {
         setSaveStatus("error");
+        return { ok: false, error: "network" };
       }
     },
     []
   );
+
+  // Explicit Submit: validate required fields client-side first (clear message),
+  // then finalize and surface any server error reason instead of a silent fail.
+  const onSubmit = useCallback(async () => {
+    const fields = live?.fields ?? [];
+    const missing = fields.filter((f) => f.required && !(answersRef.current[f.id] ?? "").trim());
+    if (missing.length > 0) {
+      setToast({ kind: "error", msg: `Please answer: ${missing.map((f) => f.label).join(", ")}.` });
+      return;
+    }
+    const r = await save(true);
+    if (!r.ok) {
+      const msg =
+        r.error === "incomplete" ? "Please fill in all required fields before submitting."
+        : r.error === "closed" ? "The question has closed — you can no longer submit."
+        : r.error === "no_identity" ? "Pick or add your name first."
+        : "Couldn't submit — please check your connection and try again.";
+      setToast({ kind: "error", msg });
+    }
+  }, [live?.fields, save]);
 
   const onAnswer = (fieldId: string, value: string) => {
     const field = live?.fields.find((f) => f.id === fieldId);
@@ -347,10 +370,14 @@ export default function StudentLive() {
         <div className="card">
           <div className="spread" style={{ marginBottom: 12 }}>
             <h1 style={{ margin: 0 }}>{live.title}</h1>
-            <span className={`timer${warn ? " warning" : ""}`} aria-live="polite">
+            <span className={`timer${warn ? " warning" : ""}`} aria-hidden="true">
               ⏱ {expired ? "Time's up" : fmtRemaining(remainingMs ?? 0)}
             </span>
           </div>
+          {/* Quiet SR announcements: only at the 1-min warning and at expiry. */}
+          <span className="sr-only" aria-live="polite">
+            {expired ? "Time's up. Your response was submitted." : warn ? "One minute remaining." : ""}
+          </span>
 
           {/* Anti-copy question region */}
           <div className="qcontent" {...blockHandlers(notify)}>
@@ -365,7 +392,7 @@ export default function StudentLive() {
             onClear={clearIdentity}
             disabled={expired}
           />
-          {nameMissing && <p className="small muted" style={{ marginTop: -8 }}>Pick or add your name so your response can be saved.</p>}
+          {nameMissing && <p className="small" style={{ marginTop: -8, color: "var(--bad)" }}>Pick or add your name above to start answering.</p>}
 
           <div className="stack" style={{ marginTop: 8 }}>
             {live.fields.map((f) => (
@@ -374,7 +401,7 @@ export default function StudentLive() {
                 field={f}
                 value={answers[f.id] ?? ""}
                 onChange={onAnswer}
-                disabled={expired}
+                disabled={expired || nameMissing}
               />
             ))}
           </div>
@@ -382,7 +409,7 @@ export default function StudentLive() {
           <div className="spread" style={{ marginTop: 8 }}>
             <SaveIndicator status={saveStatus} onRetry={() => void save(false)} />
             {!expired ? (
-              <button type="button" onClick={() => void save(true)} disabled={nameMissing}>
+              <button type="button" onClick={() => void onSubmit()} disabled={nameMissing}>
                 {finalized ? "Update my response" : "Submit"}
               </button>
             ) : (

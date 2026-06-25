@@ -90,6 +90,18 @@ describe("validateQuestionImport", () => {
   it("rejects out-of-range default_minutes", () => {
     expect(() => validateQuestionImport({ ...reflection, default_minutes: 999 })).toThrow(/default_minutes/);
   });
+  it("keeps a valid text size hint and drops an invalid one", () => {
+    const q = validateQuestionImport({
+      slug: "sized",
+      title: "Sized",
+      fields: [
+        { id: "a", type: "text", label: "Short", size: "short" },
+        { id: "b", type: "text", label: "Bogus", size: "huge" },
+      ],
+    });
+    expect(q.fields[0].size).toBe("short");
+    expect(q.fields[1].size).toBeUndefined();
+  });
 });
 
 describe("parseImportPayload", () => {
@@ -119,6 +131,12 @@ describe("toClientField / strip", () => {
       { id: "a", text: "1" },
       { id: "b", text: "2" },
     ]);
+  });
+  it("carries the text size hint to the client field (null when unset)", () => {
+    const sized = toClientField({ id: "a", type: "text", label: "Short", size: "short" });
+    expect(sized.size).toBe("short");
+    const plain = toClientField({ id: "b", type: "text", label: "Plain" });
+    expect(plain.size).toBeNull();
   });
   it("client fields pass the instructor-field guard", () => {
     const q = validateQuestionImport(mcq);

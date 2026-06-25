@@ -6,11 +6,16 @@ export interface Choice {
 }
 
 // One field of a question. `text` => a textarea; `mcq` => radio choices.
+// Box size hint for a text field: "short" ≈ one line, "long" ≈ a paragraph.
+// Unset renders the default medium height.
+export type FieldSize = "short" | "long";
+
 export interface QuestionField {
   id: string;
   type: "text" | "mcq";
   label: string;
   required?: boolean;
+  size?: FieldSize; // text only
   choices?: Choice[]; // mcq only
   correct_choice?: string; // mcq only, INSTRUCTOR-ONLY (stripped before client)
 }
@@ -21,6 +26,7 @@ export interface ClientField {
   type: "text" | "mcq";
   label: string;
   required: boolean;
+  size: FieldSize | null; // text only
   choices: Choice[] | null;
 }
 
