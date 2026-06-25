@@ -6,6 +6,7 @@
 
 import rosterData from "@/data/roster.json";
 import { nameKey } from "./nameKey";
+import { cohortLabel } from "./cohorts";
 import type { RosterEntry } from "./types";
 
 let cached: RosterEntry[] | null = null;
@@ -22,6 +23,7 @@ function normalize(arr: unknown): RosterEntry[] {
       name,
       id: typeof o.id === "string" || typeof o.id === "number" ? String(o.id) : undefined,
       email: typeof o.email === "string" ? o.email : undefined,
+      cohort: cohortLabel(o.cohort) ?? (typeof o.cohort === "string" ? o.cohort : undefined),
     });
   }
   return out;
@@ -62,22 +64,32 @@ export interface ResolvedIdentity {
   identity_key: string;
   student_id: string | null;
   email: string | null;
+  cohort: string | null;
+}
+
+export interface SelfEntered {
+  email?: string | null;
+  cohort?: string | null; // canonical label (already validated)
 }
 
 /**
  * Resolve a typed name to the submission identity. When the name matches a
  * roster entry with an id, that id keys the upsert (so two real "John Smith"s
  * with distinct ids don't clobber each other); otherwise the normalized name
- * key is used.
+ * key is used. A roster match's email/cohort win; otherwise the student's
+ * self-entered email/cohort (off-roster add flow) are kept.
  */
-export function resolveIdentity(name: string): ResolvedIdentity {
+export function resolveIdentity(name: string, self: SelfEntered = {}): ResolvedIdentity {
   const nk = nameKey(name);
   const match = matchRoster(name);
+  const email = match?.email ?? (self.email && self.email.trim() ? self.email.trim() : null);
+  const cohort = match?.cohort ?? (self.cohort && self.cohort.trim() ? self.cohort.trim() : null);
   return {
     student_name: match?.name ?? name.trim(),
     name_key: nk,
     identity_key: match?.id ? `id:${match.id}` : nk,
     student_id: match?.id ?? null,
-    email: match?.email ?? null,
+    email,
+    cohort,
   };
 }

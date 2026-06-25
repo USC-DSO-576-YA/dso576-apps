@@ -18,6 +18,7 @@ export default function QuestionField({
   disabled: boolean;
 }) {
   const labelId = `lbl-${field.id}`;
+  const sizeClass = field.size === "short" ? " qfield-short" : field.size === "long" ? " qfield-long" : "";
   return (
     <div className="field-block">
       <label id={labelId} htmlFor={`f-${field.id}`}>
@@ -28,13 +29,16 @@ export default function QuestionField({
       {field.type === "text" ? (
         <textarea
           id={`f-${field.id}`}
+          className={sizeClass.trim() || undefined}
           value={value}
           disabled={disabled}
+          required={field.required}
+          aria-required={field.required}
           aria-labelledby={labelId}
           onChange={(e) => onChange(field.id, e.target.value)}
         />
       ) : (
-        <div role="radiogroup" aria-labelledby={labelId}>
+        <div role="radiogroup" aria-labelledby={labelId} aria-required={field.required}>
           {(field.choices ?? []).map((c) => {
             const selected = value === c.id;
             return (

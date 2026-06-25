@@ -217,6 +217,21 @@ export default function QuestionManager({ onChanged }: { onChanged?: () => void 
               <input type="checkbox" style={{ width: "auto" }} checked={f.required === true} onChange={(e) => setField(i, { required: e.target.checked })} />
               <span>Required</span>
             </label>
+            {f.type === "text" && (
+              <div className="row" style={{ marginTop: 8 }}>
+                <div style={{ width: 200 }}>
+                  <label>Answer box size</label>
+                  <select
+                    value={f.size ?? "normal"}
+                    onChange={(e) => setField(i, { size: e.target.value === "normal" ? undefined : (e.target.value as "short" | "long") })}
+                  >
+                    <option value="short">Short (one line)</option>
+                    <option value="normal">Normal</option>
+                    <option value="long">Long (paragraph)</option>
+                  </select>
+                </div>
+              </div>
+            )}
             {f.type === "mcq" && (
               <div style={{ marginTop: 10 }}>
                 <label>Choices (select the correct one)</label>

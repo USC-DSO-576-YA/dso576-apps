@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import PromptView from "./PromptView";
 import InputsBox from "./InputsBox";
 import QuestionField from "./QuestionField";
-import NameField from "./NameField";
+import IdentityField, { type Identity } from "./IdentityField";
 import SaveIndicator, { type SaveStatus } from "./SaveIndicator";
 import CourseNav from "./CourseNav";
 import type { ClientField } from "@/lib/types";
@@ -22,7 +22,8 @@ interface LiveQuestion {
 type Notice = { msg: string; kind: "error" | "notice" };
 
 const POLL_MS = 4000;
-const NAME_KEY = "icw_student_name";
+const NAME_KEY = "icw_student_name"; // legacy (name-only) — migrated on load
+const IDENTITY_KEY = "icw_student_identity";
 
 const BLOCK = {
   copy: "Copying the question is disabled — read it and type your own response.",
@@ -54,7 +55,7 @@ export default function StudentLive() {
   const [loading, setLoading] = useState(true);
   const [lastChecked, setLastChecked] = useState<number | null>(null);
   const [names, setNames] = useState<string[]>([]);
-  const [name, setName] = useState("");
+  const [identity, setIdentity] = useState<Identity | null>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const [finalized, setFinalized] = useState(false);
@@ -64,13 +65,13 @@ export default function StudentLive() {
 
   const clockOffset = useRef(0); // serverNow - clientNow (ms)
   const answersRef = useRef(answers);
-  const nameRef = useRef(name);
+  const identityRef = useRef(identity);
   const sessionRef = useRef<string | null>(null);
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const expiredHandled = useRef(false);
 
   answersRef.current = answers;
-  nameRef.current = name;
+  identityRef.current = identity;
 
   const notify = useCallback((msg: string) => setToast({ msg, kind: "notice" }), []);
   useEffect(() => {
@@ -79,16 +80,36 @@ export default function StudentLive() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  // Remembered name.
+  // Remembered identity (migrating a legacy name-only value if present).
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(NAME_KEY);
-      if (saved) setName(saved);
+      const saved = localStorage.getItem(IDENTITY_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<Identity>;
+        if (parsed && typeof parsed.name === "string" && parsed.name.trim()) {
+          setIdentity({
+            name: parsed.name,
+            email: typeof parsed.email === "string" ? parsed.email : null,
+            cohort: typeof parsed.cohort === "string" ? parsed.cohort : null,
+            source: parsed.source === "roster" ? "roster" : "self",
+          });
+          return;
+        }
+      }
+      const legacy = localStorage.getItem(NAME_KEY);
+      if (legacy && legacy.trim()) setIdentity({ name: legacy, email: null, cohort: null, source: "self" });
     } catch { /* ignore */ }
   }, []);
-  const onNameChange = (v: string) => {
-    setName(v);
-    try { localStorage.setItem(NAME_KEY, v); } catch { /* ignore */ }
+
+  const setRememberedIdentity = (id: Identity) => {
+    setIdentity(id);
+    identityRef.current = id;
+    try { localStorage.setItem(IDENTITY_KEY, JSON.stringify(id)); } catch { /* ignore */ }
+  };
+  const clearIdentity = () => {
+    setIdentity(null);
+    identityRef.current = null;
+    try { localStorage.removeItem(IDENTITY_KEY); localStorage.removeItem(NAME_KEY); } catch { /* ignore */ }
   };
 
   // Roster (once).
@@ -101,14 +122,21 @@ export default function StudentLive() {
 
   // Save the full current answer set. finalize=true stamps submitted_at.
   const save = useCallback(
-    async (finalize: boolean, beacon = false): Promise<void> => {
-      const n = nameRef.current.trim();
+    async (finalize: boolean, beacon = false): Promise<{ ok: boolean; error?: string }> => {
+      const id = identityRef.current;
+      const n = id?.name.trim();
       const sid = sessionRef.current;
-      if (!n || !sid) return; // need a name + a live session to save
-      const body = JSON.stringify({ name: n, responses: answersRef.current, finalize });
+      if (!n || !sid) return { ok: false, error: "no_identity" }; // need identity + live session
+      const body = JSON.stringify({
+        name: n,
+        email: id?.email ?? undefined,
+        cohort: id?.cohort ?? undefined,
+        responses: answersRef.current,
+        finalize,
+      });
       if (beacon && typeof navigator.sendBeacon === "function") {
         navigator.sendBeacon("/api/submit", new Blob([body], { type: "application/json" }));
-        return;
+        return { ok: true };
       }
       setSaveStatus("saving");
       try {
@@ -120,22 +148,45 @@ export default function StudentLive() {
         });
         if (!res.ok) {
           setSaveStatus("error");
-          return;
+          const d = (await res.json().catch(() => ({}))) as { error?: string };
+          return { ok: false, error: d.error };
         }
         setSaveStatus("saved");
         if (finalize) setFinalized(true);
+        return { ok: true };
       } catch {
         setSaveStatus("error");
+        return { ok: false, error: "network" };
       }
     },
     []
   );
 
+  // Explicit Submit: validate required fields client-side first (clear message),
+  // then finalize and surface any server error reason instead of a silent fail.
+  const onSubmit = useCallback(async () => {
+    const fields = live?.fields ?? [];
+    const missing = fields.filter((f) => f.required && !(answersRef.current[f.id] ?? "").trim());
+    if (missing.length > 0) {
+      setToast({ kind: "error", msg: `Please answer: ${missing.map((f) => f.label).join(", ")}.` });
+      return;
+    }
+    const r = await save(true);
+    if (!r.ok) {
+      const msg =
+        r.error === "incomplete" ? "Please fill in all required fields before submitting."
+        : r.error === "closed" ? "The question has closed — you can no longer submit."
+        : r.error === "no_identity" ? "Pick or add your name first."
+        : "Couldn't submit — please check your connection and try again.";
+      setToast({ kind: "error", msg });
+    }
+  }, [live?.fields, save]);
+
   const onAnswer = (fieldId: string, value: string) => {
     const field = live?.fields.find((f) => f.id === fieldId);
     setAnswers((prev) => ({ ...prev, [fieldId]: value }));
     answersRef.current = { ...answersRef.current, [fieldId]: value };
-    if (!nameRef.current.trim()) {
+    if (!identityRef.current?.name.trim()) {
       setSaveStatus("idle");
       return;
     }
@@ -194,7 +245,7 @@ export default function StudentLive() {
 
   // Pull any existing submission for this session + current name into the form.
   const repopulate = useCallback(async (sessionId: string) => {
-    const n = nameRef.current.trim();
+    const n = identityRef.current?.name.trim();
     if (!n) return;
     try {
       const res = await fetch(
@@ -216,11 +267,11 @@ export default function StudentLive() {
     return () => clearInterval(id);
   }, [poll]);
 
-  // When the name is filled in while a question is already live, repopulate once.
+  // When the identity is set while a question is already live, repopulate once.
   useEffect(() => {
-    if (live && name.trim()) void repopulate(live.session_id);
+    if (live && identity?.name.trim()) void repopulate(live.session_id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [name, live?.session_id]);
+  }, [identity?.name, live?.session_id]);
 
   // Countdown tick.
   useEffect(() => {
@@ -310,7 +361,7 @@ export default function StudentLive() {
   }
 
   const warn = remainingMs != null && remainingMs <= 60_000;
-  const nameMissing = !name.trim();
+  const nameMissing = !identity?.name.trim();
 
   return (
     <>
@@ -319,10 +370,14 @@ export default function StudentLive() {
         <div className="card">
           <div className="spread" style={{ marginBottom: 12 }}>
             <h1 style={{ margin: 0 }}>{live.title}</h1>
-            <span className={`timer${warn ? " warning" : ""}`} aria-live="polite">
+            <span className={`timer${warn ? " warning" : ""}`} aria-hidden="true">
               ⏱ {expired ? "Time's up" : fmtRemaining(remainingMs ?? 0)}
             </span>
           </div>
+          {/* Quiet SR announcements: only at the 1-min warning and at expiry. */}
+          <span className="sr-only" aria-live="polite">
+            {expired ? "Time's up. Your response was submitted." : warn ? "One minute remaining." : ""}
+          </span>
 
           {/* Anti-copy question region */}
           <div className="qcontent" {...blockHandlers(notify)}>
@@ -330,8 +385,14 @@ export default function StudentLive() {
           </div>
           {live.inputs && <InputsBox md={live.inputs} />}
 
-          <NameField value={name} onChange={onNameChange} names={names} disabled={expired} />
-          {nameMissing && <p className="small muted" style={{ marginTop: -8 }}>Enter your name so your response can be saved.</p>}
+          <IdentityField
+            names={names}
+            identity={identity}
+            onSet={setRememberedIdentity}
+            onClear={clearIdentity}
+            disabled={expired}
+          />
+          {nameMissing && <p className="small" style={{ marginTop: -8, color: "var(--bad)" }}>Pick or add your name above to start answering.</p>}
 
           <div className="stack" style={{ marginTop: 8 }}>
             {live.fields.map((f) => (
@@ -340,7 +401,7 @@ export default function StudentLive() {
                 field={f}
                 value={answers[f.id] ?? ""}
                 onChange={onAnswer}
-                disabled={expired}
+                disabled={expired || nameMissing}
               />
             ))}
           </div>
@@ -348,7 +409,7 @@ export default function StudentLive() {
           <div className="spread" style={{ marginTop: 8 }}>
             <SaveIndicator status={saveStatus} onRetry={() => void save(false)} />
             {!expired ? (
-              <button type="button" onClick={() => void save(true)} disabled={nameMissing}>
+              <button type="button" onClick={() => void onSubmit()} disabled={nameMissing}>
                 {finalized ? "Update my response" : "Submit"}
               </button>
             ) : (
