@@ -3,7 +3,11 @@
   "crons": [
     {
       "path": "/api/cron/advance-sections",
-      "schedule": "*/15 * * * *"
+      "schedule": "30 17 * * *"
+    },
+    {
+      "path": "/api/cron/advance-sections",
+      "schedule": "30 20 * * *"
     }
   ]
 }
