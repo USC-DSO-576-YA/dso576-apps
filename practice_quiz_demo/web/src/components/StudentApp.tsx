@@ -424,30 +424,12 @@ function QuizRunner({
         <ProgressMeters
           homework={state.homework_committed}
           required={required}
-          pool={state.pool_committed}
-          poolSize={state.pool_size}
         />
-
-        <div className="qnav" role="group" aria-label="Question navigator">
-          {items.map((it, i) => (
-            <button
-              key={it.question.id}
-              className={`qnav-chip${it.is_committed ? " answered" : ""}${i === idx ? " current" : ""}`}
-              aria-current={i === idx ? "true" : undefined}
-              aria-label={`Question ${i + 1}${it.is_committed ? ", committed" : ""}${i === idx ? ", current" : ""}`}
-              onClick={() => setIdx(i)}
-            >
-              {i + 1}
-            </button>
-          ))}
-        </div>
       </div>
 
       <QuestionCard
         key={item.question.id}
         item={item}
-        n={idx + 1}
-        total={items.length}
         skipConfirm={skipConfirm}
         setSkipConfirm={setSkipConfirm}
         onPatch={(patch) => patchItem(item.question.id, patch)}
@@ -477,14 +459,11 @@ function QuizRunner({
 function ProgressMeters({
   homework,
   required,
-  pool,
-  poolSize,
 }: {
   homework: number;
   required: number;
-  pool: number;
-  poolSize: number;
 }) {
+  const done = Math.min(homework, required);
   const hwDone = homework >= required;
   return (
     <div style={{ marginTop: 8 }}>
@@ -492,20 +471,22 @@ function ProgressMeters({
         <div
           className="progressbar"
           role="progressbar"
-          aria-label="Homework committed"
-          aria-valuenow={homework}
+          aria-label="Homework progress"
+          aria-valuenow={done}
           aria-valuemin={0}
           aria-valuemax={required}
         >
-          <span style={{ width: `${(homework / Math.max(1, required)) * 100}%` }} />
+          <span style={{ width: `${(done / Math.max(1, required)) * 100}%` }} />
         </div>
         <span className="small muted">
-          Homework: {homework}/{required} {hwDone ? "✓" : ""}
+          {hwDone ? "Homework complete ✓" : `Homework: ${done}/${required}`}
         </span>
       </div>
-      <p className="small muted" style={{ margin: "6px 0 0" }}>
-        Practiced {pool} of {poolSize} — keep going.
-      </p>
+      {hwDone && (
+        <p className="small muted" style={{ margin: "6px 0 0" }}>
+          Nice work — keep practicing as long as you like.
+        </p>
+      )}
     </div>
   );
 }
@@ -513,8 +494,6 @@ function ProgressMeters({
 // ---------------------------------------------------------------------------
 function QuestionCard({
   item,
-  n,
-  total,
   skipConfirm,
   setSkipConfirm,
   onPatch,
@@ -522,8 +501,6 @@ function QuestionCard({
   notify,
 }: {
   item: ClientItem;
-  n: number;
-  total: number;
   skipConfirm: boolean;
   setSkipConfirm: (b: boolean) => void;
   onPatch: (patch: Partial<ClientItem>) => void;
@@ -626,7 +603,7 @@ function QuestionCard({
     <div className="card">
       <div className="spread" style={{ marginBottom: 12 }}>
         <span className="pill">
-          {n} of {total} · {q.type === "mcq" ? "Multiple choice" : "Short answer"}
+          {q.type === "mcq" ? "Multiple choice" : "Short answer"}
           {q.is_homework ? "" : " · extra practice"}
         </span>
       </div>
