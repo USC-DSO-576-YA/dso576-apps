@@ -1,71 +1,20 @@
 {
-  "_draft": true,
-  "label": "Quiz 6 \u2014 Errors, Exceptions & Debugging",
+  "label": "Quiz 6 — Errors, Exceptions & Debugging",
   "quiz_number": 6,
-  "description": "DRAFT placeholder for Unit \"Decompose\". Targets errors, exceptions & debugging skills in Python and AI orchestration. Mixes predict-the-output and debugging multiple-choice questions with short-answer coding and agentic-reasoning prompts.",
+  "description": "Reading tracebacks and reasoning about failures: KeyError, TypeError, and other common exceptions, plus the defensive habits that catch silent bugs before they spread. Mixes predict-the-output and find-the-bug multiple-choice on core Python with short-answer coding and an agentic AI-orchestration reasoning prompt.",
   "sources": {
     "mcqs": "mcqs-quiz-06.json"
   },
   "blueprint": [
-    {
-      "slot": 1,
-      "type": "mcq",
-      "topic_group": "mcq-predict-output",
-      "difficulty": 2
-    },
-    {
-      "slot": 2,
-      "type": "mcq",
-      "topic_group": "mcq-predict-output",
-      "difficulty": 3
-    },
-    {
-      "slot": 3,
-      "type": "mcq",
-      "topic_group": "mcq-predict-output",
-      "difficulty": 2
-    },
-    {
-      "slot": 4,
-      "type": "mcq",
-      "topic_group": "mcq-predict-output",
-      "difficulty": 3
-    },
-    {
-      "slot": 5,
-      "type": "mcq",
-      "topic_group": "mcq-debug",
-      "difficulty": 2
-    },
-    {
-      "slot": 6,
-      "type": "mcq",
-      "topic_group": "mcq-debug",
-      "difficulty": 3
-    },
-    {
-      "slot": 7,
-      "type": "mcq",
-      "topic_group": "mcq-debug",
-      "difficulty": 2
-    },
-    {
-      "slot": 8,
-      "type": "mcq",
-      "topic_group": "mcq-debug",
-      "difficulty": 3
-    },
-    {
-      "slot": 9,
-      "type": "short_answer",
-      "topic_group": "python-coding",
-      "difficulty": 2
-    },
-    {
-      "slot": 10,
-      "type": "short_answer",
-      "topic_group": "agentic",
-      "difficulty": 4
-    }
+    { "slot": 1,  "type": "mcq",          "topic_group": "mcq-predict-output", "difficulty": 2 },
+    { "slot": 2,  "type": "mcq",          "topic_group": "mcq-predict-output", "difficulty": 3 },
+    { "slot": 3,  "type": "mcq",          "topic_group": "mcq-predict-output", "difficulty": 2 },
+    { "slot": 4,  "type": "mcq",          "topic_group": "mcq-predict-output", "difficulty": 3 },
+    { "slot": 5,  "type": "mcq",          "topic_group": "mcq-debug",          "difficulty": 2 },
+    { "slot": 6,  "type": "mcq",          "topic_group": "mcq-debug",          "difficulty": 3 },
+    { "slot": 7,  "type": "mcq",          "topic_group": "mcq-debug",          "difficulty": 2 },
+    { "slot": 8,  "type": "mcq",          "topic_group": "mcq-debug",          "difficulty": 3 },
+    { "slot": 9,  "type": "short_answer", "topic_group": "python-coding",      "difficulty": 2 },
+    { "slot": 10, "type": "short_answer", "topic_group": "agentic",            "difficulty": 4 }
   ]
 }
