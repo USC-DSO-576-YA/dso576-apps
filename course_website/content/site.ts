@@ -12,6 +12,19 @@ export const REPO_FOLDER = "dso576-unit1-envision-read";
 export const HELPDESK_PHONE = "(213) 740-3000";
 export const HELPDESK_EMAIL = "HelpDesk@marshall.usc.edu";
 
+// Class sections — ids match the shared Supabase `sections` table the other two
+// course apps use ('mon_wed' | 'tue_thu'). Labels match those rows.
+export type SectionId = "mon_wed" | "tue_thu";
+
+export const SECTIONS: { id: SectionId; label: string }[] = [
+  { id: "mon_wed", label: "Mon/Wed 12:30 pm" },
+  { id: "tue_thu", label: "Tue/Thu 9:30 am" },
+];
+
+export function isSection(value: string): value is SectionId {
+  return value === "mon_wed" || value === "tue_thu";
+}
+
 export type OS = "mac" | "windows" | "linux";
 
 export const OS_LABEL: Record<OS, string> = {
