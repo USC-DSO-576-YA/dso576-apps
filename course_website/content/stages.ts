@@ -1,5 +1,5 @@
 import type { Stage } from "./types";
-import { OS, OS_LABEL, REPO_CLONE, REPO_FOLDER } from "./site";
+import { OS, OS_LABEL } from "./site";
 
 // Build the full guided pathway for a given operating system.
 // All OS-conditional content is resolved here so the UI just renders.
@@ -45,36 +45,34 @@ export function getStages(os: OS): Stage[] {
             id: "homebrew-1",
             title: "Install Homebrew — paste the official installer",
             body:
-              "Homebrew is the standard tool for installing software on a Mac. Paste this whole line. It is the official installer and it is safe.",
+              "Homebrew installs software on a Mac. Paste this whole line — it's the official, safe installer.",
             commands: [
               {
                 code: '/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"',
               },
             ],
-            explain:
-              "The line looks long because it downloads Homebrew's official install script and runs it in one step. It prints a lot of text while it works — that is good, it means it is installing.",
             note:
-              "It will PAUSE and say \"Press RETURN to continue\" — that's expected. Press Return. Then it asks for your password (which shows nothing as you type). This takes a few minutes.",
+              "It will pause and say \"Press RETURN to continue\" — press Return. Then it asks your password (nothing shows as you type). Takes a few minutes.",
           },
           {
             id: "homebrew-2",
             title: "Turn on Homebrew (Apple Silicon Macs: M1–M4)",
             body:
-              "When Homebrew finishes it prints two lines starting with eval. On Apple Silicon Macs, run these so brew works in new windows. (On older Intel Macs you can skip this.)",
+              "On Apple Silicon Macs (M1–M4), run these two lines so brew works in new windows. Intel Macs can skip this.",
             commands: [
               {
                 code: 'echo \'eval "$(/opt/homebrew/bin/brew shellenv)"\' >> ~/.zprofile\neval "$(/opt/homebrew/bin/brew shellenv)"',
               },
             ],
-            explain:
-              "Not sure which Mac you have? Apple menu → About This Mac. If the Chip says \"Apple M1/M2/M3/M4\", run these. If it says \"Intel\", you can skip them.",
+            explain: "Not sure? Apple menu → About This Mac. \"Apple M…\" = run it. \"Intel\" = skip.",
             didntWork:
-              "Run brew --version. If you see a version number, Homebrew is ready. If it says \"command not found\", close and reopen the Terminal and try again.",
+              "Run brew --version. A version number means you're set. \"command not found\" → close and reopen the Terminal and try again.",
           },
           {
             id: "vscode",
             title: "Install VS Code (your editor)",
             commands: [{ code: "brew install --cask visual-studio-code" }],
+            note: "If brew says \"command not found\", do the Apple Silicon step above first.",
           },
           {
             id: "git-gh",
@@ -182,26 +180,20 @@ export function getStages(os: OS): Stage[] {
       id: "orientation",
       num: 0,
       title: "Start here",
-      intro: "What we're about to do, and why it's easier than it looks.",
+      intro: "How this works.",
       beginnerOnly: true,
       steps: [
         {
           id: "welcome",
-          title: `Let's get your laptop ready for ${osName}`,
+          title: `Let's set up your laptop for ${osName}`,
           body:
-            "In about 30–40 minutes you'll have everything this course needs. You only ever copy and paste — you don't have to understand the commands.",
-        },
-        {
-          id: "outcomes",
-          title: "What you'll end up with",
-          body:
-            "1) VS Code, the editor you'll work in.  2) Python, set up automatically.  3) Free AI coding assistants (Copilot and Codex).  4) A GitHub account connected to your computer.",
+            "Go top to bottom. You copy and paste each command — you don't need to understand them. Check off each step as you finish; the next one opens when you do.",
         },
         {
           id: "safety",
-          title: "If anything breaks, you're not stuck",
+          title: "If a step doesn't work",
           body:
-            "Every step has an \"It didn't work?\" helper, and the \"Stuck?\" button is on every screen. Take it one step at a time and check the box as you go — the site remembers your place.",
+            "Every command has a \"Didn't work?\" helper, and the Help page covers common snags. Experienced? Use \"Show all commands\" up top to skip the hand-holding.",
         },
       ],
     },
@@ -230,9 +222,9 @@ export function getStages(os: OS): Stage[] {
           id: "download-file",
           title: "Downloading a file and finding it again",
           body:
-            "Sometimes you'll download a file. It lands in your Downloads folder. To find it: open your file browser, click Downloads on the side, and your most recent download is at the top. Double-click a downloaded installer to run it.",
+            "Downloads land in your Downloads folder. Open your file browser, click Downloads — the newest is on top. Double-click an installer to run it.",
           explain:
-            "On a Mac, the Downloads folder is in Finder's sidebar (and on the right of the Dock). On Windows, open File Explorer → Downloads. You rarely need this in setup, but it's good to know.",
+            "On a Mac it's in Finder's sidebar; on Windows, File Explorer → Downloads. You rarely need this during setup.",
         },
         {
           id: "run-command",
@@ -241,10 +233,9 @@ export function getStages(os: OS): Stage[] {
         },
         {
           id: "invisible-pw",
-          title: "Two things that surprise beginners",
+          title: "Two things that are always normal",
           body:
-            "1) When a command asks for your password, nothing appears as you type — that's normal, just type it and press Enter.  2) Sometimes you'll be told to \"close and reopen the terminal\" — that just refreshes it so it can find newly installed tools. It never undoes your work.",
-          note: "Remember these two — they come up a few times and they are always expected, never a sign something broke.",
+            "1) Typing a password shows nothing on screen — just type it and press Enter.  2) \"Close and reopen the terminal\" only refreshes it; it never undoes your work.",
         },
         {
           id: "done-command",
@@ -346,7 +337,7 @@ export function getStages(os: OS): Stage[] {
             { code: "gh auth status", caption: "Then confirm it worked:" },
           ],
           whatYouSee:
-            "Choose: GitHub.com → HTTPS → Yes → Login with a web browser. Copy the one-time code, press Enter, paste it in the browser, click Authorize. gh auth status should then show you logged in as your username.",
+            "Pick, in order: GitHub.com → HTTPS → Yes → Login with a web browser. Copy the one-time code, press Enter, paste it in the browser, click Authorize. Then gh auth status shows your username.",
           didntWork:
             "If the browser didn't open, copy the link it printed and open it yourself. If the code expired, run gh auth login again for a fresh one.",
         },
@@ -358,9 +349,9 @@ export function getStages(os: OS): Stage[] {
             { code: "gh auth setup-git", caption: "Let GitHub handle Git sign-ins:" },
             {
               code: 'git config --global user.name "Your Name"\ngit config --global user.email "you@email.com"',
-              caption: "Set your identity (put your real name and GitHub email):",
+              caption: "Your real name and GitHub email:",
             },
-            { code: "git config --global init.defaultBranch main", caption: "Use 'main' as the default branch name:" },
+            { code: "git config --global init.defaultBranch main", caption: "Default branch = main:" },
           ],
           whatYouSee:
             "These print nothing when they work. Check with: git config --global user.name — it should show the name you set.",
@@ -394,26 +385,27 @@ export function getStages(os: OS): Stage[] {
           id: "extensions",
           title: "Add the VS Code extensions",
           body:
-            "Open VS Code → click the Extensions icon on the left (or press Ctrl/Cmd + Shift + X). Search for each name, check the publisher matches, and click Install:",
+            "In VS Code, open Extensions (Ctrl/Cmd + Shift + X). Search each name, check the publisher, click Install:",
           whatYouSee:
             "Python (Microsoft) · Jupyter (Microsoft) · GitHub Copilot (GitHub) · Codex / ChatGPT (OpenAI) · Excel Viewer (MESCIUS / GrapeCity).",
-          note:
-            "There are copycat extensions with similar names. Always match the publisher: Microsoft, GitHub, OpenAI.",
+          note: "Watch for copycats — the publisher must be Microsoft, GitHub, or OpenAI.",
         },
         {
-          id: "clone",
-          title: "Download the course project",
+          id: "account",
+          title: "Link your GitHub account and get your project",
           body:
-            "This downloads the course files and installs every Python package the course uses, all from one place — so everyone's setup is identical and you can't break it.",
-          commands: [{ code: `git clone ${REPO_CLONE}\ncd ${REPO_FOLDER}\nuv sync` }],
+            "Connect your GitHub account to your name so the course can set up your private work repo. You can change these details here anytime. Then download the project and install the course packages.",
+          widget: "account",
           whatYouSee:
-            "uv sync prints a list of installed packages and finishes without an error. The first time can take a few minutes.",
+            "uv sync lists installed packages and ends with no error (first run takes a few minutes). Check this off only after uv sync finishes.",
+          explain:
+            "Your private repo holds your graded quiz work; uv sync installs every package the course needs, so everyone's setup is identical.",
         },
         {
           id: "signin-ai",
           title: "Sign in to the AI assistants",
           body:
-            "In VS Code: click the Copilot icon and sign in with your GitHub account; click the Codex icon and \"Sign in with ChatGPT\" using your USC SSO at chatgpt.com.",
+            "In VS Code: click the Copilot icon → sign in with GitHub. Click the Codex icon → \"Sign in with ChatGPT\" using your USC SSO.",
           explain:
             "Gemini is also available if you want it — sign in at gemini.google.com with your USC SSO. It's optional and not needed to start class.",
         },
@@ -494,7 +486,18 @@ export function getStages(os: OS): Stage[] {
             },
           ],
           explain:
-            "When connecting from Python with SQLAlchemy, use a URL that starts with postgresql+psycopg:// (not just postgresql://) — otherwise it looks for the old psycopg2 driver and fails. For the team project, a hosted Supabase database is recommended.",
+            "When connecting from Python with SQLAlchemy, use a URL that starts with postgresql+psycopg:// (not just postgresql://) — otherwise it looks for the old psycopg2 driver and fails.",
+        },
+        {
+          id: "supabase",
+          title: "Supabase (free hosted database) — recommended for the team project",
+          body:
+            "Supabase gives your team a free PostgreSQL database in the cloud, so your deployed app can read and write data without anyone running a server. Set up together in class; here's the short version.",
+          link: { href: "https://supabase.com/dashboard", text: "Open the Supabase dashboard" },
+          explain:
+            "Sign in with GitHub → New project (pick a strong database password and save it). In the project: Connect → copy the connection string. In Python, swap the prefix to postgresql+psycopg:// and connect with SQLAlchemy. Keep the password out of your code — put it in a .env file (already git-ignored in the course project).",
+          note:
+            "Use the connection string's password, never the service-role key, from app code. Share the project with teammates under Project Settings → Team.",
         },
         {
           id: "deploy",
@@ -529,7 +532,7 @@ export function getStages(os: OS): Stage[] {
     "apply", // started GitHub Education
     "xcode", "homebrew-1", "apt", "vscode", "git", "gh", "git-gh", // installs (per-OS)
     "gh-login", "git-config", // sign in + git identity
-    "uv", "ai-clis", "extensions", "clone", "signin-ai", // python + AI tools
+    "uv", "ai-clis", "extensions", "account", "signin-ai", // python + AI tools (account = link + clone + uv sync)
     "check", "streamlit", // confirm it works
   ]);
   for (const s of stages) {

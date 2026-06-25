@@ -28,7 +28,19 @@ export default function Landing() {
         <section className="hero">
           <h1>Get your laptop ready for DSO-576</h1>
           <p className="lead">No experience needed — you only copy and paste.</p>
-          <p className="reassure-line">About 30–40 minutes · all free · just copy and paste</p>
+        </section>
+
+        <section className="summary">
+          <p>By the end you&apos;ll have, all free:</p>
+          <ul>
+            <li>A GitHub account, connected to your computer</li>
+            <li>VS Code — the editor you&apos;ll write in</li>
+            <li>Python and the course&apos;s AI coding assistants, set up for you</li>
+            <li>Your own course project, ready to go</li>
+          </ul>
+          <p className="muted">
+            We walk you through it one step at a time. Pick your computer to start.
+          </p>
         </section>
 
         <h2 style={{ textAlign: "center", marginTop: 28 }}>First, pick your computer</h2>

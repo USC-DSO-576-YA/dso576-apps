@@ -5,10 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Header, Footer } from "@/components/Chrome";
 import { CommandBlock } from "@/components/CommandBlock";
+import { AccountLink } from "@/components/AccountLink";
 import { getStages } from "@/content/stages";
 import type { Stage, Step } from "@/content/types";
-import { OS, OS_LABEL } from "@/content/site";
+import { OS, OS_LABEL, SECTIONS } from "@/content/site";
 import { loadMode, saveMode, loadDone, saveDone, type Mode } from "@/lib/progress";
+import { loadProfile, subscribeProfile, type Profile } from "@/lib/profile";
+
+const ACK = "__ack"; // synthetic "I've read this" key for reading-only chapters
 
 export function Pathway({ os }: { os: OS }) {
   const router = useRouter();
@@ -17,23 +21,64 @@ export function Pathway({ os }: { os: OS }) {
   const [mode, setModeState] = useState<Mode>("walk"); // deterministic for SSR
   const [open, setOpen] = useState<string>(allStages[0]?.id ?? "");
   const [done, setDone] = useState<Set<string>>(new Set());
+  const [lockedHint, setLockedHint] = useState<string>(""); // stage id a user tried to skip to
+  const [profile, setProfile] = useState<Profile | null>(null);
+
+  const key = (stageId: string, stepId: string) => `${stageId}/${stepId}`;
+
+  const walkStages = allStages;
+
+  // ----- completion / gating helpers ----------------------------------------
+  const essentialOf = (s: Stage) => s.steps.filter((st) => st.essential);
+  const hasEssentials = (s: Stage) => essentialOf(s).length > 0;
+  const stageComplete = (s: Stage, d: Set<string> = done) =>
+    hasEssentials(s)
+      ? essentialOf(s).every((st) => d.has(key(s.id, st.id)))
+      : d.has(key(s.id, ACK));
+
+  // The frontier: required stages up to and including the first incomplete one
+  // are unlocked; required stages after that are locked until you finish in
+  // order. Optional add-ons are never gated.
+  const firstIncomplete = (() => {
+    const i = walkStages.findIndex((s) => !s.optional && !stageComplete(s));
+    return i === -1 ? walkStages.length : i;
+  })();
+  const isUnlocked = (i: number) => Boolean(walkStages[i]?.optional) || i <= firstIncomplete;
 
   useEffect(() => {
-    const saved = loadMode();
-    if (saved) setModeState(saved);
-    setDone(loadDone(os));
+    const savedMode = loadMode();
+    if (savedMode) setModeState(savedMode);
+    const d = loadDone(os);
+    setDone(d);
+    // Land returning students on their current chapter.
+    const i = walkStages.findIndex((s) => !s.optional && !stageComplete(s, d));
+    setOpen(walkStages[i === -1 ? 0 : i]?.id ?? walkStages[0]?.id ?? "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [os]);
+
+  useEffect(() => {
+    setProfile(loadProfile());
+    return subscribeProfile(() => setProfile(loadProfile()));
+  }, []);
 
   function setMode(m: Mode) {
     setModeState(m);
     saveMode(m);
   }
 
-  const key = (stageId: string, stepId: string) => `${stageId}/${stepId}`;
   function toggle(stageId: string, stepId: string) {
     const kk = key(stageId, stepId);
     const next = new Set(done);
     next.has(kk) ? next.delete(kk) : next.add(kk);
+    setDone(next);
+    saveDone(os, next);
+  }
+
+  function markAck(stageId: string) {
+    const kk = key(stageId, ACK);
+    if (done.has(kk)) return;
+    const next = new Set(done);
+    next.add(kk);
     setDone(next);
     saveDone(os, next);
   }
@@ -44,26 +89,46 @@ export function Pathway({ os }: { os: OS }) {
     }
   }
 
-  const walkStages = allStages;
   const expertStages = allStages.filter((s) => !s.beginnerOnly);
   const visibleSteps = (s: Stage, expert: boolean) =>
     s.steps.filter((st) => !expert || !st.beginnerOnly);
 
   // Essential-step progress (walk mode only).
-  const essentialAll = walkStages.flatMap((s) => s.steps.filter((st) => st.essential).map((st) => key(s.id, st.id)));
+  const essentialAll = walkStages.flatMap((s) => essentialOf(s).map((st) => key(s.id, st.id)));
   const totalEss = essentialAll.length;
   const doneEss = essentialAll.filter((kk) => done.has(kk)).length;
   const pct = totalEss ? Math.round((doneEss / totalEss) * 100) : 0;
-  const stageComplete = (s: Stage) => {
-    const ess = s.steps.filter((st) => st.essential);
-    return ess.length > 0 && ess.every((st) => done.has(key(s.id, st.id)));
-  };
 
-  function openAndScroll(id: string) {
-    setOpen(id);
-    requestAnimationFrame(() => {
-      document.getElementById("ch-" + id)?.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
+  function openStage(id: string, i: number) {
+    if (!isUnlocked(i)) {
+      setLockedHint((cur) => (cur === id ? "" : id));
+      return;
+    }
+    setLockedHint("");
+    setOpen((cur) => (cur === id ? "" : id));
+  }
+
+  function goNext(stage: Stage, next: Stage | undefined) {
+    if (!hasEssentials(stage)) markAck(stage.id);
+    if (next) {
+      setOpen(next.id);
+      requestAnimationFrame(() => {
+        document.getElementById("ch-" + next.id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
+  }
+
+  const githubUser = profile?.github_username;
+  const sectionLabel = SECTIONS.find((s) => s.id === profile?.section)?.label;
+
+  function jumpToAccount() {
+    const idx = walkStages.findIndex((s) => s.id === "python-ai");
+    if (idx >= 0 && isUnlocked(idx)) {
+      setOpen("python-ai");
+      requestAnimationFrame(() =>
+        document.getElementById("ch-python-ai")?.scrollIntoView({ behavior: "smooth", block: "start" })
+      );
+    }
   }
 
   return (
@@ -78,20 +143,22 @@ export function Pathway({ os }: { os: OS }) {
               change
             </a>
           </span>
+
+          {githubUser && (
+            <button type="button" className="linkpill" onClick={jumpToAccount} title="Edit your details">
+              GitHub linked: <b>@{githubUser}</b>
+              {sectionLabel ? ` · ${sectionLabel}` : ""} ✓
+            </button>
+          )}
+
           {mode === "walk" ? (
-            <span className="muted">
-              Step-by-step ·{" "}
-              <a href="#" onClick={(e) => (e.preventDefault(), setMode("expert"))}>
-                experienced? show all commands
-              </a>
-            </span>
+            <button type="button" className="modeswitch" onClick={() => setMode("expert")}>
+              Experienced? Show all commands →
+            </button>
           ) : (
-            <span className="muted">
-              All commands ·{" "}
-              <a href="#" onClick={(e) => (e.preventDefault(), setMode("walk"))}>
-                switch to step-by-step
-              </a>
-            </span>
+            <button type="button" className="modeswitch" onClick={() => setMode("walk")}>
+              ← Back to step-by-step
+            </button>
           )}
         </div>
       </div>
@@ -107,28 +174,49 @@ export function Pathway({ os }: { os: OS }) {
             </span>
           </div>
           <p className="muted walk-intro">
-            Open each step, run it, then check it off. The checkboxes are the steps you must not skip.
+            Do each chapter in order — check off the key steps and the next chapter unlocks. The checkboxes are the
+            steps you must not skip. (Reading-only chapters don&apos;t add to the count — that&apos;s normal.)
           </p>
           {walkStages.map((stage, i) => {
-            const isOpen = open === stage.id;
+            const isOpen = open === stage.id && isUnlocked(i);
             const next = walkStages[i + 1];
             const complete = stageComplete(stage);
+            const unlocked = isUnlocked(i);
+            const blocked = hasEssentials(stage) && !complete;
             return (
-              <section key={stage.id} id={"ch-" + stage.id} className={`wchapter${isOpen ? " open" : ""}`}>
+              <section
+                key={stage.id}
+                id={"ch-" + stage.id}
+                className={`wchapter${isOpen ? " open" : ""}${unlocked ? "" : " locked"}`}
+              >
                 <button
                   className="wchapter-h"
                   aria-expanded={isOpen}
-                  onClick={() => setOpen(isOpen ? "" : stage.id)}
+                  onClick={() => openStage(stage.id, i)}
                 >
-                  <span className={`cnum${complete ? " ok" : ""}`}>{complete ? "✓" : stage.num}</span>
+                  <span className={`cnum${complete ? " ok" : ""}`} aria-hidden="true">
+                    {complete ? "✓" : unlocked ? stage.num : "🔒"}
+                  </span>
                   <span className="wtitle">
                     <b>{stage.title}</b>
                     {stage.intro && <small>{stage.intro}</small>}
                   </span>
                   <span className="chev" aria-hidden="true">
-                    {isOpen ? "−" : "+"}
+                    {unlocked ? (isOpen ? "−" : "+") : ""}
                   </span>
                 </button>
+
+                {!unlocked && lockedHint === stage.id && (
+                  <div className="lockmsg">
+                    Finish the chapter above first — that&apos;s how we make sure nothing important gets skipped. In a
+                    hurry or already set up?{" "}
+                    <button type="button" className="linklike" onClick={() => setMode("expert")}>
+                      Show all commands
+                    </button>{" "}
+                    to jump ahead.
+                  </div>
+                )}
+
                 {isOpen && (
                   <div className="wbody">
                     {visibleSteps(stage, false).map((step) => (
@@ -141,9 +229,18 @@ export function Pathway({ os }: { os: OS }) {
                       />
                     ))}
                     {next ? (
-                      <button className="btn btn-primary nextbtn" onClick={() => openAndScroll(next.id)}>
-                        Next: {next.title} →
-                      </button>
+                      <>
+                        <button
+                          className="btn btn-primary nextbtn"
+                          disabled={blocked}
+                          onClick={() => goNext(stage, next)}
+                        >
+                          Next: {next.title} →
+                        </button>
+                        {blocked && (
+                          <p className="muted nexthint">Check off the key steps above to continue.</p>
+                        )}
+                      </>
                     ) : (
                       <p className="muted" style={{ marginTop: 14 }}>
                         That&apos;s everything. Bookmark this page — the <Link href="/help">Help section</Link>{" "}
@@ -214,6 +311,8 @@ function StepView({
       {step.commands?.map((c, i) => (
         <CommandBlock key={i} cmd={c} />
       ))}
+
+      {step.widget === "account" && <AccountLink />}
 
       {step.link && (
         <p>

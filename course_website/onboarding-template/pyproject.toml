@@ -1,0 +1,19 @@
+[project]
+name = "dso576-01-onboarding"
+version = "0.1.0"
+description = "DSO-576 onboarding: setup checks + your work due before the first quiz."
+requires-python = ">=3.11"
+dependencies = [
+    "pandas>=2.2",
+    "numpy>=1.26",
+    "matplotlib>=3.8",
+    "streamlit>=1.36",
+    "sqlalchemy>=2.0",
+    "psycopg[binary]>=3.1",
+    "requests>=2.31",
+    "openpyxl>=3.1",
+]
+
+[tool.uv]
+# uv manages the Python version and a local .venv for you — run everything with
+# `uv run ...` from this folder so the right environment is always used.

@@ -31,6 +31,9 @@ export interface Step {
    *  toward the progress bar, so students don't skip them. Reading/explainer
    *  steps leave this false to avoid checkbox clutter. */
   essential?: boolean;
+  /** Renders an interactive widget inside the step (e.g. the account-link +
+   *  repo-provisioning form). The rest of the step fields still render around it. */
+  widget?: "account";
 }
 
 export interface Stage {
