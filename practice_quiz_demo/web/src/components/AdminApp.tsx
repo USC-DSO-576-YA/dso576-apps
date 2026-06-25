@@ -326,13 +326,73 @@ function Roster({ setMsg }: { setMsg: (s: string) => void }) {
                 <td>{s.name}</td>
                 <td className="small muted">{s.email ?? "—"}</td>
                 <td className="small">{SECTION_NAMES[s.section_id ?? ""] ?? s.section_id ?? "—"}</td>
-                <td><code>{s.code ?? "—"}</code></td>
+                <td><CodeCell student={s} /></td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Per-row access code: revealed/copied on demand. Codes are already exportable
+// via "Download codes.csv", so click-to-reveal is no weaker. Fetches from
+// /api/admin/codes (which returns the student's existing code) when the bulk
+// roster load didn't include it.
+function CodeCell({ student }: { student: Student }) {
+  const [code, setCode] = useState<string | null>(student.code);
+  const [loading, setLoading] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  const reveal = async () => {
+    setLoading(true);
+    setFailed(false);
+    try {
+      const res = await fetch("/api/admin/codes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ student_ids: [student.id] }),
+      });
+      if (!res.ok) throw new Error("request failed");
+      const body = (await res.json()) as { codes?: { student_id: string; code: string }[] };
+      const found = body.codes?.find((c) => c.student_id === student.id);
+      if (!found) throw new Error("no code");
+      setCode(found.code);
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const copy = async () => {
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      /* clipboard blocked — the code is visible to copy manually */
+    }
+  };
+
+  if (!code) {
+    return (
+      <button className="secondary" onClick={reveal} disabled={loading}>
+        {loading ? "Revealing…" : failed ? "Retry" : "Reveal"}
+      </button>
+    );
+  }
+  return (
+    <span className="row" style={{ gap: 8, alignItems: "center" }}>
+      <code>{code}</code>
+      <button className="secondary" onClick={copy}>
+        {copied ? "Copied ✓" : "Copy"}
+      </button>
+    </span>
   );
 }
 
