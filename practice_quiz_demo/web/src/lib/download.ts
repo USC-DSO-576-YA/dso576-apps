@@ -12,10 +12,18 @@ export interface DownloadInput {
   quizNumber: number;
   dateISO: string;
   items: ClientItem[]; // already client-safe; only committed items are rendered
+  // When true, the student's own answer is wrapped in explicit
+  // <YOUR_ANSWER>…</YOUR_ANSWER> markers (admin export / effort-checking). The
+  // student-facing download leaves this false so its bytes are unchanged.
+  markAnswers?: boolean;
 }
 
-/** One committed item as a Markdown block. Exported for the review cache. */
-export function renderRevealItem(item: ClientItem, n: number): string {
+/**
+ * One committed item as a Markdown block. Exported for the review cache. When
+ * `markAnswers` is true the student's answer is wrapped in explicit
+ * <YOUR_ANSWER>…</YOUR_ANSWER> markers for easy programmatic parsing.
+ */
+export function renderRevealItem(item: ClientItem, n: number, markAnswers = false): string {
   const q = item.question;
   const r = item.reveal;
   const lines: string[] = [];
@@ -37,8 +45,14 @@ export function renderRevealItem(item: ClientItem, n: number): string {
     const picked = item.selected_choice
       ? choices.find((c) => c.id === item.selected_choice)
       : undefined;
+    const pickedText = picked ? `(${picked.id}) ${picked.text}` : "(not answered)";
+    const pickedBody = markAnswers
+      ? `<YOUR_ANSWER>${pickedText}</YOUR_ANSWER>`
+      : picked
+        ? pickedText
+        : "_(not answered)_";
     lines.push(
-      `**Your choice:** ${picked ? `(${picked.id}) ${picked.text}` : "_(not answered)_"}` +
+      `**Your choice:** ${pickedBody}` +
         (r?.is_correct == null ? "" : r.is_correct ? " — correct ✅" : " — incorrect ❌")
     );
     if (r?.correct_choice) lines.push(`**Correct answer:** (${r.correct_choice})`);
@@ -49,7 +63,13 @@ export function renderRevealItem(item: ClientItem, n: number): string {
   } else {
     lines.push(`**Your answer:**`);
     lines.push("");
-    lines.push(item.answer_text?.trim() ? item.answer_text : "_(not answered)_");
+    if (markAnswers) {
+      lines.push("<YOUR_ANSWER>");
+      lines.push(item.answer_text?.trim() ? item.answer_text : "(not answered)");
+      lines.push("</YOUR_ANSWER>");
+    } else {
+      lines.push(item.answer_text?.trim() ? item.answer_text : "_(not answered)_");
+    }
     lines.push("");
     if (r?.ai_evaluation?.feedback_markdown) {
       lines.push("");
@@ -103,10 +123,11 @@ export function buildDownloadMarkdown(
   }
 
   committed.forEach((item, i) => {
-    const cached = cache?.get(item.question.id);
+    // The cache holds UNMARKED blocks, so it is only reusable when not marking.
+    const cached = input.markAnswers ? undefined : cache?.get(item.question.id);
     const block = cached
       ? cached.replace(/^### \d+\./, `### ${i + 1}.`) // fix up numbering only
-      : renderRevealItem(item, i + 1);
+      : renderRevealItem(item, i + 1, input.markAnswers ?? false);
     out.push(block);
     out.push("---");
     out.push("");

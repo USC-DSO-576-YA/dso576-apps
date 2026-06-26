@@ -545,6 +545,10 @@ function ProgressPanel() {
     load();
   }, [load]);
 
+  const zipHref = section
+    ? `/api/admin/download?section=${encodeURIComponent(section)}&quiz=${quiz}`
+    : null;
+
   return (
     <div className="card">
       <h2>Per-quiz progress</h2>
@@ -560,7 +564,21 @@ function ProgressPanel() {
           <option value="tue_thu">Tue/Thu</option>
         </select>
         <button className="secondary" onClick={load}>Refresh</button>
+        {zipHref ? (
+          <a className="button secondary" href={zipHref} download>
+            Download all (.zip)
+          </a>
+        ) : (
+          <button className="secondary" disabled title="Pick a specific section to download.">
+            Download all (.zip)
+          </button>
+        )}
       </div>
+      {!section && (
+        <p className="muted small" style={{ marginTop: 8 }}>
+          Pick a specific section to download all students&apos; work as a .zip.
+        </p>
+      )}
       {!loaded ? null : rows.length === 0 ? (
         <p className="muted small" style={{ marginTop: 12 }}>No students for this filter.</p>
       ) : (
@@ -573,6 +591,7 @@ function ProgressPanel() {
               <th>Practiced</th>
               <th>Last activity</th>
               <th>Status</th>
+              <th>Download</th>
             </tr>
           </thead>
           <tbody>
@@ -589,6 +608,19 @@ function ProgressPanel() {
                   <span className={`status-${r.status}`}>
                     {r.status === "done" ? "✅ done" : r.status === "behind" ? "⏳ behind" : "— not started"}
                   </span>
+                </td>
+                <td>
+                  {r.status === "not_started" || !r.section_id ? (
+                    <span className="muted small">—</span>
+                  ) : (
+                    <a
+                      className="button secondary tiny"
+                      href={`/api/admin/download?section=${encodeURIComponent(r.section_id)}&quiz=${quiz}&student=${encodeURIComponent(r.student_id)}`}
+                      download
+                    >
+                      .md
+                    </a>
+                  )}
                 </td>
               </tr>
             ))}
