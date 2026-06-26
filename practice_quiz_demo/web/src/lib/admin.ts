@@ -3,10 +3,10 @@ import { ensurePersonalCode, getModuleById } from "./attempt";
 import { slugForQuiz } from "./quizzes";
 import {
   REAL_SECTIONS,
-  resolveActiveQuiz,
   pacificWallClock,
   type RealSectionId,
 } from "@/data/schedule";
+import { getScheduleRows, resolveActiveQuizFromEntries } from "./schedule-db";
 
 // Admin-side DB helpers (v2): roster with sections, one personal code each, the
 // section switcher (set/advance current quiz), schedule-driven auto-advance, and
@@ -153,9 +153,11 @@ export async function advanceSectionsBySchedule(
   const bySectionId = new Map(sections.map((s) => [s.id, s]));
   const changed: { section: RealSectionId; from: number | null; to: number }[] = [];
 
+  // Read the DB schedule once (falls back to the code SCHEDULE per empty section).
+  const schedule = await getScheduleRows();
   const nowPacific = pacificWallClock(now);
   for (const sectionId of REAL_SECTIONS) {
-    const target = resolveActiveQuiz(sectionId, nowPacific);
+    const target = resolveActiveQuizFromEntries(schedule[sectionId], nowPacific);
     const current = bySectionId.get(sectionId)?.current_quiz_number ?? null;
     if (current === null || current < target) {
       const r = await setSectionQuiz(sectionId, target);

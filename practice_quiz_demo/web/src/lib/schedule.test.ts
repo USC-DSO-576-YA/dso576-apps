@@ -7,6 +7,7 @@ import {
   resolveActiveQuiz,
   pacificWallClock,
 } from "../data/schedule";
+import { resolveActiveQuizFromEntries } from "./schedule-db";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -88,6 +89,53 @@ describe("schedule.ts matches build_syllabi.py SECTIONS", () => {
     for (const sw of SCHEDULE[sectionId as "mon_wed" | "tue_thu"]) {
       const day = sw.at.slice(0, 10); // YYYY-MM-DD
       expect(day).toBe(expected.get(sw.quiz_number));
+    }
+  });
+});
+
+// The DB-backed schedule reuses the same logic over rows; assert it agrees with
+// resolveActiveQuiz when fed the code schedule reshaped into DB rows.
+describe("resolveActiveQuizFromEntries matches resolveActiveQuiz", () => {
+  const asEntries = (section: "mon_wed" | "tue_thu") =>
+    SCHEDULE[section].map((s) => ({ quiz_number: s.quiz_number, advance_at: s.at }));
+
+  it.each([
+    ["mon_wed", "2026-08-01T00:00"] as const,
+    ["mon_wed", "2026-09-14T12:29"] as const,
+    ["mon_wed", "2026-09-14T12:30"] as const,
+    ["mon_wed", "2026-12-31T23:59"] as const,
+    ["tue_thu", "2026-11-03T09:29"] as const,
+    ["tue_thu", "2026-11-03T09:30"] as const,
+  ])("%s at %s", (section, nowPacific) => {
+    expect(resolveActiveQuizFromEntries(asEntries(section), nowPacific)).toBe(
+      resolveActiveQuiz(section, nowPacific)
+    );
+  });
+});
+
+// Drift guard: the migration seed must match the code SCHEDULE constant exactly,
+// so the DB is initialized to the same switch points the app falls back to.
+describe("migration seed matches the code SCHEDULE", () => {
+  const sql = readFileSync(
+    path.join(here, "../../../db/migrations/202606_quiz_schedule.sql"),
+    "utf8"
+  );
+
+  function seedFor(sectionId: string): Map<number, string> {
+    const out = new Map<number, string>();
+    const re = /\('(mon_wed|tue_thu)',\s*(\d+),\s*'([^']+)'\)/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(sql)) !== null) {
+      if (m[1] === sectionId) out.set(Number(m[2]), m[3]);
+    }
+    return out;
+  }
+
+  it.each(["mon_wed", "tue_thu"] as const)("%s seed == schedule.ts", (sectionId) => {
+    const seed = seedFor(sectionId);
+    expect(seed.size).toBe(13);
+    for (const sw of SCHEDULE[sectionId]) {
+      expect(seed.get(sw.quiz_number)).toBe(sw.at);
     }
   });
 });

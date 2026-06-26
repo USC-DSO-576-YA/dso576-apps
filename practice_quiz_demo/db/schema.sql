@@ -205,6 +205,22 @@ from attempt_items ai
   join students  st on st.id = a.student_id;
 
 -- -----------------------------------------------------------------------------
+-- quiz_schedule  (DB-backed, admin-editable quiz advance schedule)
+--   One row per (section, quiz). `advance_at` is the Pacific WALL-CLOCK string
+--   "YYYY-MM-DDTHH:MM" (DST-safe lexicographic compare, like src/data/schedule.ts).
+--   The cron advances each section to the latest quiz whose advance_at has passed.
+--   If a section has no rows, the app falls back to the code SCHEDULE constant.
+--   Seed values live in db/migrations/202606_quiz_schedule.sql.
+-- -----------------------------------------------------------------------------
+create table if not exists quiz_schedule (
+  section_id  text not null references sections(id) on delete cascade,
+  quiz_number int  not null,
+  advance_at  text not null,                       -- Pacific wall-clock "YYYY-MM-DDTHH:MM"
+  updated_at  timestamptz not null default now(),
+  primary key (section_id, quiz_number)
+);
+
+-- -----------------------------------------------------------------------------
 -- Row Level Security: enable everywhere, define NO policies => deny-all.
 -- Service role / direct postgres connections bypass RLS by design.
 -- -----------------------------------------------------------------------------
@@ -216,3 +232,4 @@ alter table questions     enable row level security;
 alter table attempts      enable row level security;
 alter table attempt_items enable row level security;
 alter table eval_cache    enable row level security;
+alter table quiz_schedule enable row level security;
