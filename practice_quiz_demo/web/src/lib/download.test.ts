@@ -87,4 +87,56 @@ describe("buildDownloadMarkdown (v2)", () => {
     const md = buildDownloadMarkdown({ ...meta, items: [mcqItem(true), saItem()] });
     expect(md.toLowerCase()).not.toContain("rubric");
   });
+
+  it("default (no markAnswers) does NOT add YOUR_ANSWER markers", () => {
+    const md = buildDownloadMarkdown({ ...meta, items: [mcqItem(true), saItem()] });
+    expect(md).not.toContain("<YOUR_ANSWER>");
+    expect(md).not.toContain("</YOUR_ANSWER>");
+  });
+
+  it("markAnswers wraps the student's MCQ choice and short answer in markers", () => {
+    const md = buildDownloadMarkdown({
+      ...meta,
+      items: [mcqItem(true), saItem()],
+      markAnswers: true,
+    });
+    // MCQ: picked choice wrapped, verdict preserved.
+    expect(md).toContain("**Your choice:** <YOUR_ANSWER>(a) 1</YOUR_ANSWER> — incorrect ❌");
+    // Short answer: body wrapped on its own lines.
+    expect(md).toContain("<YOUR_ANSWER>\nthey share a reference\n</YOUR_ANSWER>");
+    // The correct/model answers + AI feedback are still present unchanged.
+    expect(md).toContain("Correct answer:** (b)");
+    expect(md).toContain("Model answer:");
+    expect(md).toContain("AI feedback:** nice");
+  });
+
+  it("markAnswers marks unanswered items as (not answered) inside markers", () => {
+    const unansweredSa: ClientItem = {
+      question: {
+        id: "q3",
+        type: "short_answer",
+        prompt: "Explain.",
+        choices: null,
+        order_index: 2,
+        is_homework: true,
+        is_coding: false,
+        inputs_md: null,
+        min_answer_chars: 0,
+      },
+      answer_text: null,
+      selected_choice: null,
+      is_committed: true,
+      reveal: {
+        is_correct: null,
+        correct_choice: null,
+        explanation: null,
+        choice_explanations: null,
+        ideal_answer: null,
+        ai_evaluation: null,
+        eval_status: "none",
+      },
+    };
+    const md = buildDownloadMarkdown({ ...meta, items: [unansweredSa], markAnswers: true });
+    expect(md).toContain("<YOUR_ANSWER>\n(not answered)\n</YOUR_ANSWER>");
+  });
 });
