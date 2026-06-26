@@ -2,19 +2,22 @@ import { NextRequest } from "next/server";
 import { json, errorJson, guard } from "@/lib/http";
 import { readAdmin } from "@/lib/auth";
 import { listSections, setSectionQuiz } from "@/lib/admin";
-import { resolveActiveQuiz, REAL_SECTIONS, type RealSectionId } from "@/data/schedule";
+import { REAL_SECTIONS, type RealSectionId } from "@/data/schedule";
+import { getScheduleRows, resolveActiveQuizFromEntries } from "@/lib/schedule-db";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // GET /api/admin/sections — admin only. Each section + its current quiz, plus the
-// quiz the SCHEDULE says it should be on now (so the UI can flag divergence).
+// quiz the DB schedule says it should be on now (so the UI can flag divergence).
+// Reads the same quiz_schedule rows the Schedule tab edits, so they stay in sync.
 export async function GET(req: NextRequest) {
   return guard(async () => {
     if (!readAdmin(req)) return errorJson("unauthorized", 401);
     const sections = await listSections();
+    const rows = await getScheduleRows();
     const scheduled = Object.fromEntries(
-      REAL_SECTIONS.map((s) => [s, resolveActiveQuiz(s)])
+      REAL_SECTIONS.map((s) => [s, resolveActiveQuizFromEntries(rows[s])])
     ) as Record<RealSectionId, number>;
     return json({ ok: true, sections, scheduled });
   });
