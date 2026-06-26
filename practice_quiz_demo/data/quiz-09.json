@@ -1,71 +1,20 @@
 {
-  "_draft": true,
-  "label": "Quiz 9 \u2014 Agentic Tool Use & Schemas",
+  "label": "Quiz 9 — Agentic Tool Use & Schemas",
   "quiz_number": 9,
-  "description": "DRAFT placeholder for Unit \"Validate\". Targets agentic tool use & schemas skills in Python and AI orchestration. Mixes predict-the-output and debugging multiple-choice questions with short-answer coding and agentic-reasoning prompts.",
+  "description": "Giving an agent tools it can use reliably: designing tool/function schemas, structured inputs and outputs, and the Python that backs a tool call. Mixes predict-the-output and find-the-bug multiple-choice on core Python with short-answer coding and an agentic AI-orchestration reasoning prompt.",
   "sources": {
     "mcqs": "mcqs-quiz-09.json"
   },
   "blueprint": [
-    {
-      "slot": 1,
-      "type": "mcq",
-      "topic_group": "mcq-predict-output",
-      "difficulty": 2
-    },
-    {
-      "slot": 2,
-      "type": "mcq",
-      "topic_group": "mcq-predict-output",
-      "difficulty": 3
-    },
-    {
-      "slot": 3,
-      "type": "mcq",
-      "topic_group": "mcq-predict-output",
-      "difficulty": 2
-    },
-    {
-      "slot": 4,
-      "type": "mcq",
-      "topic_group": "mcq-predict-output",
-      "difficulty": 3
-    },
-    {
-      "slot": 5,
-      "type": "mcq",
-      "topic_group": "mcq-debug",
-      "difficulty": 2
-    },
-    {
-      "slot": 6,
-      "type": "mcq",
-      "topic_group": "mcq-debug",
-      "difficulty": 3
-    },
-    {
-      "slot": 7,
-      "type": "mcq",
-      "topic_group": "mcq-debug",
-      "difficulty": 2
-    },
-    {
-      "slot": 8,
-      "type": "mcq",
-      "topic_group": "mcq-debug",
-      "difficulty": 3
-    },
-    {
-      "slot": 9,
-      "type": "short_answer",
-      "topic_group": "python-coding",
-      "difficulty": 2
-    },
-    {
-      "slot": 10,
-      "type": "short_answer",
-      "topic_group": "agentic",
-      "difficulty": 4
-    }
+    { "slot": 1,  "type": "mcq",          "topic_group": "mcq-predict-output", "difficulty": 2 },
+    { "slot": 2,  "type": "mcq",          "topic_group": "mcq-predict-output", "difficulty": 3 },
+    { "slot": 3,  "type": "mcq",          "topic_group": "mcq-predict-output", "difficulty": 2 },
+    { "slot": 4,  "type": "mcq",          "topic_group": "mcq-predict-output", "difficulty": 3 },
+    { "slot": 5,  "type": "mcq",          "topic_group": "mcq-debug",          "difficulty": 2 },
+    { "slot": 6,  "type": "mcq",          "topic_group": "mcq-debug",          "difficulty": 3 },
+    { "slot": 7,  "type": "mcq",          "topic_group": "mcq-debug",          "difficulty": 2 },
+    { "slot": 8,  "type": "mcq",          "topic_group": "mcq-debug",          "difficulty": 3 },
+    { "slot": 9,  "type": "short_answer", "topic_group": "python-coding",      "difficulty": 2 },
+    { "slot": 10, "type": "short_answer", "topic_group": "agentic",            "difficulty": 4 }
   ]
 }
