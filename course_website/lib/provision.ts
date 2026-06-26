@@ -5,9 +5,11 @@
 import {
   githubConfigured,
   repoOwner,
+  uscId,
   studentRepoName,
   createFromTemplate,
   inviteCollaborator,
+  inviteToOrg,
   repoExists,
   htmlUrl,
   cloneUrl,
@@ -38,7 +40,7 @@ export async function provisionOnboardingRepo(student: StudentRow): Promise<Prov
   if (!student.github_username) return { status: "error", repo_url: null, repo_full_name: null, error: "no_github" };
 
   const owner = repoOwner();
-  const repo = studentRepoName(student.github_username);
+  const repo = studentRepoName(uscId(student.email));
   const coords = { owner, repo };
   const repo_full_name = `${owner}/${repo}`;
   const repo_url = htmlUrl(coords);
@@ -61,7 +63,16 @@ export async function provisionOnboardingRepo(student: StudentRow): Promise<Prov
     if (!(await repoExists(coords))) {
       await createFromTemplate(coords, `DSO-576 onboarding repo for ${student.name}`);
     }
+    // Repo access (required): add the student as a push collaborator on their repo.
     await inviteCollaborator(coords, student.github_username);
+    // Org membership (best-effort): make them part of USC-DSO-576-Shi. A token
+    // missing "Members: write" shouldn't block repo access they already have, so
+    // we log and continue rather than failing the whole provision.
+    try {
+      await inviteToOrg(owner, student.github_username);
+    } catch (orgErr) {
+      console.warn(`[provision] org invite for ${student.email}:`, orgErr instanceof Error ? orgErr.message : orgErr);
+    }
     await upsertRepo({ ...base, status: "invited", error: null });
     return { status: "invited", repo_url, repo_full_name };
   } catch (e) {
@@ -73,8 +84,8 @@ export async function provisionOnboardingRepo(student: StudentRow): Promise<Prov
 }
 
 /** Convenience for the clone command shown to a student, even pre-provision. */
-export function expectedClone(githubUsername: string): { repo: string; clone: string; folder: string } {
+export function expectedClone(email: string): { repo: string; clone: string; folder: string } {
   const owner = repoOwner();
-  const repo = studentRepoName(githubUsername);
+  const repo = studentRepoName(uscId(email));
   return { repo: `${owner}/${repo}`, clone: cloneUrl({ owner, repo }), folder: repo };
 }

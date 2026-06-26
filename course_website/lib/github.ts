@@ -1,14 +1,16 @@
 // Thin GitHub REST wrapper for provisioning per-student private repos.
 // Uses fetch (no Octokit dependency). All calls authenticate with
-// GITHUB_PROVISION_TOKEN — a PAT (classic `repo` scope, or fine-grained with
-// Administration + Contents read/write) owned by an account that can create
-// repos under GITHUB_REPO_OWNER and add collaborators.
+// GITHUB_PROVISION_TOKEN — a PAT owned by an account that can create repos
+// under GITHUB_REPO_OWNER (the USC-DSO-576-Shi org), add collaborators, and
+// invite org members. Fine-grained PAT scoped to the org needs Administration
+// + Contents read/write on All repositories AND Organization "Members:
+// read/write"; a classic PAT needs `repo` + `admin:org`.
 
 const API = "https://api.github.com";
 
 export interface RepoCoords {
-  owner: string; // e.g. pengshi-usc
-  repo: string; // e.g. dso576-01-onboarding-alice
+  owner: string; // e.g. USC-DSO-576-Shi
+  repo: string; // e.g. 01-onboarding-jtrojan
 }
 
 /** True when a provisioning token is configured (repo creation is possible). */
@@ -16,22 +18,36 @@ export function githubConfigured(): boolean {
   return Boolean(process.env.GITHUB_PROVISION_TOKEN);
 }
 
-/** Account/org that owns the student repos. */
+/** Org that owns the student repos. */
 export function repoOwner(): string {
-  return process.env.GITHUB_REPO_OWNER?.trim() || "pengshi-usc";
+  return process.env.GITHUB_REPO_OWNER?.trim() || "USC-DSO-576-Shi";
 }
 
 /** "owner/name" of the template repo students get a private copy of. */
 export function templateRepo(): { owner: string; repo: string } {
-  const full = process.env.GITHUB_TEMPLATE_REPO?.trim() || "pengshi-usc/dso576-01-onboarding";
+  const full = process.env.GITHUB_TEMPLATE_REPO?.trim() || "USC-DSO-576-Shi/01-onboarding-template";
   const [owner, repo] = full.split("/");
   return { owner, repo };
 }
 
-/** Per-student repo name: <prefix>-<github username>. */
-export function studentRepoName(githubUsername: string): string {
-  const prefix = process.env.GITHUB_REPO_PREFIX?.trim() || "dso576-01-onboarding";
-  return `${prefix}-${githubUsername.toLowerCase()}`;
+/**
+ * Student id = the USC email local-part (before the @), lowercased and made
+ * repo-name-safe (any run of non [a-z0-9] becomes a single hyphen). So
+ * "John.Doe@usc.edu" -> "john-doe". This is the stable per-student key used in
+ * repo names — independent of their GitHub username.
+ */
+export function uscId(email: string): string {
+  const local = email.split("@")[0] ?? "";
+  return local
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+/** Per-student repo name: <prefix>-<usc id>, e.g. 01-onboarding-jdoe. */
+export function studentRepoName(studentId: string): string {
+  const prefix = process.env.GITHUB_REPO_PREFIX?.trim() || "01-onboarding";
+  return `${prefix}-${studentId}`;
 }
 
 export function htmlUrl({ owner, repo }: RepoCoords): string {
@@ -91,4 +107,24 @@ export async function inviteCollaborator(c: RepoCoords, username: string): Promi
   // 201 = invitation created, 204 = already a collaborator. Both fine.
   if (res.status === 201 || res.status === 204) return;
   throw new Error(`inviteCollaborator ${res.status}: ${await res.text()}`);
+}
+
+/**
+ * PUT /orgs/{org}/memberships/{username} — invite the student to join the org
+ * as a member (so they're "part of the organization"). Requires the token's
+ * Organization "Members: write" permission (or classic `admin:org`).
+ *   200 = membership active/updated, 201 sometimes returned, 404/422 surface.
+ * Returns the membership state ("active" once they accept, "pending" until then).
+ */
+export async function inviteToOrg(org: string, username: string): Promise<"active" | "pending"> {
+  const res = await fetch(`${API}/orgs/${org}/memberships/${username}`, {
+    method: "PUT",
+    headers: headers(),
+    body: JSON.stringify({ role: "member" }),
+  });
+  if (res.status === 200 || res.status === 201) {
+    const body = (await res.json().catch(() => ({}))) as { state?: string };
+    return body.state === "active" ? "active" : "pending";
+  }
+  throw new Error(`inviteToOrg ${res.status}: ${await res.text()}`);
 }

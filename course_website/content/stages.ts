@@ -394,12 +394,12 @@ export function getStages(os: OS): Stage[] {
           id: "account",
           title: "Link your GitHub account and get your project",
           body:
-            "Connect your GitHub account to your name so the course can set up your private work repo. You can change these details here anytime. Then download the project and install the course packages.",
+            "Connect your GitHub account so the course can create your private repo and add you to the class organization (USC-DSO-576-Shi). GitHub then emails you two invitations — one to join the org, one for your repo: accept both. Finally, clone your repo into a dso576 folder and install the course packages.",
           widget: "account",
           whatYouSee:
-            "uv sync lists installed packages and ends with no error (first run takes a few minutes). Check this off only after uv sync finishes.",
+            "After you accept both invites, your repo opens at github.com (no 404). Then uv sync lists installed packages and ends with no error (first run takes a few minutes). Check this off only after uv sync finishes.",
           explain:
-            "Your private repo holds your graded quiz work; uv sync installs every package the course needs, so everyone's setup is identical.",
+            "Your private repo lives in the class GitHub org and holds your graded quiz work; the dso576 folder is where every week's repo will live. uv sync installs every package the course needs, so everyone's setup is identical.",
         },
         {
           id: "signin-ai",

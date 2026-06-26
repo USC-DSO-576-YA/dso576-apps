@@ -133,11 +133,12 @@ export function AccountLink() {
 
   const sectionLabel = SECTIONS.find((s) => s.id === section)?.label ?? "";
 
-  // Clone command: their private repo once provisioned, else the shared public repo.
+  // Clone command: their private repo once provisioned, else the shared public
+  // repo. Always into a `dso576/` folder — the home for every week's repo.
   const myClone =
     repo?.status === "invited" && repo.repo_full_name
-      ? `git clone https://github.com/${repo.repo_full_name}.git\ncd ${repo.repo_full_name.split("/")[1]}\nuv sync`
-      : `git clone ${REPO_CLONE}\ncd ${REPO_FOLDER}\nuv sync`;
+      ? `mkdir -p dso576 && cd dso576\ngit clone https://github.com/${repo.repo_full_name}.git\ncd ${repo.repo_full_name.split("/")[1]}\nuv sync`
+      : `mkdir -p dso576 && cd dso576\ngit clone ${REPO_CLONE}\ncd ${REPO_FOLDER}\nuv sync`;
 
   return (
     <div className="account">
@@ -206,13 +207,26 @@ export function AccountLink() {
               repo before class. For now you can use the shared starter project below.
             </div>
           ) : repo?.status === "invited" ? (
-            <p className="result">
-              <span>Your repo:</span>{" "}
-              <a href={repo.repo_url ?? "#"} target="_blank" rel="noopener noreferrer">
-                {repo.repo_full_name}
-              </a>{" "}
-              — accept the email invite from GitHub (push access), then clone it below.
-            </p>
+            <div className="result">
+              <p>
+                <span>Your repo:</span>{" "}
+                <a href={repo.repo_url ?? "#"} target="_blank" rel="noopener noreferrer">
+                  {repo.repo_full_name}
+                </a>
+              </p>
+              <p className="result-accept">
+                <b>Accept your two invitations first.</b> GitHub sent them to your USC email and to your{" "}
+                <a href="https://github.com/notifications" target="_blank" rel="noopener noreferrer">
+                  notifications
+                </a>
+                : one to <b>join the USC-DSO-576-Shi organization</b>, and one for <b>this repo</b>. Click{" "}
+                <b>Accept</b> on both — the repo link 404s until you do. You can also accept the org invite at{" "}
+                <a href="https://github.com/orgs/USC-DSO-576-Shi/invitation" target="_blank" rel="noopener noreferrer">
+                  github.com/orgs/USC-DSO-576-Shi/invitation
+                </a>
+                . Then clone it into your <code>dso576</code> folder below.
+              </p>
+            </div>
           ) : githubEnabled ? (
             <button className="btn btn-primary" type="button" onClick={onProvision} disabled={status === "provisioning"}>
               {status === "provisioning" ? "Creating your repo…" : "Provision my private repo"}
@@ -232,8 +246,8 @@ export function AccountLink() {
       {saved && (
         <div className="account-clone">
           <p className="lead2">
-            Download your project and install every Python package the course uses (all from one place, so everyone&apos;s
-            setup is identical):
+            Make a <code>dso576</code> folder — your home for every week&apos;s repo — clone your project into it, and
+            install every Python package the course uses (all from one place, so everyone&apos;s setup is identical):
           </p>
           <CommandBlock cmd={{ code: myClone }} />
         </div>
