@@ -2,8 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import JSZip from "jszip";
 import { errorJson, guard } from "@/lib/http";
 import { readAdmin } from "@/lib/auth";
-import { buildSectionExport, buildStudentExport } from "@/lib/adminExport";
-import { slugForQuiz } from "@/lib/quizzes";
+import { buildSectionExport, buildStudentExport, quizFileToken } from "@/lib/adminExport";
 import { REAL_SECTIONS } from "@/data/schedule";
 
 export const runtime = "nodejs";
@@ -54,7 +53,7 @@ export async function GET(req: NextRequest) {
       for (const e of exports) zip.file(e.filename, e.markdown);
     }
     const buf = await zip.generateAsync({ type: "nodebuffer" });
-    const zipName = `${slugForQuiz(quiz)}-${section}-progress.zip`;
+    const zipName = `${quizFileToken(quiz)}-${section}-progress.zip`;
 
     return new NextResponse(new Uint8Array(buf), {
       status: 200,

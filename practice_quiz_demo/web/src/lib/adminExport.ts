@@ -1,12 +1,20 @@
 import { getServiceClient } from "./supabase";
 import { getModuleById, getAttemptState, type AttemptRow, type ModuleRow } from "./attempt";
 import { buildDownloadMarkdown, slugifyName } from "./download";
-import { slugForQuiz } from "./quizzes";
 
 // Admin export (v2): render each student's COMMITTED quiz work as the same
 // Markdown they can download themselves, PLUS explicit <YOUR_ANSWER> markers
 // (markAnswers:true) for effort-checking and programmatic parsing. Used by the
 // admin download route for one student (.md) or a whole section (.zip).
+
+/**
+ * Filename token for downloads: `quiz01`, `quiz13`, … (zero-padded, NO hyphen).
+ * Distinct from the module slug (`quiz-01`) on purpose — this is the requested
+ * `quiz<NN>-<usc_email_prefix>.md` nomenclature.
+ */
+export function quizFileToken(quizNumber: number): string {
+  return `quiz${String(quizNumber).padStart(2, "0")}`;
+}
 
 export interface StudentExport {
   studentId: string;
@@ -111,7 +119,7 @@ export async function buildSectionExport(
     });
 
     const prefix = emailPrefixFor(s.name, s.email);
-    const base = `${slugForQuiz(mod.quiz_number)}-${prefix}`;
+    const base = `${quizFileToken(mod.quiz_number)}-${prefix}`;
     const seen = usedNames.get(base) ?? 0;
     usedNames.set(base, seen + 1);
     const filename = seen === 0 ? `${base}.md` : `${base}-${seen + 1}.md`;
@@ -180,7 +188,7 @@ export async function buildStudentExport(
     studentId: s.id,
     name: s.name,
     emailPrefix: prefix,
-    filename: `${slugForQuiz(mod.quiz_number)}-${prefix}.md`,
+    filename: `${quizFileToken(mod.quiz_number)}-${prefix}.md`,
     markdown,
   };
 }
