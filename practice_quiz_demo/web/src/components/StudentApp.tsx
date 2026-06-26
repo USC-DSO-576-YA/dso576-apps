@@ -7,6 +7,7 @@ import InputsBox from "./InputsBox";
 import { generateMorePrompt, GENERATE_MORE_STEPS } from "@/data/generate-more-prompt";
 import { buildDownloadMarkdown, renderRevealItem, slugifyName } from "@/lib/download";
 import { fetchRetry } from "@/lib/clientFetch";
+import { quizHeading } from "@/lib/quizzes";
 
 // ---- Types mirroring /api/attempt (client-safe) ---------------------------
 interface Choice {
@@ -426,7 +427,7 @@ function QuizRunner({
     <div className="card">
       <div className="spread">
         <h1 style={{ fontSize: "1.3rem" }}>
-          Quiz {state.module.quiz_number} — {state.module.label}
+          {quizHeading(state.module.quiz_number, state.module.label)}
         </h1>
         <span className="muted small">
           {state.section_id ? `${SECTION_LABEL[state.section_id] ?? state.section_id} section` : ""}
@@ -829,7 +830,13 @@ function Reveal({
 
       <div style={{ marginTop: 12 }}>
         {r.eval_status === "pending" && (
-          <span className="verdict-chip pending">Checking your answer…</span>
+          <div className="checking-wrap">
+            <span className="verdict-chip pending">
+              <span className="spinner" aria-hidden="true" />
+              Checking your answer…
+            </span>
+            <span className="small muted">AI feedback usually takes about 10 seconds.</span>
+          </div>
         )}
         {r.eval_status === "failed" && (
           <span className="verdict-chip failed">
