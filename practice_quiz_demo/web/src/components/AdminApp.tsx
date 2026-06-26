@@ -1,6 +1,12 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { REAL_SECTIONS, pacificWallClock, type RealSectionId } from "@/data/schedule";
+
+interface ScheduleEntry {
+  quiz_number: number;
+  advance_at: string; // Pacific wall-clock "YYYY-MM-DDTHH:MM"
+}
 
 interface Student {
   id: string;
@@ -101,6 +107,7 @@ function AdminDashboard() {
         {msg && <p className="good small">{msg}</p>}
       </div>
       <SectionSwitcher setMsg={setMsg} />
+      <ScheduleEditor setMsg={setMsg} />
       <Roster setMsg={setMsg} />
       <ProgressPanel />
       <DebugCodes />
@@ -194,6 +201,127 @@ function SectionSwitcher({ setMsg }: { setMsg: (s: string) => void }) {
             })}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Active quiz for a section per its schedule entries: highest quiz whose
+// advance_at (Pacific wall-clock) has passed; floors at 1. Mirrors
+// resolveActiveQuiz / resolveActiveQuizFromEntries on the server.
+function activeQuizFor(entries: ScheduleEntry[], nowPacific: string): number {
+  let active = 1;
+  for (const e of [...entries].sort((a, b) => a.quiz_number - b.quiz_number)) {
+    if (e.advance_at <= nowPacific) active = e.quiz_number;
+  }
+  return active;
+}
+
+function ScheduleEditor({ setMsg }: { setMsg: (s: string) => void }) {
+  const [schedule, setSchedule] = useState<Record<RealSectionId, ScheduleEntry[]> | null>(null);
+  const [saving, setSaving] = useState<RealSectionId | null>(null);
+  const nowPacific = pacificWallClock();
+
+  const load = useCallback(async () => {
+    const res = await fetch("/api/admin/schedule", { cache: "no-store" });
+    if (res.ok) {
+      const body = (await res.json()) as { schedule: Record<RealSectionId, ScheduleEntry[]> };
+      setSchedule(body.schedule);
+    }
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const editEntry = (section: RealSectionId, quizNumber: number, advanceAt: string) => {
+    setSchedule((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        [section]: prev[section].map((e) =>
+          e.quiz_number === quizNumber ? { ...e, advance_at: advanceAt } : e
+        ),
+      };
+    });
+  };
+
+  const save = async (section: RealSectionId) => {
+    if (!schedule) return;
+    setSaving(section);
+    const res = await fetch("/api/admin/schedule", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ section_id: section, entries: schedule[section] }),
+    });
+    setSaving(null);
+    if (res.ok) {
+      const body = (await res.json()) as { schedule: Record<RealSectionId, ScheduleEntry[]> };
+      setSchedule(body.schedule);
+      setMsg(`${SECTION_NAMES[section] ?? section} schedule saved.`);
+    } else {
+      setMsg("Could not save the schedule (check the dates).");
+    }
+  };
+
+  return (
+    <div className="card">
+      <h2>Advance schedule</h2>
+      <p className="muted small">
+        The cron auto-advances each section to the latest quiz whose date has passed
+        (Pacific time); leave gaps for breaks. Times are Pacific wall-clock and are
+        DST-safe. Edits take effect on the next cron run (or use the Section switcher
+        above to flip immediately).
+      </p>
+      {!schedule ? (
+        <p className="muted small" style={{ marginTop: 12 }}>Loading schedule…</p>
+      ) : (
+        REAL_SECTIONS.map((section) => {
+          const entries = schedule[section] ?? [];
+          const active = activeQuizFor(entries, nowPacific);
+          return (
+            <div key={section} style={{ marginTop: 16 }}>
+              <div className="row" style={{ justifyContent: "space-between" }}>
+                <h3 style={{ margin: 0 }}>{SECTION_NAMES[section] ?? section}</h3>
+                <span className="muted small">Active now: Quiz {active}</span>
+              </div>
+              <table style={{ marginTop: 8 }}>
+                <thead>
+                  <tr>
+                    <th>Quiz</th>
+                    <th>Advances at (Pacific)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...entries]
+                    .sort((a, b) => a.quiz_number - b.quiz_number)
+                    .map((e) => (
+                      <tr key={e.quiz_number}>
+                        <td>
+                          Quiz {e.quiz_number}
+                          {e.quiz_number === active ? " ✓" : ""}
+                        </td>
+                        <td>
+                          <input
+                            type="datetime-local"
+                            value={e.advance_at}
+                            onChange={(ev) =>
+                              editEntry(section, e.quiz_number, ev.target.value)
+                            }
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+              <div className="row" style={{ marginTop: 8 }}>
+                <button onClick={() => save(section)} disabled={saving === section}>
+                  {saving === section ? "Saving…" : `Save ${SECTION_NAMES[section] ?? section} schedule`}
+                </button>
+              </div>
+            </div>
+          );
+        })
+      )}
     </div>
   );
 }
