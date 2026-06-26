@@ -5,11 +5,23 @@
 
 export type SaveStatus = "idle" | "saving" | "saved" | "error";
 
+// Why a save failed, so the message is accurate rather than always blaming the
+// student's connection (a server 500 is not the student's fault).
+export type SaveErrorKind = "network" | "server" | "closed";
+
+const ERROR_TEXT: Record<SaveErrorKind, string> = {
+  network: "Couldn't save — check your connection.",
+  server: "Couldn't save — something went wrong on our end.",
+  closed: "This question just closed.",
+};
+
 export default function SaveIndicator({
   status,
+  errorKind = "network",
   onRetry,
 }: {
   status: SaveStatus;
+  errorKind?: SaveErrorKind;
   onRetry?: () => void;
 }) {
   return (
@@ -18,8 +30,9 @@ export default function SaveIndicator({
       {status === "saved" && <span className="good">Saved ✓</span>}
       {status === "error" && (
         <span className="retry-toast">
-          <span className="error">Couldn&apos;t save.</span>
-          {onRetry && (
+          <span className="error">{ERROR_TEXT[errorKind]}</span>
+          {/* A closed question can't be retried; everything else can. */}
+          {onRetry && errorKind !== "closed" && (
             <button type="button" className="copy-btn" onClick={onRetry}>
               Retry
             </button>
