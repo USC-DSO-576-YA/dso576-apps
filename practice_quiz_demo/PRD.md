@@ -1,7 +1,7 @@
 # PRD — DSO 576 Practice Quiz App
 
 > This PRD is written to be implemented **cold**, with no access to the author. Where the course
-> vision doc ([`../course_vision.md`](../course_vision.md)) is marked `[TBD]` (including its own
+> vision doc ([`../course_vision_updated.md`](../course_vision_updated.md)) is marked `[TBD]` (including its own
 > "Practice App" section), **this PRD is the source of truth** and supersedes it.
 
 ## 1. Purpose & context
