@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -49,14 +49,31 @@ describe("resolveActiveQuiz", () => {
 });
 
 // Drift guard: the switch dates in schedule.ts must match the "Quiz N" rows in
-// tools/build_syllabi.py SECTIONS (the source of truth for the syllabus).
-describe("schedule.ts matches build_syllabi.py SECTIONS", () => {
-  const py = readFileSync(
-    path.join(here, "../../../../tools/build_syllabi.py"),
-    "utf8"
-  );
+// build_syllabi.py SECTIONS (the syllabus's source of truth for the schedule).
+//
+// build_syllabi.py lives in the SEPARATE course-content repo (dso576-course-contents),
+// so this guard is cross-repo. It runs only when that file is reachable, and
+// SKIPS cleanly otherwise (e.g. on Vercel/CI, where only this repo is checked
+// out). Resolution order:
+//   1. $SYLLABUS_BUILD_PY (explicit path)
+//   2. a sibling checkout: ../dso576-course-contents/syllabus/tools/build_syllabi.py
+//   3. legacy in-repo path (old monorepo layout)
+function findSyllabusBuildPy(): string | null {
+  const repoRoot = path.join(here, "../../../..");
+  const candidates = [
+    process.env.SYLLABUS_BUILD_PY,
+    // sibling checkout of the course-content repo (GitHub name or a shorter local clone name)
+    path.join(repoRoot, "../dso576-course-contents/syllabus/tools/build_syllabi.py"),
+    path.join(repoRoot, "../course_contents/syllabus/tools/build_syllabi.py"),
+    // legacy in-repo path (old monorepo layout)
+    path.join(repoRoot, "tools/build_syllabi.py"),
+  ].filter((p): p is string => Boolean(p));
+  return candidates.find((p) => existsSync(p)) ?? null;
+}
+const SYLLABUS_BUILD_PY = findSyllabusBuildPy();
 
-  function quizDates(sectionCode: string): Map<number, string> {
+describe.skipIf(!SYLLABUS_BUILD_PY)("schedule.ts matches build_syllabi.py SECTIONS", () => {
+  function quizDates(py: string, sectionCode: string): Map<number, string> {
     const start = py.indexOf(`"${sectionCode}"`);
     expect(start).toBeGreaterThan(-1);
     // Slice to the next top-level section key (or end) so rows don't bleed over.
@@ -84,7 +101,8 @@ describe("schedule.ts matches build_syllabi.py SECTIONS", () => {
     ["mon_wed", "16314"] as const,
     ["tue_thu", "16313"] as const,
   ])("%s switch dates align", (sectionId, code) => {
-    const expected = quizDates(code);
+    const py = readFileSync(SYLLABUS_BUILD_PY!, "utf8");
+    const expected = quizDates(py, code);
     expect(expected.size).toBe(13);
     for (const sw of SCHEDULE[sectionId as "mon_wed" | "tue_thu"]) {
       const day = sw.at.slice(0, 10); // YYYY-MM-DD
