@@ -29,7 +29,7 @@ today, `quiz-NN` later).
 ## 1. Create the template repo (once)
 
 ```bash
-cd course_website
+cd apps/course_website
 GITHUB_REPO_OWNER=pengshi-usc ./scripts/create-template-repo.sh
 ```
 

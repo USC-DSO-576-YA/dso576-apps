@@ -3,7 +3,7 @@
 Status: **DRAFT for review** (4 review agents → revise → instructor approval → execute).
 Date drafted: 2026-06-24.
 
-This plan upgrades `practice_quiz_demo/web` and lightly touches the two sibling apps
+This plan upgrades `apps/practice_quiz_demo/web` and lightly touches the two sibling apps
 (`in_class_work_app`, `course_website`) so all three are USC-branded and cross-linked.
 
 ---
@@ -34,7 +34,7 @@ Canonical app URLs (for cross-links):
 you're on. Practice app gets a full re-theme; the other two are already USC-colored and only need
 nav links added.
 
-**Canonical color tokens** (copied from `in_class_work_app/web/src/app/globals.css`):
+**Canonical color tokens** (copied from `apps/in_class_work_app/web/src/app/globals.css`):
 ```
 --cardinal:#990000  --cardinal-dark:#6f0000  --gold:#ffcc00  --gold-soft:#fff4cc
 --bg:#f5f5f6  --panel:#ffffff  --panel-2:#f0f1f3  --text:#1a1a1a  --muted:#5b6470
@@ -56,7 +56,7 @@ nav links added.
   has `.site-header`, add the two external links there).
 
 **Practice app re-theme:** Replace the dark-slate `:root` variables in
-`practice_quiz_demo/web/src/app/globals.css` with the USC light tokens above; adjust component CSS
+`apps/practice_quiz_demo/web/src/app/globals.css` with the USC light tokens above; adjust component CSS
 (cards, buttons, MCQ choices, progress bar, code blocks) to the light palette. Keep Prism code
 theme dark (code blocks stay `--code-bg`). Mount `<CourseNav current="practice"/>` in
 `layout.tsx` so it appears on every page (student + admin).
@@ -71,7 +71,7 @@ theme dark (code blocks stay `--code-bg`). Mount `<CourseNav current="practice"/
 
 ## 2. Data model / schema migration
 
-Migration file: `practice_quiz_demo/db/migrations/2026xx_practice_v2.sql` (additive where possible;
+Migration file: `apps/practice_quiz_demo/db/migrations/2026xx_practice_v2.sql` (additive where possible;
 `db/schema.sql` updated to the new canonical schema; `db/README.md` updated).
 
 **`modules`** (one row per quiz): add
@@ -123,7 +123,7 @@ add description). Existing students get `section` assigned (admin) and a single 
 
 ## 3. Sections, 13 quizzes & schedule (req #2) + instructor control
 
-**Schedule config (the "schedule I can alter"):** `practice_quiz_demo/web/src/data/schedule.ts`
+**Schedule config (the "schedule I can alter"):** `apps/practice_quiz_demo/web/src/data/schedule.ts`
 (version-controlled, heavily commented). Per section, a list of switch points:
 ```
 mon_wed: [ {activeQuiz:1, from:'2026-08-24T00:00'}, {activeQuiz:2, from:'2026-08-31T12:30'},

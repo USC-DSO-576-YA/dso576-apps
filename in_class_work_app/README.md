@@ -15,10 +15,10 @@ anti-copy protections; deployed to Vercel.
 
 - **Students:** <https://dso576-in-class-work.vercel.app/>
 - **Instructor:** <https://dso576-in-class-work.vercel.app/admin> (log in with `ADMIN_PASSWORD`)
-- Vercel project: `peng-shi-s-projects/dso576-in-class-work` (Root Directory `in_class_work_app/web`;
+- Vercel project: `peng-shi-s-projects/dso576-in-class-work` (Root Directory `apps/in_class_work_app/web`;
   the 4 env vars are set in the project). The Supabase `icw_*` tables are created and the 3
   starter questions are already imported.
-- Re-deploy after changes: `cd in_class_work_app/web && vercel deploy --prod`, or connect the
+- Re-deploy after changes: `cd apps/in_class_work_app/web && vercel deploy --prod`, or connect the
   GitHub repo to the Vercel project for automatic deploys on push.
 
 ## Question types
@@ -51,7 +51,7 @@ Questions are stored in the DB and managed in the **admin UI** (no redeploy to a
   (computed on every read — no cron). Pure, unit-tested logic in `web/src/lib/live.ts`.
 
 ```
-in_class_work_app/
+apps/in_class_work_app/
 ├── .env.example          # the 4 APP vars (same Supabase project as the quiz app)
 ├── db/schema.sql         # icw_questions, icw_sessions, icw_submissions (additive; RLS deny-all)
 └── web/                  # the Next.js app
@@ -106,7 +106,7 @@ scratch with **+ New question**.)
 
 ## Deploy to Vercel
 
-1. New Vercel project; **Root Directory = `in_class_work_app/web`** (framework auto-detected).
+1. New Vercel project; **Root Directory = `apps/in_class_work_app/web`** (framework auto-detected).
 2. Add the 4 env vars above in **Settings → Environment Variables**.
 3. Deploy. Student URL: `https://<app>.vercel.app/` · Instructor: `…/admin`.
 4. Run `db/schema.sql` in Supabase if you haven't (step 1 above).

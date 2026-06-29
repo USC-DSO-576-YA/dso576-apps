@@ -1,6 +1,6 @@
 # DSO-576 Setup & IT Help Website — Interface & Build Plan
 
-> **Status:** ✅ BUILT & DEPLOYED (v4). Live at **https://dso576-setup.vercel.app** (public, no login). Built with Next.js. **§1b is the authoritative UX spec (v4: walk-through default with click-to-expand chapters + an expert "all commands" switch). §5–§8 describe the superseded v1 layout.** v2 = four-agent review; v2.1 = instructor decisions (§15); v3 = first declutter pass. Source in `course_website/`.
+> **Status:** ✅ BUILT & DEPLOYED (v4). Live at **https://dso576-setup.vercel.app** (public, no login). Built with Next.js. **§1b is the authoritative UX spec (v4: walk-through default with click-to-expand chapters + an expert "all commands" switch). §5–§8 describe the superseded v1 layout.** v2 = four-agent review; v2.1 = instructor decisions (§15); v3 = first declutter pass. Source in `apps/course_website/`.
 > **Deliverable:** A public, interactive, zero-prerequisite website that walks a student with *no computer experience* through every install in the syllabus, helps them create a GitHub account and join GitHub Education, and serves as the course's one-stop IT-help hub. Deployed to the public Internet via Vercel so students who **cannot yet access Brightspace** can use it from a single shared link.
 
 ---
@@ -59,14 +59,14 @@ Content data carries `beginnerOnly?: boolean` on both `Stage` and `Step` so the 
 
 | Choice | Decision | Why |
 |---|---|---|
-| Framework | **Next.js 15 + TypeScript, App Router** | Matches the existing `practice_quiz_demo/web` app — same conventions, Vercel-native, fast static pages. |
+| Framework | **Next.js 15 + TypeScript, App Router** | Matches the existing `apps/practice_quiz_demo/web` app — same conventions, Vercel-native, fast static pages. |
 | Styling | **Plain CSS with CSS variables** (no Tailwind) | Mirrors the existing app; lightweight; easy to hand-tune for accessibility. |
 | Content model | Install steps & FAQ authored as **typed data (TS/MDX) in `/content`** | Lets the instructor add troubleshooting entries by editing one structured file; no React knowledge needed. |
 | State | **`localStorage`**, keyed **per-OS**, for chosen OS, Beginner-mode, and checkbox progress | No backend, no login — anyone with the link uses it instantly. Resume where you left off; switching OS never wipes the other OS's progress. |
 | Hosting | **Vercel (via Vercel MCP)**, public project, no auth | Single shareable URL; instant deploys on push. Optional custom domain later. |
 | Analytics | **Vercel Web Analytics — enabled** (`@vercel/analytics`, ~2 lines) | Privacy-friendly; shows where students drop off. Low-effort, so it's in. |
 
-**Folder:** new top-level `course_website/` (Next.js app). Node/Next artifacts already covered in `.gitignore` (`node_modules/`, `.next/`, `.vercel`).
+**Folder:** new top-level `apps/course_website/` (Next.js app). Node/Next artifacts already covered in `.gitignore` (`node_modules/`, `.next/`, `.vercel`).
 
 ---
 
@@ -240,7 +240,7 @@ Content is lifted/condensed from `student-setup-guide.md` and reordered so the G
 ## 11. Keeping content in sync with the Markdown guide
 
 - **Single source of truth going forward = the site's `/content`** for students; `student-setup-guide.md` remains the printable/instructor copy.
-- A short `CONTENT.md` in `course_website/` lists which guide sections map to which chapters and notes that command changes must land in both. *(Optional future enhancement: generate step data from the Markdown so there's a single source — out of scope for v1, but flagged because two hand-synced copies will drift.)*
+- A short `CONTENT.md` in `apps/course_website/` lists which guide sections map to which chapters and notes that command changes must land in both. *(Optional future enhancement: generate step data from the Markdown so there's a single source — out of scope for v1, but flagged because two hand-synced copies will drift.)*
 
 ---
 
@@ -254,7 +254,7 @@ Content is lifted/condensed from `student-setup-guide.md` and reordered so the G
 
 ## 13. Build roadmap (after approval)
 
-1. **Scaffold** — `npx create-next-app` in `course_website/`; plain-CSS theme tokens; layout shell (chapter stepper, header with Change-OS + Beginner-mode toggle, global "Stage X of 6", sticky "Stuck?" overlay); per-OS `localStorage` progress hook + resume banner.
+1. **Scaffold** — `npx create-next-app` in `apps/course_website/`; plain-CSS theme tokens; layout shell (chapter stepper, header with Change-OS + Beginner-mode toggle, global "Stage X of 6", sticky "Stuck?" overlay); per-OS `localStorage` progress hook + resume banner.
 2. **Content model & components** — TS types for chapters/steps/help entries; port `student-setup-guide.md` into `/content`; build command-card, copy-button (with `aria-live`), accordion, glossary-tooltip, and GIF-with-screenshot-fallback components.
 3. **Pathway pages** — landing + OS picker + auto-detect; render Stages 0–6 + Extras with OS filtering and Beginner-mode.
 4. **IT Help Hub** — filterable articles + "Let AI debug" + escalation footer; seed the §9 article set.

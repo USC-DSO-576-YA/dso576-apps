@@ -13,7 +13,7 @@ not need the prior chat. Read it top to bottom, then start at "Remaining work".
 
 ## 1. What this is
 
-`practice_quiz_demo/web` is a Next.js 15 (App Router, TS) app on Vercel, Supabase
+`apps/practice_quiz_demo/web` is a Next.js 15 (App Router, TS) app on Vercel, Supabase
 Postgres reached **server-side only** via the service-role key (RLS is deny-all on
 every table). It was a single one-shot quiz; **v2 turns it into the season-long
 tool for all 13 weekly quizzes across two course sections**, with per-question
@@ -23,8 +23,8 @@ a shared nav linking the three sibling apps (`course_website`, `in_class_work_ap
 
 Three separate Vercel projects / apps in this monorepo (no shared package):
 - `course_website` → `dso576-setup.vercel.app` (label "Setup")
-- `practice_quiz_demo/web` → `dso576-practice-quiz.vercel.app` (label "Practice Quiz")
-- `in_class_work_app/web` → `dso576-in-class-work.vercel.app` (label "In-Class Work")
+- `apps/practice_quiz_demo/web` → `dso576-practice-quiz.vercel.app` (label "Practice Quiz")
+- `apps/in_class_work_app/web` → `dso576-in-class-work.vercel.app` (label "In-Class Work")
 
 The two sections come from `tools/build_syllabi.py` `SECTIONS`: `16314` = Mon/Wed
 12:30, `16313` = Tue/Thu 9:30. In v2 their ids are `mon_wed` / `tue_thu` (+ a
@@ -41,7 +41,7 @@ its students see. A student's active quiz =
 follow their section; debug students are pinned to a fixed quiz. Advancing a whole
 section is **one `UPDATE sections set current_module_id=…`**.
 
-Tables (canonical: `practice_quiz_demo/db/schema.sql`; cutover:
+Tables (canonical: `apps/practice_quiz_demo/db/schema.sql`; cutover:
 `db/migrations/202608_practice_v2.sql`; ER diagram + notes: `db/README.md`):
 
 - `modules` — one per quiz: `slug` (`quiz-01`..`quiz-13`), `quiz_number` (1–13,
@@ -133,7 +133,7 @@ Two meters drive the UI: "Homework: N/required" (committed among the first
 ## 4. File map (where to look)
 
 ```
-practice_quiz_demo/
+apps/practice_quiz_demo/
   db/schema.sql                         canonical v2 schema (idempotent)
   db/migrations/202608_practice_v2.sql  one-time v1→v2 cutover (GREENFIELD)
   db/README.md                          ER diagram + table notes
@@ -158,8 +158,8 @@ practice_quiz_demo/
     src/app/api/{session,attempt,response,commit,evaluation,download}/route.ts
     src/app/api/cron/advance-sections/route.ts
     src/app/api/admin/{login,students,codes,progress,sections,roster}/route.ts
-in_class_work_app/web/...  + CourseNav.tsx + lib/courseApps.ts (nav only)
-course_website/...         + CourseNav.tsx + content/site.ts COURSE_APPS (nav only)
+apps/in_class_work_app/web/...  + CourseNav.tsx + lib/courseApps.ts (nav only)
+apps/course_website/...         + CourseNav.tsx + content/site.ts COURSE_APPS (nav only)
 ```
 
 Removed in v2: `api/submit`, `api/practice-more` (and v1's `attempt_questions` /
@@ -183,7 +183,7 @@ defaults to a sibling `mock interviews/` dir — those banks are NOT in this rep
 ## 6. How to verify locally
 
 ```bash
-cd practice_quiz_demo/web
+cd apps/practice_quiz_demo/web
 npm install
 npx tsc --noEmit -p tsconfig.json     # type-check (expect clean)
 npx vitest run                        # 50 pass, 1 skipped (live OpenRouter slug test)
@@ -195,7 +195,7 @@ Tests cover: `schedule` (Pacific DST + a drift-guard asserting switch dates matc
 (rubric never leaks; reveal only after commit), `llm` (stable-prefix-first +
 tolerant JSON), `download`, plus existing `cookies`/`answered`/`PromptView`.
 
-Sibling apps build too: `cd in_class_work_app/web && npm install && npx next build`;
+Sibling apps build too: `cd apps/in_class_work_app/web && npm install && npx next build`;
 same for `course_website`.
 
 ---
@@ -211,8 +211,8 @@ Ordered. Items 1–3 are required to ship; 4–5 are quality.
 The migration **drops** v1 attempt/response tables and recreates the model. Run
 against the production Supabase `DATABASE_URL`:
 ```bash
-psql "$DATABASE_URL" -f practice_quiz_demo/db/migrations/202608_practice_v2.sql
-cd practice_quiz_demo/scripts
+psql "$DATABASE_URL" -f apps/practice_quiz_demo/db/migrations/202608_practice_v2.sql
+cd apps/practice_quiz_demo/scripts
 uv run seed_questions.py --all          # seeds quiz-01..13 (needs BANKS_DIR for SA banks)
 uv run seed_debug_codes.py             # DEBUG-01..13
 # Fall roster (name,email,section with section ∈ {mon_wed,tue_thu}):
@@ -229,7 +229,7 @@ them, or (b) temporarily set those quizzes' blueprints to MCQ-only.
   `Authorization: Bearer` the Vercel cron sends; confirm the cron from
   `web/vercel.json` registers after deploy.
 - **Validate model slugs** (one bad slug 400s every grade):
-  `cd practice_quiz_demo/web && OPENROUTER_API_KEY=… npx vitest run src/lib/llm-config.test.ts`
+  `cd apps/practice_quiz_demo/web && OPENROUTER_API_KEY=… npx vitest run src/lib/llm-config.test.ts`
   (the skipped test checks every slug against OpenRouter `/models`). Fix
   `src/data/llm-config.ts` if any fail. Then smoke a real short-answer commit and
   confirm `eval_status` goes pending → done with sensible feedback.
@@ -269,4 +269,4 @@ rationales. quiz-01 (migrated from week1) is the trustworthy example to mirror.
   only the generate-more screen unblocks copying.
 - The plan from the design session lived in the cloud sandbox and is gone — this
   file supersedes it. A pre-review draft may still sit at
-  `practice_quiz_demo/UPGRADE_PLAN.md`; THIS handoff is authoritative.
+  `apps/practice_quiz_demo/UPGRADE_PLAN.md`; THIS handoff is authoritative.
