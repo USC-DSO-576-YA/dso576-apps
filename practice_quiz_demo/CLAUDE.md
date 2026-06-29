@@ -26,13 +26,13 @@ as `dso576-practice-quiz`.
 
 ```bash
 # web app
-cd apps/practice_quiz_demo/web
+cd practice_quiz_demo/web
 npm install && npm run dev      # next dev
 npm test                        # vitest — keep green
 npm run build
 
 # python pipeline
-cd apps/practice_quiz_demo/scripts
+cd practice_quiz_demo/scripts
 cp ../.env.example .env          # keep the SCRIPT vars (DATABASE_URL, …)
 uv sync
 ```
@@ -47,7 +47,7 @@ uv sync
   optional LLM keys) for `scripts/`. Full breakdown in `.env.example`.
 - Quiz equivalence (same shape/difficulty for everyone) and answer-key stripping
   are core invariants — don't leak correct answers to the client.
-- Vercel **Root Directory = `apps/practice_quiz_demo/web`**.
+- Vercel **Root Directory = `practice_quiz_demo/web`**.
 
 ## Before you touch shared things
 

@@ -19,7 +19,7 @@ deployed on Vercel as `dso576-in-class-work`. A simpler sibling of the quiz app.
 ## Run
 
 ```bash
-cd apps/in_class_work_app/web
+cd in_class_work_app/web
 npm install
 npm run dev      # http://localhost:3000  (/ = student, /admin = instructor)
 npm test         # vitest over pure logic — keep this green
@@ -37,7 +37,7 @@ npm run build
   lives in `src/lib/live.ts`; add tests there when you change it.
 - Anti-copy / closed-book protections and `correct_choice` stripping are
   security-relevant — preserve them. See README "Anti-copy & security".
-- Vercel **Root Directory = `apps/in_class_work_app/web`**.
+- Vercel **Root Directory = `in_class_work_app/web`**.
 
 ## Before you touch shared things
 

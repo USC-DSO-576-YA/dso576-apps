@@ -15,7 +15,7 @@ TypeScript), deployed on Vercel as `dso576-setup`.
 ## Run
 
 ```bash
-cd apps/course_website
+cd course_website
 npm install
 npm run dev      # next dev
 npm run build    # Vercel parity
@@ -30,7 +30,7 @@ npm run lint
   (`CRON_SECRET`). Full env list in `.env.example`.
 - The site degrades gracefully: without env values, account-linking / repo
   provisioning show a "coming soon" state rather than breaking.
-- Vercel **Root Directory = `apps/course_website`**.
+- Vercel **Root Directory = `course_website`**.
 
 ## Before you touch shared things
 
