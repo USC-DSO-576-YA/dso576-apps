@@ -151,6 +151,8 @@ from attempt_items ai
   join students  st on st.id = a.student_id;
 
 alter table sections      enable row level security;
+alter table access_codes  enable row level security;  -- SECURITY: was missing → left access_codes publicly reachable via anon key (fixed 2026-06-30)
+alter table attempts      enable row level security;  -- SECURITY: was missing → attempts publicly reachable (fixed 2026-06-30)
 alter table attempt_items enable row level security;
 alter table eval_cache    enable row level security;
 

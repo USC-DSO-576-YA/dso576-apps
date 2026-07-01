@@ -41,13 +41,38 @@ create table if not exists modules (
 );
 
 -- -----------------------------------------------------------------------------
+-- instructors  (multi-instructor core; owned by quiz app; §2.1)
+--   Seeded from data/instructors.json via scripts/seed_core.py; nobody hand-edits.
+-- -----------------------------------------------------------------------------
+create table if not exists instructors (
+  id          text primary key,             -- 'ps' | 'ya'
+  name        text not null,
+  email       text,
+  github_org  text not null,                -- 'USC-DSO-576-PS' | 'USC-DSO-576-YA'
+  sort_order  int  not null default 0,
+  created_at  timestamptz not null default now()
+);
+
+-- -----------------------------------------------------------------------------
 -- sections  (THE control unit: holds the current quiz for its students)
+--   Now first-class: carries its instructor + meeting pattern/time (§2.2).
+--   meeting_days + instructor_id key the schedule (quiz_schedule, §2.3); the
+--   human "Mon/Wed 11:00" display string is RENDERED from meeting_days +
+--   meeting_time at read time (don't bake the time into `label`).
+--   Attributes are synced from data/sections.json; enrollment_open is RUNTIME
+--   state (live-toggled per section), so seed_core never overwrites it.
+--   'debug' is the shared/cross-instructor section, keyed by instructor_id IS NULL.
 -- -----------------------------------------------------------------------------
 create table if not exists sections (
-  id                text primary key,        -- 'mon_wed' | 'tue_thu' | 'debug'
-  label             text not null,
+  id                text primary key,        -- opaque: 'mon_wed' | 'tue_thu' | 'ya_a'.. | 'debug'
+  label             text not null,           -- a name/room only (NO time string)
   is_real           boolean not null default true,   -- false for 'debug': hidden from roster/grades
   current_module_id uuid references modules(id) on delete set null,
+  instructor_id     text references instructors(id),  -- NULL = shared (e.g. 'debug')
+  meeting_days      text,                    -- 'mon_wed' | 'tue_thu'; keys quiz_schedule with instructor_id
+  meeting_time      text,                    -- 'HH:MM' Pacific class start
+  section_number    text,                    -- USC section number (e.g. '16314')
+  enrollment_open   boolean not null default true,   -- §3.1b gate; live-toggled per section
   updated_at        timestamptz not null default now()
 );
 
@@ -60,6 +85,7 @@ create table if not exists students (
   email            text unique,              -- nullable (debug students have none); unique allows many NULLs
   section_id       text references sections(id) on delete set null,
   pinned_module_id uuid references modules(id) on delete set null,  -- non-null => debug pin (wins via coalesce)
+  on_roster        boolean not null default true,  -- §4/E4: false = DB-present but absent from the authoritative roster (flag, never delete)
   created_at       timestamptz not null default now()
 );
 
@@ -165,7 +191,9 @@ create table if not exists eval_cache (
 --   Includes instructor-only columns; server/offline only. RLS deny-all on the
 --   base tables protects it (a view cannot widen base-table access for anon).
 -- -----------------------------------------------------------------------------
-create or replace view export_responses as
+create or replace view export_responses
+  with (security_invoker = on)   -- run with the invoker's rights; cannot widen base-table access
+as
 select
   ai.id              as attempt_item_id,
   a.student_id,
@@ -205,31 +233,66 @@ from attempt_items ai
   join students  st on st.id = a.student_id;
 
 -- -----------------------------------------------------------------------------
--- quiz_schedule  (DB-backed, admin-editable quiz advance schedule)
---   One row per (section, quiz). `advance_at` is the Pacific WALL-CLOCK string
---   "YYYY-MM-DDTHH:MM" (DST-safe lexicographic compare, like src/data/schedule.ts).
---   The cron advances each section to the latest quiz whose advance_at has passed.
---   If a section has no rows, the app falls back to the code SCHEDULE constant.
---   Seed values live in db/migrations/202606_quiz_schedule.sql.
+-- quiz_schedule  (DB-backed quiz advance schedule; re-keyed per instructor+pattern)
+--   §2.3: keyed per (instructor_id, meeting_days), DATE-ONLY. A section resolves
+--   its schedule by ITS OWN (instructor_id, meeting_days); its per-quiz switch
+--   timestamp is COMPUTED at read time as `quiz_date @ section.meeting_time`
+--   (Pacific wall-clock "YYYY-MM-DDTHH:MM", DST-safe lexicographic compare) —
+--   `advance_at` is derived, never stored. Three tracks (ps/mon_wed, ps/tue_thu,
+--   ya/mon_wed), 13 rows each = 39. Seeded from data/quiz_schedule.csv via
+--   scripts/seed_core.py (Yegane's track is a COPY of Peng's mon_wed dates,
+--   materialized in the file, then independently editable). This replaces BOTH
+--   the v1 per-section (section_id, quiz_number, advance_at) shape and any v4
+--   quiz_calendar table — neither should appear anywhere else.
 -- -----------------------------------------------------------------------------
 create table if not exists quiz_schedule (
-  section_id  text not null references sections(id) on delete cascade,
-  quiz_number int  not null,
-  advance_at  text not null,                       -- Pacific wall-clock "YYYY-MM-DDTHH:MM"
-  updated_at  timestamptz not null default now(),
-  primary key (section_id, quiz_number)
+  instructor_id text not null,               -- 'ps' | 'ya'
+  meeting_days  text not null,               -- 'mon_wed' | 'tue_thu'
+  quiz_number   int  not null,
+  quiz_date     date not null,               -- date the quiz goes live; time computed @ section.meeting_time
+  primary key (instructor_id, meeting_days, quiz_number)
+);
+
+-- -----------------------------------------------------------------------------
+-- cron_health  (§5: one row per cron name; heartbeat for advance-sections)
+--   UPSERTed by api/cron/advance-sections at the end of each successful run.
+-- -----------------------------------------------------------------------------
+create table if not exists cron_health (
+  name            text primary key,          -- e.g. 'advance-sections'
+  last_success_at timestamptz,
+  last_status     text,                      -- 'ok' | 'error'
+  detail          text                       -- last changed-count / error message
+);
+
+-- -----------------------------------------------------------------------------
+-- quiz_change_log  (§5: durable, exportable paper trail — NOT email)
+--   One row per real quiz advance, written at the single setSectionQuiz choke
+--   point on EVERY change (cron + manual + sync). Catches an erroneous cron fire
+--   after the fact. `trigger` is quoted because TRIGGER is a reserved word.
+-- -----------------------------------------------------------------------------
+create table if not exists quiz_change_log (
+  id          uuid primary key default gen_random_uuid(),
+  section_id  text,
+  from_quiz   int,
+  to_quiz     int,
+  "trigger"   text,                          -- 'cron' | 'manual' | 'sync'
+  actor       text,                          -- cron name or admin scope ('all'|'ya'|'ps')
+  created_at  timestamptz default now()
 );
 
 -- -----------------------------------------------------------------------------
 -- Row Level Security: enable everywhere, define NO policies => deny-all.
 -- Service role / direct postgres connections bypass RLS by design.
 -- -----------------------------------------------------------------------------
-alter table modules       enable row level security;
-alter table sections      enable row level security;
-alter table students      enable row level security;
-alter table access_codes  enable row level security;
-alter table questions     enable row level security;
-alter table attempts      enable row level security;
-alter table attempt_items enable row level security;
-alter table eval_cache    enable row level security;
-alter table quiz_schedule enable row level security;
+alter table modules         enable row level security;
+alter table instructors     enable row level security;
+alter table sections        enable row level security;
+alter table students        enable row level security;
+alter table access_codes    enable row level security;
+alter table questions       enable row level security;
+alter table attempts        enable row level security;
+alter table attempt_items   enable row level security;
+alter table eval_cache      enable row level security;
+alter table quiz_schedule   enable row level security;
+alter table cron_health     enable row level security;
+alter table quiz_change_log enable row level security;

@@ -1,0 +1,56 @@
+[
+  {
+    "id": "mon_wed",
+    "instructor_id": "ps",
+    "meeting_days": "mon_wed",
+    "meeting_time": "12:30",
+    "section_number": "16314",
+    "label": "Mon/Wed 12:30–1:50 pm",
+    "is_real": true
+  },
+  {
+    "id": "tue_thu",
+    "instructor_id": "ps",
+    "meeting_days": "tue_thu",
+    "meeting_time": "09:30",
+    "section_number": "16313",
+    "label": "Tue/Thu 9:30–10:50 am",
+    "is_real": true
+  },
+  {
+    "id": "ya_a",
+    "instructor_id": "ya",
+    "meeting_days": "mon_wed",
+    "meeting_time": "11:00",
+    "section_number": "16315",
+    "label": "Yegane — Section A",
+    "is_real": true
+  },
+  {
+    "id": "ya_b",
+    "instructor_id": "ya",
+    "meeting_days": "mon_wed",
+    "meeting_time": "12:30",
+    "section_number": "16316",
+    "label": "Yegane — Section B",
+    "is_real": true
+  },
+  {
+    "id": "ya_c",
+    "instructor_id": "ya",
+    "meeting_days": "mon_wed",
+    "meeting_time": "14:00",
+    "section_number": "16317",
+    "label": "Yegane — Section C",
+    "is_real": true
+  },
+  {
+    "id": "debug",
+    "instructor_id": null,
+    "meeting_days": null,
+    "meeting_time": null,
+    "section_number": null,
+    "label": "Debug / preview (not real students)",
+    "is_real": false
+  }
+]

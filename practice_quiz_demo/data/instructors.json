@@ -1,0 +1,16 @@
+[
+  {
+    "id": "ps",
+    "name": "Peng Shi",
+    "email": "pengshi@usc.edu",
+    "github_org": "USC-DSO-576-PS",
+    "sort_order": 0
+  },
+  {
+    "id": "ya",
+    "name": "Yegane Ali Mohammadi",
+    "email": "yalimoha@usc.edu",
+    "github_org": "USC-DSO-576-YA",
+    "sort_order": 1
+  }
+]
