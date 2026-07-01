@@ -8,7 +8,7 @@ import { CommandBlock } from "@/components/CommandBlock";
 import { AccountLink } from "@/components/AccountLink";
 import { getStages } from "@/content/stages";
 import type { Stage, Step } from "@/content/types";
-import { OS, OS_LABEL, SECTIONS } from "@/content/site";
+import { OS, OS_LABEL } from "@/content/site";
 import { loadMode, saveMode, loadDone, saveDone, type Mode } from "@/lib/progress";
 import { loadProfile, subscribeProfile, type Profile } from "@/lib/profile";
 
@@ -119,7 +119,7 @@ export function Pathway({ os }: { os: OS }) {
   }
 
   const githubUser = profile?.github_username;
-  const sectionLabel = SECTIONS.find((s) => s.id === profile?.section)?.label;
+  const sectionLabel = profile?.section_label ?? undefined;
 
   function jumpToAccount() {
     const idx = walkStages.findIndex((s) => s.id === "python-ai");

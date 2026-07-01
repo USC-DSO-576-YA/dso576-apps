@@ -21,12 +21,30 @@ import {
   type StudentRow,
   type RepoRow,
 } from "@/lib/students";
+import { findSection } from "@/lib/sections";
 
 export interface ProvisionResult {
   status: "invited" | "error";
   repo_url: string | null;
   repo_full_name: string | null;
+  org?: string | null;
   error?: string;
+}
+
+/**
+ * Resolve the provisioning org for a student: student → section → instructor →
+ * github_org (§2.5/§3.1). Falls back to the configured default org when the
+ * section can't be resolved (e.g. quiz app unreachable) so provisioning still
+ * targets a real org rather than aborting.
+ */
+async function resolveOrg(student: StudentRow): Promise<string> {
+  try {
+    const section = await findSection(student.section_id);
+    if (section?.github_org) return section.github_org;
+  } catch (e) {
+    console.warn(`[provision] org resolve for ${student.email}:`, e instanceof Error ? e.message : e);
+  }
+  return repoOwner();
 }
 
 /**
@@ -39,7 +57,9 @@ export async function provisionOnboardingRepo(student: StudentRow): Promise<Prov
   if (!githubConfigured()) return { status: "error", repo_url: null, repo_full_name: null, error: "not_configured" };
   if (!student.github_username) return { status: "error", repo_url: null, repo_full_name: null, error: "no_github" };
 
-  const owner = repoOwner();
+  // Per-instructor org, resolved from the student's section (§2.5).
+  const org = await resolveOrg(student);
+  const owner = repoOwner(org);
   const repo = studentRepoName(uscId(student.email));
   const coords = { owner, repo };
   const repo_full_name = `${owner}/${repo}`;
@@ -48,7 +68,12 @@ export async function provisionOnboardingRepo(student: StudentRow): Promise<Prov
   // Already done? Return the recorded row without touching GitHub again.
   const existing = await getRepo(student.id, ONBOARDING_KIND);
   if (existing && existing.status === "invited") {
-    return { status: "invited", repo_url: existing.repo_url, repo_full_name: existing.repo_full_name };
+    return {
+      status: "invited",
+      repo_url: existing.repo_url,
+      repo_full_name: existing.repo_full_name,
+      org: existing.org,
+    };
   }
 
   const base: Omit<RepoRow, "status" | "error"> = {
@@ -56,6 +81,7 @@ export async function provisionOnboardingRepo(student: StudentRow): Promise<Prov
     kind: ONBOARDING_KIND,
     repo_full_name,
     repo_url,
+    org,
     github_username: student.github_username,
   };
 
@@ -65,27 +91,31 @@ export async function provisionOnboardingRepo(student: StudentRow): Promise<Prov
     }
     // Repo access (required): add the student as a push collaborator on their repo.
     await inviteCollaborator(coords, student.github_username);
-    // Org membership (best-effort): make them part of USC-DSO-576-Shi. A token
-    // missing "Members: write" shouldn't block repo access they already have, so
-    // we log and continue rather than failing the whole provision.
+    // Org membership (best-effort): make them part of their instructor's org. A
+    // token missing "Members: write" shouldn't block repo access they already
+    // have, so we log and continue rather than failing the whole provision.
     try {
       await inviteToOrg(owner, student.github_username);
     } catch (orgErr) {
       console.warn(`[provision] org invite for ${student.email}:`, orgErr instanceof Error ? orgErr.message : orgErr);
     }
     await upsertRepo({ ...base, status: "invited", error: null });
-    return { status: "invited", repo_url, repo_full_name };
+    return { status: "invited", repo_url, repo_full_name, org };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error(`[provision] ${student.email}:`, msg);
     await upsertRepo({ ...base, status: "error", error: msg.slice(0, 500) });
-    return { status: "error", repo_url, repo_full_name, error: msg };
+    return { status: "error", repo_url, repo_full_name, org, error: msg };
   }
 }
 
-/** Convenience for the clone command shown to a student, even pre-provision. */
-export function expectedClone(email: string): { repo: string; clone: string; folder: string } {
-  const owner = repoOwner();
+/**
+ * Convenience for the clone command shown to a student, even pre-provision. The
+ * `org` param is the per-instructor org resolved by the caller (§2.5); when
+ * omitted it uses the configured default so this stays usable without a section.
+ */
+export function expectedClone(email: string, org?: string): { repo: string; clone: string; folder: string } {
+  const owner = repoOwner(org);
   const repo = studentRepoName(uscId(email));
   return { repo: `${owner}/${repo}`, clone: cloneUrl({ owner, repo }), folder: repo };
 }

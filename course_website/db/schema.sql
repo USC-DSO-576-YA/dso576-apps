@@ -31,6 +31,11 @@ create table if not exists cw_repos (
 );
 create index if not exists cw_repos_status_idx on cw_repos (kind, status);
 
+-- Per-instructor provisioning org (§2.5): resolved at provision time from
+-- student → section → instructor → github_org ('USC-DSO-576-PS' | 'USC-DSO-576-YA').
+-- Recorded here for auditing which org each repo landed in.
+alter table cw_repos add column if not exists org text;
+
 -- 3) RLS: deny-all (the apps use the service-role key, which bypasses RLS) -----
 alter table cw_repos enable row level security;
 -- No policies = no anon/auth access. Matches the other course tables.
