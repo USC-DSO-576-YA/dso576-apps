@@ -2,6 +2,18 @@
 
 Append-only, newest on top. See `../README.md` for the entry format.
 
+## 2026-07-01 — BUG 3: duplicate GitHub username → friendly 400, not raw 500
+- `POST /api/profile` threw an unhandled unique violation
+  (`students_github_idx`, SQLSTATE 23505) when a GitHub username was already linked
+  to a DIFFERENT student, surfacing as a 500 `server_error`.
+- `lib/students.ts`: `upsertProfile` now detects the 23505 on `students_github_idx`
+  (code + constraint/`github` in message/details) and throws a typed
+  `GithubTakenError`. The route catches it → 400 `github_taken`. The normal
+  `onConflict:"email"` update (same email re-submitting) is untouched.
+- `AccountLink.messageFor` maps `github_taken` to: "That GitHub username is already
+  linked to another student — make sure you entered your own username."
+- (BUG 1 shared change also touched `content/site.ts`; see development/shared.)
+
 ## 2026-06-30 — Multi-instructor migration Phase 4 (setup site code)
 - Made the setup site data-driven + multi-instructor per MIGRATION_PLAN §3.1/§3.1b/§2.5/§3.4.
 - Sections/instructors now come from the quiz app's `GET /api/sections` over HTTP

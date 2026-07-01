@@ -2,6 +2,14 @@
 
 Append-only, newest on top. See `../README.md` for the entry format.
 
+## 2026-07-01 — BUG 2: show the FULL access code, labelled ("Code: …")
+- `IdentityChip` (StudentApp.tsx) rendered `code ••••<last2>` — no colon, masked,
+  confusing. Now shows `Code: <FULL-CODE>` in monospace (falls back to "signed in"
+  when no cached code), matching the in-class app exactly. Code is read from the
+  same localStorage cache as before — not logged or sent anywhere new.
+- (BUG 1 shared change also touched this app's `courseApps.ts` + `CourseNav.tsx`;
+  see development/shared/PROGRESS.md.)
+
 ## 2026-06-30 — Phase 5 remainder: round-trip tooling, copy-sync guard, CI
 
 - **Data round-trip tooling** (all connect via `DATABASE_URL`; each has a

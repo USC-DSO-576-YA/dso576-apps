@@ -7,6 +7,19 @@ import type { ProfileInput } from "@/lib/validate";
 /** Repo "kind" so the same table can hold future per-quiz repos too. */
 export const ONBOARDING_KIND = "01-onboarding";
 
+/**
+ * Thrown when a submitted GitHub username is already linked to a DIFFERENT student
+ * (Postgres unique violation on `students_github_idx`). The profile route maps this
+ * to a friendly 400 (`github_taken`) instead of leaking a raw 500. `lower(github)`
+ * is the unique key, so casing doesn't dodge it.
+ */
+export class GithubTakenError extends Error {
+  constructor() {
+    super("github_taken");
+    this.name = "GithubTakenError";
+  }
+}
+
 export interface StudentRow {
   id: string;
   name: string;
@@ -64,7 +77,17 @@ export async function upsertProfile(
     )
     .select("id, name, email, section_id, github_username")
     .single();
-  if (error) throw new Error(error.message);
+  if (error) {
+    // Duplicate GitHub username → someone else already linked it. Detect the unique
+    // violation (SQLSTATE 23505 on students_github_idx) and raise a typed error the
+    // route turns into a 400, rather than an unhandled 500. The normal onConflict:
+    // "email" update path (same email re-submitting) never hits this.
+    const details = `${error.message ?? ""} ${error.details ?? ""}`;
+    if (error.code === "23505" && /students_github_idx|github/i.test(details)) {
+      throw new GithubTakenError();
+    }
+    throw new Error(error.message);
+  }
   return { row: data as StudentRow, created };
 }
 

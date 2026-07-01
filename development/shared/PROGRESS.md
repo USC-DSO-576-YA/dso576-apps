@@ -7,6 +7,21 @@ Append-only, newest on top. See `../README.md` for the entry format.
 - Files: apps/shared/...
 - Backlog: closes "<title>" -->
 
+## 2026-07-01 — BUG 1: don't hand off SSO to the login-less Setup site
+- Logged-in `CourseNav` (quiz + in-class) appended `/sso?sso=<token>` to EVERY
+  cross-app link, but `course_website` (Setup) has no `/sso` route → clicking
+  "Setup" from a signed-in app 404'd.
+- Added an `sso` boolean to the canonical `COURSE_APPS` literal (byte-identical
+  across all three copies): `sso: true` for practice + inclass, `sso: false` for
+  setup. Both `CourseNav`s now only fetch `/api/handoff` + append `/sso?sso=` when
+  the TARGET entry has `sso === true`; a non-SSO target follows its plain `href`
+  (no token, no `/sso`). Modifier/middle-click guard + fetch-failure fallback kept.
+- `copySync.test.ts` guard still green (it normalizes then compares the whole
+  literal; no extraction change needed).
+- Files: practice_quiz_demo/web/src/lib/courseApps.ts,
+  in_class_work_app/web/src/lib/courseApps.ts, course_website/content/site.ts,
+  both `CourseNav.tsx`.
+
 ## 2026-06-30 — Multi-instructor migration (Peng + Yegane)
 - Introduced a **shared core** (`instructors`, `sections`, `students`,
   `access_codes`) **owned by the quiz app**, exposed to the other apps over HTTP

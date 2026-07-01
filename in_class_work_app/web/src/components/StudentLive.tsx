@@ -52,6 +52,7 @@ function fmtRemaining(ms: number): string {
 export default function StudentLive() {
   const [auth, setAuth] = useState<AuthState>("loading");
   const [sectionLabel, setSectionLabel] = useState<string | null>(null);
+  const [code, setCode] = useState(""); // cached access code, shown once signed in
   const [entryCode, setEntryCode] = useState("");
   const [entryError, setEntryError] = useState<string | null>(null);
   const [entryBusy, setEntryBusy] = useState(false);
@@ -76,6 +77,13 @@ export default function StudentLive() {
 
   answersRef.current = answers;
   authRef.current = auth;
+
+  // Surface the student's FULL access code once signed in (read from the same
+  // cache doLogin writes). Their own credential, already client-side — never logged/sent.
+  useEffect(() => {
+    if (auth !== "authed") { setCode(""); return; }
+    try { setCode(localStorage.getItem(CODE_KEY)?.trim() ?? ""); } catch { /* ignore */ }
+  }, [auth]);
 
   const notify = useCallback((msg: string) => setToast({ msg, kind: "notice" }), []);
   useEffect(() => {
@@ -387,6 +395,9 @@ export default function StudentLive() {
     <div className="identity-confirmed">
       <div>
         <div className="who">Signed in{sectionLabel ? ` · ${sectionLabel}` : ""}</div>
+        {code && (
+          <div className="small muted">Code: <code>{code}</code></div>
+        )}
         <div className="small muted">Your responses are credited via your access code.</div>
       </div>
       <button type="button" className="secondary small-btn" onClick={() => void logout()}>Sign out</button>

@@ -3,7 +3,7 @@ import { json, errorJson, guard } from "@/lib/http";
 import { supabaseConfigured } from "@/lib/supabase";
 import { githubConfigured } from "@/lib/github";
 import { validateProfile } from "@/lib/validate";
-import { upsertProfile, getStudentByEmail, getRepo } from "@/lib/students";
+import { upsertProfile, getStudentByEmail, getRepo, GithubTakenError } from "@/lib/students";
 import { ensureAccessCode } from "@/lib/sections";
 
 export const runtime = "nodejs";
@@ -49,7 +49,14 @@ export async function POST(req: NextRequest) {
     if (!supabaseConfigured()) return errorJson("not_configured", 503);
     const v = await validateProfile(await req.json().catch(() => null));
     if (!v.ok) return errorJson(v.error, 400);
-    const { created } = await upsertProfile(v.value, v.existing);
+    let created: boolean;
+    try {
+      ({ created } = await upsertProfile(v.value, v.existing));
+    } catch (e) {
+      // Friendly 400 when the GitHub username is already claimed by another student.
+      if (e instanceof GithubTakenError) return errorJson("github_taken", 400);
+      throw e;
+    }
     const state = await stateForEmail(v.value.email);
     // S1: return the access code ONLY when THIS request newly registered the
     // student. For an existing/relink email we never echo the credential back

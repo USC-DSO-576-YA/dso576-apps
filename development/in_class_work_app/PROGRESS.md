@@ -2,6 +2,15 @@
 
 Append-only, newest on top. See `../README.md` for the entry format.
 
+## 2026-07-01 — BUG 2: show the FULL access code, labelled ("Code: …")
+- StudentLive's signed-in block showed section only — no code (the perceived
+  "truncation" was really the quiz app's masked `••••<last2>`; here it was simply
+  absent). Added `Code: <FULL-CODE>` (monospace) under the "Signed in" line, read
+  from the cached `icw_code` (state set on auth, cleared on logout). Format is now
+  identical to the quiz app so a student sees the same thing in both. Not logged/sent.
+- (BUG 1 shared change also touched this app's `courseApps.ts` + `CourseNav.tsx`;
+  see development/shared/PROGRESS.md.)
+
 ## 2026-06-30 — CourseNav SSO target fix (/sso route, not home)
 - CourseNav minted the hand-off token but navigated to `<app>?sso=<token>` (via
   `new URL(href); searchParams.set`). Target apps receive SSO at their `/sso`

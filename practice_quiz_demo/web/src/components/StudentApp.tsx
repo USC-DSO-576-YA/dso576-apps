@@ -345,10 +345,14 @@ function EntryScreen({
 }
 
 function IdentityChip({ code, onSignOut }: { code: string; onSignOut: () => void }) {
-  const masked = code ? `••••${code.slice(-2)}` : "signed in";
+  // Show the student their FULL access code, clearly labelled — identical to the
+  // in-class app ("Code: <FULL-CODE>"). It's their own credential, already held
+  // client-side (localStorage); this only surfaces it, it isn't logged/sent anywhere.
   return (
     <div className="identity-chip">
-      <span className="muted small">code {masked}</span>
+      <span className="muted small">
+        {code ? <>Code: <code>{code}</code></> : "signed in"}
+      </span>
       <button className="secondary" onClick={onSignOut}>
         Sign out
       </button>
