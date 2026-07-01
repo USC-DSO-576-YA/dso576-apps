@@ -4,6 +4,7 @@ import { supabaseConfigured } from "@/lib/supabase";
 import { githubConfigured } from "@/lib/github";
 import { getStudentByEmail } from "@/lib/students";
 import { provisionOnboardingRepo } from "@/lib/provision";
+import { ensureAccessCode } from "@/lib/sections";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,6 +27,8 @@ export async function POST(req: NextRequest) {
 
     const result = await provisionOnboardingRepo(student);
     if (result.status === "error") return json({ ok: false, ...result }, 502);
-    return json({ ok: true, ...result });
+    // On success, mint-or-return the access code so the page can display it (§3.1/E1).
+    const code = await ensureAccessCode(email);
+    return json({ ok: true, ...result, code });
   });
 }

@@ -1,39 +1,56 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CommandBlock } from "@/components/CommandBlock";
-import { SECTIONS, REPO_CLONE, REPO_FOLDER, type SectionId } from "@/content/site";
+import {
+  REPO_CLONE,
+  REPO_FOLDER,
+  formatMeeting,
+  type Instructor,
+  type RealSection,
+} from "@/content/site";
 import { loadProfile, saveProfile, type Profile, type RepoState } from "@/lib/profile";
 
 type Status = "idle" | "saving" | "provisioning";
+type SectionsStatus = "loading" | "ready" | "error";
 
-// The interactive "link your GitHub account + get your repo" step. Saves the
-// student's name/email/section/github to the shared roster, then provisions
-// their private onboarding repo. Degrades gracefully when the backend isn't
-// configured yet (shows a friendly note + the shared public repo as fallback).
+// The interactive "link your GitHub account + get your repo" step. Fetches the
+// live Professor→Section list from the same-origin /api/sections proxy (which
+// proxies the quiz app, MIGRATION_PLAN §3.1/§3.4), saves the student's
+// name/email/section/github to the shared roster, then provisions their private
+// onboarding repo. Displays the student's access code on success (§3.1/E1).
+// Degrades gracefully when the backend isn't configured yet.
 export function AccountLink() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [section, setSection] = useState<SectionId | "">("");
+  const [professor, setProfessor] = useState(""); // instructor_id
+  const [section, setSection] = useState(""); // section_id
   const [github, setGithub] = useState("");
+
+  const [instructors, setInstructors] = useState<Instructor[]>([]);
+  const [sections, setSections] = useState<RealSection[]>([]);
+  const [sectionsStatus, setSectionsStatus] = useState<SectionsStatus>("loading");
 
   const [saved, setSaved] = useState(false);
   const [editing, setEditing] = useState(true);
   const [status, setStatus] = useState<Status>("idle");
   const [repo, setRepo] = useState<RepoState | null>(null);
+  const [code, setCode] = useState<string | null>(null);
   const [githubEnabled, setGithubEnabled] = useState(false);
   const [pending, setPending] = useState(false); // backend not live yet
   const [error, setError] = useState<string | null>(null);
 
-  // Prefill from the locally-saved profile.
+  // Prefill from the locally-saved profile (values only — the OPTION lists come
+  // from the fetch below, §3.1).
   useEffect(() => {
     const p = loadProfile();
     if (p) {
       setName(p.name ?? "");
       setEmail(p.email ?? "");
-      setSection((p.section as SectionId) ?? "");
+      setSection(p.section ?? "");
       setGithub(p.github_username ?? "");
       setRepo(p.repo ?? null);
+      setCode(p.code ?? null);
       if (p.email && p.github_username) {
         setSaved(true);
         setEditing(false);
@@ -41,13 +58,62 @@ export function AccountLink() {
     }
   }, []);
 
+  // Fetch the live Professor/Section list on mount.
+  async function loadSections() {
+    setSectionsStatus("loading");
+    try {
+      const res = await fetch("/api/sections");
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        setSectionsStatus("error");
+        return;
+      }
+      setInstructors(Array.isArray(data.instructors) ? data.instructors : []);
+      setSections(Array.isArray(data.sections) ? data.sections : []);
+      setSectionsStatus("ready");
+    } catch {
+      setSectionsStatus("error");
+    }
+  }
+  useEffect(() => {
+    loadSections();
+  }, []);
+
+  // Once sections load, derive the professor from a prefilled section id.
+  useEffect(() => {
+    if (sectionsStatus !== "ready" || !section || professor) return;
+    const s = sections.find((x) => x.id === section);
+    if (s?.instructor_id) setProfessor(s.instructor_id);
+  }, [sectionsStatus, sections, section, professor]);
+
+  const forProfessor = useMemo(
+    () => sections.filter((s) => !professor || s.instructor_id === professor),
+    [sections, professor]
+  );
+  const selectedSection = useMemo(() => sections.find((s) => s.id === section) ?? null, [sections, section]);
+  const orgName = selectedSection?.github_org ?? null;
+  const sectionLabel = selectedSection
+    ? formatMeeting(selectedSection.meeting_days, selectedSection.meeting_time) || selectedSection.label
+    : "";
+
+  function onProfessorChange(id: string) {
+    setProfessor(id);
+    // Clear a section that no longer belongs to the chosen professor.
+    if (section) {
+      const s = sections.find((x) => x.id === section);
+      if (s && s.instructor_id !== id) setSection("");
+    }
+  }
+
   function persist(next: Partial<Profile>) {
     const merged: Profile = {
       name,
       email,
-      section: (section || null) as SectionId | null,
+      section: section || null,
+      section_label: sectionLabel || null,
       github_username: github || null,
       repo,
+      code,
       ...next,
     };
     saveProfile(merged);
@@ -61,7 +127,7 @@ export function AccountLink() {
       const res = await fetch("/api/profile", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, section, github_username: github }),
+        body: JSON.stringify({ name, email, section, professor, github_username: github }),
       });
       if (res.status === 503) {
         // Backend not configured yet — keep the info locally so they can proceed.
@@ -79,17 +145,26 @@ export function AccountLink() {
       setPending(false);
       setGithubEnabled(Boolean(data.githubEnabled));
       setRepo(data.repo ?? null);
+      setCode(data.code ?? null);
       setSaved(true);
       setEditing(false);
-      // Trust server-normalized values.
+      // Trust server-normalized values (existing students keep their roster section).
       const prof = data.profile ?? {};
+      const serverSection = prof.section ?? (section || null);
+      const serverLabel =
+        (serverSection && sections.find((s) => s.id === serverSection)) || null;
       saveProfile({
         name: prof.name ?? name,
         email: prof.email ?? email,
-        section: prof.section ?? (section || null),
+        section: serverSection,
+        section_label: serverLabel
+          ? formatMeeting(serverLabel.meeting_days, serverLabel.meeting_time) || serverLabel.label
+          : sectionLabel || null,
         github_username: prof.github_username ?? github,
         repo: data.repo ?? null,
+        code: data.code ?? null,
       });
+      if (serverSection && serverSection !== section) setSection(serverSection);
     } catch {
       setError("Couldn't reach the server. Check your connection and try again.");
     } finally {
@@ -123,7 +198,8 @@ export function AccountLink() {
         repo_full_name: data.repo_full_name,
       };
       setRepo(next);
-      persist({ repo: next });
+      if (data.code) setCode(data.code);
+      persist({ repo: next, code: data.code ?? code });
     } catch {
       setError("Couldn't reach the server. Try again in a moment.");
     } finally {
@@ -131,14 +207,15 @@ export function AccountLink() {
     }
   }
 
-  const sectionLabel = SECTIONS.find((s) => s.id === section)?.label ?? "";
-
   // Clone command: their private repo once provisioned, else the shared public
   // repo. Always into a `dso576/` folder — the home for every week's repo.
   const myClone =
     repo?.status === "invited" && repo.repo_full_name
       ? `mkdir -p dso576 && cd dso576\ngit clone https://github.com/${repo.repo_full_name}.git\ncd ${repo.repo_full_name.split("/")[1]}\nuv sync`
       : `mkdir -p dso576 && cd dso576\ngit clone ${REPO_CLONE}\ncd ${REPO_FOLDER}\nuv sync`;
+
+  const savedSectionLabel = sectionLabel || loadProfile()?.section_label || "";
+  const sectionsReady = sectionsStatus === "ready" && sections.length > 0;
 
   return (
     <div className="account">
@@ -163,19 +240,59 @@ export function AccountLink() {
               required
             />
           </label>
-          <label>
-            Section
-            <select value={section} onChange={(e) => setSection(e.target.value as SectionId)} required>
-              <option value="" disabled>
-                Choose your class…
-              </option>
-              {SECTIONS.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-          </label>
+
+          {sectionsStatus === "loading" && <p className="note">Loading class sections…</p>}
+          {sectionsStatus === "error" && (
+            <div className="note">
+              Couldn&apos;t load the class sections right now.{" "}
+              <button type="button" className="linklike" onClick={loadSections}>
+                Try again
+              </button>
+              . If you&apos;ve enrolled before, you can still update your GitHub below.
+            </div>
+          )}
+          {sectionsStatus === "ready" && sections.length === 0 && (
+            <div className="note">
+              No class sections are open for sign-up yet. Check back soon, or contact your instructor.
+            </div>
+          )}
+
+          {sectionsReady && (
+            <>
+              <label>
+                Professor
+                <select value={professor} onChange={(e) => onProfessorChange(e.target.value)} required>
+                  <option value="" disabled>
+                    Choose your professor…
+                  </option>
+                  {instructors.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Section
+                <select
+                  value={section}
+                  onChange={(e) => setSection(e.target.value)}
+                  required
+                  disabled={!professor}
+                >
+                  <option value="" disabled>
+                    {professor ? "Choose your class…" : "Choose your professor first…"}
+                  </option>
+                  {forProfessor.map((s) => (
+                    <option key={s.id} value={s.id} disabled={!s.enrollment_open}>
+                      {formatMeeting(s.meeting_days, s.meeting_time) || s.label}
+                      {s.enrollment_open ? "" : " (enrollment closed)"}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}
           <label>
             GitHub username
             <input
@@ -188,18 +305,28 @@ export function AccountLink() {
             />
           </label>
           {error && <p className="account-err">{error}</p>}
-          <button className="btn btn-primary" type="submit" disabled={status === "saving"}>
+          <button className="btn btn-primary" type="submit" disabled={status === "saving" || sectionsStatus === "loading"}>
             {status === "saving" ? "Saving…" : saved ? "Save changes" : "Link my account"}
           </button>
         </form>
       ) : (
         <div className="account-saved">
           <p className="account-linked">
-            <b>GitHub linked:</b> @{github} · {name} · {sectionLabel}
+            <b>GitHub linked:</b> @{github} · {name}
+            {savedSectionLabel ? ` · ${savedSectionLabel}` : ""}
             <button type="button" className="linklike" onClick={() => setEditing(true)}>
               edit
             </button>
           </p>
+
+          {code && (
+            <div className="result">
+              <p>
+                <b>Your access code is {code}</b> — you&apos;ll use it to log into the quiz and in-class apps. Save it
+                somewhere safe.
+              </p>
+            </div>
+          )}
 
           {pending ? (
             <div className="note">
@@ -219,12 +346,23 @@ export function AccountLink() {
                 <a href="https://github.com/notifications" target="_blank" rel="noopener noreferrer">
                   notifications
                 </a>
-                : one to <b>join the USC-DSO-576-Shi organization</b>, and one for <b>this repo</b>. Click{" "}
-                <b>Accept</b> on both — the repo link 404s until you do. You can also accept the org invite at{" "}
-                <a href="https://github.com/orgs/USC-DSO-576-Shi/invitation" target="_blank" rel="noopener noreferrer">
-                  github.com/orgs/USC-DSO-576-Shi/invitation
-                </a>
-                . Then clone it into your <code>dso576</code> folder below.
+                : one to <b>join the {orgName ?? "class"} organization</b>, and one for <b>this repo</b>. Click{" "}
+                <b>Accept</b> on both — the repo link 404s until you do.
+                {orgName ? (
+                  <>
+                    {" "}
+                    You can also accept the org invite at{" "}
+                    <a
+                      href={`https://github.com/orgs/${orgName}/invitation`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      github.com/orgs/{orgName}/invitation
+                    </a>
+                    .
+                  </>
+                ) : null}{" "}
+                Then clone it into your <code>dso576</code> folder below.
               </p>
             </div>
           ) : githubEnabled ? (
@@ -263,9 +401,11 @@ function messageFor(code: string | undefined): string {
     case "bad_email":
       return "Use your USC email (the one ending in usc.edu).";
     case "bad_section":
-      return "Choose your class section.";
+      return "Choose your professor and class section.";
     case "bad_github":
       return "That doesn't look like a GitHub username (letters, numbers, hyphens).";
+    case "enrollment_closed":
+      return "Enrollment is closed for that section — contact your instructor.";
     default:
       return "Something went wrong saving your details. Please try again.";
   }

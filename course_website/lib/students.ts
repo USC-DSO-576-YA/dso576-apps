@@ -2,7 +2,6 @@
 // github_username) and this site's own `cw_repos` bookkeeping table. Server only.
 
 import { getServiceClient } from "@/lib/supabase";
-import type { SectionId } from "@/content/site";
 import type { ProfileInput } from "@/lib/validate";
 
 /** Repo "kind" so the same table can hold future per-quiz repos too. */
@@ -12,7 +11,7 @@ export interface StudentRow {
   id: string;
   name: string;
   email: string;
-  section_id: SectionId | null;
+  section_id: string | null; // opaque section_id (§1: ids are opaque strings)
   github_username: string | null;
 }
 
@@ -22,18 +21,28 @@ export interface RepoRow {
   repo_full_name: string;
   repo_url: string;
   github_username: string;
+  org: string | null; // resolved provisioning org (§2.5), null pre-resolve
   status: string; // pending | invited | error
   error: string | null;
   updated_at?: string;
 }
 
-/** Insert or update a student by email. Returns the stored row. */
-export async function upsertProfile(p: ProfileInput): Promise<StudentRow> {
+/**
+ * Insert or update a student by email. Returns the stored row.
+ *
+ * New-vs-existing split (§3.1b): a NEW email is created with its self-selected
+ * `section_id` (already gated to an open section by validateProfile). An EXISTING
+ * (email-matched) student keeps their current/roster-assigned `section_id` — the
+ * submitted section is ignored — while name/github are (re)linked freely.
+ */
+export async function upsertProfile(p: ProfileInput, existing: StudentRow | null): Promise<StudentRow> {
   const db = getServiceClient();
+  // Existing students keep their section; new signups take the (gated) choice.
+  const section_id = existing ? existing.section_id : p.section;
   const { data, error } = await db
     .from("students")
     .upsert(
-      { name: p.name, email: p.email, section_id: p.section, github_username: p.github_username },
+      { name: p.name, email: p.email, section_id, github_username: p.github_username },
       { onConflict: "email" }
     )
     .select("id, name, email, section_id, github_username")
@@ -57,7 +66,7 @@ export async function getRepo(studentId: string, kind = ONBOARDING_KIND): Promis
   const db = getServiceClient();
   const { data, error } = await db
     .from("cw_repos")
-    .select("student_id, kind, repo_full_name, repo_url, github_username, status, error")
+    .select("student_id, kind, repo_full_name, repo_url, github_username, org, status, error")
     .eq("student_id", studentId)
     .eq("kind", kind)
     .maybeSingle();

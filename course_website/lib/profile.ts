@@ -2,8 +2,6 @@
 // it; the top-bar "GitHub linked" status reads it. Kept in localStorage so it
 // survives reloads (the server is the source of truth, keyed by USC email).
 
-import type { SectionId } from "@/content/site";
-
 export const PROFILE_KEY = "dso576:profile";
 const EVT = "dso576:profile";
 
@@ -16,9 +14,11 @@ export interface RepoState {
 export interface Profile {
   name: string;
   email: string;
-  section: SectionId | null;
+  section: string | null; // opaque section_id (§1)
+  section_label?: string | null; // rendered day/time display, cached for offline UI
   github_username: string | null;
   repo?: RepoState | null;
+  code?: string | null; // access code, cached so it survives reloads (§3.1/E1)
 }
 
 export function loadProfile(): Profile | null {
