@@ -78,7 +78,7 @@ describe("resolveActiveQuizFromEntries matches resolveActiveQuiz", () => {
 });
 
 // advance_at is DERIVED at read time as `quiz_date @ section.meeting_time`. Two
-// sections that share a track (Peng & Yegane both Mon/Wed) differ only by time, so
+// sections that share a track (Peng & Yeganeh both Mon/Wed) differ only by time, so
 // the SAME date composes to DIFFERENT advance_at — and the compare stays correct
 // across the Nov 1 2026 DST fall-back (Pacific wall-clock, lexicographic).
 describe("advance_at composition (per-section time; DST fall-back)", () => {
@@ -104,19 +104,19 @@ describe("advance_at composition (per-section time; DST fall-back)", () => {
     expect(resolveActiveQuizFromEntries(e, pacificWallClock(new Date("2026-11-02T20:30:00Z")))).toBe(10);
   });
 
-  it("Yegane Mon/Wed 11:00 flips the SAME date's quiz an hour earlier (per-section)", () => {
+  it("Yeganeh Mon/Wed 11:00 flips the SAME date's quiz an hour earlier (per-section)", () => {
     const e = entriesAt("11:00"); // same Quiz 10 date, earlier class time
     // 2026-11-02 PST: 18:59Z == 10:59 PST, 19:00Z == 11:00 PST.
     expect(resolveActiveQuizFromEntries(e, pacificWallClock(new Date("2026-11-02T18:59:00Z")))).toBe(9);
     expect(resolveActiveQuizFromEntries(e, pacificWallClock(new Date("2026-11-02T19:00:00Z")))).toBe(10);
-    // ...and at Peng's 12:30 flip instant Yegane is already on Quiz 10.
+    // ...and at Peng's 12:30 flip instant Yeganeh is already on Quiz 10.
     expect(resolveActiveQuizFromEntries(e, pacificWallClock(new Date("2026-11-02T20:30:00Z")))).toBe(10);
   });
 });
 
 // Self-contained drift guard (plan §2.3/§4, D7): the canonical data file
 // data/quiz_schedule.csv must hold all 39 rows the sync (seed_core.py) would seed
-// — three full tracks — with valid keys/dates, and Yegane's Mon/Wed track seeded
+// — three full tracks — with valid keys/dates, and Yeganeh's Mon/Wed track seeded
 // as a copy of Peng's. NO cross-repo (build_syllabi.py) check — the repo is
 // self-contained.
 describe("data/quiz_schedule.csv is the well-formed sync source", () => {
@@ -172,7 +172,7 @@ describe("data/quiz_schedule.csv is the well-formed sync source", () => {
     for (const s of SCHEDULE.tue_thu) expect(ps_tt.get(s.quiz_number)).toBe(s.at.slice(0, 10));
   });
 
-  it("Yegane's Mon/Wed track is seeded as a copy of Peng's Mon/Wed dates", () => {
+  it("Yeganeh's Mon/Wed track is seeded as a copy of Peng's Mon/Wed dates", () => {
     const ps_mw = datesFor("ps", "mon_wed");
     const ya_mw = datesFor("ya", "mon_wed");
     expect(ya_mw.size).toBe(13);
