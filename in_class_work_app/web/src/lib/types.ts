@@ -65,6 +65,7 @@ export interface SessionRow {
   question_prompt: string;
   inputs: string | null;
   fields: QuestionField[];
+  section_id: string; // the section this run belongs to (§2.4; NOT NULL in DB)
   label: string | null;
   opened_at: string;
   closes_at: string;
@@ -85,11 +86,4 @@ export interface SubmissionRow {
   submitted_at: string | null;
   updated_at: string;
   created_at?: string;
-}
-
-export interface RosterEntry {
-  name: string;
-  id?: string;
-  email?: string;
-  cohort?: string; // optional section label (e.g. "Mon–Wed 12:30pm")
 }

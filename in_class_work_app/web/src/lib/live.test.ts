@@ -83,37 +83,33 @@ describe("canAccept (grace window)", () => {
   });
 });
 
-describe("validateSubmission", () => {
+describe("validateSubmission (identity is the auth cookie, not a typed name)", () => {
   it("rejects when not live (closed)", () => {
-    const r = validateSubmission(session(), { name: "Ava", responses: {} }, closeMs + SUBMIT_GRACE_MS + 100);
+    const r = validateSubmission(session(), { responses: {} }, closeMs + SUBMIT_GRACE_MS + 100);
     expect(r).toMatchObject({ ok: false, error: "closed" });
   });
-  it("rejects an empty name", () => {
-    const r = validateSubmission(session(), { name: "   ", responses: {} }, T0);
-    expect(r).toMatchObject({ ok: false, error: "no_name" });
-  });
   it("rejects an invalid MCQ choice", () => {
-    const r = validateSubmission(session(), { name: "Ava", responses: { q: "zzz" } }, T0);
+    const r = validateSubmission(session(), { responses: { q: "zzz" } }, T0);
     expect(r).toMatchObject({ ok: false, error: "bad_choice" });
   });
   it("accepts a valid autosave (partial draft, required not enforced)", () => {
-    const r = validateSubmission(session(), { name: "Ava", responses: { a: "hi" } }, T0);
+    const r = validateSubmission(session(), { responses: { a: "hi" } }, T0);
+    expect(r.ok).toBe(true);
+  });
+  it("no longer requires a name (identity comes from the session cookie)", () => {
+    const r = validateSubmission(session(), { responses: { a: "hi" } }, T0);
     expect(r.ok).toBe(true);
   });
   it("rejects finalize when a required field is blank", () => {
-    const r = validateSubmission(session(), { name: "Ava", responses: { a: "hi" }, finalize: true }, T0);
+    const r = validateSubmission(session(), { responses: { a: "hi" }, finalize: true }, T0);
     expect(r).toMatchObject({ ok: false, error: "incomplete" });
   });
   it("accepts finalize when all required fields are filled", () => {
-    const r = validateSubmission(
-      session(),
-      { name: "Ava", responses: { a: "hi", q: "y" }, finalize: true },
-      T0
-    );
+    const r = validateSubmission(session(), { responses: { a: "hi", q: "y" }, finalize: true }, T0);
     expect(r.ok).toBe(true);
   });
   it("ignores stray response keys not in the snapshot", () => {
-    const r = validateSubmission(session(), { name: "Ava", responses: { ghost: "x", a: "ok" } }, T0);
+    const r = validateSubmission(session(), { responses: { ghost: "x", a: "ok" } }, T0);
     expect(r.ok && r.responses).toEqual({ a: "ok" });
   });
 });

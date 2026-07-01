@@ -54,24 +54,23 @@ export function canAccept(
 }
 
 export interface SubmitBody {
-  name?: unknown;
   responses?: unknown;
   finalize?: unknown;
 }
 
 export type SubmitValidation =
-  | { ok: true; name: string; responses: Record<string, string>; finalize: boolean }
+  | { ok: true; responses: Record<string, string>; finalize: boolean }
   | { ok: false; error: string };
 
 // Caps to keep the public endpoint from being abused.
-const MAX_NAME = 120;
 const MAX_FIELD_CHARS = 5000;
 const MAX_FIELDS = 50;
 
 /**
- * Validate a student submission against the session's snapshot fields.
- * Enforces: write window, non-empty name, valid MCQ choices, size caps, and —
- * only on explicit finalize — that required fields are filled.
+ * Validate a student submission against the session's snapshot fields. Identity
+ * is now the authenticated access_code_id (from the session cookie), NOT a typed
+ * name, so this only validates the payload: write window, valid MCQ choices,
+ * size caps, and — only on explicit finalize — that required fields are filled.
  */
 export function validateSubmission(
   session: Pick<SessionRow, "closes_at" | "closed_at" | "fields">,
@@ -80,10 +79,6 @@ export function validateSubmission(
 ): SubmitValidation {
   const finalize = body.finalize === true;
   if (!canAccept(session, now, finalize)) return { ok: false, error: "closed" };
-
-  const name = typeof body.name === "string" ? body.name.trim() : "";
-  if (!name) return { ok: false, error: "no_name" };
-  if (name.length > MAX_NAME) return { ok: false, error: "name_too_long" };
 
   if (body.responses === null || typeof body.responses !== "object" || Array.isArray(body.responses)) {
     return { ok: false, error: "bad_request" };
@@ -115,5 +110,5 @@ export function validateSubmission(
     }
   }
 
-  return { ok: true, name, responses, finalize };
+  return { ok: true, responses, finalize };
 }

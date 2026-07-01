@@ -1,6 +1,6 @@
 // Copied from practice_quiz_demo/web/src/lib/cookies.test.ts — keep in sync.
 import { describe, it, expect, beforeAll } from "vitest";
-import { sign, verify, safeEqual } from "./cookies";
+import { sign, verify, safeEqual, signHandoff, verifyHandoff } from "./cookies";
 
 // cookies.ts reads SESSION_SECRET at call time; set it before any test runs.
 beforeAll(() => {
@@ -44,6 +44,48 @@ describe("sign/verify (cookies.ts)", () => {
     ).toString("base64url");
     const sig = token.slice(token.lastIndexOf(".") + 1);
     expect(verify(`${forgedBody}.${sig}`)).toBeNull();
+  });
+});
+
+describe("signHandoff / verifyHandoff (cross-app SSO token, §3.4)", () => {
+  it("round-trips an access_code_id", () => {
+    const token = signHandoff({ access_code_id: "acc-123" });
+    expect(verifyHandoff(token)).toEqual({ access_code_id: "acc-123" });
+  });
+
+  it("rejects a plain session token replayed as a hand-off (missing kind)", () => {
+    // A full session cookie is sign({access_code_id}) with NO kind:"handoff".
+    const sessionToken = sign({ access_code_id: "acc-123" }, 3600);
+    expect(verifyHandoff(sessionToken)).toBeNull();
+  });
+
+  it("rejects a token whose kind is not 'handoff'", () => {
+    const other = sign({ access_code_id: "acc-123", kind: "session" }, 60);
+    expect(verifyHandoff(other)).toBeNull();
+  });
+
+  it("rejects an expired hand-off token", () => {
+    const token = sign({ access_code_id: "acc-123", kind: "handoff" }, -1);
+    expect(verifyHandoff(token)).toBeNull();
+  });
+
+  it("rejects a tampered hand-off token", () => {
+    const token = signHandoff({ access_code_id: "acc-123" });
+    const tampered = token.slice(0, -1) + (token.endsWith("A") ? "B" : "A");
+    expect(verifyHandoff(tampered)).toBeNull();
+  });
+
+  it("rejects missing/empty tokens", () => {
+    expect(verifyHandoff(null)).toBeNull();
+    expect(verifyHandoff(undefined)).toBeNull();
+    expect(verifyHandoff("")).toBeNull();
+  });
+
+  it("a hand-off token is NOT accepted as a full session (kind leaks through verify)", () => {
+    // The receiver's session reader (verify) can see the kind tag, so an app can
+    // refuse to treat a hand-off token as a durable session if it wants to.
+    const token = signHandoff({ access_code_id: "acc-123" });
+    expect(verify<{ kind?: string }>(token)?.kind).toBe("handoff");
   });
 });
 

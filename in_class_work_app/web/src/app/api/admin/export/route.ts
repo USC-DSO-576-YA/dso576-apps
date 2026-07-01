@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { errorJson } from "@/lib/http";
 import { readAdmin } from "@/lib/auth";
+import { canActOnSection } from "@/lib/adminScope";
 import { getSession, listSubmissions } from "@/lib/sessions";
 import { buildSessionCsv } from "@/lib/csv";
 
@@ -14,12 +15,17 @@ function safeName(s: string): string {
 // GET /api/admin/export?session=<id> — CSV download for participation grading.
 export async function GET(req: NextRequest) {
   try {
-    if (!readAdmin(req)) return errorJson("unauthorized", 401);
+    const admin = readAdmin(req);
+    if (!admin) return errorJson("unauthorized", 401);
     const sessionId = new URL(req.url).searchParams.get("session") ?? "";
     if (!sessionId) return errorJson("bad_request", 400);
 
     const session = await getSession(sessionId);
     if (!session) return errorJson("invalid_session", 404);
+    // Ownership: reject (403) unless the session's section is in the caller's
+    // scope (or the caller is the super-admin). Without this, an instructor
+    // could export another instructor's submissions by guessing a session id.
+    if (!(await canActOnSection(admin.scope, session.section_id))) return errorJson("forbidden_section", 403);
 
     const subs = await listSubmissions(sessionId);
     const csv = buildSessionCsv(session, subs, Date.now());

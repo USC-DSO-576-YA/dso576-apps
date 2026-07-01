@@ -70,6 +70,33 @@ export function verify<T = Record<string, unknown>>(
   }
 }
 
+// --- Cross-app hand-off token (§3.4) -----------------------------------------
+// A hand-off token is just a short-lived HMAC-signed { access_code_id } tagged
+// with kind:"handoff" so it can't be replayed as a full session cookie (and vice
+// versa). Because SESSION_SECRET is identical across the quiz + in-class apps,
+// either app can mint a token the other verifies. Keep this byte-identical with
+// the quiz app's cookies.ts.
+
+const HANDOFF_TTL_SECONDS = 60;
+
+export interface HandoffPayload {
+  access_code_id: string;
+}
+
+/** Mint a ~60s hand-off token for the given access code. */
+export function signHandoff(payload: HandoffPayload): string {
+  return sign({ ...payload, kind: "handoff" }, HANDOFF_TTL_SECONDS);
+}
+
+/** Verify a hand-off token; returns the payload only if valid AND kind==="handoff". */
+export function verifyHandoff(token: string | undefined | null): HandoffPayload | null {
+  const p = verify<HandoffPayload & { kind?: string }>(token);
+  if (!p || p.kind !== "handoff" || typeof p.access_code_id !== "string" || !p.access_code_id) {
+    return null;
+  }
+  return { access_code_id: p.access_code_id };
+}
+
 /**
  * Constant-time string compare (used for the admin password). To avoid leaking
  * the length difference via an early return, both inputs are first HMACed to

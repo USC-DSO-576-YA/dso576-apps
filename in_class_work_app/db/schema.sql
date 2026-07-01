@@ -50,6 +50,7 @@ create table if not exists icw_sessions (
   question_prompt text not null default '',
   inputs          text,
   fields          jsonb not null,               -- snapshot of the field model (incl. correct_choice)
+  section_id      text,                         -- the section this run belongs to (backfilled + NOT NULL below)
   label           text,                         -- optional instructor note
   opened_at       timestamptz not null default now(),
   closes_at       timestamptz not null,         -- opened_at + minutes
@@ -57,14 +58,46 @@ create table if not exists icw_sessions (
   created_at      timestamptz not null default now()
 );
 
--- At most ONE open session at a time (close_at NULL). A racing double-open fails
--- cleanly on this partial unique index (handled in the open route).
-create unique index if not exists icw_one_live
-  on icw_sessions ((true)) where closed_at is null;
+-- -----------------------------------------------------------------------------
+-- Multi-instructor: sessions are scoped to a SECTION (§2.4 of the migration
+-- plan). A student resolves to a real `section_id` via their access code (the
+-- quiz app owns `sections`/`access_codes`; this app reads them over HTTP, never
+-- by table). One live question PER SECTION, not one globally.
+-- -----------------------------------------------------------------------------
+-- 1. Close any pre-existing open row BEFORE adding the column, so no orphan with
+--    a NULL section_id survives the swap to section-scoped logic. Guarded to run
+--    ONLY on the pre-migration DB (before section_id exists) so re-running this
+--    file never closes a currently-live section.
+do $$
+begin
+  if not exists (
+    select 1 from information_schema.columns
+    where table_name = 'icw_sessions' and column_name = 'section_id'
+  ) then
+    update icw_sessions set closed_at = now() where closed_at is null;
+  end if;
+end $$;
 
--- Fast "most-recent / live" lookup.
+-- 2. Add the column. NOT NULL is enforced going forward; backfill existing rows
+--    to the shared sentinel section ('debug') so the constraint can be added
+--    without a column default.
+alter table icw_sessions add column if not exists section_id text;  -- references sections(id) (cross-app; no FK)
+update icw_sessions set section_id = 'debug' where section_id is null;
+alter table icw_sessions alter column section_id set not null;
+
+-- 3. One live question PER SECTION. Replaces the old global `icw_one_live`.
+--    section_id is NOT NULL, so the partial-unique index has no NULL hole
+--    (Postgres treats NULLs as distinct, which would break the one-live
+--    guarantee for ad-hoc/blank opens if the column were nullable).
+drop index if exists icw_one_live;
+create unique index if not exists icw_one_live_per_section
+  on icw_sessions (section_id) where closed_at is null;
+
+-- Fast "most-recent / live" lookup (per-section scans filter on section_id).
 create index if not exists icw_sessions_opened_at_idx
   on icw_sessions (opened_at desc);
+create index if not exists icw_sessions_section_idx
+  on icw_sessions (section_id, opened_at desc);
 
 -- -----------------------------------------------------------------------------
 -- icw_submissions  (one row per student per session, revisable while live)
@@ -72,12 +105,14 @@ create index if not exists icw_sessions_opened_at_idx
 create table if not exists icw_submissions (
   id            uuid primary key default gen_random_uuid(),
   session_id    uuid not null references icw_sessions(id) on delete cascade,
-  student_name  text not null,                  -- canonical roster name, or as typed
-  name_key      text not null,                  -- normalized (NFKD + collapsed ws + lowercase)
-  identity_key  text not null,                  -- roster student_id when matched, else name_key
-  student_id    text,                           -- from roster when matched
-  email         text,                           -- from roster when matched, else self-entered
-  cohort        text,                           -- section label for self-added (off-roster) students
+  -- Identity is now the authenticated ACCESS CODE (§3.3), not a typed name. The
+  -- legacy name columns are kept (additive) but repurposed:
+  student_name  text not null,                  -- student_id (best human handle available)
+  name_key      text not null,                  -- = access_code_id (legacy column; no longer a name hash)
+  identity_key  text not null,                  -- = access_code_id — the upsert key (one row per student/session)
+  student_id    text,                           -- resolved from the access code (joins to the quiz app roster)
+  email         text,                           -- unused now (access codes carry no email here)
+  cohort        text,                           -- section display label (Mon/Wed 11:00am), backfilled at submit (§2.4)
   responses     jsonb not null default '{}'::jsonb,  -- { fieldId: text-or-choiceId }
   submitted_at  timestamptz,                    -- set on final submit / auto-finalize on close
   updated_at    timestamptz not null default now(),

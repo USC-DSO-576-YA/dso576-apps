@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import PromptView from "./PromptView";
 import InputsBox from "./InputsBox";
 import QuestionField from "./QuestionField";
-import IdentityField, { type Identity } from "./IdentityField";
 import SaveIndicator, { type SaveStatus, type SaveErrorKind } from "./SaveIndicator";
 import CourseNav from "./CourseNav";
 import type { ClientField } from "@/lib/types";
@@ -20,10 +19,10 @@ interface LiveQuestion {
 }
 
 type Notice = { msg: string; kind: "error" | "notice" };
+type AuthState = "loading" | "anon" | "authed";
 
 const POLL_MS = 4000;
-const NAME_KEY = "icw_student_name"; // legacy (name-only) — migrated on load
-const IDENTITY_KEY = "icw_student_identity";
+const CODE_KEY = "icw_code"; // cached access code (like the quiz app's pq_code)
 
 const BLOCK = {
   copy: "Copying the question is disabled — read it and type your own response.",
@@ -51,11 +50,15 @@ function fmtRemaining(ms: number): string {
 }
 
 export default function StudentLive() {
+  const [auth, setAuth] = useState<AuthState>("loading");
+  const [sectionLabel, setSectionLabel] = useState<string | null>(null);
+  const [entryCode, setEntryCode] = useState("");
+  const [entryError, setEntryError] = useState<string | null>(null);
+  const [entryBusy, setEntryBusy] = useState(false);
+
   const [live, setLive] = useState<LiveQuestion | null>(null);
   const [loading, setLoading] = useState(true);
   const [lastChecked, setLastChecked] = useState<number | null>(null);
-  const [names, setNames] = useState<string[]>([]);
-  const [identity, setIdentity] = useState<Identity | null>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const [saveError, setSaveError] = useState<SaveErrorKind>("network");
@@ -66,13 +69,13 @@ export default function StudentLive() {
 
   const clockOffset = useRef(0); // serverNow - clientNow (ms)
   const answersRef = useRef(answers);
-  const identityRef = useRef(identity);
+  const authRef = useRef<AuthState>("loading");
   const sessionRef = useRef<string | null>(null);
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const expiredHandled = useRef(false);
 
   answersRef.current = answers;
-  identityRef.current = identity;
+  authRef.current = auth;
 
   const notify = useCallback((msg: string) => setToast({ msg, kind: "notice" }), []);
   useEffect(() => {
@@ -81,63 +84,76 @@ export default function StudentLive() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  // Remembered identity (migrating a legacy name-only value if present).
-  useEffect(() => {
+  // Attempt code login (direct entry or auto-login from a cached code).
+  const doLogin = useCallback(async (code: string): Promise<boolean> => {
     try {
-      const saved = localStorage.getItem(IDENTITY_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as Partial<Identity>;
-        if (parsed && typeof parsed.name === "string" && parsed.name.trim()) {
-          setIdentity({
-            name: parsed.name,
-            email: typeof parsed.email === "string" ? parsed.email : null,
-            cohort: typeof parsed.cohort === "string" ? parsed.cohort : null,
-            source: parsed.source === "roster" ? "roster" : "self",
-          });
-          return;
-        }
-      }
-      const legacy = localStorage.getItem(NAME_KEY);
-      if (legacy && legacy.trim()) setIdentity({ name: legacy, email: null, cohort: null, source: "self" });
-    } catch { /* ignore */ }
+      const res = await fetch("/api/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      });
+      if (!res.ok) return false;
+      try { localStorage.setItem(CODE_KEY, code.trim()); } catch { /* ignore */ }
+      setAuth("authed");
+      authRef.current = "authed";
+      return true;
+    } catch {
+      return false;
+    }
   }, []);
 
-  const setRememberedIdentity = (id: Identity) => {
-    setIdentity(id);
-    identityRef.current = id;
-    try { localStorage.setItem(IDENTITY_KEY, JSON.stringify(id)); } catch { /* ignore */ }
-  };
-  const clearIdentity = () => {
-    setIdentity(null);
-    identityRef.current = null;
-    try { localStorage.removeItem(IDENTITY_KEY); localStorage.removeItem(NAME_KEY); } catch { /* ignore */ }
-  };
-
-  // Roster (once).
+  // On mount: check session state; if anon, try a cached code once.
   useEffect(() => {
-    fetch("/api/roster", { cache: "no-store" })
-      .then((r) => r.json())
-      .then((d) => setNames(Array.isArray(d.names) ? d.names : []))
-      .catch(() => setNames([]));
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/me", { cache: "no-store" });
+        const d = await res.json();
+        if (cancelled) return;
+        if (d.authed && d.section_id) {
+          setAuth("authed");
+          setSectionLabel(d.section_label ?? null);
+          return;
+        }
+      } catch { /* fall through to cached code */ }
+      let cached: string | null = null;
+      try { cached = localStorage.getItem(CODE_KEY); } catch { /* ignore */ }
+      if (cached && cached.trim()) {
+        const ok = await doLogin(cached);
+        if (!cancelled && ok) return;
+      }
+      if (!cancelled) setAuth("anon");
+    })();
+    return () => { cancelled = true; };
+  }, [doLogin]);
+
+  const onEnterCode = useCallback(async () => {
+    const code = entryCode.trim();
+    if (!code) { setEntryError("Enter your access code."); return; }
+    setEntryBusy(true);
+    setEntryError(null);
+    const ok = await doLogin(code);
+    setEntryBusy(false);
+    if (!ok) { setEntryError("That code isn't valid. Check it and try again."); return; }
+    setEntryCode("");
+  }, [entryCode, doLogin]);
+
+  const logout = useCallback(async () => {
+    try { await fetch("/api/login", { method: "DELETE" }); } catch { /* ignore */ }
+    try { localStorage.removeItem(CODE_KEY); } catch { /* ignore */ }
+    sessionRef.current = null;
+    setLive(null);
+    setSectionLabel(null);
+    setAuth("anon");
+    authRef.current = "anon";
   }, []);
 
   // Save the full current answer set. finalize=true stamps submitted_at.
   const save = useCallback(
-    async (
-      finalize: boolean,
-      beacon = false
-    ): Promise<{ ok: boolean; error?: string; mode?: SaveErrorKind }> => {
-      const id = identityRef.current;
-      const n = id?.name.trim();
+    async (finalize: boolean, beacon = false): Promise<{ ok: boolean; error?: string; mode?: SaveErrorKind }> => {
       const sid = sessionRef.current;
-      if (!n || !sid) return { ok: false, error: "no_identity" }; // need identity + live session
-      const body = JSON.stringify({
-        name: n,
-        email: id?.email ?? undefined,
-        cohort: id?.cohort ?? undefined,
-        responses: answersRef.current,
-        finalize,
-      });
+      if (authRef.current !== "authed" || !sid) return { ok: false, error: "no_session" };
+      const body = JSON.stringify({ responses: answersRef.current, finalize });
       if (beacon && typeof navigator.sendBeacon === "function") {
         navigator.sendBeacon("/api/submit", new Blob([body], { type: "application/json" }));
         return { ok: true };
@@ -151,8 +167,6 @@ export default function StudentLive() {
           keepalive: true,
         });
         if (!res.ok) {
-          // We DID reach the server — this is a server-side failure, not the
-          // student's connection. Classify so the message is accurate.
           const d = (await res.json().catch(() => ({}))) as { error?: string };
           const mode: SaveErrorKind =
             res.status === 409 || d.error === "closed" ? "closed" : "server";
@@ -164,7 +178,6 @@ export default function StudentLive() {
         if (finalize) setFinalized(true);
         return { ok: true };
       } catch {
-        // fetch threw / no response — a genuine connectivity problem.
         setSaveError("network");
         setSaveStatus("error");
         return { ok: false, error: "network", mode: "network" };
@@ -173,8 +186,7 @@ export default function StudentLive() {
     []
   );
 
-  // Explicit Submit: validate required fields client-side first (clear message),
-  // then finalize and surface any server error reason instead of a silent fail.
+  // Explicit Submit: validate required fields client-side first, then finalize.
   const onSubmit = useCallback(async () => {
     const fields = live?.fields ?? [];
     const missing = fields.filter((f) => f.required && !(answersRef.current[f.id] ?? "").trim());
@@ -187,7 +199,7 @@ export default function StudentLive() {
       const msg =
         r.error === "incomplete" ? "Please fill in all required fields before submitting."
         : r.error === "closed" || r.mode === "closed" ? "This question just closed."
-        : r.error === "no_identity" ? "Pick or add your name first."
+        : r.error === "no_session" ? "Enter your access code first."
         : r.mode === "network" ? "Couldn't submit — please check your connection and try again."
         : "Something went wrong saving your response. Try again — if it keeps happening, let your instructor know.";
       setToast({ kind: "error", msg });
@@ -198,10 +210,6 @@ export default function StudentLive() {
     const field = live?.fields.find((f) => f.id === fieldId);
     setAnswers((prev) => ({ ...prev, [fieldId]: value }));
     answersRef.current = { ...answersRef.current, [fieldId]: value };
-    if (!identityRef.current?.name.trim()) {
-      setSaveStatus("idle");
-      return;
-    }
     if (debounceTimer.current) { clearTimeout(debounceTimer.current); debounceTimer.current = null; }
     if (field?.type === "mcq") {
       void save(false); // discrete: save immediately
@@ -226,17 +234,30 @@ export default function StudentLive() {
     };
   }, [save]);
 
-  // Poll /api/live.
+  // Pull any existing submission for this session into the form.
+  const repopulate = useCallback(async (sessionId: string) => {
+    try {
+      const res = await fetch(`/api/my-submission?session=${encodeURIComponent(sessionId)}`, { cache: "no-store" });
+      const d = await res.json();
+      if (d.found && d.responses) {
+        setAnswers(d.responses);
+        answersRef.current = d.responses;
+        if (d.submitted) setFinalized(true);
+      }
+    } catch { /* ignore */ }
+  }, []);
+
+  // Poll /api/live (only while authed).
   const poll = useCallback(async () => {
     try {
       const res = await fetch("/api/live", { cache: "no-store" });
       const d = await res.json();
       setLastChecked(Date.now());
       if (d.server_now) clockOffset.current = Date.parse(d.server_now) - Date.now();
+      if (d.authed === false) { setAuth("anon"); authRef.current = "anon"; setLive(null); sessionRef.current = null; return; }
       if (d.live) {
         const q = d as LiveQuestion;
         if (sessionRef.current !== q.session_id) {
-          // New question opened: reset answer state, then repopulate if we can.
           sessionRef.current = q.session_id;
           setAnswers({});
           answersRef.current = {};
@@ -251,39 +272,16 @@ export default function StudentLive() {
         sessionRef.current = null;
         setLive(null);
       }
-    } catch { /* keep last state; lastChecked not updated => visible staleness */ }
+    } catch { /* keep last state */ }
     finally { setLoading(false); }
-  }, []);
-
-  // Pull any existing submission for this session + current name into the form.
-  const repopulate = useCallback(async (sessionId: string) => {
-    const n = identityRef.current?.name.trim();
-    if (!n) return;
-    try {
-      const res = await fetch(
-        `/api/my-submission?session=${encodeURIComponent(sessionId)}&name=${encodeURIComponent(n)}`,
-        { cache: "no-store" }
-      );
-      const d = await res.json();
-      if (d.found && d.responses) {
-        setAnswers(d.responses);
-        answersRef.current = d.responses;
-        if (d.submitted) setFinalized(true);
-      }
-    } catch { /* ignore */ }
-  }, []);
+  }, [repopulate]);
 
   useEffect(() => {
+    if (auth !== "authed") return;
     void poll();
     const id = setInterval(() => void poll(), POLL_MS);
     return () => clearInterval(id);
-  }, [poll]);
-
-  // When the identity is set while a question is already live, repopulate once.
-  useEffect(() => {
-    if (live && identity?.name.trim()) void repopulate(live.session_id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [identity?.name, live?.session_id]);
+  }, [auth, poll]);
 
   // Countdown tick.
   useEffect(() => {
@@ -318,10 +316,10 @@ export default function StudentLive() {
       }
       if (mod && !e.shiftKey && !e.altKey) {
         if (k === "c" || k === "x") {
-          if (inTextarea()) return; // allow copying/cutting one's own answer OUT
+          if (inTextarea()) return;
           e.preventDefault(); notify(k === "c" ? BLOCK.copy : BLOCK.cut);
         } else if (k === "v") {
-          e.preventDefault(); notify(BLOCK.paste); // paste blocked everywhere
+          e.preventDefault(); notify(BLOCK.paste);
         }
       }
     };
@@ -341,7 +339,7 @@ export default function StudentLive() {
     </>
   );
 
-  if (loading) {
+  if (auth === "loading") {
     return (
       <>
         {Brand}
@@ -350,17 +348,63 @@ export default function StudentLive() {
     );
   }
 
-  // Closed / waiting screen.
-  if (!live) {
+  // Code gate — not signed in.
+  if (auth === "anon") {
+    return (
+      <>
+        {Brand}
+        <div className="container">
+          <div className="card" style={{ maxWidth: 460, margin: "40px auto" }}>
+            <h1>Enter your access code</h1>
+            <p className="muted small">
+              Use the same access code you use for the practice quiz. It signs you in so your
+              in-class responses are credited to you — no name typing needed.
+            </p>
+            {entryError && <p className="error">{entryError}</p>}
+            <div className="field-block" style={{ marginTop: 10 }}>
+              <label htmlFor="code">Access code</label>
+              <input
+                id="code"
+                type="text"
+                value={entryCode}
+                autoComplete="off"
+                disabled={entryBusy}
+                onChange={(e) => setEntryCode(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && void onEnterCode()}
+                placeholder="e.g. ABCD"
+              />
+            </div>
+            <button type="button" onClick={() => void onEnterCode()} disabled={entryBusy}>
+              {entryBusy ? "Checking…" : "Continue"}
+            </button>
+          </div>
+        </div>
+      </>
+    );
+  }
+
+  const SignedIn = (
+    <div className="identity-confirmed">
+      <div>
+        <div className="who">Signed in{sectionLabel ? ` · ${sectionLabel}` : ""}</div>
+        <div className="small muted">Your responses are credited via your access code.</div>
+      </div>
+      <button type="button" className="secondary small-btn" onClick={() => void logout()}>Sign out</button>
+    </div>
+  );
+
+  // Closed / waiting screen (authed but no live question).
+  if (loading || !live) {
     return (
       <>
         {Brand}
         <div className="container">
           <div className="card waiting">
-            <h1>No question is open right now</h1>
+            {SignedIn}
+            <h1>{loading ? "Loading…" : "No question is open right now"}</h1>
             <p className="muted">
               This page collects in-class responses for <strong>USC DSO&nbsp;576</strong>. When your
-              instructor opens a question, it will appear here automatically.
+              instructor opens a question for your section, it will appear here automatically.
             </p>
             <p className="small muted" style={{ marginTop: 18 }}>
               <span className="dot" aria-hidden="true" />
@@ -373,38 +417,27 @@ export default function StudentLive() {
   }
 
   const warn = remainingMs != null && remainingMs <= 60_000;
-  const nameMissing = !identity?.name.trim();
 
   return (
     <>
       {Brand}
       <div className="container">
         <div className="card">
+          {SignedIn}
           <div className="spread" style={{ marginBottom: 12 }}>
             <h1 style={{ margin: 0 }}>{live.title}</h1>
             <span className={`timer${warn ? " warning" : ""}`} aria-hidden="true">
               ⏱ {expired ? "Time's up" : fmtRemaining(remainingMs ?? 0)}
             </span>
           </div>
-          {/* Quiet SR announcements: only at the 1-min warning and at expiry. */}
           <span className="sr-only" aria-live="polite">
             {expired ? "Time's up. Your response was submitted." : warn ? "One minute remaining." : ""}
           </span>
 
-          {/* Anti-copy question region */}
           <div className="qcontent" {...blockHandlers(notify)}>
             <PromptView text={live.prompt} />
           </div>
           {live.inputs && <InputsBox md={live.inputs} />}
-
-          <IdentityField
-            names={names}
-            identity={identity}
-            onSet={setRememberedIdentity}
-            onClear={clearIdentity}
-            disabled={expired}
-          />
-          {nameMissing && <p className="small" style={{ marginTop: -8, color: "var(--bad)" }}>Pick or add your name above to start answering.</p>}
 
           <div className="stack" style={{ marginTop: 8 }}>
             {live.fields.map((f) => (
@@ -413,7 +446,7 @@ export default function StudentLive() {
                 field={f}
                 value={answers[f.id] ?? ""}
                 onChange={onAnswer}
-                disabled={expired || nameMissing}
+                disabled={expired}
               />
             ))}
           </div>
@@ -421,7 +454,7 @@ export default function StudentLive() {
           <div className="spread" style={{ marginTop: 8 }}>
             <SaveIndicator status={saveStatus} errorKind={saveError} onRetry={() => void save(false)} />
             {!expired ? (
-              <button type="button" onClick={() => void onSubmit()} disabled={nameMissing}>
+              <button type="button" onClick={() => void onSubmit()}>
                 {finalized ? "Update my response" : "Submit"}
               </button>
             ) : (

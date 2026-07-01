@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { json, errorJson, guard } from "@/lib/http";
 import { readAdmin } from "@/lib/auth";
+import { canActOnSection } from "@/lib/adminScope";
 import { getQuestion } from "@/lib/questions";
 import { openSession } from "@/lib/sessions";
 import type { QuestionRow } from "@/lib/types";
@@ -30,15 +31,21 @@ function blankQuestion(title: string): QuestionRow {
   };
 }
 
-// POST /api/admin/open { question_id?, blank?, minutes, label?, title? }
-// Open a question (or a blank box) for `minutes`. Closes any open session and
-// snapshots the question. `label` names this run for the CSV / sessions list.
+// POST /api/admin/open { section_id, question_id?, blank?, minutes, label?, title? }
+// Open a question (or a blank box) FOR A SECTION for `minutes`. Closes only that
+// section's open session and snapshots the question. `section_id` is required and
+// must be in the caller's scope (§2.4/§3.3). `label` names this run for the CSV.
 export async function POST(req: NextRequest) {
   return guard(async () => {
-    if (!readAdmin(req)) return errorJson("unauthorized", 401);
+    const admin = readAdmin(req);
+    if (!admin) return errorJson("unauthorized", 401);
     const body = (await req.json().catch(() => null)) as
-      | { question_id?: unknown; blank?: unknown; minutes?: unknown; label?: unknown; title?: unknown }
+      | { section_id?: unknown; question_id?: unknown; blank?: unknown; minutes?: unknown; label?: unknown; title?: unknown }
       | null;
+
+    const sectionId = typeof body?.section_id === "string" ? body.section_id : "";
+    if (!sectionId) return errorJson("section_required", 400);
+    if (!(await canActOnSection(admin.scope, sectionId))) return errorJson("forbidden_section", 403);
 
     const minutes = Number(body?.minutes);
     if (!Number.isFinite(minutes) || minutes < MINUTES_MIN || minutes > MINUTES_MAX) {
@@ -58,11 +65,12 @@ export async function POST(req: NextRequest) {
     }
 
     try {
-      const session = await openSession(question, Math.round(minutes), Date.now(), label || null);
+      const session = await openSession(question, Math.round(minutes), Date.now(), sectionId, label || null);
       return json({
         ok: true,
         session: {
           session_id: session.id,
+          section_id: session.section_id,
           title: session.question_title,
           label: session.label,
           opened_at: session.opened_at,
