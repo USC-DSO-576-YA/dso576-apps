@@ -58,3 +58,17 @@ identity stack is retired), and admin is per-instructor scoped.
 - What changed and why.
 - Files: apps/in_class_work_app/...
 - Backlog: closes "<title>" -->
+
+## 2026-07-01 — Unified silent SSO + mask access code (fix/unified-signin)
+- PART A: added `GET /api/sso-offer?return=<url>` mirroring the quiz app (validates
+  `return` against COURSE_APPS SSO origins; mints a hand-off token from `icw_session`
+  → `<return>/sso?sso=<token>`, else `<return>/?sso=none`). New `src/lib/sso.ts`
+  (byte-identical copy of the quiz app's). `StudentLive` calls `trySilentSSO("inclass")`
+  after `/api/me` reports unauthenticated (stays in "loading" during the bounce so the
+  code gate doesn't flash), strips `?sso=none`, and clears the guard on login. The
+  `dso_sso_tried` guard is set BEFORE the redirect → at most one round-trip.
+- PART B: signed-in block masks the code (`••••••`) with an inline show/hide toggle,
+  identical treatment/label to the quiz app.
+- Files: web/src/lib/sso.ts (+test), web/src/app/api/sso-offer/route.ts,
+  web/src/components/StudentLive.tsx
+- Build + `npm test` green (78 tests).

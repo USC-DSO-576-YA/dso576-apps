@@ -7,6 +7,7 @@ import QuestionField from "./QuestionField";
 import SaveIndicator, { type SaveStatus, type SaveErrorKind } from "./SaveIndicator";
 import CourseNav from "./CourseNav";
 import type { ClientField } from "@/lib/types";
+import { trySilentSSO, stripSsoNoneParam, clearSsoTried } from "@/lib/sso";
 
 interface LiveQuestion {
   session_id: string;
@@ -53,6 +54,7 @@ export default function StudentLive() {
   const [auth, setAuth] = useState<AuthState>("loading");
   const [sectionLabel, setSectionLabel] = useState<string | null>(null);
   const [code, setCode] = useState(""); // cached access code, shown once signed in
+  const [codeRevealed, setCodeRevealed] = useState(false); // masked by default (anti shoulder-surf)
   const [entryCode, setEntryCode] = useState("");
   const [entryError, setEntryError] = useState<string | null>(null);
   const [entryBusy, setEntryBusy] = useState(false);
@@ -102,6 +104,7 @@ export default function StudentLive() {
       });
       if (!res.ok) return false;
       try { localStorage.setItem(CODE_KEY, code.trim()); } catch { /* ignore */ }
+      clearSsoTried(); // login succeeded: let a later logout+reopen re-check the other app
       setAuth("authed");
       authRef.current = "authed";
       return true;
@@ -110,9 +113,11 @@ export default function StudentLive() {
     }
   }, []);
 
-  // On mount: check session state; if anon, try a cached code once.
+  // On mount: check session state; if anon, try a cached code, then a ONE-TIME
+  // silent cross-app SSO bounce (§A) before finally showing the code gate.
   useEffect(() => {
     let cancelled = false;
+    stripSsoNoneParam(); // clean a `?sso=none` marker left by a no-session bounce
     (async () => {
       try {
         const res = await fetch("/api/me", { cache: "no-store" });
@@ -130,7 +135,13 @@ export default function StudentLive() {
         const ok = await doLogin(cached);
         if (!cancelled && ok) return;
       }
-      if (!cancelled) setAuth("anon");
+      if (cancelled) return;
+      // Still unauthenticated → one silent cross-app SSO round-trip. trySilentSSO
+      // sets the `dso_sso_tried` guard BEFORE navigating, so a return with
+      // ?sso=none can't re-trigger it. Leave auth in "loading" (no setAuth) so the
+      // Loading screen shows during the redirect instead of the code gate.
+      if (trySilentSSO("inclass")) return;
+      setAuth("anon");
     })();
     return () => { cancelled = true; };
   }, [doLogin]);
@@ -396,7 +407,30 @@ export default function StudentLive() {
       <div>
         <div className="who">Signed in{sectionLabel ? ` · ${sectionLabel}` : ""}</div>
         {code && (
-          <div className="small muted">Code: <code>{code}</code></div>
+          // Masked by default with an inline reveal toggle (identical treatment +
+          // label to the quiz app) so a neighbour can't shoulder-surf the code.
+          // Reveal is local UI only — never logged/sent.
+          <div className="small muted">
+            Code: <code>{codeRevealed ? code : "••••••"}</code>
+            <button
+              type="button"
+              onClick={() => setCodeRevealed((r) => !r)}
+              aria-pressed={codeRevealed}
+              aria-label={codeRevealed ? "Hide access code" : "Show access code"}
+              style={{
+                background: "none",
+                border: "none",
+                padding: 0,
+                marginLeft: 6,
+                color: "inherit",
+                font: "inherit",
+                textDecoration: "underline",
+                cursor: "pointer",
+              }}
+            >
+              {codeRevealed ? "hide" : "show"}
+            </button>
+          </div>
         )}
         <div className="small muted">Your responses are credited via your access code.</div>
       </div>

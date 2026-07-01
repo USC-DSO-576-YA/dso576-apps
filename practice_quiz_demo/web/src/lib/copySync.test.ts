@@ -22,6 +22,9 @@ const QUIZ_APPS = resolve(here, "courseApps.ts");
 const ICW_APPS = resolve(REPO_ROOT, "in_class_work_app/web/src/lib/courseApps.ts");
 const SITE_APPS = resolve(REPO_ROOT, "course_website/content/site.ts");
 
+const QUIZ_SSO = resolve(here, "sso.ts");
+const ICW_SSO = resolve(REPO_ROOT, "in_class_work_app/web/src/lib/sso.ts");
+
 function read(path: string): string {
   return readFileSync(path, "utf8");
 }
@@ -134,6 +137,24 @@ describe("copy-sync guard: shared cookies.ts helpers (quiz vs in-class)", () => 
   // The handoff sign/verify pair is load-bearing for cross-app SSO: a token
   // minted in one app must verify in the other, so these MUST be identical.
   const SHARED_FNS = ["sign", "verify", "safeEqual", "signHandoff", "verifyHandoff"];
+
+  for (const fn of SHARED_FNS) {
+    it(`${fn}() is byte-identical across the two apps`, () => {
+      const a = normalize(extractFunction(quiz, fn));
+      const b = normalize(extractFunction(icw, fn));
+      expect(a).toBe(b);
+    });
+  }
+});
+
+describe("copy-sync guard: shared sso.ts helpers (quiz vs in-class)", () => {
+  const quiz = read(QUIZ_SSO);
+  const icw = read(ICW_SSO);
+
+  // sso.ts is app-agnostic (currentKey is a param) and MUST stay byte-identical:
+  // validReturnOrigin is the open-redirect guard both /api/sso-offer routes rely
+  // on, and trySilentSSO holds the loop-guard invariant (flag set BEFORE redirect).
+  const SHARED_FNS = ["validReturnOrigin", "trySilentSSO", "clearSsoTried", "stripSsoNoneParam"];
 
   for (const fn of SHARED_FNS) {
     it(`${fn}() is byte-identical across the two apps`, () => {

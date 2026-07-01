@@ -43,3 +43,12 @@ Append-only, newest on top. See `../README.md` for the entry format.
 - What changed and why.
 - Files: apps/course_website/...
 - Backlog: closes "<title>" -->
+
+## 2026-07-01 — Fix /api/provision access-code leak (fix/unified-signin, PART C)
+- `/api/provision` (UNAUTHENTICATED, email-keyed) no longer returns `code` — removed
+  the `ensureAccessCode` call + `code` from the JSON (H1 credential leak). AccountLink
+  `onProvision` no longer reads `data.code`; the on-screen code for a genuinely new
+  self-registration now comes solely from `POST /api/profile` (unchanged — returns
+  `code` only when `created`). Provision `persist` keeps the existing `code` state.
+- Files: app/api/provision/route.ts, components/AccountLink.tsx
+- Build green.

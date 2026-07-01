@@ -198,8 +198,10 @@ export function AccountLink() {
         repo_full_name: data.repo_full_name,
       };
       setRepo(next);
-      if (data.code) setCode(data.code);
-      persist({ repo: next, code: data.code ?? code });
+      // The access code is NOT returned by /api/provision anymore (H1 — it's an
+      // unauthenticated, email-keyed endpoint). The code already came from
+      // /api/profile on registration (onSave → setCode); just keep it on persist.
+      persist({ repo: next });
     } catch {
       setError("Couldn't reach the server. Try again in a moment.");
     } finally {

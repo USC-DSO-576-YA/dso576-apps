@@ -4,7 +4,6 @@ import { supabaseConfigured } from "@/lib/supabase";
 import { githubConfigured } from "@/lib/github";
 import { getStudentByEmail } from "@/lib/students";
 import { provisionOnboardingRepo } from "@/lib/provision";
-import { ensureAccessCode } from "@/lib/sections";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,8 +26,11 @@ export async function POST(req: NextRequest) {
 
     const result = await provisionOnboardingRepo(student);
     if (result.status === "error") return json({ ok: false, ...result }, 502);
-    // On success, mint-or-return the access code so the page can display it (§3.1/E1).
-    const code = await ensureAccessCode(email);
-    return json({ ok: true, ...result, code });
+    // H1: this endpoint is UNAUTHENTICATED and email-keyed, so it MUST NOT return
+    // the access code — echoing it here would let anyone who knows an enrolled
+    // email harvest that student's login credential. The code is surfaced ONLY by
+    // POST /api/profile, and only on a brand-new registration; AccountLink sources
+    // its on-screen code from there, not from this response.
+    return json({ ok: true, ...result });
   });
 }

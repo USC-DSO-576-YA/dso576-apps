@@ -178,3 +178,18 @@ Append-only, newest on top. See `../README.md` for the entry format.
 - What changed and why.
 - Files: apps/practice_quiz_demo/...
 - Backlog: closes "<title>" -->
+
+## 2026-07-01 — Unified silent SSO + mask access code (fix/unified-signin)
+- PART A: added `GET /api/sso-offer?return=<url>` — validates `return` against the
+  SSO-capable COURSE_APPS origins (open-redirect guard), and if `pq_session` exists
+  mints a hand-off token → `<return>/sso?sso=<token>`, else → `<return>/?sso=none`.
+  New `src/lib/sso.ts` (copy-synced with in-class) holds `validReturnOrigin`,
+  `trySilentSSO` (sets the `dso_sso_tried` sessionStorage guard BEFORE redirecting →
+  provably ≤1 bounce), `clearSsoTried`, `stripSsoNoneParam`. `StudentApp` calls
+  `trySilentSSO("practice")` only after `/api/attempt` returns a true 401 (401 vs 409
+  now distinguished via a `LoadResult` union), strips `?sso=none`, and clears the
+  guard on manual login. copySync.test now also guards sso.ts byte-identity.
+- PART B: `IdentityChip` masks the code (`••••••`) with an inline show/hide toggle.
+- Files: web/src/lib/sso.ts (+test), web/src/app/api/sso-offer/route.ts,
+  web/src/components/StudentApp.tsx, web/src/lib/copySync.test.ts
+- Build + `npm test` green (95 tests, 1 skipped).

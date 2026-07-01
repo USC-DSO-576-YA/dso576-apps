@@ -8,6 +8,7 @@ import { generateMorePrompt, GENERATE_MORE_STEPS } from "@/data/generate-more-pr
 import { buildDownloadMarkdown, renderRevealItem, slugifyName } from "@/lib/download";
 import { fetchRetry } from "@/lib/clientFetch";
 import { quizHeading } from "@/lib/quizzes";
+import { trySilentSSO, stripSsoNoneParam, clearSsoTried } from "@/lib/sso";
 
 // ---- Types mirroring /api/attempt (client-safe) ---------------------------
 interface Choice {
@@ -60,6 +61,9 @@ interface AttemptState {
 }
 
 type Notice = { msg: string; kind: "error" | "notice" };
+// Result of an /api/attempt probe: "unauth" (401) is the ONLY state that should
+// trigger a silent cross-app SSO bounce; "noquiz" (409) is authenticated.
+type LoadResult = "authed" | "unauth" | "noquiz" | "error";
 
 const CODE_KEY = "pq_code";
 
@@ -165,26 +169,26 @@ export default function StudentApp() {
     return () => document.removeEventListener("keydown", onKey);
   }, [phase, notify]);
 
-  const loadAttempt = useCallback(async (): Promise<boolean> => {
+  const loadAttempt = useCallback(async (): Promise<LoadResult> => {
     const res = await fetchRetry("/api/attempt", { cache: "no-store" });
     if (res.status === 401) {
       setPhase("entry");
       setLoading(false);
-      return false;
+      return "unauth";
     }
     if (!res.ok) {
       const body = (await res.json().catch(() => ({}))) as { error?: string };
-      // 409 no_active_quiz: signed in but section has no quiz yet.
+      // 409 no_active_quiz: signed in (authed) but section has no quiz yet.
       if (res.status === 409) {
         setState(null);
         setPhase("quiz");
         setLoading(false);
         setToast(ERROR_MESSAGES[body.error ?? ""] ?? ERROR_MESSAGES.server_error);
-        return false;
+        return "noquiz";
       }
       setToast(ERROR_MESSAGES.server_error);
       setLoading(false);
-      return false;
+      return "error";
     }
     const data = (await res.json()) as AttemptState;
     if (loadedQuiz.current !== null && loadedQuiz.current !== data.module.quiz_number) {
@@ -194,14 +198,19 @@ export default function StudentApp() {
     setState(data);
     setPhase("quiz");
     setLoading(false);
-    return true;
+    return "authed";
   }, [setToast]);
 
-  // Silent re-login from a cached code, else the entry screen.
+  // On mount: try the existing session, then a cached code, then a ONE-TIME silent
+  // cross-app SSO bounce (§A) before finally showing the code-entry screen.
   useEffect(() => {
+    stripSsoNoneParam(); // clean a `?sso=none` marker left by a no-session bounce
     (async () => {
-      const ok = await loadAttempt();
-      if (ok) return;
+      const first = await loadAttempt();
+      // Only an actual 401 means "unauthenticated". "noquiz" (409) is authed but
+      // has no open quiz, and "error"/"authed" must NOT trigger an SSO redirect.
+      if (first !== "unauth") return;
+
       const cached = typeof window !== "undefined" ? localStorage.getItem(CODE_KEY) : null;
       if (cached) {
         const res = await fetchRetry("/api/session", {
@@ -212,10 +221,16 @@ export default function StudentApp() {
         if (res.ok) {
           setLoading(true);
           await loadAttempt();
-        } else {
-          localStorage.removeItem(CODE_KEY); // stale code: avoid a 401 loop
+          return;
         }
+        localStorage.removeItem(CODE_KEY); // stale code: avoid a 401 loop
       }
+
+      // Still unauthenticated → attempt a single silent cross-app SSO round-trip.
+      // trySilentSSO sets the `dso_sso_tried` guard BEFORE navigating, so a return
+      // with ?sso=none can never re-trigger it. Keep showing "Loading…" during the
+      // redirect instead of flashing the code-entry screen.
+      if (trySilentSSO("practice")) setLoading(true);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -230,6 +245,7 @@ export default function StudentApp() {
     });
     if (res.ok) {
       localStorage.setItem(CODE_KEY, code);
+      clearSsoTried(); // manual login: let a later logout+reopen re-check the other app
       setLoading(true);
       await loadAttempt();
     } else {
@@ -345,13 +361,30 @@ function EntryScreen({
 }
 
 function IdentityChip({ code, onSignOut }: { code: string; onSignOut: () => void }) {
-  // Show the student their FULL access code, clearly labelled — identical to the
-  // in-class app ("Code: <FULL-CODE>"). It's their own credential, already held
-  // client-side (localStorage); this only surfaces it, it isn't logged/sent anywhere.
+  // Show the student their access code MASKED by default with an inline reveal
+  // toggle (identical treatment + label in the in-class app), so a neighbour can't
+  // shoulder-surf the code and impersonate them. It's their own credential, already
+  // held client-side (localStorage); reveal is local UI only — never logged/sent.
+  const [revealed, setRevealed] = useState(false);
   return (
     <div className="identity-chip">
       <span className="muted small">
-        {code ? <>Code: <code>{code}</code></> : "signed in"}
+        {code ? (
+          <>
+            Code: <code>{revealed ? code : "••••••"}</code>
+            <button
+              type="button"
+              onClick={() => setRevealed((r) => !r)}
+              aria-pressed={revealed}
+              aria-label={revealed ? "Hide access code" : "Show access code"}
+              style={revealToggleStyle}
+            >
+              {revealed ? "hide" : "show"}
+            </button>
+          </>
+        ) : (
+          "signed in"
+        )}
       </span>
       <button className="secondary" onClick={onSignOut}>
         Sign out
@@ -359,6 +392,19 @@ function IdentityChip({ code, onSignOut }: { code: string; onSignOut: () => void
     </div>
   );
 }
+
+// Inline link-styled toggle for the masked access-code reveal (shared look with
+// the in-class app; self-contained so it needs no extra CSS).
+const revealToggleStyle: React.CSSProperties = {
+  background: "none",
+  border: "none",
+  padding: 0,
+  marginLeft: 6,
+  color: "inherit",
+  font: "inherit",
+  textDecoration: "underline",
+  cursor: "pointer",
+};
 
 // ---------------------------------------------------------------------------
 function QuizRunner({
