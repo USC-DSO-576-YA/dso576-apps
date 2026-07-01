@@ -1,13 +1,17 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   SCHEDULE,
   resolveActiveQuiz,
   pacificWallClock,
+  type MeetingDays,
 } from "../data/schedule";
-import { resolveActiveQuizFromEntries } from "./schedule-db";
+import {
+  resolveActiveQuizFromEntries,
+  composeAdvanceAt,
+} from "./schedule-db";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -26,7 +30,7 @@ describe("pacificWallClock is DST-safe", () => {
   });
 });
 
-describe("resolveActiveQuiz", () => {
+describe("resolveActiveQuiz (code fallback, keyed by MeetingDays)", () => {
   it("floors at Quiz 1 before the season starts", () => {
     expect(resolveActiveQuiz("mon_wed", "2026-08-01T00:00")).toBe(1);
     expect(resolveActiveQuiz("tue_thu", "2026-08-01T00:00")).toBe(1);
@@ -48,73 +52,10 @@ describe("resolveActiveQuiz", () => {
   });
 });
 
-// Drift guard: the switch dates in schedule.ts must match the "Quiz N" rows in
-// build_syllabi.py SECTIONS (the syllabus's source of truth for the schedule).
-//
-// build_syllabi.py lives in the SEPARATE course-content repo (dso576-course-contents),
-// so this guard is cross-repo. It runs only when that file is reachable, and
-// SKIPS cleanly otherwise (e.g. on Vercel/CI, where only this repo is checked
-// out). Resolution order:
-//   1. $SYLLABUS_BUILD_PY (explicit path)
-//   2. a sibling checkout: ../dso576-course-contents/syllabus/tools/build_syllabi.py
-//   3. legacy in-repo path (old monorepo layout)
-function findSyllabusBuildPy(): string | null {
-  const repoRoot = path.join(here, "../../../..");
-  const candidates = [
-    process.env.SYLLABUS_BUILD_PY,
-    // sibling checkout of the course-content repo (GitHub name or a shorter local clone name)
-    path.join(repoRoot, "../dso576-course-contents/syllabus/tools/build_syllabi.py"),
-    path.join(repoRoot, "../course_contents/syllabus/tools/build_syllabi.py"),
-    // legacy in-repo path (old monorepo layout)
-    path.join(repoRoot, "tools/build_syllabi.py"),
-  ].filter((p): p is string => Boolean(p));
-  return candidates.find((p) => existsSync(p)) ?? null;
-}
-const SYLLABUS_BUILD_PY = findSyllabusBuildPy();
-
-describe.skipIf(!SYLLABUS_BUILD_PY)("schedule.ts matches build_syllabi.py SECTIONS", () => {
-  function quizDates(py: string, sectionCode: string): Map<number, string> {
-    const start = py.indexOf(`"${sectionCode}"`);
-    expect(start).toBeGreaterThan(-1);
-    // Slice to the next top-level section key (or end) so rows don't bleed over.
-    const rest = py.slice(start + sectionCode.length);
-    const nextKey = rest.search(/"\d{5}":\s*\{/);
-    const block = nextKey === -1 ? rest : rest.slice(0, nextKey);
-
-    const out = new Map<number, string>();
-    const rowRe = /"([A-Za-z]{3}\s+\d{1,2}\/\d{1,2})"\s*,\s*"[^"]*"\s*,\s*"([^"]*)"/g;
-    let m: RegExpExecArray | null;
-    while ((m = rowRe.exec(block)) !== null) {
-      const dateLabel = m[1]; // e.g. "Mon 8/31"
-      const note = m[2]; // e.g. "Quiz 3 · Project: Proposal due"
-      const q = /Quiz (\d+)/.exec(note);
-      if (!q) continue;
-      const [, md] = dateLabel.split(/\s+/);
-      const [mm, dd] = md.split("/").map(Number);
-      const iso = `2026-${String(mm).padStart(2, "0")}-${String(dd).padStart(2, "0")}`;
-      out.set(Number(q[1]), iso);
-    }
-    return out;
-  }
-
-  it.each([
-    ["mon_wed", "16314"] as const,
-    ["tue_thu", "16313"] as const,
-  ])("%s switch dates align", (sectionId, code) => {
-    const py = readFileSync(SYLLABUS_BUILD_PY!, "utf8");
-    const expected = quizDates(py, code);
-    expect(expected.size).toBe(13);
-    for (const sw of SCHEDULE[sectionId as "mon_wed" | "tue_thu"]) {
-      const day = sw.at.slice(0, 10); // YYYY-MM-DD
-      expect(day).toBe(expected.get(sw.quiz_number));
-    }
-  });
-});
-
 // The DB-backed schedule reuses the same logic over rows; assert it agrees with
 // resolveActiveQuiz when fed the code schedule reshaped into DB rows.
 describe("resolveActiveQuizFromEntries matches resolveActiveQuiz", () => {
-  const asEntries = (section: "mon_wed" | "tue_thu") =>
+  const asEntries = (section: MeetingDays) =>
     SCHEDULE[section].map((s) => ({ quiz_number: s.quiz_number, advance_at: s.at }));
 
   it.each([
@@ -129,31 +70,112 @@ describe("resolveActiveQuizFromEntries matches resolveActiveQuiz", () => {
       resolveActiveQuiz(section, nowPacific)
     );
   });
+
+  it("is safe when handed an undefined/empty entry list (skipped section)", () => {
+    expect(resolveActiveQuizFromEntries(undefined)).toBe(1);
+    expect(resolveActiveQuizFromEntries([])).toBe(1);
+  });
 });
 
-// Drift guard: the migration seed must match the code SCHEDULE constant exactly,
-// so the DB is initialized to the same switch points the app falls back to.
-describe("migration seed matches the code SCHEDULE", () => {
-  const sql = readFileSync(
-    path.join(here, "../../../db/migrations/202606_quiz_schedule.sql"),
+// advance_at is DERIVED at read time as `quiz_date @ section.meeting_time`. Two
+// sections that share a track (Peng & Yegane both Mon/Wed) differ only by time, so
+// the SAME date composes to DIFFERENT advance_at — and the compare stays correct
+// across the Nov 1 2026 DST fall-back (Pacific wall-clock, lexicographic).
+describe("advance_at composition (per-section time; DST fall-back)", () => {
+  it("composes quiz_date + meeting_time into a wall-clock string", () => {
+    expect(composeAdvanceAt("2026-11-02", "12:30")).toBe("2026-11-02T12:30");
+    expect(composeAdvanceAt("2026-11-02", "11:00")).toBe("2026-11-02T11:00");
+    // tolerates a full timestamp in the date slot (takes the date part).
+    expect(composeAdvanceAt("2026-11-02T00:00", "14:00")).toBe("2026-11-02T14:00");
+  });
+
+  // Mon/Wed dates (date-only) from the CSV/SCHEDULE, composed at each section's time.
+  const monWedDates = SCHEDULE.mon_wed.map((s) => s.at.slice(0, 10));
+  const entriesAt = (meetingTime: string) =>
+    monWedDates.map((d, i) => ({
+      quiz_number: i + 1,
+      advance_at: composeAdvanceAt(d, meetingTime),
+    }));
+
+  it("Peng Mon/Wed 12:30 flips Quiz 10 at 12:30 PST on 2026-11-02", () => {
+    const e = entriesAt("12:30"); // Quiz 10 date = 2026-11-02 (post-DST)
+    // 2026-11-02 is PST (UTC-8): 20:29Z == 12:29 PST, 20:30Z == 12:30 PST.
+    expect(resolveActiveQuizFromEntries(e, pacificWallClock(new Date("2026-11-02T20:29:00Z")))).toBe(9);
+    expect(resolveActiveQuizFromEntries(e, pacificWallClock(new Date("2026-11-02T20:30:00Z")))).toBe(10);
+  });
+
+  it("Yegane Mon/Wed 11:00 flips the SAME date's quiz an hour earlier (per-section)", () => {
+    const e = entriesAt("11:00"); // same Quiz 10 date, earlier class time
+    // 2026-11-02 PST: 18:59Z == 10:59 PST, 19:00Z == 11:00 PST.
+    expect(resolveActiveQuizFromEntries(e, pacificWallClock(new Date("2026-11-02T18:59:00Z")))).toBe(9);
+    expect(resolveActiveQuizFromEntries(e, pacificWallClock(new Date("2026-11-02T19:00:00Z")))).toBe(10);
+    // ...and at Peng's 12:30 flip instant Yegane is already on Quiz 10.
+    expect(resolveActiveQuizFromEntries(e, pacificWallClock(new Date("2026-11-02T20:30:00Z")))).toBe(10);
+  });
+});
+
+// Self-contained drift guard (plan §2.3/§4, D7): the canonical data file
+// data/quiz_schedule.csv must hold all 39 rows the sync (seed_core.py) would seed
+// — three full tracks — with valid keys/dates, and Yegane's Mon/Wed track seeded
+// as a copy of Peng's. NO cross-repo (build_syllabi.py) check — the repo is
+// self-contained.
+describe("data/quiz_schedule.csv is the well-formed sync source", () => {
+  const csv = readFileSync(
+    path.join(here, "../../../data/quiz_schedule.csv"),
     "utf8"
   );
+  const lines = csv.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const header = lines[0];
+  const rows = lines.slice(1).map((l) => {
+    const [instructor_id, meeting_days, quiz_number, quiz_date] = l.split(",").map((c) => c.trim());
+    return { instructor_id, meeting_days, quiz_number: Number(quiz_number), quiz_date };
+  });
 
-  function seedFor(sectionId: string): Map<number, string> {
-    const out = new Map<number, string>();
-    const re = /\('(mon_wed|tue_thu)',\s*(\d+),\s*'([^']+)'\)/g;
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(sql)) !== null) {
-      if (m[1] === sectionId) out.set(Number(m[2]), m[3]);
-    }
-    return out;
-  }
+  it("has the expected header", () => {
+    expect(header).toBe("instructor_id,meeting_days,quiz_number,quiz_date");
+  });
 
-  it.each(["mon_wed", "tue_thu"] as const)("%s seed == schedule.ts", (sectionId) => {
-    const seed = seedFor(sectionId);
-    expect(seed.size).toBe(13);
-    for (const sw of SCHEDULE[sectionId]) {
-      expect(seed.get(sw.quiz_number)).toBe(sw.at);
+  it("holds exactly 39 rows across three full tracks (13 each)", () => {
+    expect(rows.length).toBe(39);
+    const tracks = new Map<string, number>();
+    for (const r of rows) {
+      tracks.set(`${r.instructor_id},${r.meeting_days}`, (tracks.get(`${r.instructor_id},${r.meeting_days}`) ?? 0) + 1);
     }
+    expect([...tracks.entries()].sort()).toEqual([
+      ["ps,mon_wed", 13],
+      ["ps,tue_thu", 13],
+      ["ya,mon_wed", 13],
+    ]);
+  });
+
+  it("has unique (instructor_id, meeting_days, quiz_number) keys and valid dates", () => {
+    const keys = new Set<string>();
+    for (const r of rows) {
+      const key = `${r.instructor_id},${r.meeting_days},${r.quiz_number}`;
+      expect(keys.has(key)).toBe(false);
+      keys.add(key);
+      expect(r.quiz_number).toBeGreaterThanOrEqual(1);
+      expect(r.quiz_number).toBeLessThanOrEqual(13);
+      expect(r.quiz_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    }
+  });
+
+  const datesFor = (instructor: string, days: string) =>
+    new Map(
+      rows.filter((r) => r.instructor_id === instructor && r.meeting_days === days).map((r) => [r.quiz_number, r.quiz_date])
+    );
+
+  it("Peng's tracks match the code SCHEDULE fallback dates", () => {
+    const ps_mw = datesFor("ps", "mon_wed");
+    for (const s of SCHEDULE.mon_wed) expect(ps_mw.get(s.quiz_number)).toBe(s.at.slice(0, 10));
+    const ps_tt = datesFor("ps", "tue_thu");
+    for (const s of SCHEDULE.tue_thu) expect(ps_tt.get(s.quiz_number)).toBe(s.at.slice(0, 10));
+  });
+
+  it("Yegane's Mon/Wed track is seeded as a copy of Peng's Mon/Wed dates", () => {
+    const ps_mw = datesFor("ps", "mon_wed");
+    const ya_mw = datesFor("ya", "mon_wed");
+    expect(ya_mw.size).toBe(13);
+    for (const [q, d] of ps_mw) expect(ya_mw.get(q)).toBe(d);
   });
 });

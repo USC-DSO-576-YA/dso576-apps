@@ -16,11 +16,19 @@ export interface QuizSwitch {
   at: string; // Pacific wall-clock "YYYY-MM-DDTHH:MM"
 }
 
-export type RealSectionId = "mon_wed" | "tue_thu";
+// `MeetingDays` is the small closed union that keys the *schedule* (not sections).
+// Which sections exist is now runtime DB data (`loadRealSections()`, lib/sections.ts);
+// meaning moved to the `instructor_id` + `meeting_days` + `meeting_time` columns.
+// This union only enumerates the calendar patterns a section can map to.
+export type MeetingDays = "mon_wed" | "tue_thu";
 
-// Mon/Wed class starts 12:30 pm; quizzes fall on the section's Monday meetings
-// (Quiz 2 lands on a Wed due to Labor Day; Quiz 13 on Mon 11/30).
-export const SCHEDULE: Record<RealSectionId, QuizSwitch[]> = {
+// Empty-DB FALLBACK only. The canonical schedule now lives in the DB
+// (`quiz_schedule`, seeded from data/quiz_schedule.csv). These per-`MeetingDays`
+// date+time strings are used only when a section's DB track has no rows: the DATE
+// is taken from here and re-composed with the section's own `meeting_time`
+// (schedule-db.ts). Mon/Wed here bakes 12:30 as a representative time; Tue/Thu 09:30.
+// (Quiz 2 lands on a Wed due to Labor Day; Quiz 13 on Mon 11/30.)
+export const SCHEDULE: Record<MeetingDays, QuizSwitch[]> = {
   mon_wed: [
     { quiz_number: 1, at: "2026-08-31T12:30" },
     { quiz_number: 2, at: "2026-09-09T12:30" }, // Wed (Labor Day week)
@@ -85,7 +93,7 @@ export function pacificWallClock(now: Date = new Date()): string {
  * section never sits below Quiz 1, which is the seeded starting quiz).
  */
 export function resolveActiveQuiz(
-  section: RealSectionId,
+  section: MeetingDays,
   nowPacific: string = pacificWallClock()
 ): number {
   let active = 1;
@@ -94,5 +102,3 @@ export function resolveActiveQuiz(
   }
   return active;
 }
-
-export const REAL_SECTIONS: RealSectionId[] = ["mon_wed", "tue_thu"];

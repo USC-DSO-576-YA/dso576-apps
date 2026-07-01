@@ -1,5 +1,6 @@
 import type { NextRequest, NextResponse } from "next/server";
 import { sign, verify } from "./cookies";
+import type { AdminScope } from "./sections";
 
 // Cookie-based auth helpers. Tokens are HMAC-signed (cookies.ts). We read from
 // the request and write onto the response, avoiding next/headers async quirks.
@@ -11,15 +12,23 @@ export interface SessionPayload {
   access_code_id: string;
 }
 
+/** Admin cookie payload (multi-instructor, plan §3.2/D2). `scope` is 'all'
+ *  (super-admin) or an instructor_id ('ps' | 'ya'). */
+export interface AdminPayload {
+  scope: AdminScope;
+}
+
 const isProd = () => process.env.NODE_ENV === "production";
 
 export function readSession(req: NextRequest): SessionPayload | null {
   return verify<SessionPayload>(req.cookies.get(SESSION_COOKIE)?.value);
 }
 
-export function readAdmin(req: NextRequest): boolean {
-  const p = verify<{ admin: boolean }>(req.cookies.get(ADMIN_COOKIE)?.value);
-  return p?.admin === true;
+/** Returns the admin's scope, or null if unauthenticated. */
+export function readAdmin(req: NextRequest): AdminPayload | null {
+  const p = verify<{ scope?: unknown }>(req.cookies.get(ADMIN_COOKIE)?.value);
+  if (!p || typeof p.scope !== "string" || !p.scope) return null;
+  return { scope: p.scope };
 }
 
 export function setSessionCookie(
@@ -45,8 +54,8 @@ export function setSessionCookie(
 
 const ADMIN_TTL_SECONDS = 60 * 60 * 24; // 24h
 
-export function setAdminCookie(res: NextResponse): void {
-  res.cookies.set(ADMIN_COOKIE, sign({ admin: true }, ADMIN_TTL_SECONDS), {
+export function setAdminCookie(res: NextResponse, scope: AdminScope): void {
+  res.cookies.set(ADMIN_COOKIE, sign({ scope }, ADMIN_TTL_SECONDS), {
     httpOnly: true,
     secure: isProd(),
     sameSite: "lax",

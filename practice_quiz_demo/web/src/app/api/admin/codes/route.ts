@@ -10,7 +10,8 @@ export const dynamic = "force-dynamic";
 // per student (module-independent).
 export async function POST(req: NextRequest) {
   return guard(async () => {
-    if (!readAdmin(req)) return errorJson("unauthorized", 401);
+    const admin = readAdmin(req);
+    if (!admin) return errorJson("unauthorized", 401);
 
     const body = (await req.json().catch(() => null)) as { student_ids?: unknown } | null;
     const studentIds = Array.isArray(body?.student_ids)
@@ -18,7 +19,7 @@ export async function POST(req: NextRequest) {
       : [];
     if (studentIds.length === 0) return errorJson("bad_request", 400);
 
-    const codes = await generateCodes(studentIds);
+    const codes = await generateCodes(studentIds, admin.scope);
     return json({ ok: true, codes });
   });
 }

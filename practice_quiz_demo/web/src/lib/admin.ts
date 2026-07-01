@@ -1,11 +1,8 @@
 import { getServiceClient } from "./supabase";
 import { ensurePersonalCode, getModuleById } from "./attempt";
 import { slugForQuiz } from "./quizzes";
-import {
-  REAL_SECTIONS,
-  pacificWallClock,
-  type RealSectionId,
-} from "@/data/schedule";
+import { pacificWallClock } from "@/data/schedule";
+import { loadRealSections, isInScope, type AdminScope } from "./sections";
 import { getScheduleRows, resolveActiveQuizFromEntries } from "./schedule-db";
 
 // Admin-side DB helpers (v2): roster with sections, one personal code each, the
@@ -38,42 +35,78 @@ export async function addStudent(
   return data as { id: string };
 }
 
-/** List the real roster (excludes debug), with each student's single code. */
-export async function listStudents(): Promise<StudentRow[]> {
+/**
+ * List the real roster (excludes debug), with each student's single code.
+ * When `scope` is given (and not 'all'), the roster is filtered to the scoped
+ * instructor's sections plus the shared bucket (instructor_id IS NULL).
+ */
+export async function listStudents(scope: AdminScope = "all"): Promise<StudentRow[]> {
   const db = getServiceClient();
   const { data, error } = await db
     .from("students")
-    .select("id, name, email, section_id, sections!inner(is_real), access_codes(code)")
+    .select(
+      "id, name, email, section_id, sections!inner(is_real, instructor_id), access_codes(code)"
+    )
     .eq("sections.is_real", true)
     .order("name", { ascending: true });
   if (error) throw error;
-  return (data ?? []).map((s) => {
-    const codes = (s as unknown as { access_codes: { code: string }[] | null }).access_codes;
-    return {
-      id: s.id as string,
-      name: s.name as string,
-      email: (s.email as string | null) ?? null,
-      section_id: (s.section_id as string | null) ?? null,
-      code: codes && codes.length > 0 ? codes[0].code : null,
-    };
-  });
+  return (data ?? [])
+    .filter((s) => {
+      const sec = (s as unknown as { sections: { instructor_id: string | null } | null }).sections;
+      return isInScope(scope, { instructor_id: sec?.instructor_id ?? null });
+    })
+    .map((s) => {
+      const codes = (s as unknown as { access_codes: { code: string }[] | null }).access_codes;
+      return {
+        id: s.id as string,
+        name: s.name as string,
+        email: (s.email as string | null) ?? null,
+        section_id: (s.section_id as string | null) ?? null,
+        code: codes && codes.length > 0 ? codes[0].code : null,
+      };
+    });
 }
 
-/** Mint (or return existing) one personal code per given student. */
+/** Mint (or return existing) one personal code per given student, restricted to
+ *  the caller's scope (a scoped instructor cannot mint for another's students). */
 export async function generateCodes(
-  studentIds: string[]
+  studentIds: string[],
+  scope: AdminScope = "all"
 ): Promise<{ student_id: string; code: string }[]> {
+  const allowed = await filterStudentIdsInScope(studentIds, scope);
   const out: { student_id: string; code: string }[] = [];
-  for (const id of studentIds) {
+  for (const id of allowed) {
     out.push({ student_id: id, code: await ensurePersonalCode(id) });
   }
   return out;
 }
 
+/** Keep only the student ids whose section is in the caller's scope. */
+async function filterStudentIdsInScope(
+  studentIds: string[],
+  scope: AdminScope
+): Promise<string[]> {
+  if (scope === "all" || studentIds.length === 0) return studentIds;
+  const db = getServiceClient();
+  const { data, error } = await db
+    .from("students")
+    .select("id, sections(instructor_id)")
+    .in("id", studentIds);
+  if (error) throw error;
+  const inScope = new Set<string>();
+  for (const s of data ?? []) {
+    const sec = (s as unknown as { sections: { instructor_id: string | null } | null }).sections;
+    if (isInScope(scope, { instructor_id: sec?.instructor_id ?? null })) {
+      inScope.add(s.id as string);
+    }
+  }
+  return studentIds.filter((id) => inScope.has(id));
+}
+
 export interface RosterCsvRow {
   name: string;
   email: string | null;
-  section: string; // 'mon_wed' | 'tue_thu'
+  section: string; // any real section id (validated against loadRealSections)
 }
 
 /** Import a validated roster: upsert each student + mint a code. */
@@ -96,6 +129,8 @@ export interface SectionRow {
   id: string;
   label: string;
   is_real: boolean;
+  instructor_id: string | null;
+  enrollment_open: boolean;
   current_quiz_number: number | null;
   current_slug: string | null;
 }
@@ -104,7 +139,7 @@ export async function listSections(): Promise<SectionRow[]> {
   const db = getServiceClient();
   const { data, error } = await db
     .from("sections")
-    .select("id, label, is_real, modules(quiz_number, slug)")
+    .select("id, label, is_real, instructor_id, enrollment_open, modules(quiz_number, slug)")
     .order("id", { ascending: true });
   if (error) throw error;
   return (data ?? []).map((s) => {
@@ -113,56 +148,116 @@ export async function listSections(): Promise<SectionRow[]> {
       id: s.id as string,
       label: s.label as string,
       is_real: s.is_real as boolean,
+      instructor_id: (s.instructor_id as string | null) ?? null,
+      enrollment_open: (s.enrollment_open as boolean | null) ?? true,
       current_quiz_number: m?.quiz_number ?? null,
       current_slug: m?.slug ?? null,
     };
   });
 }
 
-/** Set a section's current quiz by quiz number (the one UPDATE). */
+export type QuizChangeTrigger = "cron" | "manual" | "sync";
+
+/**
+ * Set a section's current quiz by quiz number. THE single choke point for a quiz
+ * change (manual admin + cron). Records a `quiz_change_log` row on a real change
+ * (from !== to), threading the trigger + actor for the durable paper trail (§5).
+ */
 export async function setSectionQuiz(
   sectionId: string,
-  quizNumber: number
-): Promise<{ ok: boolean; error?: string }> {
+  quizNumber: number,
+  audit: { trigger: QuizChangeTrigger; actor: string | null }
+): Promise<{ ok: boolean; error?: string; from?: number | null; to?: number }> {
   const db = getServiceClient();
   const { data: mod, error: mErr } = await db
     .from("modules")
-    .select("id")
+    .select("id, quiz_number")
     .eq("quiz_number", quizNumber)
     .maybeSingle();
   if (mErr) throw mErr;
   if (!mod) return { ok: false, error: "unknown_quiz" };
+  const toQuiz = mod.quiz_number as number;
+
+  // Read the current quiz (for from -> to) at the choke point.
+  const { data: sec, error: sErr } = await db
+    .from("sections")
+    .select("id, modules(quiz_number)")
+    .eq("id", sectionId)
+    .maybeSingle();
+  if (sErr) throw sErr;
+  if (!sec) return { ok: false, error: "unknown_section" };
+  const fromQuiz =
+    (sec as unknown as { modules: { quiz_number: number } | null }).modules?.quiz_number ?? null;
 
   const { error } = await db
     .from("sections")
     .update({ current_module_id: mod.id, updated_at: new Date().toISOString() })
     .eq("id", sectionId);
   if (error) throw error;
-  return { ok: true };
+
+  // Paper trail: log only a real change. `trigger` is a reserved word — the
+  // column is quoted in the schema; supabase-js sends the key verbatim.
+  if (fromQuiz !== toQuiz) {
+    const { error: logErr } = await db.from("quiz_change_log").insert({
+      section_id: sectionId,
+      from_quiz: fromQuiz,
+      to_quiz: toQuiz,
+      trigger: audit.trigger,
+      actor: audit.actor,
+    });
+    if (logErr) console.error("[quiz_change_log] insert failed:", logErr);
+  }
+  return { ok: true, from: fromQuiz, to: toQuiz };
+}
+
+/** Record the cron heartbeat (one row per cron name) at the end of a run. */
+export async function recordCronHealth(
+  name: string,
+  status: "ok" | "error",
+  detail: string
+): Promise<void> {
+  const db = getServiceClient();
+  const row: Record<string, unknown> = { name, last_status: status, detail };
+  if (status === "ok") row.last_success_at = new Date().toISOString();
+  const { error } = await db.from("cron_health").upsert(row, { onConflict: "name" });
+  if (error) console.error("[cron_health] upsert failed:", error);
 }
 
 /**
  * Schedule-driven auto-advance: for each real section, compute the quiz it should
  * be on now and move it forward if it is behind. Forward-only (never rewinds).
- * Returns the sections it changed. Used by the cron route.
+ * Returns the sections it changed. Used by the cron route. Sections whose track
+ * has no schedule rows are safely skipped (never index undefined).
  */
 export async function advanceSectionsBySchedule(
   now: Date = new Date()
-): Promise<{ section: RealSectionId; from: number | null; to: number }[]> {
-  const sections = await listSections();
-  const bySectionId = new Map(sections.map((s) => [s.id, s]));
-  const changed: { section: RealSectionId; from: number | null; to: number }[] = [];
+): Promise<{ section: string; from: number | null; to: number }[]> {
+  const realSections = await loadRealSections();
+  const sectionRows = await listSections();
+  const bySectionId = new Map(sectionRows.map((s) => [s.id, s]));
+  const changed: { section: string; from: number | null; to: number }[] = [];
 
-  // Read the DB schedule once (falls back to the code SCHEDULE per empty section).
-  const schedule = await getScheduleRows();
+  // Read the DB schedule once (per-section, time-composed; safe-skips empties).
+  const schedule = await getScheduleRows(realSections);
   const nowPacific = pacificWallClock(now);
-  for (const sectionId of REAL_SECTIONS) {
-    const target = resolveActiveQuizFromEntries(schedule[sectionId], nowPacific);
-    const current = bySectionId.get(sectionId)?.current_quiz_number ?? null;
+  for (const sec of realSections) {
+    const entries = schedule[sec.id];
+    if (!entries || entries.length === 0) continue; // no schedule -> skip safely
+    const target = resolveActiveQuizFromEntries(entries, nowPacific);
+    const current = bySectionId.get(sec.id)?.current_quiz_number ?? null;
     if (current === null || current < target) {
-      const r = await setSectionQuiz(sectionId, target);
-      if (r.ok) changed.push({ section: sectionId, from: current, to: target });
+      const r = await setSectionQuiz(sec.id, target, {
+        trigger: "cron",
+        actor: "advance-sections",
+      });
+      if (r.ok) {
+        console.log(`[advance-sections] ${sec.id}: ${current ?? "—"} -> ${target}`);
+        changed.push({ section: sec.id, from: current, to: target });
+      }
     }
+  }
+  if (changed.length > 0) {
+    console.log(`[advance-sections] advanced ${changed.length} section(s)`);
   }
   return changed;
 }
@@ -185,10 +280,12 @@ export interface ProgressRow {
   status: ProgressStatus;
 }
 
-/** Progress for one quiz (by quiz number), optionally filtered to a section. */
+/** Progress for one quiz (by quiz number), optionally filtered to a section and
+ *  always filtered to the caller's scope. */
 export async function getQuizProgress(
   quizNumber: number,
-  sectionFilter?: string
+  sectionFilter?: string,
+  scope: AdminScope = "all"
 ): Promise<ProgressRow[]> {
   const db = getServiceClient();
   const slug = slugForQuiz(quizNumber);
@@ -202,16 +299,22 @@ export async function getQuizProgress(
   const moduleId = mod.id as string;
   const requiredCount = mod.required_count as number;
 
-  // Real students (optionally one section).
+  // Real students (optionally one section), scoped to the caller.
   let sq = db
     .from("students")
-    .select("id, name, email, section_id, sections!inner(is_real), access_codes(code)")
+    .select(
+      "id, name, email, section_id, sections!inner(is_real, instructor_id), access_codes(code)"
+    )
     .eq("sections.is_real", true);
   if (sectionFilter) sq = sq.eq("section_id", sectionFilter);
-  const { data: students, error: sErr } = await sq.order("name", { ascending: true });
+  const { data: allStudents, error: sErr } = await sq.order("name", { ascending: true });
   if (sErr) throw sErr;
+  const students = (allStudents ?? []).filter((s) => {
+    const sec = (s as unknown as { sections: { instructor_id: string | null } | null }).sections;
+    return isInScope(scope, { instructor_id: sec?.instructor_id ?? null });
+  });
 
-  const studentIds = (students ?? []).map((s) => s.id as string);
+  const studentIds = students.map((s) => s.id as string);
   if (studentIds.length === 0) return [];
 
   // Their attempts for this quiz.

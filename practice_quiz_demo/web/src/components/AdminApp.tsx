@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { REAL_SECTIONS, pacificWallClock, type RealSectionId } from "@/data/schedule";
+import { pacificWallClock } from "@/data/schedule";
 
 interface ScheduleEntry {
   quiz_number: number;
@@ -19,6 +19,8 @@ interface SectionRow {
   id: string;
   label: string;
   is_real: boolean;
+  instructor_id: string | null;
+  enrollment_open: boolean;
   current_quiz_number: number | null;
   current_slug: string | null;
 }
@@ -36,15 +38,17 @@ interface ProgressRow {
 }
 
 const QUIZ_NUMBERS = Array.from({ length: 13 }, (_, i) => i + 1);
-const SECTION_NAMES: Record<string, string> = {
-  mon_wed: "Mon/Wed",
-  tue_thu: "Tue/Thu",
-  debug: "Debug",
-};
+
+/** Human label for a section id, from the fetched (scoped) section list. */
+function labelFor(sections: SectionRow[], id: string | null | undefined): string {
+  if (!id) return "—";
+  return sections.find((s) => s.id === id)?.label ?? id;
+}
 
 export default function AdminApp() {
   const [authed, setAuthed] = useState(false);
   const [checking, setChecking] = useState(true);
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
 
@@ -75,14 +79,26 @@ export default function AdminApp() {
             const res = await fetch("/api/admin/login", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ password }),
+              body: JSON.stringify({ username, password }),
             });
             if (res.ok) setAuthed(true);
-            else setLoginError("Incorrect password.");
+            else setLoginError("Incorrect username or password.");
           }}
         >
-          <label htmlFor="pw">Admin password</label>
+          <label htmlFor="user">Username</label>
+          <input
+            id="user"
+            type="text"
+            autoComplete="username"
+            placeholder="admin, ps, or ya"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+          />
+          <label htmlFor="pw" style={{ marginTop: 8 }}>Admin password</label>
           <input id="pw" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <p className="muted small" style={{ marginTop: 8 }}>
+            Leave username blank (or use <code>admin</code>) for the super-admin.
+          </p>
           {loginError && <p className="error small" style={{ marginTop: 8 }}>{loginError}</p>}
           <div style={{ marginTop: 16 }}>
             <button type="submit">Log in</button>
@@ -97,31 +113,10 @@ export default function AdminApp() {
 
 function AdminDashboard() {
   const [msg, setMsg] = useState<string | null>(null);
-  return (
-    <>
-      <div className="card">
-        <h1>Instructor admin</h1>
-        <p className="muted small">
-          Flip which quiz each section sees, manage the roster + codes, and watch per-quiz progress.
-        </p>
-        {msg && <p className="good small">{msg}</p>}
-      </div>
-      <SectionSwitcher setMsg={setMsg} />
-      <ScheduleEditor setMsg={setMsg} />
-      <Roster setMsg={setMsg} />
-      <ProgressPanel />
-      <DebugCodes />
-    </>
-  );
-}
-
-// ---------------------------------------------------------------------------
-function SectionSwitcher({ setMsg }: { setMsg: (s: string) => void }) {
   const [sections, setSections] = useState<SectionRow[]>([]);
   const [scheduled, setScheduled] = useState<Record<string, number>>({});
-  const [pending, setPending] = useState<Record<string, number>>({});
 
-  const load = useCallback(async () => {
+  const loadSections = useCallback(async () => {
     const res = await fetch("/api/admin/sections", { cache: "no-store" });
     if (res.ok) {
       const body = (await res.json()) as { sections: SectionRow[]; scheduled: Record<string, number> };
@@ -130,8 +125,44 @@ function SectionSwitcher({ setMsg }: { setMsg: (s: string) => void }) {
     }
   }, []);
   useEffect(() => {
-    load();
-  }, [load]);
+    loadSections();
+  }, [loadSections]);
+
+  const realSections = sections.filter((s) => s.is_real);
+
+  return (
+    <>
+      <div className="card">
+        <h1>Instructor admin</h1>
+        <p className="muted small">
+          Flip which quiz each section sees, manage the roster + codes, control enrollment, and watch
+          per-quiz progress.
+        </p>
+        {msg && <p className="good small">{msg}</p>}
+      </div>
+      <SectionSwitcher sections={realSections} scheduled={scheduled} reload={loadSections} setMsg={setMsg} />
+      <EnrollmentPanel sections={realSections} reload={loadSections} setMsg={setMsg} />
+      <ScheduleView sections={sections} />
+      <Roster sections={realSections} setMsg={setMsg} />
+      <ProgressPanel sections={realSections} />
+      <DebugCodes />
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+function SectionSwitcher({
+  sections,
+  scheduled,
+  reload,
+  setMsg,
+}: {
+  sections: SectionRow[];
+  scheduled: Record<string, number>;
+  reload: () => Promise<void>;
+  setMsg: (s: string) => void;
+}) {
+  const [pending, setPending] = useState<Record<string, number>>({});
 
   const setQuiz = async (sectionId: string, quizNumber: number) => {
     const res = await fetch("/api/admin/sections", {
@@ -140,8 +171,8 @@ function SectionSwitcher({ setMsg }: { setMsg: (s: string) => void }) {
       body: JSON.stringify({ section_id: sectionId, quiz_number: quizNumber }),
     });
     if (res.ok) {
-      setMsg(`${SECTION_NAMES[sectionId] ?? sectionId} set to Quiz ${quizNumber}.`);
-      await load();
+      setMsg(`${labelFor(sections, sectionId)} set to Quiz ${quizNumber}.`);
+      await reload();
     } else setMsg("Could not set the section's quiz.");
   };
 
@@ -162,43 +193,109 @@ function SectionSwitcher({ setMsg }: { setMsg: (s: string) => void }) {
           </tr>
         </thead>
         <tbody>
-          {sections
-            .filter((s) => s.is_real)
-            .map((s) => {
-              const diverges = scheduled[s.id] != null && scheduled[s.id] !== s.current_quiz_number;
-              return (
-                <tr key={s.id}>
-                  <td>{s.label}</td>
-                  <td>{s.current_quiz_number ?? "—"}</td>
-                  <td className={diverges ? "error small" : "muted small"}>
-                    {scheduled[s.id] ?? "—"}
-                    {diverges ? " ⚠︎" : ""}
-                  </td>
-                  <td>
-                    <div className="row">
-                      <select
-                        value={pending[s.id] ?? s.current_quiz_number ?? 1}
-                        onChange={(e) =>
-                          setPending((p) => ({ ...p, [s.id]: Number(e.target.value) }))
-                        }
-                      >
-                        {QUIZ_NUMBERS.map((n) => (
-                          <option key={n} value={n}>
-                            Quiz {n}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        className="secondary"
-                        onClick={() => setQuiz(s.id, pending[s.id] ?? s.current_quiz_number ?? 1)}
-                      >
-                        Set
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
+          {sections.map((s) => {
+            const diverges = scheduled[s.id] != null && scheduled[s.id] !== s.current_quiz_number;
+            return (
+              <tr key={s.id}>
+                <td>{s.label}</td>
+                <td>{s.current_quiz_number ?? "—"}</td>
+                <td className={diverges ? "error small" : "muted small"}>
+                  {scheduled[s.id] ?? "—"}
+                  {diverges ? " ⚠︎" : ""}
+                </td>
+                <td>
+                  <div className="row">
+                    <select
+                      value={pending[s.id] ?? s.current_quiz_number ?? 1}
+                      onChange={(e) => setPending((p) => ({ ...p, [s.id]: Number(e.target.value) }))}
+                    >
+                      {QUIZ_NUMBERS.map((n) => (
+                        <option key={n} value={n}>
+                          Quiz {n}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      className="secondary"
+                      onClick={() => setQuiz(s.id, pending[s.id] ?? s.current_quiz_number ?? 1)}
+                    >
+                      Set
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Per-section enrollment open/close (plan §3.1b/E3). Scoped + reversible; the
+// bulk button targets 'in_scope' (the caller's own sections).
+function EnrollmentPanel({
+  sections,
+  reload,
+  setMsg,
+}: {
+  sections: SectionRow[];
+  reload: () => Promise<void>;
+  setMsg: (s: string) => void;
+}) {
+  const toggle = async (target: string, open: boolean, label: string) => {
+    const res = await fetch("/api/admin/enrollment", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target, open }),
+    });
+    if (res.ok) {
+      setMsg(`${label} enrollment ${open ? "opened" : "closed"}.`);
+      await reload();
+    } else setMsg("Could not change enrollment.");
+  };
+
+  return (
+    <div className="card">
+      <h2>Enrollment</h2>
+      <p className="muted small">
+        Open = students may self-sign-up on the setup site (Phase 1). Close = roster-authoritative
+        (Phase 2): new sign-ups blocked, existing students may still relink GitHub. Reversible.
+      </p>
+      <div className="row" style={{ marginBottom: 12 }}>
+        <button className="secondary" onClick={() => toggle("in_scope", true, "All my sections")}>
+          Open ALL my sections
+        </button>
+        <button className="secondary" onClick={() => toggle("in_scope", false, "All my sections")}>
+          Close ALL my sections
+        </button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Section</th>
+            <th>Enrollment</th>
+            <th>Toggle</th>
+          </tr>
+        </thead>
+        <tbody>
+          {sections.map((s) => (
+            <tr key={s.id}>
+              <td>{s.label}</td>
+              <td className={s.enrollment_open ? "good small" : "muted small"}>
+                {s.enrollment_open ? "Open" : "Closed"}
+              </td>
+              <td>
+                <button
+                  className="secondary"
+                  onClick={() => toggle(s.id, !s.enrollment_open, s.label)}
+                >
+                  {s.enrollment_open ? "Close" : "Open"}
+                </button>
+              </td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>
@@ -207,8 +304,7 @@ function SectionSwitcher({ setMsg }: { setMsg: (s: string) => void }) {
 
 // ---------------------------------------------------------------------------
 // Active quiz for a section per its schedule entries: highest quiz whose
-// advance_at (Pacific wall-clock) has passed; floors at 1. Mirrors
-// resolveActiveQuiz / resolveActiveQuizFromEntries on the server.
+// advance_at (Pacific wall-clock) has passed; floors at 1.
 function activeQuizFor(entries: ScheduleEntry[], nowPacific: string): number {
   let active = 1;
   for (const e of [...entries].sort((a, b) => a.quiz_number - b.quiz_number)) {
@@ -217,15 +313,17 @@ function activeQuizFor(entries: ScheduleEntry[], nowPacific: string): number {
   return active;
 }
 
-function ScheduleEditor({ setMsg }: { setMsg: (s: string) => void }) {
-  const [schedule, setSchedule] = useState<Record<RealSectionId, ScheduleEntry[]> | null>(null);
-  const [saving, setSaving] = useState<RealSectionId | null>(null);
+// Schedule is now READ-ONLY (plan §3.2/D6): editing happens offline via
+// data/quiz_schedule.csv + the sync script. This view just renders the current
+// advance schedule (composed advance_at = quiz_date @ meeting_time) per section.
+function ScheduleView({ sections }: { sections: SectionRow[] }) {
+  const [schedule, setSchedule] = useState<Record<string, ScheduleEntry[]> | null>(null);
   const nowPacific = pacificWallClock();
 
   const load = useCallback(async () => {
     const res = await fetch("/api/admin/schedule", { cache: "no-store" });
     if (res.ok) {
-      const body = (await res.json()) as { schedule: Record<RealSectionId, ScheduleEntry[]> };
+      const body = (await res.json()) as { schedule: Record<string, ScheduleEntry[]> };
       setSchedule(body.schedule);
     }
   }, []);
@@ -233,55 +331,25 @@ function ScheduleEditor({ setMsg }: { setMsg: (s: string) => void }) {
     load();
   }, [load]);
 
-  const editEntry = (section: RealSectionId, quizNumber: number, advanceAt: string) => {
-    setSchedule((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        [section]: prev[section].map((e) =>
-          e.quiz_number === quizNumber ? { ...e, advance_at: advanceAt } : e
-        ),
-      };
-    });
-  };
-
-  const save = async (section: RealSectionId) => {
-    if (!schedule) return;
-    setSaving(section);
-    const res = await fetch("/api/admin/schedule", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ section_id: section, entries: schedule[section] }),
-    });
-    setSaving(null);
-    if (res.ok) {
-      const body = (await res.json()) as { schedule: Record<RealSectionId, ScheduleEntry[]> };
-      setSchedule(body.schedule);
-      setMsg(`${SECTION_NAMES[section] ?? section} schedule saved.`);
-    } else {
-      setMsg("Could not save the schedule (check the dates).");
-    }
-  };
-
   return (
     <div className="card">
-      <h2>Advance schedule</h2>
+      <h2>Advance schedule (read-only)</h2>
       <p className="muted small">
-        The cron auto-advances each section to the latest quiz whose date has passed
-        (Pacific time); leave gaps for breaks. Times are Pacific wall-clock and are
-        DST-safe. Edits take effect on the next cron run (or use the Section switcher
-        above to flip immediately).
+        The cron auto-advances each section to the latest quiz whose date has passed (Pacific,
+        DST-safe). To change dates, edit <code>data/quiz_schedule.csv</code> and run the sync script —
+        there is no in-app editor. Use the Section switcher above to flip immediately.
       </p>
       {!schedule ? (
         <p className="muted small" style={{ marginTop: 12 }}>Loading schedule…</p>
+      ) : Object.keys(schedule).length === 0 ? (
+        <p className="muted small" style={{ marginTop: 12 }}>No schedule rows.</p>
       ) : (
-        REAL_SECTIONS.map((section) => {
-          const entries = schedule[section] ?? [];
+        Object.entries(schedule).map(([sectionId, entries]) => {
           const active = activeQuizFor(entries, nowPacific);
           return (
-            <div key={section} style={{ marginTop: 16 }}>
+            <div key={sectionId} style={{ marginTop: 16 }}>
               <div className="row" style={{ justifyContent: "space-between" }}>
-                <h3 style={{ margin: 0 }}>{SECTION_NAMES[section] ?? section}</h3>
+                <h3 style={{ margin: 0 }}>{labelFor(sections, sectionId)}</h3>
                 <span className="muted small">Active now: Quiz {active}</span>
               </div>
               <table style={{ marginTop: 8 }}>
@@ -300,24 +368,11 @@ function ScheduleEditor({ setMsg }: { setMsg: (s: string) => void }) {
                           Quiz {e.quiz_number}
                           {e.quiz_number === active ? " ✓" : ""}
                         </td>
-                        <td>
-                          <input
-                            type="datetime-local"
-                            value={e.advance_at}
-                            onChange={(ev) =>
-                              editEntry(section, e.quiz_number, ev.target.value)
-                            }
-                          />
-                        </td>
+                        <td className="small">{e.advance_at}</td>
                       </tr>
                     ))}
                 </tbody>
               </table>
-              <div className="row" style={{ marginTop: 8 }}>
-                <button onClick={() => save(section)} disabled={saving === section}>
-                  {saving === section ? "Saving…" : `Save ${SECTION_NAMES[section] ?? section} schedule`}
-                </button>
-              </div>
             </div>
           );
         })
@@ -327,13 +382,18 @@ function ScheduleEditor({ setMsg }: { setMsg: (s: string) => void }) {
 }
 
 // ---------------------------------------------------------------------------
-function Roster({ setMsg }: { setMsg: (s: string) => void }) {
+function Roster({ sections, setMsg }: { sections: SectionRow[]; setMsg: (s: string) => void }) {
   const [students, setStudents] = useState<Student[]>([]);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [section, setSection] = useState("mon_wed");
+  const [section, setSection] = useState("");
   const [csv, setCsv] = useState("");
   const [loading, setLoading] = useState(true);
+
+  // Default the section select to the first in-scope section once loaded.
+  useEffect(() => {
+    if (!section && sections.length > 0) setSection(sections[0].id);
+  }, [sections, section]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -349,7 +409,7 @@ function Roster({ setMsg }: { setMsg: (s: string) => void }) {
   }, [load]);
 
   const addOne = async () => {
-    if (!name.trim()) return;
+    if (!name.trim() || !section) return;
     const res = await fetch("/api/admin/students", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -404,6 +464,11 @@ function Roster({ setMsg }: { setMsg: (s: string) => void }) {
     URL.revokeObjectURL(url);
   };
 
+  const csvPlaceholder =
+    sections.length > 0
+      ? `Ada Lovelace,ada@usc.edu,${sections[0].id}\nAlan Turing,alan@usc.edu,${sections[sections.length - 1].id}`
+      : "Ada Lovelace,ada@usc.edu,<section_id>";
+
   return (
     <div className="card">
       <h2>Roster &amp; codes</h2>
@@ -411,8 +476,11 @@ function Roster({ setMsg }: { setMsg: (s: string) => void }) {
         <input type="text" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
         <input type="email" placeholder="Email (optional)" value={email} onChange={(e) => setEmail(e.target.value)} />
         <select value={section} onChange={(e) => setSection(e.target.value)}>
-          <option value="mon_wed">Mon/Wed</option>
-          <option value="tue_thu">Tue/Thu</option>
+          {sections.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.label}
+            </option>
+          ))}
         </select>
         <button onClick={addOne}>Add + mint code</button>
       </div>
@@ -422,7 +490,7 @@ function Roster({ setMsg }: { setMsg: (s: string) => void }) {
         <textarea
           id="csv"
           value={csv}
-          placeholder={"Ada Lovelace,ada@usc.edu,mon_wed\nAlan Turing,alan@usc.edu,tue_thu"}
+          placeholder={csvPlaceholder}
           onChange={(e) => setCsv(e.target.value)}
           style={{ minHeight: 90 }}
         />
@@ -453,7 +521,7 @@ function Roster({ setMsg }: { setMsg: (s: string) => void }) {
               <tr key={s.id}>
                 <td>{s.name}</td>
                 <td className="small muted">{s.email ?? "—"}</td>
-                <td className="small">{SECTION_NAMES[s.section_id ?? ""] ?? s.section_id ?? "—"}</td>
+                <td className="small">{labelFor(sections, s.section_id)}</td>
                 <td><CodeCell student={s} /></td>
               </tr>
             ))}
@@ -465,10 +533,7 @@ function Roster({ setMsg }: { setMsg: (s: string) => void }) {
 }
 
 // ---------------------------------------------------------------------------
-// Per-row access code: revealed/copied on demand. Codes are already exportable
-// via "Download codes.csv", so click-to-reveal is no weaker. Fetches from
-// /api/admin/codes (which returns the student's existing code) when the bulk
-// roster load didn't include it.
+// Per-row access code: revealed/copied on demand.
 function CodeCell({ student }: { student: Student }) {
   const [code, setCode] = useState<string | null>(student.code);
   const [loading, setLoading] = useState(false);
@@ -525,7 +590,7 @@ function CodeCell({ student }: { student: Student }) {
 }
 
 // ---------------------------------------------------------------------------
-function ProgressPanel() {
+function ProgressPanel({ sections }: { sections: SectionRow[] }) {
   const [quiz, setQuiz] = useState(1);
   const [section, setSection] = useState("");
   const [rows, setRows] = useState<ProgressRow[]>([]);
@@ -560,8 +625,11 @@ function ProgressPanel() {
         </select>
         <select value={section} onChange={(e) => setSection(e.target.value)}>
           <option value="">All sections</option>
-          <option value="mon_wed">Mon/Wed</option>
-          <option value="tue_thu">Tue/Thu</option>
+          {sections.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.label}
+            </option>
+          ))}
         </select>
         <button className="secondary" onClick={load}>Refresh</button>
         {zipHref ? (
@@ -598,7 +666,7 @@ function ProgressPanel() {
             {rows.map((r) => (
               <tr key={r.student_id}>
                 <td>{r.name}</td>
-                <td className="small">{SECTION_NAMES[r.section_id ?? ""] ?? "—"}</td>
+                <td className="small">{labelFor(sections, r.section_id)}</td>
                 <td>{r.homework_committed} / {r.required_count}</td>
                 <td>{r.pool_committed}</td>
                 <td className="small muted">

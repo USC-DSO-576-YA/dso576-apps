@@ -2,6 +2,49 @@
 
 Append-only, newest on top. See `../README.md` for the entry format.
 
+## 2026-06-30 — Multi-instructor migration Phase 2 (quiz app code)
+
+- Implemented the quiz-app code from `development/shared/MIGRATION_PLAN.md`
+  §3.2/§3.4/§5/§5b (branch `feat/quiz/mi`). Reads DB only; no live-DB writes.
+- **Data-driven sections:** new `src/lib/sections.ts` (`loadRealSections()`,
+  `loadInstructors()`, `isInScope`/`sectionsInScope` scope helpers, `AdminScope`).
+  Dropped the `RealSectionId` section-id union + `REAL_SECTIONS`; section ids are
+  now `string`. Kept `MeetingDays = "mon_wed"|"tue_thu"` (schedule key only) in
+  `src/data/schedule.ts` (`SCHEDULE`/`resolveActiveQuiz` retained as empty-DB
+  fallback). Updated every call site (schedule.ts, schedule-db.ts, admin.ts,
+  AdminApp.tsx dropdowns, api/admin/{roster,students,sections,schedule,download,
+  progress,codes}).
+- **Decoupled schedule:** `schedule-db.ts` reads the re-keyed `quiz_schedule` by
+  `(instructor_id, meeting_days)` and composes `advance_at = quiz_date @
+  section.meeting_time` (per-section), keyed by section id; SAFE fallback (skips a
+  section with no track — never indexes undefined). `advanceSectionsBySchedule`
+  loops `loadRealSections()`.
+- **New HTTP contracts (consumed by the other two apps):** `GET /api/sections`,
+  `POST /api/resolve-code`, `POST /api/ensure-code`, `GET /api/handoff`, `/sso`.
+- **Super-admin + per-instructor scope (D2):** login reads `{username,password}`
+  → scope `all`/`ps`/`ya`; cookie payload `{scope}`; `readAdmin` returns
+  `{scope}|null`. Every admin route scopes its queries; section-targeted writes
+  403 out of scope. Added a username field to the admin login form.
+- **Enrollment toggle:** `POST /api/admin/enrollment {target,open}` (single id or
+  `'in_scope'` wildcard), scoped + reversible, plus admin UI panel.
+- **quiz_change_log** written at the single `setSectionQuiz` choke point
+  (`"trigger"` quoted; covers manual + cron); **cron_health** upserted at the end
+  of a successful advance-sections run.
+- **Cross-app SSO (§3.4):** `signHandoff`/`verifyHandoff` in `cookies.ts`
+  (`kind:"handoff"`, 60s, shared `SESSION_SECRET`); `/api/handoff` mints a fresh
+  token; `/sso` verifies + sets `pq_session` + 302 to home with `sso` stripped;
+  `CourseNav` (now a client component) intercepts cross-app clicks → fetch
+  `/api/handoff` → navigate to `<app>/sso?sso=<token>` (fallback: plain nav).
+- **Cron:** `web/vercel.json` now 7 every-day once-daily entries (`0 16..22 * *
+  *`) — Hobby-legal, holiday/DST robust.
+- **Schedule write path dropped** (`POST /api/admin/schedule` gone); schedule
+  view is read-only; the `ScheduleEditor` datetime inputs/Save were removed.
+- **Tests:** hand-off round-trip/≤60s/tamper/kind-guard (cookies.test.ts), admin
+  scope (sections.test.ts), advance_at composition across the Nov 1 2026 DST
+  fall-back + per-section behavior, and a self-contained `data/quiz_schedule.csv`
+  ↔ seed guard (schedule.test.ts; dropped the build_syllabi cross-repo block).
+- Validated: `npm run build` OK; vitest 75 pass / 1 skip.
+
 ## 2026-06-30 — Multi-instructor migration Phase 1 (shared DB foundation)
 
 - Implemented the DB/data/scripts foundation from `development/shared/MIGRATION_PLAN.md`

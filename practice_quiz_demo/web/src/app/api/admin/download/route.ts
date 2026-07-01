@@ -3,27 +3,28 @@ import JSZip from "jszip";
 import { errorJson, guard } from "@/lib/http";
 import { readAdmin } from "@/lib/auth";
 import { buildSectionExport, buildStudentExport, quizFileToken } from "@/lib/adminExport";
-import { REAL_SECTIONS } from "@/data/schedule";
+import { loadRealSections, isInScope } from "@/lib/sections";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// GET /api/admin/download — admin only. Export committed quiz work as Markdown
-// with explicit <YOUR_ANSWER> markers (effort-checking + parsing).
+// GET /api/admin/download — admin only, SCOPED. Export committed quiz work as
+// Markdown with explicit <YOUR_ANSWER> markers (effort-checking + parsing).
 //   ?section=<id>&quiz=<n>&student=<id>  -> that one student's .md
 //   ?section=<id>&quiz=<n>               -> a ZIP of every per-student .md
 export async function GET(req: NextRequest) {
   return guard(async () => {
-    if (!readAdmin(req)) return errorJson("unauthorized", 401);
+    const admin = readAdmin(req);
+    if (!admin) return errorJson("unauthorized", 401);
 
     const url = new URL(req.url);
     const section = url.searchParams.get("section") ?? "";
     const quiz = Number(url.searchParams.get("quiz"));
     const studentId = url.searchParams.get("student");
 
-    if (!REAL_SECTIONS.includes(section as (typeof REAL_SECTIONS)[number])) {
-      return errorJson("bad_section", 400);
-    }
+    const target = (await loadRealSections()).find((s) => s.id === section);
+    if (!target) return errorJson("bad_section", 400);
+    if (!isInScope(admin.scope, target)) return errorJson("forbidden", 403);
     if (!Number.isInteger(quiz) || quiz < 1 || quiz > 13) {
       return errorJson("bad_quiz", 400);
     }
