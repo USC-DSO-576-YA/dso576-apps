@@ -8,6 +8,8 @@ import { COURSE_APPS, type CourseAppKey } from "@/lib/courseApps";
 // On any failure it falls back to a plain navigation (the student re-enters code).
 export default function CourseNav({ current }: { current: CourseAppKey }) {
   const go = async (e: React.MouseEvent, href: string) => {
+    // Let modifier / middle clicks keep their native "open in new tab" behavior.
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     e.preventDefault();
     const base = href.replace(/\/+$/, "");
     try {

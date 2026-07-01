@@ -71,22 +71,26 @@ export function verify<T = Record<string, unknown>>(
 
 // ---------------------------------------------------------------------------
 // Cross-app SSO hand-off (plan §3.4). A hand-off token is just a short-lived
-// HMAC-signed { access_code_id } tagged `kind: "handoff"` so it can't be replayed
-// as a full session cookie (and vice versa). SAME SESSION_SECRET + token format
-// across apps, so the quiz and in-class apps interoperate. No separate module.
+// HMAC-signed { access_code_id } tagged kind:"handoff" so it can't be replayed
+// as a full session cookie (and vice versa). SESSION_SECRET + token format are
+// identical across the quiz + in-class apps, so either app can mint a token the
+// other verifies. Keep signHandoff/verifyHandoff byte-identical across the two
+// cookies.ts copies — enforced by copySync.test.ts.
 // ---------------------------------------------------------------------------
 
-/** Mint a ~60s hand-off token for a logged-in student's access code. */
-export function signHandoff(accessCodeId: string): string {
-  return sign({ access_code_id: accessCodeId, kind: "handoff" }, 60);
+export interface HandoffPayload {
+  access_code_id: string;
 }
 
-/** Verify a hand-off token: valid signature, not expired, and kind === "handoff". */
-export function verifyHandoff(
-  token: string | undefined | null
-): { access_code_id: string } | null {
-  const p = verify<{ access_code_id?: unknown; kind?: unknown }>(token);
-  if (!p || p.kind !== "handoff" || typeof p.access_code_id !== "string") {
+/** Mint a ~60s hand-off token for the given access code. */
+export function signHandoff(payload: HandoffPayload): string {
+  return sign({ ...payload, kind: "handoff" }, 60);
+}
+
+/** Verify a hand-off token; returns the payload only if valid AND kind==="handoff". */
+export function verifyHandoff(token: string | undefined | null): HandoffPayload | null {
+  const p = verify<HandoffPayload & { kind?: string }>(token);
+  if (!p || p.kind !== "handoff" || typeof p.access_code_id !== "string" || !p.access_code_id) {
     return null;
   }
   return { access_code_id: p.access_code_id };

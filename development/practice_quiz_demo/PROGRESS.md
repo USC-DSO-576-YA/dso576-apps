@@ -2,6 +2,58 @@
 
 Append-only, newest on top. See `../README.md` for the entry format.
 
+## 2026-06-30 — Phase 5 remainder: round-trip tooling, copy-sync guard, CI
+
+- **Data round-trip tooling** (all connect via `DATABASE_URL`; each has a
+  no-DB dry mode):
+  - `scripts/export_core.py` (`--out`, `--dry`): read-only dump of instructors /
+    sections (incl. `enrollment_open`) / quiz_schedule to `scripts/out/` in the
+    SAME shape as `data/*` so the export can be edited and re-imported.
+  - `scripts/import_core.py` (`--from`, `--prune`, `--dry-run`): symmetric with
+    export; UPSERT-by-key reusing seed_core's `upsert_*` with
+    `write_enrollment_open=True` (offline import CAN change the flag). NO deletes
+    by default; `--prune` deletes rows absent from the files, FK-safe
+    (quiz_schedule → sections → instructors), with a printed summary.
+  - `scripts/import_roster.py` (`--roster`, col overrides, `--dry-run`): USC
+    roster CSV → DB. Upsert-by-normalized-email, section_id set AUTHORITATIVELY
+    from the roster's section_number, code minted for new students (reuses
+    seed_roster's `ensure_code`), and `on_roster=false` for students in a covered
+    section but absent from the file — SCOPED to the file's sections. No deletes.
+  - `scripts/export_students.py` (`--out`, `--include-debug`, `--dry`): one row
+    per student (name, email, section label+time, instructor, access_code,
+    github_username, cw_repos.status, quiz progress = questions short of
+    required_count) → `scripts/out/students.csv`. Local-only.
+- **Security gitignore**: broadened `scripts/.gitignore` from `codes-week*.csv`
+  to `codes*.csv` + `students*.csv` (seed_roster writes `codes.csv`; the new
+  export writes `students.csv`). Confirmed `scripts/out/` is gitignored.
+- **Copy-sync guard** `web/src/lib/copySync.test.ts` (vitest): normalizes
+  (strip comments + whitespace) then asserts byte-equality of the shared
+  `sign/verify/safeEqual/signHandoff/verifyHandoff` bodies in both `cookies.ts`
+  copies + the `COURSE_APPS` literal across all three apps (extracted by content,
+  not filename). Excludes `auth.ts` (intentionally divergent).
+  - **Real drift found + fixed**: `signHandoff`/`verifyHandoff` differed — quiz
+    took `(accessCodeId: string)`, in-class took `(payload: HandoffPayload)`.
+    Wire format matched, but bodies didn't. Aligned BOTH to the object form
+    (added `HandoffPayload` to the quiz copy; dropped the in-class
+    `HANDOFF_TTL_SECONDS` const for the literal `60`), and updated the quiz
+    caller (`api/handoff/route.ts`) + `cookies.test.ts` to the object arg.
+- **CI** `.github/workflows/ci.yml`: matrix over the three app dirs; each runs
+  `npm ci` + `npm run test --if-present` + `npm run build` on Node 20.
+  check_rls.py deliberately NOT in CI (needs live DB).
+- **Nav polish**: quiz `CourseNav.go()` now has the modifier/middle-click guard
+  (`defaultPrevented|meta|ctrl|shift|alt|button!==0`) so cmd/ctrl/middle-click
+  opens in a new tab, matching the in-class CourseNav.
+- Verified: 4 scripts `py_compile` + dry modes OK (incl. roster col auto-detect +
+  unknown-section rejection); quiz `npm test` 84 pass/1 skip incl. copySync (6);
+  in-class `npm test` 74 pass; both apps `npm run build` typecheck clean; CI yaml
+  parses.
+- Files: practice_quiz_demo/scripts/{export_core,import_core,import_roster,
+  export_students}.py, practice_quiz_demo/scripts/.gitignore,
+  practice_quiz_demo/web/src/lib/{cookies.ts,cookies.test.ts,copySync.test.ts},
+  practice_quiz_demo/web/src/app/api/handoff/route.ts,
+  practice_quiz_demo/web/src/components/CourseNav.tsx,
+  in_class_work_app/web/src/lib/cookies.ts, .github/workflows/ci.yml
+
 ## 2026-06-30 — Cross-app SSO: resolve-code by access_code_id
 - `/api/resolve-code` now accepts `{ code }` OR `{ access_code_id }` (same
   `{access_code_id, student_id, section_id}` shape out; 404 on unknown). The

@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
   return guard(async () => {
     const session = readSession(req);
     if (!session) return errorJson("unauthorized", 401);
-    const token = signHandoff(session.access_code_id);
+    const token = signHandoff({ access_code_id: session.access_code_id });
     return json({ ok: true, token });
   });
 }

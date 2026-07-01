@@ -1,7 +1,11 @@
 .env
 .venv/
 out/
-codes-week*.csv
+# Access-code + student exports — NEVER commit (contain student login codes).
+# Broadened from codes-week*.csv: seed_roster.py writes codes.csv and
+# export_students.py writes students.csv; both must be ignored.
+codes*.csv
+students*.csv
 __pycache__/
 *.pyc
 uv.lock

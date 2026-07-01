@@ -70,14 +70,14 @@ export function verify<T = Record<string, unknown>>(
   }
 }
 
-// --- Cross-app hand-off token (§3.4) -----------------------------------------
-// A hand-off token is just a short-lived HMAC-signed { access_code_id } tagged
-// with kind:"handoff" so it can't be replayed as a full session cookie (and vice
-// versa). Because SESSION_SECRET is identical across the quiz + in-class apps,
-// either app can mint a token the other verifies. Keep this byte-identical with
-// the quiz app's cookies.ts.
-
-const HANDOFF_TTL_SECONDS = 60;
+// ---------------------------------------------------------------------------
+// Cross-app SSO hand-off (plan §3.4). A hand-off token is just a short-lived
+// HMAC-signed { access_code_id } tagged kind:"handoff" so it can't be replayed
+// as a full session cookie (and vice versa). SESSION_SECRET + token format are
+// identical across the quiz + in-class apps, so either app can mint a token the
+// other verifies. Keep signHandoff/verifyHandoff byte-identical across the two
+// cookies.ts copies — enforced by copySync.test.ts.
+// ---------------------------------------------------------------------------
 
 export interface HandoffPayload {
   access_code_id: string;
@@ -85,7 +85,7 @@ export interface HandoffPayload {
 
 /** Mint a ~60s hand-off token for the given access code. */
 export function signHandoff(payload: HandoffPayload): string {
-  return sign({ ...payload, kind: "handoff" }, HANDOFF_TTL_SECONDS);
+  return sign({ ...payload, kind: "handoff" }, 60);
 }
 
 /** Verify a hand-off token; returns the payload only if valid AND kind==="handoff". */
