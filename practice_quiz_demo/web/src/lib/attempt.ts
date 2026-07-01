@@ -101,6 +101,39 @@ export async function resolveStudentByCode(
   };
 }
 
+/**
+ * Resolve a student + section from an access_code_id (the hand-off path carries
+ * only the id, never the raw code). Mirrors resolveStudentByCode but keys by id.
+ * Returns null for an unknown id.
+ */
+export async function resolveStudentById(
+  accessCodeId: string
+): Promise<LoginResult | null> {
+  const db = getServiceClient();
+  const id = accessCodeId.trim();
+  if (!id) return null;
+
+  const { data, error } = await db
+    .from("access_codes")
+    .select(
+      "id, students(id, name, section_id, pinned_module_id, sections(current_module_id))"
+    )
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw error;
+  const row = data as unknown as LoginJoinRow | null;
+  if (!row || !row.students) return null;
+  const s = row.students;
+  const activeModuleId = s.pinned_module_id ?? s.sections?.current_module_id ?? null;
+  return {
+    access_code_id: row.id,
+    student_id: s.id,
+    name: s.name,
+    section_id: s.section_id,
+    active_module_id: activeModuleId,
+  };
+}
+
 /** Resolve the active module for an already-known student (used per request). */
 export async function getActiveModuleForCode(
   accessCodeId: string

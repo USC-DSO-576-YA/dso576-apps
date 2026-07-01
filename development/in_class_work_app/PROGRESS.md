@@ -2,6 +2,17 @@
 
 Append-only, newest on top. See `../README.md` for the entry format.
 
+## 2026-06-30 — CourseNav SSO target fix (/sso route, not home)
+- CourseNav minted the hand-off token but navigated to `<app>?sso=<token>` (via
+  `new URL(href); searchParams.set`). Target apps receive SSO at their `/sso`
+  ROUTE, so the token was dropped and the student had to re-enter their code.
+  Now navigates to `${base}/sso?sso=<token>` (trailing slash stripped), matching
+  the quiz app's CourseNav. Fallback-to-plain-link preserved.
+- Confirmed StudentLive already auto-resumes from the icw_session cookie: mount
+  effect probes `GET /api/me` and, if `authed && section_id`, skips the code gate.
+  No change needed there.
+- Files: in_class_work_app/web/src/components/CourseNav.tsx
+
 ## 2026-06-30 — Phase 3: multi-instructor in-class app (branch feat/inclass/mi)
 
 Implemented Phase 3 (§2.4/§3.3/§3.4 of `shared/MIGRATION_PLAN.md`): sessions are

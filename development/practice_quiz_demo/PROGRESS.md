@@ -2,6 +2,19 @@
 
 Append-only, newest on top. See `../README.md` for the entry format.
 
+## 2026-06-30 — Cross-app SSO: resolve-code by access_code_id
+- `/api/resolve-code` now accepts `{ code }` OR `{ access_code_id }` (same
+  `{access_code_id, student_id, section_id}` shape out; 404 on unknown). The
+  in-class `/sso` hand-off carries only the access_code_id, so it could not
+  resolve a section before this.
+- Added `resolveStudentById()` in `lib/attempt.ts` (mirrors resolveStudentByCode,
+  keyed by access_codes.id) + `lib/attempt.test.ts` (3 unit tests, supabase stubbed).
+- Verified quiz StudentApp already auto-resumes an SSO session: mount calls
+  `loadAttempt()` → `GET /api/attempt` (cookie-backed) before any pq_code fallback,
+  so a valid pq_session loads the quiz with no code entry. No change needed there.
+- Files: practice_quiz_demo/web/src/app/api/resolve-code/route.ts,
+  practice_quiz_demo/web/src/lib/attempt.ts, .../lib/attempt.test.ts
+
 ## 2026-06-30 — Multi-instructor migration Phase 2 (quiz app code)
 
 - Implemented the quiz-app code from `development/shared/MIGRATION_PLAN.md`

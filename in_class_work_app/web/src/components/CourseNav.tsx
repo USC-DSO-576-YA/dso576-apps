@@ -3,25 +3,25 @@
 import { COURSE_APPS, type CourseAppKey } from "@/lib/courseApps";
 
 // Cross-app nav. On a cross-app link click we lazily mint a fresh hand-off token
-// (GET /api/handoff) and navigate to `href?sso=<token>` so the student is signed
-// into the target app (§3.4). Minting at click time (not render) guarantees the
-// token is fresh within its ≤60s window. If the student isn't logged in (or the
-// mint fails), we fall back to a plain navigation.
+// (GET /api/handoff) and navigate to `<targetApp>/sso?sso=<token>` — the target
+// apps receive SSO at their `/sso` ROUTE, not their home — so the student is
+// auto-signed into the target app (§3.4). Minting at click time (not render)
+// guarantees the token is fresh within its ≤60s window. If the student isn't
+// logged in (or the mint fails), we fall back to a plain navigation.
 export default function CourseNav({ current }: { current: CourseAppKey }) {
   const onCrossApp = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
     // Respect modifier-clicks / middle-click (open in new tab) — let the browser handle those.
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     e.preventDefault();
     void (async () => {
+      const base = href.replace(/\/+$/, "");
       let target = href;
       try {
         const res = await fetch("/api/handoff", { cache: "no-store" });
         if (res.ok) {
           const d = (await res.json()) as { token?: string };
           if (d.token) {
-            const u = new URL(href);
-            u.searchParams.set("sso", d.token);
-            target = u.toString();
+            target = `${base}/sso?sso=${encodeURIComponent(d.token)}`;
           }
         }
       } catch { /* fall back to a plain link */ }
