@@ -2,6 +2,38 @@
 
 Append-only, newest on top. See `../README.md` for the entry format.
 
+## 2026-06-30 — Phase 3: multi-instructor in-class app (branch feat/inclass/mi)
+
+Implemented Phase 3 (§2.4/§3.3/§3.4 of `shared/MIGRATION_PLAN.md`): sessions are
+now per-SECTION, students authenticate by shared ACCESS CODE (the name-matching
+identity stack is retired), and admin is per-instructor scoped.
+
+- **Schema** (`db/schema.sql`): `icw_sessions.section_id` (backfilled to `debug`,
+  NOT NULL); replaced global `icw_one_live` with `icw_one_live_per_section`
+  (partial-unique on `section_id`); pre-close guarded to run only pre-migration.
+- **Student auth**: `cookies.ts` gains `signHandoff`/`verifyHandoff`; `auth.ts`
+  gains `icw_session` (`SessionPayload {access_code_id, section_id?, student_id?}`),
+  `readSession`/`setSessionCookie`. New routes `/api/login`, `/api/me`, `/sso`
+  (SSO receiver, strips `?sso=`), `/api/handoff` (mint token for CourseNav).
+- **Section resolution**: `quizClient.ts` calls the quiz app over HTTP
+  (`/api/resolve-code`, `/api/sections`); section_id resolved at login and cached
+  in the signed cookie (no per-save upstream hop). `sections.ts` = pure scope +
+  display-label helpers.
+- **Per-section session layer**: threaded `section_id` through every `sessions.ts`
+  helper and `/api/{live,submit,my-submission}` + `/api/admin/{open,close,extend,
+  state,sessions,submissions,export}`. `/api/admin/export` now 403s on cross-
+  instructor session ids; question bank stays shared/unscoped.
+- **Per-instructor admin**: `/api/admin/login` = username+password → scope
+  (`all`/`ps`/`ya`); `readAdmin` returns `{scope}`; new `/api/admin/sections`;
+  AdminLive gains a username field + section picker.
+- **Retired**: `lib/roster.ts`, `lib/nameKey.ts`(+test), `lib/cohorts.ts`,
+  `components/IdentityField.tsx`, `data/roster.json`, `GET /api/roster`, the
+  `.cohort-choice`/roster CSS; StudentLive rebuilt around a code gate.
+- **Tests**: per-section `openSession` isolation (`sessions.test.ts`), handoff
+  round-trip (`cookies.test.ts`), scope/label (`sections.test.ts`). 74 pass;
+  `npm run build` green.
+- Env: added `ADMIN_PASSWORD_YA` / `ADMIN_PASSWORD_PS` (`.env.example`).
+
 <!-- ## YYYY-MM-DD — Short title
 - What changed and why.
 - Files: apps/in_class_work_app/...

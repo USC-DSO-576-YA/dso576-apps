@@ -1,35 +1,35 @@
 import { NextRequest } from "next/server";
 import { json, errorJson, guard } from "@/lib/http";
 import { readAdmin } from "@/lib/auth";
+import { canActOnSection } from "@/lib/adminScope";
 import { getSession, listSubmissions } from "@/lib/sessions";
 import { effectiveSubmittedAt } from "@/lib/live";
-import { rosterNames } from "@/lib/roster";
-import { nameKey } from "@/lib/nameKey";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// GET /api/admin/submissions?session=<id> — live monitor.
-// Returns each submission (text rendered plain by the client, never markdown)
-// plus, when a roster exists, who hasn't submitted yet.
+// GET /api/admin/submissions?session=<id> — live monitor. Students are now
+// identified by their access code (student_id / cohort), so there is no typed-
+// name roster and no "who hasn't submitted yet" list (the section roster lives
+// in the quiz app, not here). Ownership is enforced against the session's
+// section.
 export async function GET(req: NextRequest) {
   return guard(async () => {
-    if (!readAdmin(req)) return errorJson("unauthorized", 401);
+    const admin = readAdmin(req);
+    if (!admin) return errorJson("unauthorized", 401);
     const sessionId = new URL(req.url).searchParams.get("session") ?? "";
     if (!sessionId) return errorJson("bad_request", 400);
 
     const session = await getSession(sessionId);
     if (!session) return errorJson("invalid_session", 404);
+    if (!(await canActOnSection(admin.scope, session.section_id))) return errorJson("forbidden_section", 403);
 
     const now = Date.now();
     const subs = await listSubmissions(sessionId);
-    const submittedKeys = new Set(subs.map((s) => s.name_key));
-
-    const roster = rosterNames();
-    const missing = roster.filter((n) => !submittedKeys.has(nameKey(n)));
 
     return json({
       title: session.question_title,
+      section_id: session.section_id,
       opened_at: session.opened_at,
       closes_at: session.closes_at,
       closed_at: session.closed_at,
@@ -51,8 +51,6 @@ export async function GET(req: NextRequest) {
         updated_at: s.updated_at,
       })),
       submitted_count: subs.length,
-      roster_size: roster.length,
-      missing,
     });
   });
 }

@@ -11,8 +11,9 @@ deployed on Vercel as `dso576-in-class-work`. A simpler sibling of the quiz app.
   - `src/app/` — `page.tsx` (student), `admin/page.tsx`, `api/**`
   - `src/components/` — `StudentLive`, `AdminLive`, `QuestionManager`, …
   - `src/lib/` — `live.ts` (server-authoritative liveness, **unit-tested**),
-    `questions`, `sessions`, `csv`, `nameKey`, `roster`, `courseApps.ts`
-  - `src/data/` — `questions.seed.json`, `roster.json`
+    `questions`, `sessions` (per-section), `csv`, `sections`/`quizClient`
+    (cross-app section + code resolution over HTTP), `auth`, `courseApps.ts`
+  - `src/data/` — `questions.seed.json`
 - `db/schema.sql` — `icw_*` tables (additive, RLS deny-all)
 - `README.md` — full operational guide
 
@@ -30,8 +31,11 @@ npm run build
 
 - **Owns the `icw_*` tables only** in the shared Supabase project. Never touch
   non-`icw_` tables.
-- 4 env vars: `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (same as
-  the other apps), `SESSION_SECRET`, `ADMIN_PASSWORD`. See `.env.example`.
+- Env vars: `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
+  `SESSION_SECRET` (same as the other apps — `SESSION_SECRET` MUST match the quiz
+  app for cross-app SSO/hand-off), `ADMIN_PASSWORD` (super-admin), and the
+  per-instructor `ADMIN_PASSWORD_YA` / optional `ADMIN_PASSWORD_PS`. See
+  `.env.example`.
 - Server-authoritative time: a question is live iff
   `closed_at IS NULL AND now < closes_at` — computed on read, no cron. The logic
   lives in `src/lib/live.ts`; add tests there when you change it.

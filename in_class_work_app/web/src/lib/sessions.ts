@@ -15,6 +15,7 @@ function rowToSession(r: Record<string, unknown>): SessionRow {
     question_prompt: typeof r.question_prompt === "string" ? r.question_prompt : "",
     inputs: typeof r.inputs === "string" ? r.inputs : null,
     fields: (r.fields as SessionRow["fields"]) ?? [],
+    section_id: String(r.section_id),
     label: r.label ? String(r.label) : null,
     opened_at: String(r.opened_at),
     closes_at: String(r.closes_at),
@@ -40,12 +41,13 @@ function rowToSubmission(r: Record<string, unknown>): SubmissionRow {
   };
 }
 
-/** The single not-yet-closed session row, if any (may be expired). */
-export async function getOpenSessionRow(): Promise<SessionRow | null> {
+/** The single not-yet-closed session row FOR A SECTION, if any (may be expired). */
+export async function getOpenSessionRow(sectionId: string): Promise<SessionRow | null> {
   const db = getServiceClient();
   const { data, error } = await db
     .from("icw_sessions")
     .select("*")
+    .eq("section_id", sectionId)
     .is("closed_at", null)
     .order("opened_at", { ascending: false })
     .limit(1)
@@ -54,9 +56,9 @@ export async function getOpenSessionRow(): Promise<SessionRow | null> {
   return data ? rowToSession(data) : null;
 }
 
-/** The live session (open AND before closes_at), else null. */
-export async function getLiveSession(now: number): Promise<SessionRow | null> {
-  const row = await getOpenSessionRow();
+/** The live session for a section (open AND before closes_at), else null. */
+export async function getLiveSession(now: number, sectionId: string): Promise<SessionRow | null> {
+  const row = await getOpenSessionRow(sectionId);
   if (row && isLive(row, now)) return row;
   return null;
 }
@@ -85,23 +87,29 @@ export function toClientLive(session: SessionRow, now: number): ClientLiveSessio
 }
 
 /**
- * Open a question: close any currently-open session, then insert a fresh one
- * with a snapshot of the question. The partial unique index guarantees at most
- * one open row; a lost race surfaces as a duplicate-key error.
+ * Open a question FOR A SECTION: close only THAT section's currently-open
+ * session, then insert a fresh one with a snapshot of the question. The
+ * partial-unique index (one open row per section) guarantees at most one open
+ * row per section; a lost race surfaces as a duplicate-key error. `sectionId`
+ * is REQUIRED (NOT NULL in the DB) — including the blank/ad-hoc path.
  */
 export async function openSession(
   question: QuestionRow,
   minutes: number,
   now: number,
+  sectionId: string,
   label: string | null = null
 ): Promise<SessionRow> {
+  if (!sectionId) throw new Error("section_required");
   const db = getServiceClient();
   const nowIso = new Date(now).toISOString();
 
-  // Close any open session (including an expired-but-not-closed one).
+  // Close only THIS section's open session (including an expired-but-not-closed
+  // one). Other sections' live rows are untouched.
   const { error: closeErr } = await db
     .from("icw_sessions")
     .update({ closed_at: nowIso })
+    .eq("section_id", sectionId)
     .is("closed_at", null);
   if (closeErr) throw new Error(closeErr.message);
 
@@ -115,6 +123,7 @@ export async function openSession(
       question_prompt: question.prompt,
       inputs: question.inputs,
       fields: question.fields,
+      section_id: sectionId,
       label: label && label.trim() ? label.trim() : null,
       opened_at: nowIso,
       closes_at: closesIso,
@@ -129,9 +138,9 @@ export async function openSession(
   return rowToSession(data);
 }
 
-/** Add `minutes` to the live session's closes_at. Returns the updated row or null. */
-export async function extendSession(minutes: number, now: number): Promise<SessionRow | null> {
-  const live = await getLiveSession(now);
+/** Add `minutes` to a section's live session's closes_at. Returns the updated row or null. */
+export async function extendSession(minutes: number, now: number, sectionId: string): Promise<SessionRow | null> {
+  const live = await getLiveSession(now, sectionId);
   if (!live) return null;
   const db = getServiceClient();
   const newCloses = new Date(Date.parse(live.closes_at) + minutes * 60_000).toISOString();
@@ -145,9 +154,9 @@ export async function extendSession(minutes: number, now: number): Promise<Sessi
   return rowToSession(data);
 }
 
-/** Close the open session now and auto-finalize its drafts. Returns the row or null. */
-export async function closeOpenSession(now: number): Promise<SessionRow | null> {
-  const row = await getOpenSessionRow();
+/** Close a section's open session now and auto-finalize its drafts. Returns the row or null. */
+export async function closeOpenSession(now: number, sectionId: string): Promise<SessionRow | null> {
+  const row = await getOpenSessionRow(sectionId);
   if (!row) return null;
   const db = getServiceClient();
   const nowIso = new Date(now).toISOString();
@@ -179,12 +188,19 @@ export interface SessionSummary extends SessionRow {
   submission_count: number;
 }
 
-export async function listSessions(): Promise<SessionSummary[]> {
+/**
+ * List sessions, newest first, with submission counts. `sectionIds` scopes the
+ * result to an admin's in-scope sections; pass `null` for the super-admin (all
+ * sections). An empty array returns nothing (scoped admin with no sections).
+ */
+export async function listSessions(sectionIds: string[] | null): Promise<SessionSummary[]> {
   const db = getServiceClient();
-  const { data, error } = await db
-    .from("icw_sessions")
-    .select("*")
-    .order("opened_at", { ascending: false });
+  let q = db.from("icw_sessions").select("*").order("opened_at", { ascending: false });
+  if (sectionIds !== null) {
+    if (sectionIds.length === 0) return [];
+    q = q.in("section_id", sectionIds);
+  }
+  const { data, error } = await q;
   if (error) throw new Error(error.message);
   const sessions = (data ?? []).map(rowToSession);
 

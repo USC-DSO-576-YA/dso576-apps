@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import QuestionManager from "./QuestionManager";
 import CourseNav from "./CourseNav";
 import PromptView from "./PromptView";
@@ -10,6 +10,7 @@ import type { ClientField, QuestionField, QuestionRow } from "@/lib/types";
 
 interface LiveInfo {
   session_id: string;
+  section_id: string;
   title: string;
   slug: string | null;
   label: string | null;
@@ -18,12 +19,18 @@ interface LiveInfo {
 }
 interface AdminState {
   server_now: string;
-  roster_size: number;
   questions: QuestionRow[];
   live: LiveInfo | null;
 }
+interface SectionItem {
+  id: string;
+  label: string;
+  instructor_id: string | null;
+  instructor_name: string | null;
+}
 interface SessionItem {
   id: string;
+  section_id: string;
   title: string;
   label: string | null;
   opened_at: string;
@@ -45,10 +52,9 @@ interface MonitorField {
 }
 interface Monitor {
   fields: MonitorField[];
+  section_id: string;
   submissions: { student_name: string; student_id: string | null; cohort: string | null; responses: Record<string, string>; submitted: boolean; updated_at: string }[];
   submitted_count: number;
-  roster_size: number;
-  missing: string[];
 }
 
 const PRESETS = [5, 10, 15, 30];
@@ -58,7 +64,6 @@ function fmtRemaining(ms: number): string {
   return `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, "0")}`;
 }
 
-// A readable, mostly-unique default run name, e.g. "06-25-end-of-class-reflection".
 function defaultRunLabel(slug: string): string {
   const d = new Date();
   const mm = (d.getMonth() + 1).toString().padStart(2, "0");
@@ -66,7 +71,6 @@ function defaultRunLabel(slug: string): string {
   return `${mm}-${dd}-${slug}`;
 }
 
-// Live tally for one MCQ field: count per choice + % bars, correct one in green.
 function McqTally({ field, submissions }: { field: MonitorField; submissions: Monitor["submissions"] }) {
   if (field.type !== "mcq" || !field.choices) return null;
   const counts = new Map<string, number>();
@@ -94,8 +98,6 @@ function McqTally({ field, submissions }: { field: MonitorField; submissions: Mo
   );
 }
 
-// Strip the instructor-only correct_choice so the preview matches what students
-// see (mirrors the server's toClientField; kept local to avoid a server import).
 function toPreviewField(f: QuestionField): ClientField {
   return {
     id: f.id,
@@ -109,10 +111,13 @@ function toPreviewField(f: QuestionField): ClientField {
 
 export default function AdminLive() {
   const [authed, setAuthed] = useState<boolean | null>(null);
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [loginErr, setLoginErr] = useState<string | null>(null);
   const [tab, setTab] = useState<"run" | "manage">("run");
 
+  const [sections, setSections] = useState<SectionItem[]>([]);
+  const [selectedSection, setSelectedSection] = useState<string>("");
   const [state, setState] = useState<AdminState | null>(null);
   const [sessions, setSessions] = useState<SessionItem[]>([]);
   const [monitor, setMonitor] = useState<Monitor | null>(null);
@@ -126,8 +131,24 @@ export default function AdminLive() {
   const [qr, setQr] = useState<string | null>(null);
   const clockOffset = useRef(0);
 
-  const loadState = useCallback(async () => {
-    const res = await fetch("/api/admin/state", { cache: "no-store" });
+  const sectionLabelById = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const s of sections) m.set(s.id, s.label);
+    return m;
+  }, [sections]);
+
+  const loadSections = useCallback(async () => {
+    const res = await fetch("/api/admin/sections", { cache: "no-store" });
+    if (res.status === 401) { setAuthed(false); return; }
+    if (!res.ok) return;
+    const d = (await res.json()) as { sections: SectionItem[] };
+    setSections(d.sections ?? []);
+    setSelectedSection((cur) => cur || (d.sections?.[0]?.id ?? ""));
+  }, []);
+
+  const loadState = useCallback(async (section: string) => {
+    const url = section ? `/api/admin/state?section=${encodeURIComponent(section)}` : "/api/admin/state";
+    const res = await fetch(url, { cache: "no-store" });
     if (res.status === 401) { setAuthed(false); return; }
     setAuthed(true);
     const d: AdminState = await res.json();
@@ -145,18 +166,18 @@ export default function AdminLive() {
     if (res.ok) setMonitor(await res.json());
   }, []);
 
-  // Initial auth check.
-  useEffect(() => { void loadState(); }, [loadState]);
+  // Initial auth check + section list.
+  useEffect(() => { void loadSections(); }, [loadSections]);
 
-  // Poll state + sessions while authed on the Run tab.
+  // Poll state + sessions while authed on the Run tab (keyed on the selected section).
   useEffect(() => {
     if (authed !== true) return;
-    void loadState(); void loadSessions();
-    const id = setInterval(() => { void loadState(); void loadSessions(); }, 5000);
+    void loadState(selectedSection); void loadSessions();
+    const id = setInterval(() => { void loadState(selectedSection); void loadSessions(); }, 5000);
     return () => clearInterval(id);
-  }, [authed, loadState, loadSessions]);
+  }, [authed, selectedSection, loadState, loadSessions]);
 
-  // Poll monitor while a session is live.
+  // Poll monitor while a session is live for the selected section.
   useEffect(() => {
     const sid = state?.live?.session_id;
     if (authed !== true || !sid) { setMonitor(null); return; }
@@ -165,13 +186,11 @@ export default function AdminLive() {
     return () => clearInterval(id);
   }, [authed, state?.live?.session_id, loadMonitor]);
 
-  // Local clock for the countdown.
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
 
-  // Generate the join QR (student URL) when the projector overlay opens.
   useEffect(() => {
     if (!showJoin) return;
     const url = `${window.location.origin}/`;
@@ -189,14 +208,14 @@ export default function AdminLive() {
     const res = await fetch("/api/admin/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password }),
+      body: JSON.stringify({ username, password }),
     });
-    if (!res.ok) { setLoginErr("Incorrect password"); return; }
+    if (!res.ok) { setLoginErr("Incorrect username or password"); return; }
     setPassword("");
-    await loadState();
+    setAuthed(true);
+    await loadSections();
   };
 
-  // Begin previewing a question (or a blank box) before opening it.
   const beginLaunch = (target: LaunchTarget) => {
     if (target.mode === "question") {
       setLaunchMinutes(target.question.default_minutes);
@@ -211,11 +230,12 @@ export default function AdminLive() {
 
   const confirmOpen = async () => {
     if (!launch) return;
-    if (state?.live && !confirm("This closes the question that is currently open (and stops accepting new edits to it). Continue?")) return;
+    if (!selectedSection) { alert("Pick a section first."); return; }
+    if (state?.live && !confirm("This closes the question currently open for this section. Continue?")) return;
     const body =
       launch.mode === "question"
-        ? { question_id: launch.question.id, minutes: launchMinutes, label: launchLabel.trim() }
-        : { blank: true, minutes: launchMinutes, label: launchLabel.trim(), title: launchTitle.trim() };
+        ? { section_id: selectedSection, question_id: launch.question.id, minutes: launchMinutes, label: launchLabel.trim() }
+        : { section_id: selectedSection, blank: true, minutes: launchMinutes, label: launchLabel.trim(), title: launchTitle.trim() };
     const res = await fetch("/api/admin/open", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -223,18 +243,18 @@ export default function AdminLive() {
     });
     if (!res.ok) { alert("Could not open the question."); return; }
     setLaunch(null);
-    await loadState(); await loadSessions();
+    await loadState(selectedSection); await loadSessions();
   };
 
   const extend = async (minutes: number) => {
-    await fetch("/api/admin/extend", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ minutes }) });
-    await loadState();
+    await fetch("/api/admin/extend", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ section_id: selectedSection, minutes }) });
+    await loadState(selectedSection);
   };
 
   const closeNow = async () => {
     if (!confirm("Close the question now? Students can no longer submit.")) return;
-    await fetch("/api/admin/close", { method: "POST" });
-    await loadState(); await loadSessions();
+    await fetch("/api/admin/close", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ section_id: selectedSection }) });
+    await loadState(selectedSection); await loadSessions();
   };
 
   const Brand = (
@@ -261,8 +281,10 @@ export default function AdminLive() {
           <div className="card" style={{ maxWidth: 420, margin: "40px auto" }}>
             <h1>Instructor login</h1>
             {loginErr && <p className="error">{loginErr}</p>}
-            <label>Password</label>
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void login()} />
+            <label htmlFor="admin-username">Username</label>
+            <input id="admin-username" type="text" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="admin, ps, or ya" onKeyDown={(e) => e.key === "Enter" && void login()} />
+            <label htmlFor="admin-password" style={{ marginTop: 10 }}>Password</label>
+            <input id="admin-password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void login()} />
             <div style={{ marginTop: 14 }}><button type="button" onClick={() => void login()}>Log in</button></div>
           </div>
         </div>
@@ -293,11 +315,27 @@ export default function AdminLive() {
         </div>
 
         {tab === "manage" ? (
-          <QuestionManager onChanged={() => void loadState()} />
+          <QuestionManager onChanged={() => void loadState(selectedSection)} />
         ) : (
           <>
-            <div className="row" style={{ marginBottom: 14 }}>
-              <button type="button" className="secondary small-btn" onClick={() => setShowJoin(true)}>📲 Project join screen (URL + QR)</button>
+            <div className="card" style={{ marginBottom: 14 }}>
+              <div className="field-block" style={{ margin: 0 }}>
+                <label htmlFor="section-picker">Section</label>
+                <select id="section-picker" value={selectedSection} onChange={(e) => { setSelectedSection(e.target.value); setMonitor(null); }}>
+                  {sections.length === 0 && <option value="">(no sections)</option>}
+                  {sections.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.label}{s.instructor_name ? ` — ${s.instructor_name}` : ""}
+                    </option>
+                  ))}
+                </select>
+                <p className="small muted" style={{ marginTop: 6 }}>
+                  Open / monitor questions for this section. Each section has its own live question.
+                </p>
+              </div>
+              <div className="row" style={{ marginTop: 12 }}>
+                <button type="button" className="secondary small-btn" onClick={() => setShowJoin(true)}>📲 Project join screen (URL + QR)</button>
+              </div>
             </div>
             {/* Live banner */}
             {live ? (
@@ -317,9 +355,7 @@ export default function AdminLive() {
                 {monitor && (
                   <div style={{ marginTop: 14 }}>
                     <div className="spread">
-                      <strong>
-                        {monitor.submitted_count}{monitor.roster_size > 0 ? ` / ${monitor.roster_size}` : ""} submitted
-                      </strong>
+                      <strong>{monitor.submitted_count} submitted</strong>
                       <a className="copy-btn" href={`/api/admin/export?session=${live.session_id}`} download>Export CSV</a>
                     </div>
                     {monitor.fields.some((f) => f.type === "mcq") && (
@@ -329,20 +365,12 @@ export default function AdminLive() {
                         ))}
                       </div>
                     )}
-                    {monitor.roster_size > 0 && monitor.missing.length > 0 && (
-                      <>
-                        <p className="small muted" style={{ marginBottom: 4, marginTop: 10 }}>Not yet submitted:</p>
-                        <div className="missing-chips">
-                          {monitor.missing.map((n) => <span key={n} className="chip">{n}</span>)}
-                        </div>
-                      </>
-                    )}
                     <div style={{ marginTop: 14 }}>
                       {monitor.submissions.length === 0 && <p className="muted small">No submissions yet.</p>}
                       {monitor.submissions.map((s, i) => (
                         <div className="monitor-sub" key={i}>
                           <div className="spread">
-                            <span className="name">{s.student_name}{s.student_id ? ` (${s.student_id})` : s.cohort ? ` · ${s.cohort}` : ""}</span>
+                            <span className="name">{s.student_id ? s.student_id : s.student_name}{s.cohort ? ` · ${s.cohort}` : ""}</span>
                             <span className="small muted">{s.submitted ? "submitted" : "draft"}</span>
                           </div>
                           {monitor.fields.map((f) => (
@@ -358,7 +386,7 @@ export default function AdminLive() {
                 )}
               </div>
             ) : (
-              <div className="card"><p className="muted">No question is open. Pick one below to start collecting responses.</p></div>
+              <div className="card"><p className="muted">No question is open for this section. Pick one below to start collecting responses.</p></div>
             )}
 
             {/* Open a question — preview & launch */}
@@ -370,9 +398,10 @@ export default function AdminLive() {
                   </h2>
                   <button type="button" className="copy-btn" onClick={() => setLaunch(null)}>← Back</button>
                 </div>
-                <p className="small muted" style={{ marginTop: 4 }}>This is exactly what students will see. Nothing opens until you click <strong>Open for the class</strong>.</p>
+                <p className="small muted" style={{ marginTop: 4 }}>
+                  Opening for <strong>{sectionLabelById.get(selectedSection) ?? selectedSection}</strong>. This is exactly what students will see. Nothing opens until you click <strong>Open for the class</strong>.
+                </p>
 
-                {/* Student-facing preview */}
                 <div className="launch-preview">
                   {launch.mode === "blank" ? (
                     <>
@@ -409,7 +438,6 @@ export default function AdminLive() {
                   )}
                 </div>
 
-                {/* Launch controls */}
                 <div className="field-block" style={{ marginTop: 18 }}>
                   <label htmlFor="run-label">Run name (for your CSV &amp; records)</label>
                   <input
@@ -451,7 +479,7 @@ export default function AdminLive() {
                   <button
                     type="button"
                     onClick={() => void confirmOpen()}
-                    disabled={!Number.isFinite(launchMinutes) || launchMinutes < 1 || launchMinutes > 180}
+                    disabled={!selectedSection || !Number.isFinite(launchMinutes) || launchMinutes < 1 || launchMinutes > 180}
                   >
                     Open for the class ({Number.isFinite(launchMinutes) ? launchMinutes : "?"}m)
                   </button>
@@ -490,11 +518,12 @@ export default function AdminLive() {
               {sessions.length === 0 && <p className="muted">No sessions yet.</p>}
               {sessions.length > 0 && (
                 <table className="data">
-                  <thead><tr><th>Opened</th><th>Run name</th><th>Question</th><th>Responses</th><th></th></tr></thead>
+                  <thead><tr><th>Opened</th><th>Section</th><th>Run name</th><th>Question</th><th>Responses</th><th></th></tr></thead>
                   <tbody>
                     {sessions.map((s) => (
                       <tr key={s.id}>
                         <td>{new Date(s.opened_at).toLocaleString()}{s.live && <span className="pill live">live</span>}</td>
+                        <td>{sectionLabelById.get(s.section_id) ?? s.section_id}</td>
                         <td>{s.label ? <code>{s.label}</code> : <span className="muted">—</span>}</td>
                         <td>{s.title}</td>
                         <td>{s.submission_count}</td>

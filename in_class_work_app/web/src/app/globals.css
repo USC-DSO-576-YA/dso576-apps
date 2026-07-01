@@ -286,7 +286,7 @@ button.small-btn { padding: 6px 12px; font-size: 0.85rem; }
 }
 .launch-preview > :first-child { margin-top: 0; }
 
-/* Student identity picker / off-roster add flow */
+/* Student "signed in" pill (access-code identity) */
 .identity-confirmed {
   display: flex;
   justify-content: space-between;
@@ -300,36 +300,6 @@ button.small-btn { padding: 6px 12px; font-size: 0.85rem; }
   margin-bottom: 18px;
 }
 .identity-confirmed .who { font-weight: 700; }
-.roster-list {
-  max-height: 240px;
-  overflow-y: auto;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  margin-top: 8px;
-}
-.roster-list button {
-  display: block;
-  width: 100%;
-  text-align: left;
-  background: #fff;
-  color: var(--text);
-  border: none;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
-  padding: 12px 14px;
-  font-weight: 600;
-  font-size: 1rem;
-}
-.roster-list button:last-child { border-bottom: none; }
-.roster-list button:hover { background: var(--panel-2); }
-.identity-add {
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 16px;
-  margin-bottom: 18px;
-  background: #fff;
-}
-.cohort-choice { display: block; margin-bottom: 8px; }
 
 .monitor-sub {
   border: 1px solid var(--border);
