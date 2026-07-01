@@ -9,13 +9,15 @@ import { ensureAccessCode } from "@/lib/sections";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Shape returned to the browser for one student (no internal ids leaked). Also
-// carries the student's access CODE (§3.1/E1) — minted-or-returned by the quiz
-// app — so the setup page can display it (the primary distribution channel).
+// Shape returned to the browser for one student (no internal ids leaked). This
+// NEVER carries the access CODE: the code is the sole login credential and the
+// setup site is unauthenticated, so echoing it back on prefill/refresh would let
+// anyone who knows an email harvest that student's credential (S1). The code is
+// surfaced ONLY by POST, and only on a brand-new registration (see below).
 async function stateForEmail(email: string) {
   const student = await getStudentByEmail(email);
   if (!student) return null;
-  const [repo, code] = await Promise.all([getRepo(student.id), ensureAccessCode(email)]);
+  const repo = await getRepo(student.id);
   return {
     profile: {
       name: student.name,
@@ -24,18 +26,18 @@ async function stateForEmail(email: string) {
       github_username: student.github_username,
     },
     repo: repo ? { status: repo.status, repo_url: repo.repo_url, repo_full_name: repo.repo_full_name } : null,
-    code,
   };
 }
 
 // GET /api/profile?email=... — load a saved profile (for prefill / refresh).
+// Deliberately does NOT return `code` (S1): prefill must never echo the credential.
 export async function GET(req: NextRequest) {
   return guard(async () => {
     if (!supabaseConfigured()) return errorJson("not_configured", 503);
     const email = (req.nextUrl.searchParams.get("email") ?? "").trim().toLowerCase();
     if (!email) return errorJson("missing_email", 400);
     const state = await stateForEmail(email);
-    return json({ ok: true, githubEnabled: githubConfigured(), ...(state ?? { profile: null, repo: null, code: null }) });
+    return json({ ok: true, githubEnabled: githubConfigured(), ...(state ?? { profile: null, repo: null }) });
   });
 }
 
@@ -47,8 +49,12 @@ export async function POST(req: NextRequest) {
     if (!supabaseConfigured()) return errorJson("not_configured", 503);
     const v = await validateProfile(await req.json().catch(() => null));
     if (!v.ok) return errorJson(v.error, 400);
-    await upsertProfile(v.value, v.existing);
+    const { created } = await upsertProfile(v.value, v.existing);
     const state = await stateForEmail(v.value.email);
-    return json({ ok: true, githubEnabled: githubConfigured(), ...(state ?? { profile: null, repo: null, code: null }) });
+    // S1: return the access code ONLY when THIS request newly registered the
+    // student. For an existing/relink email we never echo the credential back
+    // (that would let a stranger who knows an enrolled email harvest their code).
+    const code = created ? await ensureAccessCode(v.value.email) : null;
+    return json({ ok: true, githubEnabled: githubConfigured(), ...(state ?? { profile: null, repo: null }), code });
   });
 }

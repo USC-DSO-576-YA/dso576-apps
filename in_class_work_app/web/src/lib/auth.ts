@@ -25,10 +25,12 @@ export interface SessionPayload {
   student_id?: string; // cached from resolve-code at login, for the CSV (avoids a per-save upstream hop)
 }
 
-// Admin scope: 'all' is the super-admin (legacy ADMIN_PASSWORD); otherwise an
-// instructor_id. A scoped admin sees their own sections plus the shared
-// (instructor_id IS NULL) bucket; the super-admin sees everything.
-export type AdminScope = string; // 'all' | instructor_id
+// Admin scope: SUPER_ADMIN is the super-admin (legacy ADMIN_PASSWORD); otherwise
+// an instructor_id. A scoped admin sees their own sections plus the shared
+// (instructor_id IS NULL) bucket; the super-admin sees everything. Kept identical
+// to the quiz app's AdminScope/SUPER_ADMIN (R2).
+export const SUPER_ADMIN = "all";
+export type AdminScope = typeof SUPER_ADMIN | string; // 'all' (super-admin) | instructor_id
 export interface AdminPayload {
   scope: AdminScope;
 }
@@ -38,8 +40,13 @@ const isProd = () => process.env.NODE_ENV === "production";
 // --- Student session ---------------------------------------------------------
 
 export function readSession(req: NextRequest): SessionPayload | null {
-  const p = verify<SessionPayload>(req.cookies.get(SESSION_COOKIE)?.value);
+  const p = verify<SessionPayload & { kind?: unknown }>(req.cookies.get(SESSION_COOKIE)?.value);
   if (!p || typeof p.access_code_id !== "string" || !p.access_code_id) return null;
+  // S3: reject any token carrying `kind`. Cross-app SSO hand-off tokens are minted
+  // with kind:"handoff" (cookies.ts); they must NOT be accepted as a full session
+  // cookie, so a leaked/replayed hand-off ticket can't stand in for a real login.
+  // TODO: enforce single-use hand-off via a jti/nonce store (deferred).
+  if ("kind" in p) return null;
   return {
     access_code_id: p.access_code_id,
     section_id: typeof p.section_id === "string" ? p.section_id : undefined,

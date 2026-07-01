@@ -28,17 +28,34 @@ export interface RepoRow {
 }
 
 /**
- * Insert or update a student by email. Returns the stored row.
+ * Insert or update a student by email. Returns the stored row plus whether this
+ * request NEWLY created the student (email not previously in DB) vs relinked an
+ * existing one — the caller uses `created` to decide whether to surface the
+ * access code (S1: the credential is only ever returned on a fresh registration).
  *
  * New-vs-existing split (§3.1b): a NEW email is created with its self-selected
  * `section_id` (already gated to an open section by validateProfile). An EXISTING
  * (email-matched) student keeps their current/roster-assigned `section_id` — the
  * submitted section is ignored — while name/github are (re)linked freely.
  */
-export async function upsertProfile(p: ProfileInput, existing: StudentRow | null): Promise<StudentRow> {
+export async function upsertProfile(
+  p: ProfileInput,
+  existing: StudentRow | null
+): Promise<{ row: StudentRow; created: boolean }> {
   const db = getServiceClient();
+  const created = existing === null;
   // Existing students keep their section; new signups take the (gated) choice.
   const section_id = existing ? existing.section_id : p.section;
+  // S4 (relink audit, H2 partial): if an existing student's linked GitHub account
+  // changes to a DIFFERENT value, leave a trace — this is a possible account
+  // takeover (the setup site is unauthenticated, so anyone who knows an email can
+  // relink it to their own GitHub). Full ownership auth is deferred.
+  // TODO: setup site has no auth; relink cannot prove email ownership.
+  if (existing && existing.github_username && existing.github_username !== p.github_username) {
+    console.warn(
+      `[relink] github_username changed for ${existing.email}: ${existing.github_username} -> ${p.github_username}`
+    );
+  }
   const { data, error } = await db
     .from("students")
     .upsert(
@@ -48,7 +65,7 @@ export async function upsertProfile(p: ProfileInput, existing: StudentRow | null
     .select("id, name, email, section_id, github_username")
     .single();
   if (error) throw new Error(error.message);
-  return data as StudentRow;
+  return { row: data as StudentRow, created };
 }
 
 export async function getStudentByEmail(email: string): Promise<StudentRow | null> {

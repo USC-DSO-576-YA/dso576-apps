@@ -15,10 +15,17 @@ export const dynamic = "force-dynamic";
 // sends `Authorization: Bearer $CRON_SECRET`).
 export async function GET(req: NextRequest) {
   return guard(async () => {
+    // S2: fail closed. Vercel Cron sends `Authorization: Bearer $CRON_SECRET`, so
+    // a set secret keeps working; but an UNSET secret in production must NOT leave
+    // this endpoint publicly triggerable — reject it (401) instead.
     const secret = process.env.CRON_SECRET;
+    const isProd =
+      process.env.NODE_ENV === "production" || process.env.VERCEL_ENV === "production";
     if (secret) {
       const auth = req.headers.get("authorization") ?? "";
       if (auth !== `Bearer ${secret}`) return errorJson("unauthorized", 401);
+    } else if (isProd) {
+      return errorJson("unauthorized", 401);
     }
     if (!supabaseConfigured() || !githubConfigured()) return errorJson("not_configured", 503);
 

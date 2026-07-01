@@ -2,7 +2,7 @@ import { getServiceClient } from "./supabase";
 import { ensurePersonalCode, getModuleById } from "./attempt";
 import { slugForQuiz } from "./quizzes";
 import { pacificWallClock } from "@/data/schedule";
-import { loadRealSections, isInScope, type AdminScope } from "./sections";
+import { loadRealSections, isInScope, SUPER_ADMIN, type AdminScope } from "./sections";
 import { getScheduleRows, resolveActiveQuizFromEntries } from "./schedule-db";
 
 // Admin-side DB helpers (v2): roster with sections, one personal code each, the
@@ -25,9 +25,13 @@ export async function addStudent(
   sectionId: string | null
 ): Promise<{ id: string }> {
   const db = getServiceClient();
-  const payload = { name, email, section_id: sectionId };
+  // R3: normalize the email (lowercase + trim) before the onConflict:"email"
+  // upsert, matching every other write path (ensure-code, validate.ts). Without
+  // this, "A@usc.edu" and "a@usc.edu" would create duplicate rows.
+  const normEmail = email ? email.trim().toLowerCase() : null;
+  const payload = { name, email: normEmail, section_id: sectionId };
   // Email is the natural key when present; otherwise insert a fresh row.
-  const q = email
+  const q = normEmail
     ? db.from("students").upsert(payload, { onConflict: "email" })
     : db.from("students").insert(payload);
   const { data, error } = await q.select("id").single();
@@ -40,7 +44,7 @@ export async function addStudent(
  * When `scope` is given (and not 'all'), the roster is filtered to the scoped
  * instructor's sections plus the shared bucket (instructor_id IS NULL).
  */
-export async function listStudents(scope: AdminScope = "all"): Promise<StudentRow[]> {
+export async function listStudents(scope: AdminScope = SUPER_ADMIN): Promise<StudentRow[]> {
   const db = getServiceClient();
   const { data, error } = await db
     .from("students")
@@ -71,7 +75,7 @@ export async function listStudents(scope: AdminScope = "all"): Promise<StudentRo
  *  the caller's scope (a scoped instructor cannot mint for another's students). */
 export async function generateCodes(
   studentIds: string[],
-  scope: AdminScope = "all"
+  scope: AdminScope = SUPER_ADMIN
 ): Promise<{ student_id: string; code: string }[]> {
   const allowed = await filterStudentIdsInScope(studentIds, scope);
   const out: { student_id: string; code: string }[] = [];
@@ -86,7 +90,7 @@ async function filterStudentIdsInScope(
   studentIds: string[],
   scope: AdminScope
 ): Promise<string[]> {
-  if (scope === "all" || studentIds.length === 0) return studentIds;
+  if (scope === SUPER_ADMIN || studentIds.length === 0) return studentIds;
   const db = getServiceClient();
   const { data, error } = await db
     .from("students")
@@ -285,7 +289,7 @@ export interface ProgressRow {
 export async function getQuizProgress(
   quizNumber: number,
   sectionFilter?: string,
-  scope: AdminScope = "all"
+  scope: AdminScope = SUPER_ADMIN
 ): Promise<ProgressRow[]> {
   const db = getServiceClient();
   const slug = slugForQuiz(quizNumber);

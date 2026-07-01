@@ -30,7 +30,8 @@ export async function POST(req: NextRequest) {
       | { name?: unknown; email?: unknown; section?: unknown }
       | null;
     const name = typeof body?.name === "string" ? body.name.trim() : "";
-    const email = typeof body?.email === "string" ? body.email.trim() : "";
+    // R3: normalize to match the onConflict:"email" key (prevents duplicate rows).
+    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
     const section = typeof body?.section === "string" ? body.section.trim() : "";
     if (!name || !section) return errorJson("bad_request", 400);
 

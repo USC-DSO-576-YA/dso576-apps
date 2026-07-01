@@ -21,7 +21,14 @@ export interface AdminPayload {
 const isProd = () => process.env.NODE_ENV === "production";
 
 export function readSession(req: NextRequest): SessionPayload | null {
-  return verify<SessionPayload>(req.cookies.get(SESSION_COOKIE)?.value);
+  const p = verify<SessionPayload & { kind?: unknown }>(req.cookies.get(SESSION_COOKIE)?.value);
+  if (!p) return null;
+  // S3: reject any token carrying `kind`. Cross-app SSO hand-off tokens are minted
+  // with kind:"handoff" (cookies.ts); they must NOT be accepted as a full session
+  // cookie, so a leaked/replayed hand-off ticket can't stand in for a real login.
+  // TODO: enforce single-use hand-off via a jti/nonce store (deferred).
+  if ("kind" in p) return null;
+  return { access_code_id: p.access_code_id };
 }
 
 /** Returns the admin's scope, or null if unauthenticated. */

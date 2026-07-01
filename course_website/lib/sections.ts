@@ -38,7 +38,14 @@ export async function ensureAccessCode(email: string): Promise<string | null> {
   try {
     const res = await fetch(`${quizAppUrl()}/api/ensure-code`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        // S1: server-to-server shared secret. The quiz app's /api/ensure-code is
+        // a code minter — gate it so only trusted callers (this setup site) can
+        // hit it, not the public internet.
+        "x-internal-secret": process.env.INTERNAL_API_SECRET ?? "",
+      },
       body: JSON.stringify({ email }),
       cache: "no-store",
     });

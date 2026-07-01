@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { json, errorJson, guard } from "@/lib/http";
 import { setAdminCookie } from "@/lib/auth";
 import { safeEqual } from "@/lib/cookies";
-import type { AdminScope } from "@/lib/sections";
+import { SUPER_ADMIN, type AdminScope } from "@/lib/sections";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
       scope = "ps";
     } else if (username === "" || username === "admin") {
       expected = process.env.ADMIN_PASSWORD;
-      scope = "all";
+      scope = SUPER_ADMIN;
     } else {
       return errorJson("invalid_password", 401);
     }

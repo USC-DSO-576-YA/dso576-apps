@@ -3,7 +3,7 @@
 // the pure, unit-testable logic that runs over it — scope filtering (§3.2/D2)
 // and the human-readable display label (§2.2/§2.4) shared by the admin picker,
 // the student header, and the CSV `cohort` value.
-import type { AdminScope } from "./auth";
+import { SUPER_ADMIN, type AdminScope } from "./auth";
 
 // The section shape as returned by the quiz app's GET /api/sections.
 export interface SectionInfo {
@@ -21,7 +21,12 @@ const DAY_LABELS: Record<string, string> = {
   tue_thu: "Tue/Thu",
 };
 
-/** Format 'HH:MM' (24h) into a friendly '11:00am' / '2:00pm'. */
+/**
+ * Format 'HH:MM' (24h) into a friendly '11:00 am' / '2:00 pm'. R4: the space
+ * before am/pm is intentional — it makes this output IDENTICAL to the setup
+ * site's `formatMeeting` (course_website/content/site.ts) so the same section
+ * renders the same string in both apps.
+ */
 function fmtTime(hhmm: string): string {
   const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
   if (!m) return hhmm;
@@ -30,7 +35,7 @@ function fmtTime(hhmm: string): string {
   const ampm = h >= 12 ? "pm" : "am";
   h = h % 12;
   if (h === 0) h = 12;
-  return `${h}:${min}${ampm}`;
+  return `${h}:${min} ${ampm}`;
 }
 
 /**
@@ -49,16 +54,18 @@ export function sectionDisplayLabel(section: Pick<SectionInfo, "label" | "meetin
 }
 
 /**
- * Is `section` within the admin's scope? Super-admin ('all') sees every section;
- * a scoped instructor sees their own sections PLUS the shared bucket
+ * Is `section` within the admin's scope? Super-admin (SUPER_ADMIN) sees every
+ * section; a scoped instructor sees their own sections PLUS the shared bucket
  * (instructor_id IS NULL — keyed on ownership, not is_real, per §2.2).
+ *
+ * R1: name + arg order are kept IDENTICAL to the quiz app's `isInScope`
+ * (scope first, then section) so the two apps' scope helpers never diverge.
  */
-export function inScope(section: Pick<SectionInfo, "instructor_id">, scope: AdminScope): boolean {
-  if (scope === "all") return true;
-  return section.instructor_id === scope || section.instructor_id == null;
+export function isInScope(scope: AdminScope, section: Pick<SectionInfo, "instructor_id">): boolean {
+  return scope === SUPER_ADMIN || section.instructor_id === scope || section.instructor_id == null;
 }
 
-/** Filter a section list to those in the admin's scope. */
-export function sectionsInScope(sections: SectionInfo[], scope: AdminScope): SectionInfo[] {
-  return sections.filter((s) => inScope(s, scope));
+/** Filter a section list to those in the admin's scope (scope-first, per R1). */
+export function sectionsInScope(scope: AdminScope, sections: SectionInfo[]): SectionInfo[] {
+  return sections.filter((s) => isInScope(scope, s));
 }

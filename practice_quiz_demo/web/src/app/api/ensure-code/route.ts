@@ -14,6 +14,21 @@ export const dynamic = "force-dynamic";
 // Response: { code }   (404 if the student can't be found)
 export async function POST(req: NextRequest) {
   return guard(async () => {
+    // S1: this is a code MINTER — gate it to trusted server-to-server callers
+    // (the setup site) via a shared secret. If INTERNAL_API_SECRET is set, the
+    // request must present a matching `x-internal-secret` header. If it is UNSET
+    // in production, fail closed (401) rather than leaving the minter open.
+    const internalSecret = process.env.INTERNAL_API_SECRET;
+    const isProd =
+      process.env.NODE_ENV === "production" || process.env.VERCEL_ENV === "production";
+    if (internalSecret) {
+      if (req.headers.get("x-internal-secret") !== internalSecret) {
+        return errorJson("unauthorized", 401);
+      }
+    } else if (isProd) {
+      return errorJson("unauthorized", 401);
+    }
+
     const body = (await req.json().catch(() => null)) as
       | { email?: unknown; student_id?: unknown }
       | null;

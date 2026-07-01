@@ -68,12 +68,16 @@ export async function loadInstructors(): Promise<{ id: string; name: string }[]>
 }
 
 // ---------------------------------------------------------------------------
-// Admin scope helper (plan §2.2/§3.2/D2). `scope === 'all'` (super-admin) sees
-// every section; otherwise a scoped instructor sees their own sections PLUS the
-// shared bucket (instructor_id IS NULL, e.g. debug). The SAME predicate governs
-// section-targeted WRITES (setSectionQuiz, enrollment): allowed iff in scope.
+// Admin scope helper (plan §2.2/§3.2/D2). The super-admin scope (SUPER_ADMIN)
+// sees every section; otherwise a scoped instructor sees their own sections PLUS
+// the shared bucket (instructor_id IS NULL, e.g. debug). The SAME predicate
+// governs section-targeted WRITES (setSectionQuiz, enrollment): allowed iff in
+// scope. Helper name + signature are kept IDENTICAL to the in-class app (R1).
 // ---------------------------------------------------------------------------
-export type AdminScope = "all" | string; // 'all' | instructor_id
+
+/** The super-admin scope: the legacy ADMIN_PASSWORD login, sees/writes everything. */
+export const SUPER_ADMIN = "all";
+export type AdminScope = typeof SUPER_ADMIN | string; // 'all' (super-admin) | instructor_id
 
 /** Is `section` visible/writable under `scope`? */
 export function isInScope(
@@ -81,7 +85,7 @@ export function isInScope(
   section: { instructor_id: string | null }
 ): boolean {
   return (
-    scope === "all" ||
+    scope === SUPER_ADMIN ||
     section.instructor_id === scope ||
     section.instructor_id === null
   );

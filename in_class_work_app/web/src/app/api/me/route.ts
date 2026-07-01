@@ -18,7 +18,9 @@ export async function GET(req: NextRequest) {
     return json({
       authed: true,
       section_id: s.section_id,
-      section_label: info ? sectionDisplayLabel(info) : s.section_id,
+      // R5: never surface the raw opaque section_id to a student; use a neutral
+      // label when the section lookup misses.
+      section_label: info ? sectionDisplayLabel(info) : "Your section",
     });
   });
 }
