@@ -31,20 +31,11 @@ interface SectionJoinRow {
   instructors: { name: string | null; github_org: string | null } | null;
 }
 
-/** All REAL sections (is_real=true), joined to their instructor. */
-export async function loadRealSections(): Promise<RealSection[]> {
-  const db = getServiceClient();
-  const { data, error } = await db
-    .from("sections")
-    .select(
-      "id, label, instructor_id, meeting_days, meeting_time, enrollment_open, instructors(name, github_org)"
-    )
-    .eq("is_real", true)
-    .order("instructor_id", { ascending: true, nullsFirst: false })
-    .order("id", { ascending: true });
-  if (error) throw error;
-  const rows = (data ?? []) as unknown as SectionJoinRow[];
-  return rows.map((s) => ({
+const SECTION_SELECT =
+  "id, label, instructor_id, meeting_days, meeting_time, enrollment_open, instructors(name, github_org)";
+
+function mapSectionRow(s: SectionJoinRow): RealSection {
+  return {
     id: s.id,
     label: s.label,
     instructor_id: s.instructor_id ?? null,
@@ -53,7 +44,49 @@ export async function loadRealSections(): Promise<RealSection[]> {
     meeting_days: (s.meeting_days as MeetingDays | null) ?? null,
     meeting_time: s.meeting_time ?? null,
     enrollment_open: s.enrollment_open ?? true,
-  }));
+  };
+}
+
+/**
+ * All REAL sections (is_real=true), joined to their instructor.
+ *
+ * REAL-ONLY on purpose: the cron/schedule auto-advance (`advanceSectionsBySchedule`
+ * in admin.ts) loops these, so the shared `debug` section (instructor_id IS NULL,
+ * is_real=false) must NOT appear here — it must never be auto-advanced. For the
+ * cross-app read that also needs the shared bucket, use `loadSectionsForApi()`.
+ */
+export async function loadRealSections(): Promise<RealSection[]> {
+  const db = getServiceClient();
+  const { data, error } = await db
+    .from("sections")
+    .select(SECTION_SELECT)
+    .eq("is_real", true)
+    .order("instructor_id", { ascending: true, nullsFirst: false })
+    .order("id", { ascending: true });
+  if (error) throw error;
+  const rows = (data ?? []) as unknown as SectionJoinRow[];
+  return rows.map(mapSectionRow);
+}
+
+/**
+ * Sections for the cross-app read served by GET /api/sections: the REAL sections
+ * (is_real=true) PLUS the SHARED bucket (instructor_id IS NULL, e.g. debug). The
+ * in-class app resolves section ownership (`canActOnSection`) from this list, and
+ * the shared section is actionable by any instructor in BOTH apps — so it must be
+ * present here even though it is not a real, schedule-driven section. Do NOT wire
+ * this into the cron/advance path (see `loadRealSections`).
+ */
+export async function loadSectionsForApi(): Promise<RealSection[]> {
+  const db = getServiceClient();
+  const { data, error } = await db
+    .from("sections")
+    .select(SECTION_SELECT)
+    .or("is_real.eq.true,instructor_id.is.null")
+    .order("instructor_id", { ascending: true, nullsFirst: false })
+    .order("id", { ascending: true });
+  if (error) throw error;
+  const rows = (data ?? []) as unknown as SectionJoinRow[];
+  return rows.map(mapSectionRow);
 }
 
 /** The instructors list (for GET /api/sections). */

@@ -2,6 +2,32 @@
 
 Append-only, newest on top. See `../README.md` for the entry format.
 
+## 2026-07-01 — Cross-app: GET /api/sections includes the shared (null-instructor) bucket
+- Bug: `GET /api/sections` served `loadRealSections()` (is_real=true only), so the
+  shared `debug` section (instructor_id IS NULL, is_real=false) was absent. The
+  in-class app's `canActOnSection` resolves ownership from this list, so a scoped
+  instructor (e.g. `ya`) opening an in-class question for `debug` got a 403 — even
+  though the quiz app itself lets any instructor act on `debug` (isInScope allows
+  instructor_id === null). Inconsistent.
+- Fix: added `loadSectionsForApi()` in `src/lib/sections.ts` selecting
+  `is_real = true OR instructor_id IS NULL` (`.or("is_real.eq.true,instructor_id.is.null")`),
+  and pointed the `/api/sections` route at it. `loadRealSections()` is UNCHANGED and
+  still real-only — the cron `advanceSectionsBySchedule` (admin.ts) keeps looping
+  real sections only, so `debug` is never auto-advanced. Shared `SECTION_SELECT` +
+  `mapSectionRow` extracted to avoid duplication. `RealSection` shape unchanged.
+- Setup picker (course_website `AccountLink.tsx`) already filters sections by the
+  selected professor (`s.instructor_id === professor`) and disables the Section
+  select until a professor is chosen — so the null-instructor `debug` never appears
+  and students can't self-enroll into it. No change needed there.
+- Tests: added `loadRealSections`/`loadSectionsForApi` unit tests (mock the Supabase
+  builder, assert the real-only path uses `.eq(is_real,true)` with no OR, and the API
+  path unions `instructor_id.is.null` and returns the shared row). Quiz app
+  `npm test` 86 pass/1 skip + `npm run build` green; course_website build green;
+  in_class_work_app test (74) + build green.
+- Files: practice_quiz_demo/web/src/lib/sections.ts,
+  practice_quiz_demo/web/src/app/api/sections/route.ts,
+  practice_quiz_demo/web/src/lib/sections.test.ts
+
 ## 2026-07-01 — BUG 2: show the FULL access code, labelled ("Code: …")
 - `IdentityChip` (StudentApp.tsx) rendered `code ••••<last2>` — no colon, masked,
   confusing. Now shows `Code: <FULL-CODE>` in monospace (falls back to "signed in"
