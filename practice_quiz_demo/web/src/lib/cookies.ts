@@ -96,6 +96,36 @@ export function verifyHandoff(token: string | undefined | null): HandoffPayload 
   return { access_code_id: p.access_code_id };
 }
 
+// ---------------------------------------------------------------------------
+// Cross-app ADMIN hand-off. Mirrors the student hand-off above, but carries the
+// admin `scope` instead of an access code, tagged kind:"admin_handoff". Lets an
+// admin logged into one app open another app's admin without re-entering the
+// password (the target app verifies the shared-secret signature and sets its own
+// admin cookie). Kept byte-identical across all three apps' cookies.ts copies.
+// SECURITY: readAdmin() in each app rejects any token carrying a `kind`, so a
+// leaked/replayed hand-off ticket can never stand in for a real admin cookie.
+// ---------------------------------------------------------------------------
+
+export interface AdminHandoffPayload {
+  scope: string;
+}
+
+/** Mint a ~60s admin hand-off token carrying the caller's scope. */
+export function signAdminHandoff(payload: AdminHandoffPayload): string {
+  return sign({ ...payload, kind: "admin_handoff" }, 60);
+}
+
+/** Verify an admin hand-off token; returns the payload only if valid AND kind==="admin_handoff". */
+export function verifyAdminHandoff(
+  token: string | undefined | null
+): AdminHandoffPayload | null {
+  const p = verify<AdminHandoffPayload & { kind?: string }>(token);
+  if (!p || p.kind !== "admin_handoff" || typeof p.scope !== "string" || !p.scope) {
+    return null;
+  }
+  return { scope: p.scope };
+}
+
 /**
  * Constant-time string compare (used for the admin password). To avoid leaking
  * the length difference via an early return, both inputs are first HMACed to

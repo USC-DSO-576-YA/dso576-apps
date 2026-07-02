@@ -80,8 +80,12 @@ export function clearSessionCookie(res: NextResponse): void {
 // --- Admin session -----------------------------------------------------------
 
 export function readAdmin(req: NextRequest): AdminPayload | null {
-  const p = verify<AdminPayload>(req.cookies.get(ADMIN_COOKIE)?.value);
+  const p = verify<AdminPayload & { kind?: unknown }>(req.cookies.get(ADMIN_COOKIE)?.value);
   if (!p || typeof p.scope !== "string" || !p.scope) return null;
+  // Reject any token carrying a `kind` (e.g. an admin_handoff ticket). A real
+  // admin cookie is a bare { scope }; a 60s hand-off ticket must NOT be accepted
+  // as a full admin cookie even though it also carries a valid `scope`.
+  if ("kind" in p) return null;
   return { scope: p.scope };
 }
 
