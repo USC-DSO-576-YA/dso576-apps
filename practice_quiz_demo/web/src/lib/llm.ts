@@ -76,19 +76,32 @@ export async function gradeShortAnswer(input: GradeInput): Promise<GradeResult> 
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) throw new Error("OPENROUTER_API_KEY is not set");
 
-  const res = await fetch(LLM_CONFIG.baseUrl, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      models: LLM_CONFIG.models,
-      temperature: LLM_CONFIG.temperature,
-      max_tokens: LLM_CONFIG.maxTokens,
-      messages: buildMessages(input),
-    }),
-  });
+  let res: Response;
+  try {
+    res = await fetch(LLM_CONFIG.baseUrl, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        models: LLM_CONFIG.models,
+        temperature: LLM_CONFIG.temperature,
+        max_tokens: LLM_CONFIG.maxTokens,
+        // Off by default: feedback is short prose, and a primary silently
+        // enabling extended thinking turned ~2.5s calls into ~23s hangs.
+        ...(LLM_CONFIG.disableReasoning ? { reasoning: { enabled: false } } : {}),
+        messages: buildMessages(input),
+      }),
+      // Hard cap so a stalled upstream can't hang the background grade forever.
+      signal: AbortSignal.timeout(LLM_CONFIG.timeoutMs),
+    });
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "TimeoutError") {
+      throw new Error(`OpenRouter timed out after ${LLM_CONFIG.timeoutMs}ms`);
+    }
+    throw e;
+  }
 
   if (!res.ok) {
     throw new Error(`OpenRouter HTTP ${res.status}`);

@@ -193,3 +193,21 @@ Append-only, newest on top. See `../README.md` for the entry format.
 - Files: web/src/lib/sso.ts (+test), web/src/app/api/sso-offer/route.ts,
   web/src/components/StudentApp.tsx, web/src/lib/copySync.test.ts
 - Build + `npm test` green (95 tests, 1 skipped).
+
+## 2026-07-02 — Fix: OpenRouter AI feedback hangs forever
+- **Symptom:** Short-answer AI feedback "takes forever and hangs."
+- **Root cause:** Primary model `qwen/qwen3.7-plus` silently began emitting an
+  extended-thinking `reasoning` trace (not present at the 2026-06 bake-off),
+  turning a ~2.5s grade into ~23s. Reproduced live: 23.3s w/ reasoning vs 2.7s
+  with it disabled. Two amplifiers made "slow" into "hang": (1) `gradeShortAnswer`
+  `fetch` had no timeout; (2) `GET /api/evaluation` re-kicks `evaluateItem` on
+  every "pending" poll, so 23s evals stack overlapping calls on the same item →
+  rate-limit/failover → never converges, client polls forever.
+- **Fix (both are config knobs — llm-config.ts owns all LLM knobs):**
+  - `disableReasoning: true` → sends OpenRouter `reasoning:{enabled:false}`.
+    23.3s → 2.7s, clean English feedback, reasoning_len=0. Harmless for
+    non-reasoning fallbacks (glm-5.2, gemini-3.1-flash-lite).
+  - `timeoutMs: 30_000` → `AbortSignal.timeout` on the fetch; on timeout it throws
+    (caught → item marked failed/retryable), never stuck "pending".
+- Files: web/src/data/llm-config.ts, web/src/lib/llm.ts
+- Verified: tsc clean; `npm test` 94 pass / 1 skipped; live slug validation green.

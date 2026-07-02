@@ -19,6 +19,20 @@ export interface LlmConfig {
   models: string[];
   temperature: number;
   maxTokens: number;
+  /**
+   * Disable model "reasoning"/thinking. Feedback is short prose that needs no
+   * chain-of-thought, and some primaries (e.g. qwen3.7-plus) silently turned on
+   * an extended-thinking mode that ballooned a ~2.5s call to ~23s — slow enough
+   * that the background grade times out and the client polls forever. Sent as
+   * OpenRouter's `reasoning: { enabled: false }`; harmless for non-reasoning models.
+   */
+  disableReasoning: boolean;
+  /**
+   * Hard wall-clock cap (ms) on the OpenRouter call via AbortSignal, so a stalled
+   * upstream can never hang the background grade indefinitely. On timeout the call
+   * throws -> the item is marked failed (retryable), never stuck "pending".
+   */
+  timeoutMs: number;
   /** Feedback rules — the stable prefix (placed first for cache friendliness). */
   systemPrompt: string;
 }
@@ -37,6 +51,8 @@ export const LLM_CONFIG: LlmConfig = {
   ],
   temperature: 0,
   maxTokens: 500,
+  disableReasoning: true,
+  timeoutMs: 30_000,
   systemPrompt: [
     "You are a warm, expert tutor for a master's-level data-science course (Python & AI orchestration).",
     "A student has answered a practice question. You are given the QUESTION, a MODEL ANSWER, and a RUBRIC for your eyes only — never quote or mention the rubric.",
