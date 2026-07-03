@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { loadProfile, subscribeProfile } from "@/lib/profile";
 import { COURSE_APPS } from "@/content/site";
+import { maskCode } from "@/lib/maskCode";
 
 // Persistent, sticky top banner showing the student's access code once they have
 // one. The code is the ONLY credential for the quiz + in-class apps, and students
@@ -13,12 +14,6 @@ import { COURSE_APPS } from "@/content/site";
 
 const QUIZ = COURSE_APPS.find((a) => a.key === "practice")?.href ?? "#";
 const INCLASS = COURSE_APPS.find((a) => a.key === "inclass")?.href ?? "#";
-
-/** Mask all but the first char and last two: "WFG5DBNF" -> "W•••••NF". */
-function maskCode(code: string): string {
-  if (code.length <= 3) return code;
-  return code[0] + "•".repeat(code.length - 3) + code.slice(-2);
-}
 
 export default function AccessCodeBanner() {
   const [code, setCode] = useState<string | null>(null);

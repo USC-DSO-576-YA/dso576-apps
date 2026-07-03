@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Header, Footer } from "@/components/Chrome";
 import { CommandBlock } from "@/components/CommandBlock";
 import { AccountLink } from "@/components/AccountLink";
+import OnboardingComplete from "@/components/OnboardingComplete";
 import { getStages } from "@/content/stages";
 import type { Stage, Step } from "@/content/types";
 import { OS, OS_LABEL } from "@/content/site";
@@ -165,6 +166,12 @@ export function Pathway({ os }: { os: OS }) {
 
       {mode === "walk" ? (
         <main className="container walk">
+          {totalEss > 0 && pct === 100 && (
+            <OnboardingComplete
+              code={profile?.code ?? null}
+              firstName={(profile?.name ?? "").trim().split(/\s+/)[0] ?? ""}
+            />
+          )}
           <div className="walkprog">
             <div className="progress-bar">
               <i style={{ width: `${pct}%` }} />
