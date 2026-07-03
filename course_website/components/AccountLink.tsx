@@ -324,8 +324,9 @@ export function AccountLink() {
           {code && (
             <div className="result">
               <p>
-                <b>Your access code is {code}</b> — you&apos;ll use it to log into the quiz and in-class apps. Save it
-                somewhere safe.
+                <b>Your access code is ready.</b> It&apos;s pinned to the top of this page — click{" "}
+                <b>Show</b> to reveal it, or <b>Copy</b> to grab it. You&apos;ll use it to sign into the
+                quiz and in-class apps, and it stays there whenever you come back to this site.
               </p>
             </div>
           )}

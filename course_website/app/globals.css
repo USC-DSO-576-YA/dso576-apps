@@ -1254,3 +1254,94 @@ footer.site-footer .container {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
 }
+
+/* ---------- Access-code banner (persistent, sticky top) ---------- */
+.code-banner {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: linear-gradient(90deg, var(--cardinal), var(--cardinal-dark));
+  color: #fff;
+  border-bottom: 3px solid var(--gold);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+}
+.code-banner-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+  padding-top: 9px;
+  padding-bottom: 9px;
+}
+.code-banner-left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.code-banner-label {
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  opacity: 0.92;
+}
+.code-banner-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  padding: 5px 7px 5px 14px;
+  color: #fff;
+}
+.code-banner-value {
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  line-height: 1;
+  min-width: 8ch;
+  margin-right: 4px;
+}
+.code-banner-reveal,
+.code-banner-copy {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 6px;
+  padding: 4px 10px;
+  white-space: nowrap;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+.code-banner-reveal {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.4);
+}
+.code-banner-reveal:hover { background: rgba(255, 255, 255, 0.28); }
+.code-banner-copy {
+  background: var(--gold);
+  color: #4a3b00;
+}
+.code-banner-copy:hover { background: #ffd633; }
+.code-banner-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+.code-banner-hint { opacity: 0.9; }
+.code-banner-right a {
+  color: #fff;
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-color: var(--gold);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+.code-banner-right a:hover { text-decoration-color: #fff; }
+@media (max-width: 560px) {
+  .code-banner-value { font-size: 19px; letter-spacing: 0.1em; }
+  .code-banner-label { font-size: 12.5px; }
+}
