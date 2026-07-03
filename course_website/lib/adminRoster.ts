@@ -56,6 +56,18 @@ function maxIso(a: string | null, b: string | null): string | null {
   return a >= b ? a : b;
 }
 
+/**
+ * Extract the access code from a nested `access_codes(code)` embed. Because
+ * access_codes.student_id is UNIQUE, PostgREST resolves this as a to-ONE embed and
+ * returns a single object `{ code }` — NOT an array. Handle both shapes so an
+ * existing code is always shown (was previously treated as an array → always null).
+ */
+function embeddedCode(raw: unknown): string | null {
+  if (!raw) return null;
+  if (Array.isArray(raw)) return (raw[0] as { code?: string } | undefined)?.code ?? null;
+  return (raw as { code?: string }).code ?? null;
+}
+
 /** Load section metadata (id → {label, is_real, instructor, current quiz #}). */
 async function loadSectionMeta(): Promise<Map<string, SectionMeta>> {
   const db = getServiceClient();
@@ -125,7 +137,7 @@ export async function listRoster(scope: AdminScope = SUPER_ADMIN): Promise<Roste
   return inScope.map((s) => {
     const sid = s.id as string;
     const meta = sectionMeta.get((s.section_id as string | null) ?? "");
-    const codes = (s as unknown as { access_codes: { code: string }[] | null }).access_codes;
+    const code = embeddedCode((s as { access_codes?: unknown }).access_codes);
     const repo = repoByStudent.get(sid);
     const q = quiz.get(sid);
     const ic = inclass.get(sid);
@@ -140,7 +152,7 @@ export async function listRoster(scope: AdminScope = SUPER_ADMIN): Promise<Roste
       instructor_name: meta?.instructor_id ? instructorName.get(meta.instructor_id) ?? null : null,
       on_roster: (s.on_roster as boolean | null) ?? true,
       created_at: (s.created_at as string | null) ?? null,
-      code: codes && codes.length > 0 ? codes[0].code : null,
+      code,
       github_username: (s.github_username as string | null) ?? null,
       repo_status: (repo?.status as string | null) ?? null,
       repo_url: (repo?.repo_url as string | null) ?? null,

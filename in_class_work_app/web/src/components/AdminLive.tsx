@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import QuestionManager from "./QuestionManager";
-import AdminNav from "./AdminNav";
 import CourseNav from "./CourseNav";
 import PromptView from "./PromptView";
 import InputsBox from "./InputsBox";
@@ -310,7 +309,6 @@ export default function AdminLive() {
         </div>
       )}
       <div className="container wide">
-        <AdminNav />
         <div className="tabs">
           <button type="button" className={`tab${tab === "run" ? " active" : ""}`} onClick={() => setTab("run")}>Run</button>
           <button type="button" className={`tab${tab === "manage" ? " active" : ""}`} onClick={() => setTab("manage")}>Manage questions</button>

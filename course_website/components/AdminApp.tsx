@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AdminNav } from "@/components/AdminNav";
 
 // Professor admin for the setup site: the unified roster (name / email / section
 // / access code / GitHub + repo state) plus a cross-app PARTICIPATION SUMMARY
@@ -124,7 +123,6 @@ export function AdminApp() {
           <button className="btn" onClick={() => void load()} disabled={loading}>
             {loading ? "Refreshing…" : "Refresh"}
           </button>
-          <AdminNav />
         </div>
       </div>
 

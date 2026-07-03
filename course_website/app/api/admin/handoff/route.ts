@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 // GET /api/admin/handoff — for the logged-in admin, mint a fresh ~60s cross-app
 // admin hand-off token carrying the caller's scope. Minted at click-time by
-// AdminNav so it is never near-expired; the secret never reaches the client.
+// the admin nav so it is never near-expired; the secret never reaches the client.
 // Response: { ok: true, token }   (401 if not an admin)
 export async function GET(req: NextRequest) {
   return guard(async () => {

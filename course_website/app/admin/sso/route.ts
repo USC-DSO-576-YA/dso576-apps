@@ -6,7 +6,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // GET /admin/sso?sso=<token> — cross-app ADMIN SSO landing. Verifies the ~60s
-// hand-off token minted by another app's AdminNav, sets THIS app's cw_admin
+// hand-off token minted by another app's admin nav, sets THIS app's cw_admin
 // cookie with the carried scope, then 302-redirects to /admin (token stripped).
 // On an invalid/expired token it redirects to /admin, where the sign-in form shows.
 export async function GET(req: NextRequest) {
