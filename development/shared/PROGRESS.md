@@ -2,6 +2,25 @@
 
 Append-only, newest on top. See `../README.md` for the entry format.
 
+## 2026-07-03 — Unified "warm collegiate editorial" design language (all 3 apps)
+- The three apps now share one deliberate visual system so they read as one course.
+  This is a **visual convention**, not a code contract — nothing shared is imported;
+  each app keeps its own `globals.css` + `layout.tsx`. Recorded here so future agents
+  keep them consistent.
+- **Type:** Fraunces (variable serif, `opsz` axis) for display/headings + brand,
+  Inter for body — both via `next/font` (`--font-display` / `--font-inter`).
+- **Palette (warm neutrals over USC cardinal/gold):** `--bg #fbfaf8`,
+  `--panel #ffffff`, `--panel-2 #f5f2ec`, `--border #e6e1d8`,
+  `--border-strong #d6cfc1`, `--text #1c1b19`, `--muted #5c574e`,
+  `--good #1f8a4c`, warm `--code-bg #201f1c`; radii 14/9; soft warm `--shadow`.
+- **Depth + motion:** fixed cardinal `body::before` top-glow; 14px shadowed cards;
+  cardinal focus rings (`0 0 0 4px rgba(153,0,0,.10)`); gold hairline accents on
+  the one copyable/important affordance; purposeful entrance/reveal motion —
+  **always** gated on `prefers-reduced-motion`.
+- Reference implementation + fullest expression lives in `course_website`
+  (landing, onboarding walk-through, completion card). Per-app notes in each app's
+  PROGRESS. If you restyle one app, mirror the tokens/recipes in the other two.
+
 <!-- ## YYYY-MM-DD — Short title
 - What changed and why.
 - Files: apps/shared/...

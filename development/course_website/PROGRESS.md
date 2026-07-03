@@ -2,6 +2,26 @@
 
 Append-only, newest on top. See `../README.md` for the entry format.
 
+## 2026-07-03 — Editorial pass 2: extend the warm-collegiate system sitewide
+- This app is the **reference implementation** of the shared "warm collegiate
+  editorial" design language now used across all three apps (see
+  `development/shared/PROGRESS.md`).
+- Extended the treatment (previously only on the walk-through + completion card)
+  to every remaining screen via one additive block in `app/globals.css`:
+  - **Landing:** editorial hero with a cardinal uppercase kicker (new
+    `.hero-eyebrow`, added in `app/page.tsx`) + gold-flanked rule; staggered
+    entrance motion; `.summary` as a gold-topped card with green check bullets;
+    refined `.os-card` tiles (gold hairline crown on the detected OS).
+  - **Help:** cards that lift on hover, `[open]` accent, focus-ring on `.search`.
+  - **Glossary:** restructured to a two-column definition list (`.gterm`/`.gdef`
+    in `app/glossary/page.tsx`); terms set in Fraunces cardinal.
+  - **Account form** (the key conversion moment): numbered step badges, warm
+    panel, cardinal focus rings, access-code confirmation styled as a small reward.
+  - **Step cards / expert mode:** Fraunces on `.step2 h4`; refined command box.
+  - **Admin:** restrained polish — uppercase table headers, row hover, warm login card.
+- All motion gated on `prefers-reduced-motion`. Verified live in-browser (Fraunces
+  on headings, warm `#fbfaf8` canvas, new hero/summary/glossary render). Build clean.
+
 ## 2026-07-01 — BUG 3: duplicate GitHub username → friendly 400, not raw 500
 - `POST /api/profile` threw an unhandled unique violation
   (`students_github_idx`, SQLSTATE 23505) when a GitHub username was already linked

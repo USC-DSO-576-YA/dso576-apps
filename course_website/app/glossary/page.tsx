@@ -18,7 +18,8 @@ export default function GlossaryPage() {
         </div>
         {GLOSSARY.map((t) => (
           <div key={t.term} className="gloss-entry">
-            <b>{t.term}</b> — {t.def}
+            <span className="gterm">{t.term}</span>
+            <span className="gdef">{t.def}</span>
           </div>
         ))}
       </main>

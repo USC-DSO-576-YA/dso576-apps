@@ -1466,3 +1466,225 @@ body::before {
   .done-card { animation: doneIn 0.6s cubic-bezier(0.22, 1, 0.36, 1) both; }
   .done-badge { animation: badgePop 0.5s 0.15s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
 }
+
+/* ===================================================================
+   Editorial pass 2 — sitewide: landing, help, glossary, account form,
+   step cards, expert mode, admin. Extends the warm-collegiate language
+   to every remaining screen. Additive; later rules intentionally win.
+   =================================================================== */
+
+/* ---- Editorial type hierarchy (display serif on card/step titles) ---- */
+.step2 h4,
+.step2-top h4,
+.help-entry > summary,
+.escalation b,
+.admin-login h2 {
+  font-family: var(--font-display), Georgia, "Times New Roman", serif;
+  letter-spacing: -0.002em;
+}
+.step2 h4,
+.step2-top h4 { font-weight: 600; font-size: 18px; }
+.chapter-h h2 { font-weight: 600; }
+
+/* ---- Landing: an editorial hero with a warm kicker + real hierarchy ---- */
+.hero { padding: 56px 0 6px; }
+.hero-eyebrow {
+  display: inline-block;
+  font-family: var(--font-inter), system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--cardinal);
+  margin: 0 0 14px;
+}
+.hero-eyebrow::before,
+.hero-eyebrow::after {
+  content: "";
+  display: inline-block;
+  width: 20px;
+  height: 1.5px;
+  vertical-align: middle;
+  margin: 0 10px 3px;
+  background: var(--gold);
+}
+.hero h1 { font-size: clamp(30px, 5.4vw, 44px); }
+.hero p.lead { font-size: 19.5px; line-height: 1.5; }
+
+/* Summary "what you'll get" — warm card, gold check bullets */
+.summary {
+  border-left: none;
+  border-top: 3px solid var(--gold);
+  background: linear-gradient(180deg, #fffdf8, var(--card));
+}
+.summary ul { list-style: none; padding-left: 2px; }
+.summary li { position: relative; padding-left: 26px; margin: 7px 0; }
+.summary li::before {
+  content: "✓";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--good);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+}
+
+/* OS picker — refined tiles: gold hairline crown on the detected one */
+.os-card { position: relative; padding: 26px 16px; }
+.os-card.suggested { box-shadow: 0 8px 26px rgba(153, 0, 0, 0.10); }
+.os-card.suggested::before {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 3px;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: var(--gold);
+}
+.os-card .os-tag {
+  background: var(--gold-soft);
+  color: var(--cardinal);
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.secondary-links a { font-weight: 650; text-underline-offset: 3px; }
+
+/* ---- Help & glossary: cards that lift, editorial summaries ---- */
+.page-head { padding: 44px 0 4px; }
+.page-head h1 { font-size: clamp(28px, 4.4vw, 36px); }
+.search {
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.search:focus {
+  box-shadow: 0 0 0 4px rgba(153, 0, 0, 0.10);
+}
+.help-entry {
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, transform 0.14s ease;
+}
+.help-entry[open] { border-color: var(--border-strong); box-shadow: 0 10px 28px rgba(0,0,0,0.06); }
+.help-entry > summary { font-size: 17.5px; }
+.help-entry > summary:hover { color: var(--cardinal); }
+
+/* Glossary as a refined definition list */
+.gloss-entry {
+  display: grid;
+  grid-template-columns: minmax(140px, 210px) 1fr;
+  gap: 4px 22px;
+  align-items: baseline;
+  padding: 15px 18px;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.gloss-entry:hover { border-color: var(--border-strong); box-shadow: 0 8px 22px rgba(0,0,0,0.05); }
+.gloss-entry .gterm {
+  font-family: var(--font-display), Georgia, serif;
+  font-weight: 600;
+  font-size: 18px;
+  color: var(--cardinal);
+  letter-spacing: -0.002em;
+}
+.gloss-entry .gdef { color: var(--text); }
+@media (max-width: 560px) {
+  .gloss-entry { grid-template-columns: 1fr; gap: 2px; }
+}
+
+/* ---- Account-link form: the key conversion moment, warmed ---- */
+.account-steps {
+  counter-reset: acct;
+  list-style: none;
+  padding-left: 0;
+}
+.account-steps li {
+  counter-increment: acct;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.account-steps li::before {
+  content: counter(acct);
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: var(--cardinal);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+}
+.account-form {
+  background: linear-gradient(180deg, #fffdf9, var(--panel));
+  border-color: var(--border-strong);
+  padding: 18px;
+}
+.account-form label { gap: 5px; }
+.account-form input,
+.account-form select {
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.account-form input:focus,
+.account-form select:focus {
+  outline: none;
+  border-color: var(--cardinal);
+  box-shadow: 0 0 0 4px rgba(153, 0, 0, 0.10);
+}
+.account-linked b { color: var(--good); }
+/* The access-code confirmation reads as a small reward, not a note */
+.account-saved .result {
+  background: linear-gradient(180deg, #ffffff, var(--gold-soft));
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--gold);
+  border-radius: var(--radius-sm);
+  padding: 12px 15px;
+  margin: 4px 0 10px;
+}
+
+/* ---- Command block: softer, warmer code surface ---- */
+.cmd .box {
+  background: #201f1c;
+  border-color: #14130f;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.03);
+}
+
+/* ---- Admin dashboard: restrained editorial polish (it's tooling) ---- */
+.admin-tablewrap { box-shadow: var(--shadow); }
+.admin-table th {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.admin-table tbody tr { transition: background 0.1s ease; }
+.admin-table tbody tr:hover td { background: #fbf9f4; }
+.admin-login {
+  border-color: var(--border-strong);
+  box-shadow: 0 12px 40px rgba(0,0,0,0.07);
+  background: linear-gradient(180deg, #fffdf9, var(--card));
+}
+
+/* ---- Motion: guiding entrance for landing + list screens (gated) ---- */
+@keyframes heroIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes riseIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero > * { animation: heroIn 0.5s ease both; }
+  .hero-eyebrow { animation-delay: 0.02s; }
+  .hero h1 { animation-delay: 0.08s; }
+  .hero p.lead { animation-delay: 0.16s; }
+  .summary { animation: riseIn 0.5s 0.22s ease both; }
+  .os-picker > * { animation: riseIn 0.5s ease both; }
+  .os-picker > *:nth-child(1) { animation-delay: 0.28s; }
+  .os-picker > *:nth-child(2) { animation-delay: 0.34s; }
+  .os-picker > *:nth-child(3) { animation-delay: 0.40s; }
+  .help-entry:hover { transform: translateY(-1px); }
+  .btn-primary { transition: background 0.14s ease, box-shadow 0.14s ease, transform 0.05s ease; }
+  .btn-primary:hover { box-shadow: 0 6px 18px rgba(153, 0, 0, 0.22); }
+}

@@ -2,6 +2,25 @@
 
 Append-only, newest on top. See `../README.md` for the entry format.
 
+## 2026-07-03 — Adopt the shared warm-collegiate editorial system
+- Brought this app in line with the cohesive design language now shared across
+  all three apps (reference: `course_website`; see `development/shared/PROGRESS.md`).
+- **Fonts:** wired Fraunces (display) + Inter (body) via `next/font` in
+  `src/app/layout.tsx`. Headings, `.brandbar .title`, and `.course-nav` brand use
+  Fraunces; body uses Inter. (Was system-sans, no web fonts.)
+- **Tokens:** warmed neutrals to the shared palette + added `--border-strong`,
+  `--good-bg`, `--radius*`, `--shadow`, warm `--code-bg`.
+- **Live/projected surfaces:** the projected `.join-overlay` now uses Fraunces display
+  type, a radial cardinal wash, and a gold-underlined mono join URL — reads
+  intentionally on the projector. `.tally-bar` gets gradient fills (the projected
+  engagement moment). Warm focus rings, gold-accented `.inputs-box`, timer depth,
+  `.identity-confirmed` reward.
+- **Motion:** added the reduced-motion-gated layer this app previously lacked
+  (card/identity/timer/overlay entrances, choice hover) **and** a global
+  `prefers-reduced-motion: reduce` guard (there was none before).
+- No behavior/logic changes. `npm run build` clean; all 78 tests green
+  (`cookies.ts` untouched). Verified live in-browser.
+
 ## 2026-07-01 — BUG 2: show the FULL access code, labelled ("Code: …")
 - StudentLive's signed-in block showed section only — no code (the perceived
   "truncation" was really the quiz app's masked `••••<last2>`; here it was simply

@@ -2,6 +2,23 @@
 
 Append-only, newest on top. See `../README.md` for the entry format.
 
+## 2026-07-03 — Adopt the shared warm-collegiate editorial system
+- Brought this app in line with the cohesive design language now shared across
+  all three apps (reference: `course_website`; see `development/shared/PROGRESS.md`).
+- **Fonts:** wired Fraunces (display) + Inter (body) via `next/font` in
+  `src/app/layout.tsx` (`--font-display` / `--font-inter`). Headings + `.course-nav`
+  brand now use Fraunces; body uses Inter. (Was system-sans, no web fonts.)
+- **Tokens:** warmed the neutrals to the shared palette (`--bg #fbfaf8`,
+  `--panel-2 #f5f2ec`, `--border #e6e1d8`, `--muted #5c574e`, warm `--code-bg`),
+  added `--border-strong`, `--good-bg`, `--radius*`, `--shadow`.
+- **Surfaces/motion:** warm top-glow (`body::before`), 14px shadowed cards, cardinal
+  input focus rings, gradient progress fill, gold-accented `.inputs-box`, warm
+  `.ai-feedback`/`.banner`. Reveal/verdict/confirm entrance motion, button hover
+  lift — all gated on `prefers-reduced-motion`. Deliberately did **not** animate
+  `.card` (the quiz reuses one card node per question — would re-fire on each "Next").
+- No behavior/logic changes. `npm run build` clean; all 94 tests green (incl.
+  `copySync.test.ts` — `cookies.ts` untouched). Verified live in-browser.
+
 ## 2026-07-01 — Cross-app: GET /api/sections includes the shared (null-instructor) bucket
 - Bug: `GET /api/sections` served `loadRealSections()` (is_real=true only), so the
   shared `debug` section (instructor_id IS NULL, is_real=false) was absent. The

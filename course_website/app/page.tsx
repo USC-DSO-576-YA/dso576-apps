@@ -26,6 +26,7 @@ export default function Landing() {
       <Header />
       <main className="container">
         <section className="hero">
+          <p className="hero-eyebrow">USC Marshall · DSO-576</p>
           <h1>Get your laptop ready for DSO-576</h1>
           <p className="lead">No experience needed — you only copy and paste.</p>
         </section>
