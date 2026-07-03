@@ -4,7 +4,6 @@ import { readSession } from "@/lib/auth";
 import { getOpenSessionRow, upsertSubmission } from "@/lib/sessions";
 import { validateSubmission } from "@/lib/live";
 import { resolveCode, getSectionInfo } from "@/lib/quizClient";
-import { sectionDisplayLabel } from "@/lib/sections";
 import { allow, clientIp } from "@/lib/ratelimit";
 
 export const runtime = "nodejs";
@@ -63,7 +62,7 @@ export async function POST(req: NextRequest) {
       studentId = resolved?.student_id || null;
     }
     const info = await getSectionInfo(sectionId);
-    const cohort = info ? sectionDisplayLabel(info) : sectionId;
+    const cohort = info ? info.label : sectionId;
 
     // Identity is the access code: one submission per student per session.
     const saved = await upsertSubmission({

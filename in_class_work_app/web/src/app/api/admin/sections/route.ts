@@ -2,7 +2,6 @@ import { NextRequest } from "next/server";
 import { json, errorJson, guard } from "@/lib/http";
 import { readAdmin } from "@/lib/auth";
 import { scopedSections } from "@/lib/adminScope";
-import { sectionDisplayLabel } from "@/lib/sections";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,7 +19,10 @@ export async function GET(req: NextRequest) {
       scope: admin.scope,
       sections: sections.map((s) => ({
         id: s.id,
-        label: sectionDisplayLabel(s),
+        // Use the canonical DB label ("Instructor — Days StartTime"), symmetric
+        // across all apps. (Was sectionDisplayLabel(s) = day/time only + a
+        // separately-appended instructor name.)
+        label: s.label,
         instructor_id: s.instructor_id,
         instructor_name: s.instructor_name,
       })),

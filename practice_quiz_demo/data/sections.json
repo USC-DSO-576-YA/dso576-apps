@@ -5,7 +5,7 @@
     "meeting_days": "mon_wed",
     "meeting_time": "12:30",
     "section_number": "16314",
-    "label": "Mon/Wed 12:30–1:50 pm",
+    "label": "Peng — Mon/Wed 12:30pm",
     "is_real": true
   },
   {
@@ -14,7 +14,7 @@
     "meeting_days": "tue_thu",
     "meeting_time": "09:30",
     "section_number": "16313",
-    "label": "Tue/Thu 9:30–10:50 am",
+    "label": "Peng — Tue/Thu 9:30am",
     "is_real": true
   },
   {
@@ -23,7 +23,7 @@
     "meeting_days": "mon_wed",
     "meeting_time": "11:00",
     "section_number": "16315",
-    "label": "Yeganeh — Section A",
+    "label": "Yeganeh — Mon/Wed 11:00am",
     "is_real": true
   },
   {
@@ -32,7 +32,7 @@
     "meeting_days": "mon_wed",
     "meeting_time": "12:30",
     "section_number": "16316",
-    "label": "Yeganeh — Section B",
+    "label": "Yeganeh — Mon/Wed 12:30pm",
     "is_real": true
   },
   {
@@ -41,7 +41,7 @@
     "meeting_days": "mon_wed",
     "meeting_time": "14:00",
     "section_number": "16317",
-    "label": "Yeganeh — Section C",
+    "label": "Yeganeh — Mon/Wed 2:00pm",
     "is_real": true
   },
   {

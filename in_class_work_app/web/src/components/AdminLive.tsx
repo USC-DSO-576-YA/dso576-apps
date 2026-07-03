@@ -141,6 +141,11 @@ export default function AdminLive() {
     const res = await fetch("/api/admin/sections", { cache: "no-store" });
     if (res.status === 401) { setAuthed(false); return; }
     if (!res.ok) return;
+    // A 200 means the admin cookie is valid — mark authed HERE so a pre-authenticated
+    // entry (cross-app admin SSO, or just reloading /admin with a live cookie) isn't
+    // stuck on "Loading…". Previously authed only flipped true inside loadState(),
+    // which is gated behind authed===true — a deadlock for any non-form entry.
+    setAuthed(true);
     const d = (await res.json()) as { sections: SectionItem[] };
     setSections(d.sections ?? []);
     setSelectedSection((cur) => cur || (d.sections?.[0]?.id ?? ""));
@@ -325,7 +330,7 @@ export default function AdminLive() {
                   {sections.length === 0 && <option value="">(no sections)</option>}
                   {sections.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.label}{s.instructor_name ? ` — ${s.instructor_name}` : ""}
+                      {s.label}
                     </option>
                   ))}
                 </select>

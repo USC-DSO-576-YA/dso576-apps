@@ -245,10 +245,7 @@ function StudentRow({ row, onChanged }: { row: RosterRow; onChanged: () => Promi
         {!row.on_roster && <span className="admin-flag" title="not on the imported roster">off-roster</span>}
       </td>
       <td>{row.email ?? "—"}</td>
-      <td>
-        {row.section_label ?? "—"}
-        {row.instructor_name && <span className="admin-sub"> · {row.instructor_name}</span>}
-      </td>
+      <td>{row.section_label ?? "—"}</td>
       <td>
         {row.code ? (
           <code>{row.code}</code>
