@@ -52,3 +52,32 @@ Append-only, newest on top. See `../README.md` for the entry format.
   `code` only when `created`). Provision `persist` keeps the existing `code` state.
 - Files: app/api/provision/route.ts, components/AccountLink.tsx
 - Build green.
+
+## 2026-07-02 — Professor admin: roster · codes · GitHub · participation · CSV
+- Added a full admin at `/admin` (previously no auth at all in this app).
+- **Auth (Phase 1):** bootstrapped `lib/cookies.ts` (byte-identical shared copy +
+  admin-handoff), `lib/auth.ts` (`cw_admin` cookie, `readAdmin` with kind-guard),
+  `lib/adminScope.ts`; `POST /api/admin/{login,logout}`. Same logins as the other
+  apps (`SESSION_SECRET` + `ADMIN_PASSWORD*`).
+- **Roster (Phase 2):** `lib/adminRoster.ts` reads the shared core + cw_repos
+  DIRECTLY from Supabase (per user decision — all 3 apps share one project), folds
+  in a cross-app PARTICIPATION SUMMARY (quiz: attempts/attempt_items last-activity
+  + committed count; in-class: icw_submissions/icw_sessions last-activity + current
+  question), and mints access codes itself (`lib/codes.ts`). Inline edit of
+  name/email/github (writes `students`, GithubTakenError handling); CSV export (no
+  response content). UI: `app/admin/page.tsx` + `components/AdminApp.tsx` (self-gates
+  to a login form on 401). API: `GET roster`, `GET roster/export`, `PATCH student`,
+  `POST ensure-code`. Scope-filtered throughout.
+- **Cross-app toggle + logout (Phase 3):** `components/AdminNav.tsx`, admin-handoff
+  mint `GET /api/admin/handoff` + consumer `GET /admin/sso` (sets cw_admin from a
+  60s ticket). One login → toggle to the quiz/in-class admins with no re-login.
+- **Docs (Phase 4):** documented new shared contracts in `../SHARED.md`.
+- Verified: `npm run build` clean (all admin routes present); shared cookies stay
+  byte-identical (quiz copySync green). Live smoke test against the real DB: login
+  (super + scoped `ya`), roster (13 seeded students, participation summary), mint
+  code, and CSV export all work. See `../SHARED.md` for the relaxed direct-read
+  exception and the admin-SSO contract.
+- **Env consolidation:** removed this app's `.env.example` (and the in-class one).
+  `../practice_quiz_demo/.env.example` is now the SINGLE canonical template for all
+  three apps + scripts; real values live in the gitignored `../practice_quiz_demo/.env`.
+  Created `course_website/.env.local` (gitignored) from those shared values.

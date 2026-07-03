@@ -51,8 +51,11 @@ npm run build
 - Env vars: `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
   `SESSION_SECRET` (same as the other apps — `SESSION_SECRET` MUST match the quiz
   app for cross-app SSO/hand-off), `ADMIN_PASSWORD` (super-admin), and the
-  per-instructor `ADMIN_PASSWORD_YA` / optional `ADMIN_PASSWORD_PS`. See
-  `.env.example`.
+  per-instructor `ADMIN_PASSWORD_YA` / optional `ADMIN_PASSWORD_PS`. This app has
+  **no `.env.example`** — the single canonical list of every var (all 3 apps +
+  scripts) is `../../practice_quiz_demo/.env.example`; real values live in the
+  gitignored `../../practice_quiz_demo/.env`. Copy what this app needs into
+  `in_class_work_app/web/.env.local`.
 - Server-authoritative time: a question is live iff
   `closed_at IS NULL AND now < closes_at` — computed on read, no cron. The logic
   lives in `src/lib/live.ts`; add tests there when you change it.

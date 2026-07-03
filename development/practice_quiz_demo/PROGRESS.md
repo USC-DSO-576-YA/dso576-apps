@@ -211,3 +211,14 @@ Append-only, newest on top. See `../README.md` for the entry format.
     (caught → item marked failed/retryable), never stuck "pending".
 - Files: web/src/data/llm-config.ts, web/src/lib/llm.ts
 - Verified: tsc clean; `npm test` 94 pass / 1 skipped; live slug validation green.
+
+## 2026-07-02 — Cross-app admin SSO + logout (for the new setup-app admin)
+- Added `signAdminHandoff`/`verifyAdminHandoff` to `lib/cookies.ts` (kept the 5
+  copySync-guarded fns untouched; new pair is not guarded but mirrored into
+  in-class + setup identically).
+- Hardened `readAdmin` (`lib/auth.ts`) to reject any token carrying a `kind` — a
+  60s admin-handoff ticket must not be replayable as a full pq_admin cookie. Added
+  `clearAdminCookie` + `POST /api/admin/logout` (this app had no logout route).
+- Added mint `GET /api/admin/handoff` + consumer `GET /admin/sso`, and an
+  `AdminNav` (cross-app admin links + Log out) rendered in `AdminApp`.
+- Verified: `npm test` 94 pass / 1 skipped (copySync green), `npm run build` clean.

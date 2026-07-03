@@ -72,3 +72,11 @@ identity stack is retired), and admin is per-instructor scoped.
 - Files: web/src/lib/sso.ts (+test), web/src/app/api/sso-offer/route.ts,
   web/src/components/StudentLive.tsx
 - Build + `npm test` green (78 tests).
+
+## 2026-07-02 — Cross-app admin SSO + logout (for the new setup-app admin)
+- Added `signAdminHandoff`/`verifyAdminHandoff` to `lib/cookies.ts` (identical to
+  the quiz + setup copies). Hardened `readAdmin` (`lib/auth.ts`) to reject tokens
+  carrying a `kind` (admin-handoff replay guard).
+- Added mint `GET /api/admin/handoff` + consumer `GET /admin/sso`, and an
+  `AdminNav` (cross-app admin links + Log out) rendered in `AdminLive`.
+- Verified: `npm test` 78 pass, `npm run build` clean.

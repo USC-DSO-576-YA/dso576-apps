@@ -51,6 +51,18 @@ tables. The **one direct-write exception** is the **setup site writing
 flows **over HTTP**. The in-class app touches **only `icw_*` tables** and reads
 the core over HTTP, so it preserves the original isolation invariant.
 
+**Exception — the setup site's professor admin (`/admin`) reads across apps
+directly.** Because all three apps share one Supabase project, the setup admin
+reads the shared core (`students`, `access_codes`, `sections`, `instructors`) AND
+a read-only **participation summary** from the other apps' activity tables (the
+quiz app's `attempts` / `attempt_items`, the in-class app's `icw_submissions` /
+`icw_sessions`) **directly via the service-role key** — no HTTP hop. It also
+**mints access codes directly** (inserts into `access_codes`, same 8-char format
+as the quiz app's `codes.ts`). This deliberately relaxes the "HTTP-only" rule for
+the professor admin only; it reads response *counts/timestamps/current step*,
+never response *content*. Writes stay limited to `students` + `access_codes`
+(never another app's tables). See `course_website/lib/adminRoster.ts`.
+
 Each app keeps its own `db/schema.sql` and it must be additive (idempotent
 `create ... if not exists`) — **except** for the one apply-order dependency
 below.
@@ -83,17 +95,30 @@ hand-edits the DB. Round-trip DB↔CSV via `export_core.py` / `import_core.py`
 
 ## 2. The `.env` story
 
-Each app has its own `.env.example`. The Supabase URL + service-role key values
-are identical across apps. Local dev env files (`.env.local`, `scripts/.env`)
-are **gitignored** and live inside each app — they are not in git, so a fresh
-clone of this repo has none. Copy them in by hand (from your previous checkout or
-the Vercel project's env vars) before running an app locally.
+**One canonical template for everything:** [`practice_quiz_demo/.env.example`](practice_quiz_demo/.env.example)
+lists **every** variable used by all three apps + the Python scripts, grouped by
+which app needs it. The setup and in-class apps deliberately have **no**
+`.env.example` of their own — this single file is the source of truth so nothing
+drifts.
+
+**Where the real values live:** the filled-in secrets are in the **gitignored**
+`practice_quiz_demo/.env`. At runtime each app reads its OWN local env file (or the
+Vercel project's Environment Variables in production):
+`course_website/.env.local`, `practice_quiz_demo/web/.env.local`,
+`in_class_work_app/web/.env.local`, `practice_quiz_demo/scripts/.env`. None are in
+git, so a fresh clone has none — copy the vars each app needs from
+`practice_quiz_demo/.env` (or the Vercel project) before running locally. The
+Supabase URL + service-role key + `SESSION_SECRET` + `ADMIN_PASSWORD*` values are
+identical across apps.
 
 ### New multi-instructor env vars
 
-- **Quiz + in-class:** per-instructor admin passwords `ADMIN_PASSWORD_PS`
-  (username `ps`) / `ADMIN_PASSWORD_YA` (username `ya`), alongside `ADMIN_PASSWORD`
-  (super-admin, scope `all`). Username selects the scope.
+- **All three apps** now share the admin login: `SESSION_SECRET` +
+  `ADMIN_PASSWORD` (super-admin, scope `all`) + per-instructor `ADMIN_PASSWORD_PS`
+  (username `ps`) / `ADMIN_PASSWORD_YA` (username `ya`). Username selects the
+  scope. The setup site gained an admin (`/admin`) using these SAME values, so one
+  credential set works everywhere — set `SESSION_SECRET` + `ADMIN_PASSWORD*`
+  **identically** in all three Vercel projects.
 - **Setup site:** `GITHUB_REPO_OWNER=USC-DSO-576-PS` (default org). The per-student
   org is resolved from the student's instructor.
 - **Two GitHub orgs:** `USC-DSO-576-PS` and `USC-DSO-576-YA`; a student's repo is
@@ -110,7 +135,9 @@ copies in the same change. The links are production URLs, so the apps cross-link
 correctly across the three separate Vercel projects.
 
 The apps also share `cookies.ts` (`sign`/`verify`/`safeEqual` +
-`signHandoff`/`verifyHandoff`), hand-copied byte-identical.
+`signHandoff`/`verifyHandoff` + `signAdminHandoff`/`verifyAdminHandoff`),
+hand-copied byte-identical. The setup site now has its own copy too
+(`course_website/lib/cookies.ts`) — keep all three in sync.
 
 **Copy-sync guard.** `practice_quiz_demo/web/src/lib/copySync.test.ts` enforces
 the shared `cookies.ts` helper bodies **and** the `COURSE_APPS` literal
@@ -127,6 +154,19 @@ route with `?sso=<token>`. Each app's `/sso` verifies the token, sets its own
 session cookie, and 302-redirects with `sso` stripped. Bidirectional
 (quiz ↔ in-class). Because it rides `SESSION_SECRET`, that value **must stay
 identical across all apps**.
+
+### Cross-app ADMIN SSO ("toggle" between admins)
+
+The admin toolbar (all three apps) links to the other apps' admins **without a
+re-login**, using the same hand-off pattern carrying the admin `scope` instead of
+an access code. The source app mints `GET /api/admin/handoff` →
+`signAdminHandoff({ scope }, kind:"admin_handoff")` (≈60s), and opens the target
+app's `GET /admin/sso?sso=<token>`, which verifies it and sets that app's own
+admin cookie (`pq_admin` / `icw_admin` / `cw_admin`) before 302-ing to `/admin`.
+Each app also exposes `POST /api/admin/logout` (the toolbar's **Log out** button).
+**Security:** every app's `readAdmin` rejects any token carrying a `kind`, so a
+60s hand-off ticket can never be replayed as a full admin cookie. Rides
+`SESSION_SECRET`, so that value must stay identical across all apps.
 
 ## When NOT to read this file
 

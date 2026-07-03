@@ -14,8 +14,11 @@ exams, planning) lives in the separate [`dso576-course-contents`] repo.
 | Practice Quiz | [`practice_quiz_demo/`](practice_quiz_demo/) | https://dso576-practice-quiz.vercel.app | `dso576-practice-quiz` |
 | In-Class Work | [`in_class_work_app/`](in_class_work_app/) | https://dso576-in-class-work.vercel.app | `dso576-in-class-work` |
 
-Each app has its own `CLAUDE.md`, `README.md`, and `.env.example`. **Read the
-app's `CLAUDE.md` before working in it.** The contracts the three apps share
+Each app has its own `CLAUDE.md` and `README.md`. **Read the app's `CLAUDE.md`
+before working in it.** Environment variables for **all three apps + the scripts**
+are documented in a single canonical template,
+[`practice_quiz_demo/.env.example`](practice_quiz_demo/.env.example) (the other
+apps have none, on purpose). The contracts the three apps share
 (one Supabase project, table-prefix isolation, the hand-synced `courseApps.ts`
 nav) are documented in [`SHARED.md`](SHARED.md).
 
@@ -38,8 +41,10 @@ cd in_class_work_app/web   && npm install && npm run dev
 ```
 
 Local dev env files (`.env.local`, `scripts/.env`) are gitignored and **not** in
-this repo — copy them in from your previous checkout or the Vercel project's env
-vars before running. Each app's `.env.example` lists what it needs.
+this repo. The filled-in secrets live in the gitignored `practice_quiz_demo/.env`;
+copy the vars each app needs into its own local env file (`course_website/.env.local`,
+`*/web/.env.local`, `practice_quiz_demo/scripts/.env`). The single canonical list
+of every variable is [`practice_quiz_demo/.env.example`](practice_quiz_demo/.env.example).
 
 ## Parallel agents
 

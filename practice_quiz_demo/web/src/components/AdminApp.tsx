@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { pacificWallClock } from "@/data/schedule";
+import AdminNav from "@/components/AdminNav";
 
 interface ScheduleEntry {
   quiz_number: number;
@@ -138,6 +139,7 @@ function AdminDashboard() {
           Flip which quiz each section sees, manage the roster + codes, control enrollment, and watch
           per-quiz progress.
         </p>
+        <AdminNav />
         {msg && <p className="good small">{msg}</p>}
       </div>
       <SectionSwitcher sections={realSections} scheduled={scheduled} reload={loadSections} setMsg={setMsg} />

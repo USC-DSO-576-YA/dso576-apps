@@ -46,7 +46,9 @@ In the **shared Supabase project** → SQL editor, run
 
 ## 3. Set environment variables (Vercel → this project)
 
-See [`.env.example`](.env.example) for the full list. The minimum to go live:
+See the single canonical template
+[`../practice_quiz_demo/.env.example`](../practice_quiz_demo/.env.example) for the
+full list (this app has no `.env.example` of its own). The minimum to go live:
 
 | Var | What |
 |---|---|

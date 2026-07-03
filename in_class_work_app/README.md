@@ -52,7 +52,6 @@ Questions are stored in the DB and managed in the **admin UI** (no redeploy to a
 
 ```
 apps/in_class_work_app/
-├── .env.example          # the 4 APP vars (same Supabase project as the quiz app)
 ├── db/schema.sql         # icw_questions, icw_sessions, icw_submissions (additive; RLS deny-all)
 └── web/                  # the Next.js app
     └── src/
@@ -75,7 +74,9 @@ add-yourself flow.
 ### 2. Environment variables
 
 ```bash
-cp .env.example web/.env.local      # then fill in the values
+# All env vars for every app live in ONE canonical template:
+#   ../practice_quiz_demo/.env.example   (real values: gitignored ../practice_quiz_demo/.env)
+# Copy the vars this app needs into web/.env.local, then fill in the values.
 ```
 
 | Var | Value |

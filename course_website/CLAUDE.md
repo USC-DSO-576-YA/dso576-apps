@@ -44,7 +44,10 @@ npm run lint
   (`CRON_SECRET`).
 - **Access code shown on screen, no email.** After provisioning, the student's
   access code is displayed on the page, fetched via the quiz app's
-  `POST /api/ensure-code` (idempotent mint/fetch). Full env list in `.env.example`.
+  `POST /api/ensure-code` (idempotent mint/fetch). Full env list is in the single
+  canonical template `../practice_quiz_demo/.env.example` (this app has none of its
+  own); real values live in the gitignored `../practice_quiz_demo/.env`. Copy the
+  vars this app needs into `course_website/.env.local`.
 - The site degrades gracefully: without env values, account-linking / repo
   provisioning show a "coming soon" state rather than breaking.
 - Vercel **Root Directory = `course_website`**.
