@@ -134,6 +134,24 @@ export async function resolveStudentById(
   };
 }
 
+/**
+ * Fetch the raw access-code string for an access_code_id. Used ONLY to show a
+ * signed-in student their OWN code (the nav reads their session cookie → id →
+ * code). Never a lookup keyed by anything a stranger controls.
+ */
+export async function getCodeById(accessCodeId: string): Promise<string | null> {
+  const db = getServiceClient();
+  const id = accessCodeId.trim();
+  if (!id) return null;
+  const { data, error } = await db
+    .from("access_codes")
+    .select("code")
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw error;
+  return (data?.code as string | undefined) ?? null;
+}
+
 /** Resolve the active module for an already-known student (used per request). */
 export async function getActiveModuleForCode(
   accessCodeId: string

@@ -2,6 +2,25 @@
 
 Append-only, newest on top. See `../README.md` for the entry format.
 
+## 2026-07-03 — Unified signed-in top bar across all three apps
+- `CourseNav` (hand-synced in each app) is now the ONE top bar for the whole suite:
+  **brand · app tabs · masked access code (Show/Copy) · Sign out** — identical
+  markup/classes so the three apps read as one signed-in app with three tabs.
+- Per-app wiring (UI identical; only the source differs):
+  - setup: code from the local profile; Sign out clears the profile.
+  - quiz: code from cache + `GET /api/my-code` (authenticated) so it shows even
+    after an SSO jump; Sign out = `DELETE /api/session`.
+  - in-class: code from cache; auth via `GET /api/me`; Sign out = `DELETE /api/login`.
+- Only the quiz owns `access_codes`, so only it can recover the raw code from a
+  session (`/api/my-code`, self-owned, safe). In-class shows the code from the
+  typed-in cache (the normal in-class flow); after an SSO-only entry it shows
+  "Signed in" + Sign out without the code chip.
+- Removed the now-duplicate surfaces: setup `AccessCodeBanner`, quiz `IdentityChip`,
+  and the in-class signed-in pill's inline code+sign-out. Masked display everywhere
+  still uses the shared `maskCode` (first char + last two).
+- Switching tabs preserves the session (existing student SSO hand-off), so the bar
+  never signs you out when moving between apps.
+
 ## 2026-07-03 — Shared access-code display convention + gated S1 relaxation
 - **Masking convention (all 3 apps):** the access code is shown partly visible —
   first char + last two, e.g. `W•••••NF` — with an inline reveal, via a per-app

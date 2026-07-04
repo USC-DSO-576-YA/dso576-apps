@@ -1,78 +1,109 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { COURSE_APPS, type CourseAppKey } from "@/lib/courseApps";
+import { maskCode } from "@/lib/maskCode";
 
-// Cross-app top nav. Two modes, keyed on whether we're in the admin area (path
-// starts with /admin):
-//   • NORMAL: a cross-app link to an SSO-capable target mints a fresh ~60s student
-//     hand-off token (GET /api/handoff) → `<target>/sso?sso=…` so the student is
-//     auto-signed in; setup (sso:false) is a plain link.
-//   • ADMIN: the SAME top buttons switch between the three apps' ADMIN views —
-//     mint an admin hand-off token (GET /api/admin/handoff) → `<target>/admin/sso?sso=…`
-//     so the admin lands signed-in on the other app's admin (works for ALL three,
-//     incl. setup). Plus a Log out button. Falls back to a plain nav on any failure.
-const LOGOUT_STYLE: React.CSSProperties = {
+// The ONE unified top bar, shared (hand-synced) across all three DSO-576 apps so
+// the suite reads as a single app with three tabs. Every app renders the same
+// thing: brand · app tabs · the student's masked access code (reveal/copy) · Sign
+// out. Only the *source* of the code + the logout differ per app; the markup and
+// classes are identical.
+//
+// QUIZ specifics: the student has a real session. The masked code comes from the
+// local cache for an instant paint, then GET /api/my-code reconciles it (so the
+// code shows even after a cross-app SSO hand-off, whose token carries only the
+// opaque access_code_id). Tabs to an SSO-capable target mint a ~60s student
+// hand-off token so switching apps never signs you out. "Sign out" clears the
+// session. ADMIN mode (path /admin) keeps the admin hand-off + Log out.
+const CODE_KEY = "pq_code";
+const LINKY: React.CSSProperties = {
   font: "inherit",
   cursor: "pointer",
   background: "none",
   border: "none",
   color: "inherit",
-  textDecoration: "underline",
-  opacity: 0.85,
 };
 
 export default function CourseNav({ current }: { current: CourseAppKey }) {
   const pathname = usePathname();
   const adminMode = pathname?.startsWith("/admin") ?? false;
 
+  const [code, setCode] = useState<string | null>(null);
+  const [signedIn, setSignedIn] = useState(false);
+  const [revealed, setRevealed] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (adminMode) return;
+    try {
+      const c = localStorage.getItem(CODE_KEY);
+      if (c) setCode(c); // instant paint from cache
+    } catch {
+      /* ignore */
+    }
+    let alive = true;
+    fetch("/api/my-code", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { authed?: boolean; code?: string | null } | null) => {
+        if (!alive || !d) return;
+        setSignedIn(Boolean(d.authed));
+        if (d.authed && d.code) {
+          setCode(d.code);
+          try { localStorage.setItem(CODE_KEY, d.code); } catch { /* ignore */ }
+        } else if (!d.authed) {
+          setCode(null);
+        }
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [adminMode]);
+
   const go = async (e: React.MouseEvent, href: string, sso: boolean) => {
-    // Let modifier / middle clicks keep their native "open in new tab" behavior.
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     const base = href.replace(/\/+$/, "");
-
     if (adminMode) {
       e.preventDefault();
       try {
         const res = await fetch("/api/admin/handoff", { cache: "no-store" });
         if (res.ok) {
           const body = (await res.json()) as { token?: string };
-          if (body.token) {
-            window.location.href = `${base}/admin/sso?sso=${encodeURIComponent(body.token)}`;
-            return;
-          }
+          if (body.token) { window.location.href = `${base}/admin/sso?sso=${encodeURIComponent(body.token)}`; return; }
         }
-      } catch {
-        /* fall through to a plain admin nav (target shows its login) */
-      }
+      } catch { /* fall through */ }
       window.location.href = `${base}/admin`;
       return;
     }
-
-    // Normal (student) mode: SSO-capable targets get a student hand-off token.
     if (!sso) return;
     e.preventDefault();
     try {
       const res = await fetch("/api/handoff", { cache: "no-store" });
       if (res.ok) {
         const body = (await res.json()) as { token?: string };
-        if (body.token) {
-          window.location.href = `${base}/sso?sso=${encodeURIComponent(body.token)}`;
-          return;
-        }
+        if (body.token) { window.location.href = `${base}/sso?sso=${encodeURIComponent(body.token)}`; return; }
       }
-    } catch {
-      /* fall through to a plain navigation */
-    }
+    } catch { /* fall through */ }
     window.location.href = href;
   };
 
-  const logout = async () => {
+  const adminLogout = async () => {
+    try { await fetch("/api/admin/logout", { method: "POST" }); } finally { window.location.reload(); }
+  };
+
+  const signOut = async () => {
+    try { await fetch("/api/session", { method: "DELETE" }); } catch { /* ignore */ }
+    try { localStorage.removeItem(CODE_KEY); } catch { /* ignore */ }
+    window.location.reload();
+  };
+
+  const copy = async () => {
+    if (!code) return;
     try {
-      await fetch("/api/admin/logout", { method: "POST" });
-    } finally {
-      window.location.reload();
-    }
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch { setRevealed(true); }
   };
 
   return (
@@ -95,11 +126,38 @@ export default function CourseNav({ current }: { current: CourseAppKey }) {
           )
         )}
         {adminMode && (
-          <button type="button" style={LOGOUT_STYLE} onClick={logout}>
+          <button type="button" style={{ ...LINKY, textDecoration: "underline", opacity: 0.85 }} onClick={adminLogout}>
             Log out
           </button>
         )}
       </div>
+
+      {!adminMode && (code || signedIn) && (
+        <div className="nav-session">
+          {code && (
+            <span className="nav-code" aria-label="Your access code">
+              <span className="nav-code-label">Code</span>
+              <code className="nav-code-value">{revealed ? code : maskCode(code)}</code>
+              <button
+                type="button"
+                className="nav-code-btn"
+                onClick={() => setRevealed((r) => !r)}
+                aria-pressed={revealed}
+              >
+                {revealed ? "Hide" : "Show"}
+              </button>
+              <button type="button" className="nav-code-btn copy" onClick={copy}>
+                {copied ? "Copied ✓" : "Copy"}
+              </button>
+            </span>
+          )}
+          {signedIn && (
+            <button type="button" className="nav-signout" onClick={signOut}>
+              Sign out
+            </button>
+          )}
+        </div>
+      )}
     </nav>
   );
 }

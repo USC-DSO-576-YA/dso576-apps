@@ -2,6 +2,18 @@
 
 Append-only, newest on top. See `../README.md` for the entry format.
 
+## 2026-07-03 — Unified top bar + allow paste in the access-code box
+- `CourseNav` now carries the masked access code + Sign out (see the shared log).
+  Removed the inline code+reveal+Sign out from the signed-in pill (`identity-confirmed`),
+  which now just shows "Signed in · section" and points to the top bar. Dropped the
+  now-unused `logout`/`code`/`codeRevealed` state + the `maskCode` import in StudentLive.
+- **Paste fix:** the global anti-cheat `keydown` handler blocked Ctrl/Cmd+V
+  everywhere, including the access-code `<input>`. Now it blocks paste ONLY inside
+  answer textareas (`inTextarea()`), so students can paste their access code but
+  still can't paste answers. Copy/cut deterrents unchanged.
+- `CourseNav` reads auth from `GET /api/me` (for Sign out) and the code from the
+  `icw_code` cache. Build clean; 78 tests green.
+
 ## 2026-07-03 — Consistent access-code masking (first + last two)
 - The signed-in pill masked the code as a fixed `••••••`. Now uses the shared
   `maskCode` (new `src/lib/maskCode.ts`): first char + last two, e.g. `W•••••NF`,

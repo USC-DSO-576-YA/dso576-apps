@@ -2,6 +2,17 @@
 
 Append-only, newest on top. See `../README.md` for the entry format.
 
+## 2026-07-03 — Unified top bar + GET /api/my-code
+- `CourseNav` now carries the masked access code + Sign out (see the shared log).
+  Removed the in-body `IdentityChip` from StudentApp (code+sign-out now in the bar),
+  and its now-unused `signOut`/`localStorageCode`/`maskCode` import.
+- New **`GET /api/my-code`** (+ `getCodeById` in `lib/attempt.ts`): returns the
+  signed-in student's OWN code for their session cookie, so the top bar shows the
+  code even after a cross-app SSO hand-off (whose token carries only the opaque
+  access_code_id). Requires the student's own session; never a stranger-keyed lookup.
+- `CourseNav` reconciles the `pq_code` cache with `/api/my-code`; Sign out =
+  `DELETE /api/session` + clear cache. Build clean; 94 tests green.
+
 ## 2026-07-03 — Consistent access-code masking (first + last two)
 - The signed-in `IdentityChip` masked the code as a fixed `••••••`. Now uses the
   shared `maskCode` (new `src/lib/maskCode.ts`): first char + last two, e.g.

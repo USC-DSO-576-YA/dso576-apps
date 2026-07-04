@@ -1,26 +1,50 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { COURSE_APPS, type CourseAppKey } from "@/content/site";
+import { maskCode } from "@/lib/maskCode";
+import { loadProfile, saveProfile, subscribeProfile } from "@/lib/profile";
 
-// Cross-app top nav. In NORMAL mode the setup site has no student session, so the
-// cross-app links are plain navigations. In ADMIN mode (path starts with /admin)
-// the SAME top buttons switch between the three apps' ADMIN views: mint an admin
-// hand-off token (GET /api/admin/handoff) → `<target>/admin/sso?sso=…` so the admin
-// lands signed-in on the other app's admin. Plus a Log out button.
-const LOGOUT_STYLE: React.CSSProperties = {
+// The ONE unified top bar, shared (hand-synced) across all three DSO-576 apps so
+// the suite reads as a single app with three tabs. Every app renders the same
+// thing: brand · app tabs · the student's masked access code (reveal/copy) · Sign
+// out. Only the *source* of the code + the logout differ per app; the markup and
+// classes are identical.
+//
+// SETUP specifics: there is no server session here — identity + code live in the
+// local profile (written when the student links GitHub). "Sign out" clears it.
+//
+// ADMIN mode (path starts with /admin): the tabs switch between the three apps'
+// ADMIN views via an admin hand-off token; the student code/sign-out are hidden
+// and an admin Log out button is shown instead.
+const LINKY: React.CSSProperties = {
   font: "inherit",
   cursor: "pointer",
   background: "none",
   border: "none",
   color: "inherit",
-  textDecoration: "underline",
-  opacity: 0.85,
 };
 
 export default function CourseNav({ current }: { current: CourseAppKey }) {
   const pathname = usePathname();
   const adminMode = pathname?.startsWith("/admin") ?? false;
+
+  const [code, setCode] = useState<string | null>(null);
+  const [signedIn, setSignedIn] = useState(false);
+  const [revealed, setRevealed] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (adminMode) return;
+    const read = () => {
+      const p = loadProfile();
+      setCode(p?.code ?? null);
+      setSignedIn(Boolean(p && p.email && p.github_username));
+    };
+    read();
+    return subscribeProfile(read);
+  }, [adminMode]);
 
   const go = async (e: React.MouseEvent, href: string) => {
     if (!adminMode) return; // normal mode: plain link (no student session here)
@@ -42,11 +66,29 @@ export default function CourseNav({ current }: { current: CourseAppKey }) {
     window.location.href = `${base}/admin`;
   };
 
-  const logout = async () => {
+  const adminLogout = async () => {
     try {
       await fetch("/api/admin/logout", { method: "POST" });
     } finally {
       window.location.reload();
+    }
+  };
+
+  const signOut = () => {
+    saveProfile(null);
+    setCode(null);
+    setSignedIn(false);
+    window.location.reload();
+  };
+
+  const copy = async () => {
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      setRevealed(true);
     }
   };
 
@@ -70,11 +112,38 @@ export default function CourseNav({ current }: { current: CourseAppKey }) {
           )
         )}
         {adminMode && (
-          <button type="button" style={LOGOUT_STYLE} onClick={logout}>
+          <button type="button" style={{ ...LINKY, textDecoration: "underline", opacity: 0.85 }} onClick={adminLogout}>
             Log out
           </button>
         )}
       </div>
+
+      {!adminMode && (code || signedIn) && (
+        <div className="nav-session">
+          {code && (
+            <span className="nav-code" aria-label="Your access code">
+              <span className="nav-code-label">Code</span>
+              <code className="nav-code-value">{revealed ? code : maskCode(code)}</code>
+              <button
+                type="button"
+                className="nav-code-btn"
+                onClick={() => setRevealed((r) => !r)}
+                aria-pressed={revealed}
+              >
+                {revealed ? "Hide" : "Show"}
+              </button>
+              <button type="button" className="nav-code-btn copy" onClick={copy}>
+                {copied ? "Copied ✓" : "Copy"}
+              </button>
+            </span>
+          )}
+          {signedIn && (
+            <button type="button" className="nav-signout" onClick={signOut}>
+              Sign out
+            </button>
+          )}
+        </div>
+      )}
     </nav>
   );
 }

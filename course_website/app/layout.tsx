@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Inter, Fraunces } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
-import AccessCodeBanner from "@/components/AccessCodeBanner";
 import "./globals.css";
 
 // Body: Inter — kept for its high legibility (this is instructional copy for
@@ -26,7 +25,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${inter.variable} ${fraunces.variable}`}>
       <body>
-        <AccessCodeBanner />
         {children}
         <Analytics />
       </body>

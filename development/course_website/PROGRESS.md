@@ -2,6 +2,15 @@
 
 Append-only, newest on top. See `../README.md` for the entry format.
 
+## 2026-07-03 — Unified top bar (code + Sign out in CourseNav); drop AccessCodeBanner
+- `CourseNav` now carries the masked access code (Show/Copy) + a Sign out button
+  (see the shared log) — the same bar the quiz + in-class apps show. Removed the
+  separate sticky `AccessCodeBanner` (its job, code pinned at top, now lives in the
+  unified bar, so the top of every setup page matches the other apps).
+- The code still appears in FULL in the GitHub-signup box (unchanged) and on the
+  completion card; the bar reads it from the local profile. Sign out clears the
+  local profile. Build clean.
+
 ## 2026-07-03 — Access code always visible after GitHub link (gated) + shown in full at signup
 - Problem: after linking GitHub, the access code often wasn't shown. Root cause was
   S1 — `/api/profile` returned the code ONLY on brand-new registration; existing

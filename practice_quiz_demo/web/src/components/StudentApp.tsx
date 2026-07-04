@@ -9,7 +9,6 @@ import { buildDownloadMarkdown, renderRevealItem, slugifyName } from "@/lib/down
 import { fetchRetry } from "@/lib/clientFetch";
 import { quizHeading } from "@/lib/quizzes";
 import { trySilentSSO, stripSsoNoneParam, clearSsoTried } from "@/lib/sso";
-import { maskCode } from "@/lib/maskCode";
 
 // ---- Types mirroring /api/attempt (client-safe) ---------------------------
 interface Choice {
@@ -255,15 +254,6 @@ export default function StudentApp() {
     }
   };
 
-  const signOut = async () => {
-    await fetchRetry("/api/session", { method: "DELETE" }).catch(() => {});
-    localStorage.removeItem(CODE_KEY);
-    loadedQuiz.current = null;
-    setState(null);
-    setEntryCode("");
-    setPhase("entry");
-  };
-
   if (loading) {
     return (
       <div className="card">
@@ -286,7 +276,6 @@ export default function StudentApp() {
   return (
     <>
       {toast && <Toast notice={toast} onClose={clearToast} />}
-      <IdentityChip code={localStorageCode()} onSignOut={signOut} />
       {movedTo !== null && (
         <div className="banner" role="alert">
           Your section moved to Quiz {movedTo}.{" "}
@@ -308,11 +297,6 @@ export default function StudentApp() {
       )}
     </>
   );
-}
-
-function localStorageCode(): string {
-  if (typeof window === "undefined") return "";
-  return localStorage.getItem(CODE_KEY) ?? "";
 }
 
 // ---------------------------------------------------------------------------
@@ -360,54 +344,6 @@ function EntryScreen({
     </div>
   );
 }
-
-function IdentityChip({ code, onSignOut }: { code: string; onSignOut: () => void }) {
-  // Show the student their access code partly visible (first char + last two, via
-  // maskCode — identical treatment + label across all three apps) so they can
-  // recognise their own credential and confirm they're signed in correctly, with an
-  // inline reveal for the rest. A neighbour still can't shoulder-surf the full code.
-  // It's their own credential, already held client-side (localStorage); reveal is
-  // local UI only — never logged/sent.
-  const [revealed, setRevealed] = useState(false);
-  return (
-    <div className="identity-chip">
-      <span className="muted small">
-        {code ? (
-          <>
-            Code: <code>{revealed ? code : maskCode(code)}</code>
-            <button
-              type="button"
-              onClick={() => setRevealed((r) => !r)}
-              aria-pressed={revealed}
-              aria-label={revealed ? "Hide access code" : "Show access code"}
-              style={revealToggleStyle}
-            >
-              {revealed ? "hide" : "show"}
-            </button>
-          </>
-        ) : (
-          "signed in"
-        )}
-      </span>
-      <button className="secondary" onClick={onSignOut}>
-        Sign out
-      </button>
-    </div>
-  );
-}
-
-// Inline link-styled toggle for the masked access-code reveal (shared look with
-// the in-class app; self-contained so it needs no extra CSS).
-const revealToggleStyle: React.CSSProperties = {
-  background: "none",
-  border: "none",
-  padding: 0,
-  marginLeft: 6,
-  color: "inherit",
-  font: "inherit",
-  textDecoration: "underline",
-  cursor: "pointer",
-};
 
 // ---------------------------------------------------------------------------
 function QuizRunner({

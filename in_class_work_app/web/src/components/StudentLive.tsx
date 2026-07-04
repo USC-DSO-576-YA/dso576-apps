@@ -8,7 +8,6 @@ import SaveIndicator, { type SaveStatus, type SaveErrorKind } from "./SaveIndica
 import CourseNav from "./CourseNav";
 import type { ClientField } from "@/lib/types";
 import { trySilentSSO, stripSsoNoneParam, clearSsoTried } from "@/lib/sso";
-import { maskCode } from "@/lib/maskCode";
 
 interface LiveQuestion {
   session_id: string;
@@ -54,8 +53,6 @@ function fmtRemaining(ms: number): string {
 export default function StudentLive() {
   const [auth, setAuth] = useState<AuthState>("loading");
   const [sectionLabel, setSectionLabel] = useState<string | null>(null);
-  const [code, setCode] = useState(""); // cached access code, shown once signed in
-  const [codeRevealed, setCodeRevealed] = useState(false); // masked by default (anti shoulder-surf)
   const [entryCode, setEntryCode] = useState("");
   const [entryError, setEntryError] = useState<string | null>(null);
   const [entryBusy, setEntryBusy] = useState(false);
@@ -80,13 +77,6 @@ export default function StudentLive() {
 
   answersRef.current = answers;
   authRef.current = auth;
-
-  // Surface the student's FULL access code once signed in (read from the same
-  // cache doLogin writes). Their own credential, already client-side — never logged/sent.
-  useEffect(() => {
-    if (auth !== "authed") { setCode(""); return; }
-    try { setCode(localStorage.getItem(CODE_KEY)?.trim() ?? ""); } catch { /* ignore */ }
-  }, [auth]);
 
   const notify = useCallback((msg: string) => setToast({ msg, kind: "notice" }), []);
   useEffect(() => {
@@ -157,16 +147,6 @@ export default function StudentLive() {
     if (!ok) { setEntryError("That code isn't valid. Check it and try again."); return; }
     setEntryCode("");
   }, [entryCode, doLogin]);
-
-  const logout = useCallback(async () => {
-    try { await fetch("/api/login", { method: "DELETE" }); } catch { /* ignore */ }
-    try { localStorage.removeItem(CODE_KEY); } catch { /* ignore */ }
-    sessionRef.current = null;
-    setLive(null);
-    setSectionLabel(null);
-    setAuth("anon");
-    authRef.current = "anon";
-  }, []);
 
   // Save the full current answer set. finalize=true stamps submitted_at.
   const save = useCallback(
@@ -339,7 +319,10 @@ export default function StudentLive() {
           if (inTextarea()) return;
           e.preventDefault(); notify(k === "c" ? BLOCK.copy : BLOCK.cut);
         } else if (k === "v") {
-          e.preventDefault(); notify(BLOCK.paste);
+          // Block paste only in the answer textareas (so students type their own
+          // responses); allow it everywhere else — notably the access-code input,
+          // which students legitimately paste into.
+          if (inTextarea()) { e.preventDefault(); notify(BLOCK.paste); }
         }
       }
     };
@@ -407,36 +390,11 @@ export default function StudentLive() {
     <div className="identity-confirmed">
       <div>
         <div className="who">Signed in{sectionLabel ? ` · ${sectionLabel}` : ""}</div>
-        {code && (
-          // Partly visible by default (first char + last two, via maskCode —
-          // identical treatment + label to the quiz + setup apps) so the student
-          // can recognise their own code and confirm they're signed in correctly,
-          // with an inline reveal for the rest. Reveal is local UI only.
-          <div className="small muted">
-            Code: <code>{codeRevealed ? code : maskCode(code)}</code>
-            <button
-              type="button"
-              onClick={() => setCodeRevealed((r) => !r)}
-              aria-pressed={codeRevealed}
-              aria-label={codeRevealed ? "Hide access code" : "Show access code"}
-              style={{
-                background: "none",
-                border: "none",
-                padding: 0,
-                marginLeft: 6,
-                color: "inherit",
-                font: "inherit",
-                textDecoration: "underline",
-                cursor: "pointer",
-              }}
-            >
-              {codeRevealed ? "hide" : "show"}
-            </button>
-          </div>
-        )}
-        <div className="small muted">Your responses are credited via your access code.</div>
+        <div className="small muted">
+          Your responses are credited via your access code — it&apos;s shown in the top bar, where you
+          can also sign out.
+        </div>
       </div>
-      <button type="button" className="secondary small-btn" onClick={() => void logout()}>Sign out</button>
     </div>
   );
 
