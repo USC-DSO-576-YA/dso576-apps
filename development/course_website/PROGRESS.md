@@ -2,6 +2,25 @@
 
 Append-only, newest on top. See `../README.md` for the entry format.
 
+## 2026-07-03 — Access code always visible after GitHub link (gated) + shown in full at signup
+- Problem: after linking GitHub, the access code often wasn't shown. Root cause was
+  S1 — `/api/profile` returned the code ONLY on brand-new registration; existing
+  students (re-tests, returning users, cleared storage) got `code: null`, so the
+  sticky banner had nothing to read. A re-save also wiped any cached code to null.
+- Invariant restored: GitHub-linked ⇒ access code visible. Changes:
+  - **`app/api/profile/route.ts` (gated S1 relaxation):** POST now also returns the
+    code to an EXISTING student who re-confirms **both** their GitHub username and
+    section (compared against `v.existing`, captured before the upsert). Never a
+    bare email-only lookup — a stranger who only knows a USC email still can't
+    harvest the code. (Decision: user chose "show, but gate it".)
+  - **`components/AccountLink.tsx`:** never overwrite a known code with null on
+    re-save (`nextCode = data.code ?? code`); show the code **in full (unhidden)**
+    right in the signup box with a Copy button (`.account-code`) — the moment they
+    first see it — while the top banner keeps a masked, reveal-on-click copy.
+- Masked display everywhere uses `lib/maskCode.ts` (first char + last two, e.g.
+  `W•••••NF`); the quiz + in-class apps now mask identically (see their logs).
+- Build clean. Deployed.
+
 ## 2026-07-03 — Editorial pass 2: extend the warm-collegiate system sitewide
 - This app is the **reference implementation** of the shared "warm collegiate
   editorial" design language now used across all three apps (see

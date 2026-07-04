@@ -2,6 +2,14 @@
 
 Append-only, newest on top. See `../README.md` for the entry format.
 
+## 2026-07-03 — Consistent access-code masking (first + last two)
+- The signed-in pill masked the code as a fixed `••••••`. Now uses the shared
+  `maskCode` (new `src/lib/maskCode.ts`): first char + last two, e.g. `W•••••NF`,
+  with the same inline reveal — identical to the quiz + setup apps so a student
+  recognises their own code and confirms they're signed in correctly. Reveal stays
+  local-only.
+- No logic change. Build clean; 78 tests green.
+
 ## 2026-07-03 — Adopt the shared warm-collegiate editorial system
 - Brought this app in line with the cohesive design language now shared across
   all three apps (reference: `course_website`; see `development/shared/PROGRESS.md`).

@@ -1647,6 +1647,52 @@ body::before {
   margin: 4px 0 10px;
 }
 
+/* Access code shown IN FULL at the signup moment — the first time they see it.
+   Unmasked here on purpose (their own device, right after provisioning); the
+   sticky top banner keeps a masked, reveal-on-click copy for every later visit. */
+.account-code {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: linear-gradient(180deg, #ffffff, var(--gold-soft));
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--gold);
+  border-radius: var(--radius-sm);
+  padding: 14px 16px;
+  margin: 4px 0 12px;
+}
+.account-code-label {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.account-code-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.account-code-value {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--cardinal);
+  line-height: 1;
+  word-break: break-all;
+}
+.account-code-copy {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  border-radius: 7px;
+  padding: 6px 14px;
+  border: 1px solid transparent;
+  background: var(--cardinal);
+  color: #fff;
+  transition: background 0.12s ease, box-shadow 0.14s ease;
+}
+.account-code-copy:hover { background: var(--cardinal-dark); }
+.account-code-hint { font-size: 13px; color: var(--muted); }
+
 /* ---- Command block: softer, warmer code surface ---- */
 .cmd .box {
   background: #201f1c;

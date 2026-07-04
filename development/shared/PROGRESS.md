@@ -2,6 +2,20 @@
 
 Append-only, newest on top. See `../README.md` for the entry format.
 
+## 2026-07-03 — Shared access-code display convention + gated S1 relaxation
+- **Masking convention (all 3 apps):** the access code is shown partly visible —
+  first char + last two, e.g. `W•••••NF` — with an inline reveal, via a per-app
+  `lib/maskCode.ts` (byte-identical copies). A student sees the same partial code
+  in setup (top banner), quiz (identity chip), and in-class (signed-in pill), so
+  they can recognise their own credential and confirm they're logged in correctly.
+  The setup **signup box** shows the code in FULL (unhidden) at first provisioning.
+- **S1 (setup credential exposure) — gated relaxation.** Previously the setup site
+  returned the access code to the browser ONLY on brand-new registration. It now
+  also returns it to an EXISTING student who re-confirms **GitHub username + section**
+  (checked against the pre-upsert record). Still never a bare email-only lookup, so
+  the anti-harvest property holds. Rationale: the invariant "GitHub linked ⇒ code
+  visible" must hold on any device; students forget the code and need it to sign in.
+
 ## 2026-07-03 — Unified "warm collegiate editorial" design language (all 3 apps)
 - The three apps now share one deliberate visual system so they read as one course.
   This is a **visual convention**, not a code contract — nothing shared is imported;

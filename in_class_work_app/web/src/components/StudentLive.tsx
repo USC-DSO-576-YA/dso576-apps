@@ -8,6 +8,7 @@ import SaveIndicator, { type SaveStatus, type SaveErrorKind } from "./SaveIndica
 import CourseNav from "./CourseNav";
 import type { ClientField } from "@/lib/types";
 import { trySilentSSO, stripSsoNoneParam, clearSsoTried } from "@/lib/sso";
+import { maskCode } from "@/lib/maskCode";
 
 interface LiveQuestion {
   session_id: string;
@@ -407,11 +408,12 @@ export default function StudentLive() {
       <div>
         <div className="who">Signed in{sectionLabel ? ` · ${sectionLabel}` : ""}</div>
         {code && (
-          // Masked by default with an inline reveal toggle (identical treatment +
-          // label to the quiz app) so a neighbour can't shoulder-surf the code.
-          // Reveal is local UI only — never logged/sent.
+          // Partly visible by default (first char + last two, via maskCode —
+          // identical treatment + label to the quiz + setup apps) so the student
+          // can recognise their own code and confirm they're signed in correctly,
+          // with an inline reveal for the rest. Reveal is local UI only.
           <div className="small muted">
-            Code: <code>{codeRevealed ? code : "••••••"}</code>
+            Code: <code>{codeRevealed ? code : maskCode(code)}</code>
             <button
               type="button"
               onClick={() => setCodeRevealed((r) => !r)}

@@ -13,7 +13,8 @@ export const dynamic = "force-dynamic";
 // NEVER carries the access CODE: the code is the sole login credential and the
 // setup site is unauthenticated, so echoing it back on prefill/refresh would let
 // anyone who knows an email harvest that student's credential (S1). The code is
-// surfaced ONLY by POST, and only on a brand-new registration (see below).
+// surfaced ONLY by POST — on a brand-new registration, or to an existing student
+// who re-confirms their GitHub username + section (the gated path; see below).
 async function stateForEmail(email: string) {
   const student = await getStudentByEmail(email);
   if (!student) return null;
@@ -58,10 +59,25 @@ export async function POST(req: NextRequest) {
       throw e;
     }
     const state = await stateForEmail(v.value.email);
-    // S1: return the access code ONLY when THIS request newly registered the
-    // student. For an existing/relink email we never echo the credential back
-    // (that would let a stranger who knows an enrolled email harvest their code).
-    const code = created ? await ensureAccessCode(v.value.email) : null;
+    // S1 (gated relaxation — "show but gate it"): return the access code to the
+    // browser when we can confirm identity, never on a bare email lookup:
+    //   • a brand-new registration (created === true), OR
+    //   • an EXISTING student who re-confirmed BOTH their GitHub username AND
+    //     section — compared against the record captured BEFORE this upsert
+    //     (v.existing). A stranger who only knows a classmate's USC email still
+    //     can't harvest the code; they'd also need the student's GitHub + section.
+    let code: string | null = null;
+    if (created) {
+      code = await ensureAccessCode(v.value.email);
+    } else if (v.existing) {
+      const submittedGh = v.value.github_username.toLowerCase();
+      const storedGh = (v.existing.github_username ?? "").toLowerCase();
+      const ghMatch = storedGh !== "" && storedGh === submittedGh;
+      // Section is preserved for existing students, so only enforce it when the
+      // record actually has one (keeps legit relinks from being locked out).
+      const secMatch = !v.existing.section_id || v.existing.section_id === v.value.section;
+      if (ghMatch && secMatch) code = await ensureAccessCode(v.value.email);
+    }
     return json({ ok: true, githubEnabled: githubConfigured(), ...(state ?? { profile: null, repo: null }), code });
   });
 }

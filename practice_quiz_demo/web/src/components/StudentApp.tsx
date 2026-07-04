@@ -9,6 +9,7 @@ import { buildDownloadMarkdown, renderRevealItem, slugifyName } from "@/lib/down
 import { fetchRetry } from "@/lib/clientFetch";
 import { quizHeading } from "@/lib/quizzes";
 import { trySilentSSO, stripSsoNoneParam, clearSsoTried } from "@/lib/sso";
+import { maskCode } from "@/lib/maskCode";
 
 // ---- Types mirroring /api/attempt (client-safe) ---------------------------
 interface Choice {
@@ -361,17 +362,19 @@ function EntryScreen({
 }
 
 function IdentityChip({ code, onSignOut }: { code: string; onSignOut: () => void }) {
-  // Show the student their access code MASKED by default with an inline reveal
-  // toggle (identical treatment + label in the in-class app), so a neighbour can't
-  // shoulder-surf the code and impersonate them. It's their own credential, already
-  // held client-side (localStorage); reveal is local UI only — never logged/sent.
+  // Show the student their access code partly visible (first char + last two, via
+  // maskCode — identical treatment + label across all three apps) so they can
+  // recognise their own credential and confirm they're signed in correctly, with an
+  // inline reveal for the rest. A neighbour still can't shoulder-surf the full code.
+  // It's their own credential, already held client-side (localStorage); reveal is
+  // local UI only — never logged/sent.
   const [revealed, setRevealed] = useState(false);
   return (
     <div className="identity-chip">
       <span className="muted small">
         {code ? (
           <>
-            Code: <code>{revealed ? code : "••••••"}</code>
+            Code: <code>{revealed ? code : maskCode(code)}</code>
             <button
               type="button"
               onClick={() => setRevealed((r) => !r)}

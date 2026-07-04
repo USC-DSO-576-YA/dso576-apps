@@ -39,6 +39,18 @@ export function AccountLink() {
   const [githubEnabled, setGithubEnabled] = useState(false);
   const [pending, setPending] = useState(false); // backend not live yet
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  async function copyCode() {
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      /* clipboard blocked — the code is shown in full right here anyway */
+    }
+  }
 
   // Prefill from the locally-saved profile (values only — the OPTION lists come
   // from the fetch below, §3.1).
@@ -145,7 +157,11 @@ export function AccountLink() {
       setPending(false);
       setGithubEnabled(Boolean(data.githubEnabled));
       setRepo(data.repo ?? null);
-      setCode(data.code ?? null);
+      // Invariant: once we know a student's code, never lose it. The server only
+      // returns `code` on a new registration or a confirmed relink (gated), so on
+      // an unconfirmed re-save we keep whatever we already had cached.
+      const nextCode = data.code ?? code ?? null;
+      setCode(nextCode);
       setSaved(true);
       setEditing(false);
       // Trust server-normalized values (existing students keep their roster section).
@@ -162,7 +178,7 @@ export function AccountLink() {
           : sectionLabel || null,
         github_username: prof.github_username ?? github,
         repo: data.repo ?? null,
-        code: data.code ?? null,
+        code: nextCode,
       });
       if (serverSection && serverSection !== section) setSection(serverSection);
     } catch {
@@ -322,12 +338,19 @@ export function AccountLink() {
           </p>
 
           {code && (
-            <div className="result">
-              <p>
-                <b>Your access code is ready.</b> It&apos;s pinned to the top of this page — click{" "}
-                <b>Show</b> to reveal it, or <b>Copy</b> to grab it. You&apos;ll use it to sign into the
-                quiz and in-class apps, and it stays there whenever you come back to this site.
-              </p>
+            <div className="account-code">
+              <span className="account-code-label">Your access code</span>
+              <span className="account-code-row">
+                <code className="account-code-value">{code}</code>
+                <button type="button" className="account-code-copy" onClick={copyCode}>
+                  {copied ? "Copied ✓" : "Copy"}
+                </button>
+              </span>
+              <span className="account-code-hint">
+                Write this down. You&apos;ll sign into the practice-quiz and in-class apps with it — it&apos;s
+                the same code in all three. It&apos;s also pinned (masked) to the top of this page whenever
+                you come back.
+              </span>
             </div>
           )}
 
