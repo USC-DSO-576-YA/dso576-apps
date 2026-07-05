@@ -2,6 +2,21 @@
 
 Append-only, newest on top. See `../README.md` for the entry format.
 
+## 2026-07-04 — Returning-student code on load + tabs carry sign-in into the other apps
+- **Code shows on return.** A returning linked student (profile has GitHub but no
+  cached code) saw "You're all set" and an empty top bar. New read-only, gated
+  `POST /api/my-code` ({email, github, section}) returns their code iff GitHub
+  (+section) match the record (same gate as /api/profile, no upsert). New
+  `CodeSync` (in the layout) calls it on load when linked-but-codeless and persists
+  the code; nav + completion card + account box subscribe to the profile and light
+  up. Verified against the real returning account.
+- **Tabs/buttons carry the sign-in.** Setup has no session, so its Practice-Quiz /
+  In-Class tabs (and the completion card's Open-app buttons) dumped students at the
+  login screen. New `POST /api/handoff` ({code} → resolves access_code_id → signs
+  the standard ~60s student SSO token) + `lib/ssoLink.openWithSso`; CourseNav +
+  OnboardingComplete use it. Verified end-to-end: setup → quiz and setup → in-class
+  both land signed in (authed, code shown) with no retype.
+
 ## 2026-07-03 — Unified top bar (code + Sign out in CourseNav); drop AccessCodeBanner
 - `CourseNav` now carries the masked access code (Show/Copy) + a Sign out button
   (see the shared log) — the same bar the quiz + in-class apps show. Removed the
