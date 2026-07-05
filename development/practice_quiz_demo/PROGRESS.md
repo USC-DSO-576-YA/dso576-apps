@@ -2,6 +2,13 @@
 
 Append-only, newest on top. See `../README.md` for the entry format.
 
+## 2026-07-04 — Internal /api/code-by-id (lets in-class show the code) + nav font
+- New **`POST /api/code-by-id`**: internal, server-to-server, `SESSION_SECRET`-guarded
+  (`x-internal-key`), returns the raw code for an `access_code_id` (reuses `getCodeById`).
+  The in-class app calls it so its top bar can show the code (see shared log).
+- Reverted `.course-nav .brand` to Inter (weight 800) to match the setup app's
+  header; it had been Fraunces here. Build clean; 94 tests green.
+
 ## 2026-07-03 — Unified top bar + GET /api/my-code
 - `CourseNav` now carries the masked access code + Sign out (see the shared log).
   Removed the in-body `IdentityChip` from StudentApp (code+sign-out now in the bar),

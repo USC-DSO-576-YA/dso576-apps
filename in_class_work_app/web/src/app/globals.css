@@ -68,10 +68,9 @@ a { color: var(--cardinal); text-underline-offset: 2px; }
   gap: 12px;
 }
 .brandbar .title {
-  font-family: var(--font-display), Georgia, serif;
-  font-weight: 600;
-  font-size: 1.14rem;
-  letter-spacing: -0.002em;
+  font-weight: 800;
+  font-size: 1.1rem;
+  letter-spacing: 0.01em;
 }
 .brandbar .sub { color: var(--gold); font-weight: 600; font-size: 0.85rem; }
 @media (max-width: 560px) {
@@ -557,13 +556,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
    Editorial layer — warm collegiate polish + purposeful motion.
    Shared design language with the setup + quiz apps. Additive.
    =================================================================== */
-
-.course-nav .brand {
-  font-family: var(--font-display), Georgia, serif;
-  font-weight: 600;
-  font-size: 1.08rem;
-  letter-spacing: -0.002em;
-}
 
 /* Inputs: warm focus ring. */
 input[type="text"], input[type="password"], input[type="email"],

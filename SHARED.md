@@ -43,6 +43,11 @@ exposes:
   section_id }`.
 - `POST /api/ensure-code` — idempotent mint/fetch of a student's access code
   (setup site shows it on screen).
+- `POST /api/code-by-id` — **internal, server-to-server only.** Returns the raw
+  code for an `access_code_id`, guarded by the shared `SESSION_SECRET` (sent as an
+  `x-internal-key` header; never exposed to a browser). Lets the in-class app show
+  a signed-in student their own code in the unified top bar (in-class can't read
+  `access_codes` directly). A stranger without `SESSION_SECRET` can't call it.
 - `GET /api/handoff`, `/sso` — cross-app SSO (below).
 
 **Rule:** an app only reads/writes its own tables. Never touch another app's

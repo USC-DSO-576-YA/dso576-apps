@@ -2,6 +2,15 @@
 
 Append-only, newest on top. See `../README.md` for the entry format.
 
+## 2026-07-04 — Show the access code in the top bar (parity with quiz) + nav font
+- The top bar now shows the code even after an SSO-only entry (no typed code):
+  new `GET /api/my-code` reads the session's `access_code_id` and fetches the raw
+  code from the quiz app via `quizClient.fetchCodeById` → the internal
+  `SESSION_SECRET`-guarded `POST {quiz}/api/code-by-id`. `CourseNav` now calls
+  `/api/my-code` (same shape as the quiz nav) instead of `/api/me`.
+- Reverted `.course-nav .brand` and `.brandbar .title` to Inter (weight 800) to
+  match the setup app's header font. Build clean; 78 tests green.
+
 ## 2026-07-03 — Unified top bar + allow paste in the access-code box
 - `CourseNav` now carries the masked access code + Sign out (see the shared log).
   Removed the inline code+reveal+Sign out from the signed-in pill (`identity-confirmed`),

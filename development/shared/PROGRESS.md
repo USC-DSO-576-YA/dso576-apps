@@ -2,6 +2,19 @@
 
 Append-only, newest on top. See `../README.md` for the entry format.
 
+## 2026-07-04 — In-class code in the top bar (cross-app fetch) + header font consistency
+- **Code shows in the in-class top bar now too** (full parity with the quiz app,
+  even after an SSO-only entry). Path: new **`POST /api/code-by-id`** on the quiz
+  app (owns `access_codes`) — internal, server-to-server, guarded by the shared
+  `SESSION_SECRET` via an `x-internal-key` header (never seen by a browser). The
+  in-class server calls it from a new `GET /api/my-code` (via `quizClient.fetchCodeById`);
+  the in-class `CourseNav` now uses `/api/my-code` (same shape as the quiz nav).
+- **Header font unified:** the top-bar brand was Fraunces on quiz + in-class but
+  Inter on setup — inconsistent. Reverted quiz + in-class `.course-nav .brand`
+  (and the in-class `.brandbar .title`) to the setup treatment (Inter, weight 800),
+  so the header chrome matches across all three. (Headings/body typography unchanged.)
+- Builds clean; quiz 94 + in-class 78 tests green.
+
 ## 2026-07-03 — Unified signed-in top bar across all three apps
 - `CourseNav` (hand-synced in each app) is now the ONE top bar for the whole suite:
   **brand · app tabs · masked access code (Show/Copy) · Sign out** — identical

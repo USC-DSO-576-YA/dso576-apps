@@ -88,3 +88,28 @@ export async function getSectionInfo(sectionId: string): Promise<SectionInfo | n
   const all = await fetchSections();
   return all.find((s) => s.id === sectionId) ?? null;
 }
+
+/**
+ * Fetch a signed-in student's OWN raw access code from the quiz app (which owns
+ * the shared `access_codes` table). Server-to-server only: authorised with the
+ * shared SESSION_SECRET, which the browser never sees. Lets the in-class top bar
+ * show the code even when the student arrived via an SSO hand-off (whose token
+ * carries only the opaque access_code_id, never the raw code). Fails closed.
+ */
+export async function fetchCodeById(accessCodeId: string): Promise<string | null> {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret || !accessCodeId) return null;
+  try {
+    const res = await fetch(`${quizAppBaseUrl()}/api/code-by-id`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-internal-key": secret },
+      body: JSON.stringify({ access_code_id: accessCodeId }),
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const d = (await res.json()) as { code?: unknown };
+    return typeof d.code === "string" ? d.code : null;
+  } catch {
+    return null;
+  }
+}

@@ -12,11 +12,12 @@ import { maskCode } from "@/lib/maskCode";
 // classes are identical.
 //
 // IN-CLASS specifics: the student authenticates with the shared access code. The
-// masked code comes from the local cache (set when they type it — the normal
-// in-class flow); GET /api/me confirms the session so Sign out shows even if they
-// arrived via SSO without a cached code. Tabs to an SSO-capable target mint a
-// ~60s student hand-off so switching apps never signs you out. "Sign out" clears
-// the session. ADMIN mode (path /admin) keeps the admin hand-off + Log out.
+// masked code comes from the local cache for an instant paint, then GET /api/my-code
+// reconciles it — that route fetches the raw code server-to-server from the quiz
+// app (which owns access_codes), so the code shows even after a cross-app SSO
+// hand-off, exactly like the quiz app. Tabs to an SSO-capable target mint a ~60s
+// student hand-off so switching apps never signs you out. "Sign out" clears the
+// session. ADMIN mode (path /admin) keeps the admin hand-off + Log out.
 const CODE_KEY = "icw_code";
 const LINKY: React.CSSProperties = {
   font: "inherit",
@@ -44,12 +45,15 @@ export default function CourseNav({ current }: { current: CourseAppKey }) {
       /* ignore */
     }
     let alive = true;
-    fetch("/api/me", { cache: "no-store" })
+    fetch("/api/my-code", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: { authed?: boolean } | null) => {
+      .then((d: { authed?: boolean; code?: string | null } | null) => {
         if (!alive || !d) return;
         setSignedIn(Boolean(d.authed));
-        if (!d.authed) {
+        if (d.authed && d.code) {
+          setCode(d.code);
+          try { localStorage.setItem(CODE_KEY, d.code); } catch { /* ignore */ }
+        } else if (!d.authed) {
           setCode(null);
           try { localStorage.removeItem(CODE_KEY); } catch { /* ignore */ }
         }

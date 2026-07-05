@@ -638,14 +638,6 @@ a:focus-visible,
    Shared design language with the setup + in-class apps. Additive.
    =================================================================== */
 
-/* Nav brand picks up the display serif, like the other apps' headers. */
-.course-nav .brand {
-  font-family: var(--font-display), Georgia, serif;
-  font-weight: 600;
-  font-size: 1.08rem;
-  letter-spacing: -0.002em;
-}
-
 /* Inputs: warm focus ring instead of a bare outline. */
 input[type="text"], input[type="password"], input[type="email"], textarea {
   border-radius: var(--radius-sm);
