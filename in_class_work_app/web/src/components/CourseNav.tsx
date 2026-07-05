@@ -38,28 +38,40 @@ export default function CourseNav({ current }: { current: CourseAppKey }) {
 
   useEffect(() => {
     if (adminMode) return;
-    try {
-      const c = localStorage.getItem(CODE_KEY);
-      if (c) setCode(c); // instant paint from cache
-    } catch {
-      /* ignore */
-    }
     let alive = true;
-    fetch("/api/my-code", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: { authed?: boolean; code?: string | null } | null) => {
-        if (!alive || !d) return;
-        setSignedIn(Boolean(d.authed));
-        if (d.authed && d.code) {
-          setCode(d.code);
-          try { localStorage.setItem(CODE_KEY, d.code); } catch { /* ignore */ }
-        } else if (!d.authed) {
-          setCode(null);
-          try { localStorage.removeItem(CODE_KEY); } catch { /* ignore */ }
-        }
-      })
-      .catch(() => {});
-    return () => { alive = false; };
+    const refresh = () => {
+      try {
+        const c = localStorage.getItem(CODE_KEY);
+        if (c) setCode(c); // instant paint from cache
+      } catch {
+        /* ignore */
+      }
+      fetch("/api/my-code", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d: { authed?: boolean; code?: string | null } | null) => {
+          if (!alive || !d) return;
+          setSignedIn(Boolean(d.authed));
+          if (d.authed && d.code) {
+            setCode(d.code);
+            try { localStorage.setItem(CODE_KEY, d.code); } catch { /* ignore */ }
+          } else if (!d.authed) {
+            setCode(null);
+            try { localStorage.removeItem(CODE_KEY); } catch { /* ignore */ }
+          }
+        })
+        .catch(() => {});
+    };
+    refresh();
+    // Re-check when the student signs in/out in this tab (custom event) or another
+    // tab (storage), so the code appears immediately without a manual reload.
+    const onStorage = (e: StorageEvent) => { if (e.key === CODE_KEY) refresh(); };
+    window.addEventListener("dso576:session", refresh);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      alive = false;
+      window.removeEventListener("dso576:session", refresh);
+      window.removeEventListener("storage", onStorage);
+    };
   }, [adminMode]);
 
   const go = async (e: React.MouseEvent, href: string, sso: boolean) => {

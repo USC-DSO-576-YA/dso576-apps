@@ -95,6 +95,7 @@ export default function StudentLive() {
       });
       if (!res.ok) return false;
       try { localStorage.setItem(CODE_KEY, code.trim()); } catch { /* ignore */ }
+      window.dispatchEvent(new Event("dso576:session")); // tell the top bar to show the code now
       clearSsoTried(); // login succeeded: let a later logout+reopen re-check the other app
       setAuth("authed");
       authRef.current = "authed";

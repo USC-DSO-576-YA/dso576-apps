@@ -9,7 +9,7 @@ import {
   type Instructor,
   type RealSection,
 } from "@/content/site";
-import { loadProfile, saveProfile, type Profile, type RepoState } from "@/lib/profile";
+import { loadProfile, saveProfile, subscribeProfile, type Profile, type RepoState } from "@/lib/profile";
 
 type Status = "idle" | "saving" | "provisioning";
 type SectionsStatus = "loading" | "ready" | "error";
@@ -68,6 +68,15 @@ export function AccountLink() {
         setEditing(false);
       }
     }
+  }, []);
+
+  // Reflect a code that arrives after mount — e.g. CodeSync fetches it on load for
+  // a returning student whose cached profile had no code yet.
+  useEffect(() => {
+    return subscribeProfile(() => {
+      const pr = loadProfile();
+      if (pr?.code) setCode(pr.code);
+    });
   }, []);
 
   // Fetch the live Professor/Section list on mount.

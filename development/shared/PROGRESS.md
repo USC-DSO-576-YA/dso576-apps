@@ -2,6 +2,23 @@
 
 Append-only, newest on top. See `../README.md` for the entry format.
 
+## 2026-07-04 — Code shows on RETURN/after sign-in without a manual reload (all 3)
+- Bug: the top-bar code appeared only when the app already had it cached. A
+  returning setup student (linked profile, no cached code) saw "You're all set"
+  with no code; and after signing into quiz/in-class the nav (fetched once on
+  mount, logged-out) didn't refresh until a reload.
+- **Setup:** new read-only, gated **`POST /api/my-code`** ({email, github, section})
+  returns a returning student's code iff GitHub (+section) match the record — same
+  gate as `/api/profile`, no upsert. New `CodeSync` (mounted in the layout) calls
+  it on load when the profile is linked but codeless, and persists the code; the
+  nav, completion card, and account box all subscribe to the profile, so they
+  light up immediately. (`AccountLink` now subscribes too.)
+- **Quiz + in-class:** sign-in now dispatches a `dso576:session` event; `CourseNav`
+  re-runs its `/api/my-code` check on that event (and on cross-tab `storage`), so
+  the code + Sign out appear the instant you sign in, no reload.
+- Confirmed against a real returning account: the gated fetch returns the code
+  (GitHub + section matched). Builds clean; quiz 94 + in-class 78 tests green.
+
 ## 2026-07-04 — In-class code in the top bar (cross-app fetch) + header font consistency
 - **Code shows in the in-class top bar now too** (full parity with the quiz app,
   even after an SSO-only entry). Path: new **`POST /api/code-by-id`** on the quiz

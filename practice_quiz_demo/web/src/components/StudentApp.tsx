@@ -245,6 +245,7 @@ export default function StudentApp() {
     });
     if (res.ok) {
       localStorage.setItem(CODE_KEY, code);
+      window.dispatchEvent(new Event("dso576:session")); // tell the top bar to show the code now
       clearSsoTried(); // manual login: let a later logout+reopen re-check the other app
       setLoading(true);
       await loadAttempt();
