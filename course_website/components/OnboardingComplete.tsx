@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { COURSE_APPS } from "@/content/site";
 import { maskCode } from "@/lib/maskCode";
+import { openWithSso } from "@/lib/ssoLink";
 
 // The reward at the finish line. Shown once every key onboarding step is checked
 // off — it turns a bare "that's everything" into a clear, calm "you're set" that
@@ -73,12 +74,12 @@ export default function OnboardingComplete({
       )}
 
       <div className="done-actions">
-        <a className="btn btn-primary btn-lg" href={QUIZ} target="_blank" rel="noopener noreferrer">
+        <button type="button" className="btn btn-primary btn-lg" onClick={() => openWithSso(QUIZ, code)}>
           Open Practice Quiz →
-        </a>
-        <a className="btn btn-ghost btn-lg" href={INCLASS} target="_blank" rel="noopener noreferrer">
+        </button>
+        <button type="button" className="btn btn-ghost btn-lg" onClick={() => openWithSso(INCLASS, code)}>
           Open In-Class Work →
-        </a>
+        </button>
       </div>
 
       <p className="done-foot">

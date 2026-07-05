@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { COURSE_APPS, type CourseAppKey } from "@/content/site";
 import { maskCode } from "@/lib/maskCode";
 import { loadProfile, saveProfile, subscribeProfile } from "@/lib/profile";
+import { openWithSso } from "@/lib/ssoLink";
 
 // The ONE unified top bar, shared (hand-synced) across all three DSO-576 apps so
 // the suite reads as a single app with three tabs. Every app renders the same
@@ -46,24 +47,33 @@ export default function CourseNav({ current }: { current: CourseAppKey }) {
     return subscribeProfile(read);
   }, [adminMode]);
 
-  const go = async (e: React.MouseEvent, href: string) => {
-    if (!adminMode) return; // normal mode: plain link (no student session here)
+  const go = async (e: React.MouseEvent, href: string, sso: boolean) => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-    e.preventDefault();
     const base = href.replace(/\/+$/, "");
-    try {
-      const res = await fetch("/api/admin/handoff", { cache: "no-store" });
-      if (res.ok) {
-        const body = (await res.json()) as { token?: string };
-        if (body.token) {
-          window.location.href = `${base}/admin/sso?sso=${encodeURIComponent(body.token)}`;
-          return;
+
+    if (adminMode) {
+      e.preventDefault();
+      try {
+        const res = await fetch("/api/admin/handoff", { cache: "no-store" });
+        if (res.ok) {
+          const body = (await res.json()) as { token?: string };
+          if (body.token) {
+            window.location.href = `${base}/admin/sso?sso=${encodeURIComponent(body.token)}`;
+            return;
+          }
         }
+      } catch {
+        /* fall through to a plain admin nav (target shows its login) */
       }
-    } catch {
-      /* fall through to a plain admin nav (target shows its login) */
+      window.location.href = `${base}/admin`;
+      return;
     }
-    window.location.href = `${base}/admin`;
+
+    // Normal (student) mode: setup has no session, but if we hold the student's
+    // code, mint a hand-off so the tab signs them into the target app (no retype).
+    if (!sso || !code) return; // plain link otherwise
+    e.preventDefault();
+    await openWithSso(href, code);
   };
 
   const adminLogout = async () => {
@@ -105,7 +115,7 @@ export default function CourseNav({ current }: { current: CourseAppKey }) {
             <a
               key={app.key}
               href={adminMode ? `${app.href.replace(/\/+$/, "")}/admin` : app.href}
-              onClick={(e) => go(e, app.href)}
+              onClick={(e) => go(e, app.href, app.sso)}
             >
               {app.label}
             </a>
