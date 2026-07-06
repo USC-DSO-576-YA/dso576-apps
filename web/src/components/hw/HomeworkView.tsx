@@ -1,0 +1,161 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import SignInCard from "@/components/shared/SignInCard";
+
+// /hw client (plan §3): this week's checklist — the repo to clone (linked on
+// GitHub once provisioned, plain expected name + "not yet created" note
+// before, §5d), how to push, and the week's due items. The calendar link sits
+// at the top. Signed out → the shared inline SignInCard (URL never changes).
+
+interface HomeworkWeek {
+  section_id: string;
+  quiz_number: number;
+  repo_prefix: string;
+  repo_name: string;
+  repo_url: string | null;
+  template_repo: string | null;
+  instructions_md: string;
+  due_items: string[];
+}
+
+type AuthState = "loading" | "signin" | "authed";
+
+export default function HomeworkView() {
+  const [auth, setAuth] = useState<AuthState>("loading");
+  const [hw, setHw] = useState<HomeworkWeek | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch("/api/hw", { cache: "no-store" });
+      if (res.status === 401) {
+        setAuth("signin");
+        return;
+      }
+      if (!res.ok) throw new Error(`hw ${res.status}`);
+      const d = (await res.json()) as { ok?: boolean; hw?: HomeworkWeek | null };
+      setAuth("authed");
+      setHw(d.hw ?? null);
+      setLoaded(true);
+    } catch {
+      setError("Couldn't load your homework — check your connection and reload.");
+      setAuth("authed");
+      setLoaded(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  if (auth === "loading") {
+    return (
+      <p className="sr-only" role="status">
+        Loading…
+      </p>
+    );
+  }
+
+  if (auth === "signin") {
+    return (
+      <>
+        <h1>Homework</h1>
+        <p className="lede">Sign in to see this week&rsquo;s repo and due items.</p>
+        <SignInCard onSignedIn={() => void load()} />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <div className="hw-head">
+        <h1>{hw ? `Homework — Week ${hw.quiz_number}` : "Homework"}</h1>
+        <a className="hw-calendar-link" href="/calendar">
+          View your section&rsquo;s calendar &rarr;
+        </a>
+      </div>
+
+      {error && <p className="hw-error">{error}</p>}
+
+      {loaded && !error && !hw && (
+        <div className="card hw-empty">
+          <h2>No homework posted yet</h2>
+          <p>
+            Your section doesn&rsquo;t have an active homework week right now. The{" "}
+            <a href="/calendar">calendar</a> shows what&rsquo;s coming up.
+          </p>
+        </div>
+      )}
+
+      {hw && (
+        <ol className="hw-checklist">
+          <li className="card hw-step">
+            <h2>1 · Your repo for this week</h2>
+            {hw.repo_url ? (
+              <>
+                <p>
+                  Clone{" "}
+                  <a href={hw.repo_url} target="_blank" rel="noreferrer">
+                    <code>{hw.repo_name}</code>
+                  </a>{" "}
+                  (opens on GitHub) if you haven&rsquo;t already:
+                </p>
+                <pre className="hw-cmd">
+                  <code>git clone {hw.repo_url}.git</code>
+                </pre>
+              </>
+            ) : (
+              <>
+                <p>
+                  Your repo will be named <code>{hw.repo_name}</code>.
+                </p>
+                <p className="hw-note">
+                  This repo hasn&rsquo;t been created yet — the link will appear here once
+                  it&rsquo;s provisioned. If class has started and you still don&rsquo;t see it,
+                  check that your GitHub username is set (ask your instructor), then look for a
+                  GitHub invitation email.
+                </p>
+              </>
+            )}
+            {hw.instructions_md && (
+              <div className="hw-instructions">
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>{hw.instructions_md}</ReactMarkdown>
+              </div>
+            )}
+          </li>
+
+          <li className="card hw-step">
+            <h2>2 · Push your work</h2>
+            <p>From inside the repo folder, after making changes:</p>
+            <pre className="hw-cmd">
+              <code>{"git add -A\ngit commit -m \"week " + hw.quiz_number + " work\"\ngit push"}</code>
+            </pre>
+            <p className="hw-note">
+              Pushed work is what counts — check the repo on GitHub to confirm your latest
+              commit is there.
+            </p>
+          </li>
+
+          <li className="card hw-step">
+            <h2>3 · Due this week</h2>
+            {hw.due_items.length > 0 ? (
+              <ul className="hw-due">
+                {hw.due_items.map((item) => (
+                  <li key={item}>
+                    {/^practice quiz/i.test(item) ? <a href="/quiz">{item}</a> : item}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>Nothing else is due this week.</p>
+            )}
+          </li>
+        </ol>
+      )}
+    </>
+  );
+}

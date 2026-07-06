@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Export the core CONFIG tables from the DB back to local files (§4, round-trip).
 
-The inverse of seed_core.py / import_core.py: it reads the three core tables and
+The inverse of seed_core.py / import_core.py: it reads the four core tables and
 writes them to `scripts/out/` in the SAME shape as the checked-in `data/*` files,
 so the output can be hand-edited and fed straight back in via import_core.py:
 
@@ -9,6 +9,9 @@ so the output can be hand-edited and fed straight back in via import_core.py:
   out/sections.json       { id, instructor_id, meeting_days, meeting_time,
                             section_number, label, is_real, enrollment_open }
   out/quiz_schedule.csv   instructor_id,meeting_days,quiz_number,quiz_date
+  out/calendar.csv        section_id,sort_order,session_label,date_text,unit,note
+                          (per-section calendar, consolidation plan §5b; edits
+                          flow CSV -> import_core.py, per-section replace)
 
 `sections.json` carries `enrollment_open` (unlike the seed data file, which omits
 it as runtime state) precisely so an offline bulk edit round-trips: export the
@@ -52,6 +55,12 @@ SCHEDULE_SQL = """
 select instructor_id, meeting_days, quiz_number, quiz_date
 from quiz_schedule
 order by instructor_id, meeting_days, quiz_number
+"""
+
+CALENDAR_SQL = """
+select section_id, sort_order, session_label, date_text, unit, note
+from calendar_sessions
+order by section_id, sort_order
 """
 
 
@@ -103,6 +112,22 @@ def fetch_quiz_schedule(conn) -> list[dict]:
     ]
 
 
+def fetch_calendar(conn) -> list[dict]:
+    from sqlalchemy import text
+
+    return [
+        {
+            "section_id": r.section_id,
+            "sort_order": int(r.sort_order),
+            "session_label": r.session_label,
+            "date_text": r.date_text,
+            "unit": r.unit or "",
+            "note": r.note or "",
+        }
+        for r in conn.execute(text(CALENDAR_SQL))
+    ]
+
+
 def write_json(path: Path, rows: list[dict]) -> None:
     with path.open("w", encoding="utf-8") as f:
         json.dump(rows, f, indent=2, ensure_ascii=False)
@@ -113,6 +138,24 @@ def write_schedule_csv(path: Path, rows: list[dict]) -> None:
     with path.open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(
             f, fieldnames=["instructor_id", "meeting_days", "quiz_number", "quiz_date"]
+        )
+        w.writeheader()
+        for r in rows:
+            w.writerow(r)
+
+
+def write_calendar_csv(path: Path, rows: list[dict]) -> None:
+    with path.open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(
+            f,
+            fieldnames=[
+                "section_id",
+                "sort_order",
+                "session_label",
+                "date_text",
+                "unit",
+                "note",
+            ],
         )
         w.writeheader()
         for r in rows:
@@ -151,14 +194,17 @@ def main() -> None:
         instructors = fetch_instructors(conn)
         sections = fetch_sections(conn)
         schedule = fetch_quiz_schedule(conn)
+        calendar = fetch_calendar(conn)
 
     write_json(out_dir / "instructors.json", instructors)
     write_json(out_dir / "sections.json", sections)
     write_schedule_csv(out_dir / "quiz_schedule.csv", schedule)
+    write_calendar_csv(out_dir / "calendar.csv", calendar)
 
     print(
         f"exported {len(instructors)} instructors, {len(sections)} sections, "
-        f"{len(schedule)} quiz_schedule rows -> {out_dir}"
+        f"{len(schedule)} quiz_schedule rows, {len(calendar)} calendar rows "
+        f"-> {out_dir}"
     )
     print("edit these and feed them back with: uv run import_core.py --from " + str(out_dir))
 

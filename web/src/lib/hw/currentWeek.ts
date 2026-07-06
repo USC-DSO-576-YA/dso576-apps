@@ -1,0 +1,56 @@
+// Current-week matcher for the /calendar highlight (plan §3). PURE date logic,
+// no imports — safe for client components (calendar.ts owns the DB read).
+//
+// calendar_sessions.date_text is a year-less display string ("Mon 8/24",
+// "Wed 12/2", "Dec 9–16"). Year inference for the 2026–27 term: months >= 8
+// (Aug–Dec) are 2026, months < 8 (Jan–…) are 2027. Unparseable strings (the
+// finals range "Dec 9–16" has no M/D slash form) simply never highlight.
+
+/** The fall semester's calendar year; spring-side months roll into +1. */
+export const TERM_FALL_YEAR = 2026;
+
+/** Year a bare month belongs to: Aug (8) and later → fall year, else next. */
+export function inferYear(month: number, fallYear: number = TERM_FALL_YEAR): number {
+  return month >= 8 ? fallYear : fallYear + 1;
+}
+
+/**
+ * Parse a calendar date_text like "Mon 8/24" to a local Date (midnight), using
+ * the term's year inference. Returns null for anything without an M/D form
+ * ("Dec 9–16", "—", "").
+ */
+export function parseDateText(
+  dateText: string,
+  fallYear: number = TERM_FALL_YEAR
+): Date | null {
+  const m = /(\d{1,2})\/(\d{1,2})/.exec(dateText);
+  if (!m) return null;
+  const month = Number(m[1]);
+  const day = Number(m[2]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  return new Date(inferYear(month, fallYear), month - 1, day);
+}
+
+/** Local midnight of the MONDAY starting the week containing `d`. */
+export function weekStart(d: Date): Date {
+  const out = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const dow = out.getDay(); // 0 = Sunday
+  const back = dow === 0 ? 6 : dow - 1; // Monday-start weeks
+  out.setDate(out.getDate() - back);
+  return out;
+}
+
+/**
+ * Does `dateText` fall in the SAME Mon–Sun week as `today`? This is the
+ * /calendar current-week highlight: every session row of the current week
+ * lights up. Unparseable rows never match.
+ */
+export function isCurrentWeek(
+  dateText: string,
+  today: Date,
+  fallYear: number = TERM_FALL_YEAR
+): boolean {
+  const d = parseDateText(dateText, fallYear);
+  if (!d) return false;
+  return weekStart(d).getTime() === weekStart(today).getTime();
+}

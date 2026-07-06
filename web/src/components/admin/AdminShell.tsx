@@ -1,0 +1,171 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import AdminHomework from "./AdminHomework";
+
+// The admin console shell (phase-5 minimal version, plan §6): login card →
+// six-tab bar. Only Homework is live; the other five are explicit phase-7
+// stubs. Phase 7 flips the default tab to Live Class per the plan — until that
+// tab exists, Homework (the only working one) is selected on load.
+
+const TABS = [
+  "Live Class",
+  "Questions",
+  "Quizzes",
+  "Homework",
+  "Roster",
+  "Overview",
+] as const;
+type Tab = (typeof TABS)[number];
+
+type AuthState = { status: "loading" } | { status: "login" } | { status: "in"; scope: string };
+
+export default function AdminShell() {
+  const [auth, setAuth] = useState<AuthState>({ status: "loading" });
+  const [tab, setTab] = useState<Tab>("Homework");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/auth/admin/me", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { ok?: boolean; scope?: string } | null) => {
+        if (!alive) return;
+        setAuth(d?.ok && d.scope ? { status: "in", scope: d.scope } : { status: "login" });
+      })
+      .catch(() => {
+        if (alive) setAuth({ status: "login" });
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const login = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setLoginError(null);
+    try {
+      const res = await fetch("/api/auth/admin/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+      const d = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        scope?: string;
+        error?: string;
+      } | null;
+      if (res.ok && d?.ok && d.scope) {
+        setPassword("");
+        setAuth({ status: "in", scope: d.scope });
+      } else if (d?.error === "rate_limited") {
+        setLoginError("Too many attempts — wait a minute and try again.");
+      } else {
+        setLoginError("Wrong username or password.");
+      }
+    } catch {
+      setLoginError("Network problem — try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const logout = async () => {
+    try {
+      await fetch("/api/auth/admin/logout", { method: "POST" });
+    } catch {
+      /* ignore */
+    }
+    setAuth({ status: "login" });
+  };
+
+  if (auth.status === "loading") {
+    return (
+      <p className="sr-only" role="status">
+        Loading…
+      </p>
+    );
+  }
+
+  if (auth.status === "login") {
+    return (
+      <div className="card admin-login">
+        <h1>Instructor sign-in</h1>
+        <p className="sub">
+          Username <code>admin</code>, <code>ps</code> or <code>ya</code> plus the matching
+          password.
+        </p>
+        <form onSubmit={login}>
+          <label>
+            Username
+            <input
+              type="text"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              autoComplete="username"
+              placeholder="admin"
+            />
+          </label>
+          <label>
+            Password
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+              required
+            />
+          </label>
+          {loginError && <p className="error">{loginError}</p>}
+          <button type="submit" className="btn btn-primary" disabled={busy}>
+            {busy ? "Signing in…" : "Sign in"}
+          </button>
+        </form>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className="admin-head">
+        <h1>Admin console</h1>
+        <div className="admin-who">
+          <span>
+            Scope: <code>{auth.scope}</code>
+          </span>
+          <button type="button" className="btn-link" onClick={logout}>
+            Sign out
+          </button>
+        </div>
+      </div>
+
+      <div className="admin-tabs" role="tablist" aria-label="Admin sections">
+        {TABS.map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            aria-selected={tab === t}
+            className={tab === t ? "admin-tab active" : "admin-tab"}
+            onClick={() => setTab(t)}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+
+      {tab === "Homework" ? (
+        <AdminHomework scope={auth.scope} />
+      ) : (
+        <div className="card admin-stub">
+          <h2>{tab}</h2>
+          <p>Coming in phase 7.</p>
+        </div>
+      )}
+    </>
+  );
+}

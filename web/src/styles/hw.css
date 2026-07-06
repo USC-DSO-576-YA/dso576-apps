@@ -1,0 +1,181 @@
+/* hw.css — /hw + /calendar (phase 5). Scoped under .hw-area.
+   Import order: tokens → base → chrome → components → per-area. */
+
+.hw-area .hw-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.hw-area .hw-calendar-link {
+  font-size: var(--fs-2);
+  white-space: nowrap;
+}
+
+.hw-area .hw-error {
+  color: var(--bad);
+}
+
+.hw-area .hw-empty h2 {
+  margin-top: 0;
+}
+
+/* ----- /hw checklist ----- */
+
+.hw-checklist {
+  list-style: none;
+  margin: 20px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+}
+
+.hw-step h2 {
+  margin: 0 0 8px;
+  font-size: var(--fs-5);
+}
+
+.hw-cmd {
+  background: var(--code-bg);
+  color: #f3f1ea;
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  overflow-x: auto; /* commands scroll in their OWN box, never the page */
+  font-family: var(--font-mono);
+  font-size: var(--fs-2);
+  line-height: 1.5;
+}
+
+.hw-note {
+  color: var(--muted);
+  font-size: var(--fs-3);
+}
+
+.hw-instructions {
+  border-top: 1px solid var(--border);
+  margin-top: 12px;
+  padding-top: 10px;
+}
+
+.hw-instructions code {
+  background: var(--panel);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+
+.hw-due {
+  margin: 0;
+  padding-left: 22px;
+}
+
+.hw-due li {
+  margin: 4px 0;
+}
+
+/* ----- /calendar table ----- */
+
+.hw-area .cal-section {
+  margin-top: 2px;
+}
+
+.cal-table {
+  width: 100%;
+  margin-top: 18px;
+  border-collapse: collapse;
+  background: var(--card);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  font-size: var(--fs-3);
+}
+
+.cal-table th,
+.cal-table td {
+  border: 1px solid var(--border);
+  padding: 8px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.cal-table thead th {
+  background: var(--cardinal);
+  color: #fff;
+  border-color: var(--cardinal-dark);
+  font-size: var(--fs-2);
+}
+
+/* Unit cells span their whole run of rows — the syllabus "merged cell" look. */
+.cal-table .cal-unit {
+  background: var(--panel);
+  font-weight: 600;
+  width: 20%;
+  vertical-align: middle;
+}
+
+.cal-table .cal-session {
+  text-align: center;
+  width: 3.5em;
+  color: var(--muted);
+}
+
+.cal-table .cal-date {
+  white-space: nowrap;
+  width: 7.5em;
+}
+
+.cal-table .cal-noclass td {
+  color: var(--muted);
+  background: var(--bg);
+}
+
+.cal-table .cal-current td {
+  background: var(--gold-soft);
+}
+
+.cal-table .cal-current .cal-date {
+  font-weight: 700;
+}
+
+.cal-now {
+  display: block;
+  font-size: var(--fs-1);
+  font-weight: 700;
+  color: var(--cardinal);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* Phone degradation (plan §3): the unit label becomes a narrow VERTICAL strip
+   and every other cell wraps/shrinks — the page never scrolls horizontally. */
+@media (max-width: 640px) {
+  .cal-table {
+    font-size: var(--fs-2);
+  }
+  .cal-table th,
+  .cal-table td {
+    padding: 6px 6px;
+  }
+  .cal-table .cal-unit {
+    width: 30px;
+    padding: 6px 3px;
+  }
+  .cal-table .cal-unit span {
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    display: inline-block;
+    font-size: var(--fs-1);
+    line-height: 1.2;
+    max-height: none;
+  }
+  .cal-table .cal-date {
+    white-space: normal;
+    width: auto;
+  }
+  .cal-table .cal-session-h,
+  .cal-table .cal-date-h,
+  .cal-table .cal-unit-h {
+    font-size: var(--fs-1);
+  }
+}

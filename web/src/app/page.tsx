@@ -5,8 +5,8 @@ import SignInCard from "@/components/shared/SignInCard";
 
 // / — the landing (plan §3): hero + the inline SignInCard signed out; signed
 // in, status cards — the live class question promotes itself to the top, the
-// quiz card shows the section's current module, /hw /calendar /me are
-// placeholders until phases 5–6 — and an "Admin console" card ONLY when a
+// quiz card shows the section's current module, /me is a placeholder until
+// phase 6 — and an "Admin console" card ONLY when a
 // valid dso_admin cookie is present (GET /api/auth/admin/me).
 
 interface Identity {
@@ -142,12 +142,10 @@ export default function HomePage() {
         <a className="home-card" href="/hw">
           <h3>Homework</h3>
           <p>This week&rsquo;s repo and due items.</p>
-          <span className="soon">Coming soon</span>
         </a>
         <a className="home-card" href="/calendar">
           <h3>Calendar</h3>
           <p>Your section&rsquo;s schedule and due dates.</p>
-          <span className="soon">Coming soon</span>
         </a>
         <a className="home-card" href="/me">
           <h3>My page</h3>
