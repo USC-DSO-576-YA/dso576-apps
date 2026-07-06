@@ -1,0 +1,16 @@
+import Link from "next/link";
+import { HELPDESK_EMAIL, HELPDESK_PHONE } from "@/content/site";
+
+// The setup/help escalation footer (the old Chrome.tsx Footer; its Header died
+// — the suite-wide TopBar replaced it).
+
+export function SetupFooter() {
+  return (
+    <footer className="setup-footer">
+      DSO-576 · Algorithmic Thinking with Python. Stuck on something not covered
+      here? Check the <Link href="/help">Help page</Link>, screenshot the exact
+      error and email your instructor, or contact the Marshall HelpDesk:{" "}
+      {HELPDESK_PHONE} · {HELPDESK_EMAIL}.
+    </footer>
+  );
+}

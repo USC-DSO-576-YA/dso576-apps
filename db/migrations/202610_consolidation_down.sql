@@ -32,3 +32,13 @@ alter table icw_sessions drop constraint if exists icw_sessions_section_id_fkey;
 alter table quiz_schedule drop constraint if exists quiz_schedule_instructor_id_fkey;
 
 commit;
+
+-- ----------------------------------------------------------------------------
+-- PHASE 5 + 6 PIECES (down)
+-- ----------------------------------------------------------------------------
+begin;
+drop table if exists student_checkins;
+drop table if exists student_profiles;
+drop table if exists calendar_sessions;
+drop table if exists hw_weeks;
+commit;

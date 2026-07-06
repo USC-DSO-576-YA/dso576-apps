@@ -1,10 +1,10 @@
 name: CI
 
 # Consolidation (see development/shared/CONSOLIDATION_PLAN.md): `web` is THE
-# app being built; the three old apps stay in the matrix only until their
-# folders are deleted, phase by phase — remove an app's entry in the same
-# commit that deletes its folder. check_rls.py is intentionally NOT run here —
-# it needs live DB credentials and is an ops tool, not a CI check.
+# app being built; the last old app (practice_quiz_demo/web) stays in the
+# matrix only until its folder is deleted (phase 7) — remove its entry in the
+# same commit that deletes the folder. check_rls.py is intentionally NOT run
+# here — it needs live DB credentials and is an ops tool, not a CI check.
 
 on:
   push:
@@ -21,7 +21,6 @@ jobs:
         app:
           - web
           - practice_quiz_demo/web
-          - course_website
     defaults:
       run:
         working-directory: ${{ matrix.app }}
@@ -37,7 +36,7 @@ jobs:
       - name: Install
         run: npm ci
 
-      # Runs only if the app defines a "test" script (course_website has none).
+      # Runs only if the app defines a "test" script.
       - name: Test
         run: npm run test --if-present
 

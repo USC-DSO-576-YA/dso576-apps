@@ -148,6 +148,54 @@
   font-size: var(--fs-3);
 }
 
+/* ---- Landing: promoted live-class card + status cards ---- */
+.live-card {
+  display: block;
+  text-decoration: none;
+  color: var(--text);
+  background: var(--card);
+  border: 2px solid var(--cardinal);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 30px rgba(153, 0, 0, 0.12);
+  padding: 20px 18px;
+  margin-top: 18px;
+}
+.live-card h3 {
+  font-family: var(--font-display);
+  margin: 6px 0 4px;
+}
+.live-card p {
+  margin: 0 0 10px;
+  font-size: var(--fs-3);
+  color: var(--muted);
+}
+.live-badge {
+  display: inline-block;
+  font-size: var(--fs-1);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #fff;
+  background: var(--cardinal);
+  border-radius: 999px;
+  padding: 3px 12px;
+}
+.live-card .live-cta {
+  font-weight: 700;
+  color: var(--cardinal);
+}
+.landing-setup-nudge,
+.landing-help-line {
+  text-align: center;
+  color: var(--muted);
+  font-size: var(--fs-2);
+  margin-top: 22px;
+}
+.home-card.admin-card {
+  border-color: var(--gold);
+  background: linear-gradient(180deg, #fffdf8, var(--card));
+}
+
 /* ---- Signed-in landing placeholder cards ---- */
 .home-cards {
   display: grid;

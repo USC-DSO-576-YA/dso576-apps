@@ -39,3 +39,70 @@ create table icw_submissions (
 alter table icw_submissions enable row level security;
 
 commit;
+
+-- -----------------------------------------------------------------------------
+-- PHASE 5 PIECE: homework weeks + per-section calendar (plan §5b)
+-- -----------------------------------------------------------------------------
+begin;
+
+-- UI-owned (rows auto-created by ensureDefaultWeeks, edited in the admin UI;
+-- deliberately NOT seeded from CSV).
+create table hw_weeks (
+  section_id      text not null references sections(id) on delete cascade,
+  quiz_number     int  not null,               -- homework week = quiz number
+  repo_prefix     text not null,               -- "01-onboarding", "02", "03"…
+  template_repo   text,                        -- NULL = manual/CLI week
+  instructions_md text not null default '',
+  due_items       jsonb not null default '[]'::jsonb,
+  updated_at      timestamptz not null default now(),
+  primary key (section_id, quiz_number)
+);
+alter table hw_weeks enable row level security;
+
+-- Seeded from data/calendar.csv (source: build_syllabi.py SECTIONS). Keyed on
+-- sort_order, NOT session number — the syllabus has "—" (no class) and "Final"
+-- rows. Per-section forever (sections can diverge).
+create table calendar_sessions (
+  section_id    text not null references sections(id) on delete cascade,
+  sort_order    int  not null,                 -- 1-based position in the section's calendar
+  session_label text not null,                 -- "1".."28", "—", "Final"
+  date_text     text not null,                 -- display string, year-less ("Mon 8/24", "Dec 9–16")
+  unit          text not null default '',      -- display label ("Unit I: Envision & Read"); "—" on holiday/final rows
+  note          text not null default '',      -- "Quiz 3 · Project: Vision due"
+  primary key (section_id, sort_order)
+);
+alter table calendar_sessions enable row level security;
+
+commit;
+
+-- -----------------------------------------------------------------------------
+-- PHASE 6 PIECE: student profiles + check-ins (plan §5b)
+-- -----------------------------------------------------------------------------
+begin;
+
+-- /me + instructor dossier. No questions field (students email instead), no photos.
+create table student_profiles (
+  student_id     uuid primary key references students(id) on delete cascade,
+  preferred_name text not null default '',
+  background     text not null default '',
+  interests      text not null default '',
+  goals          text not null default '',
+  anything_else  text not null default '',    -- "Anything else you'd like your instructor to know?"
+  updated_at     timestamptz not null default now()
+);
+alter table student_profiles enable row level security;
+
+-- Timestamped history (never overwritten). Nudged after the homework set
+-- completes and on /hw when the last check-in is > 7 days old.
+create table student_checkins (
+  id         uuid primary key default gen_random_uuid(),
+  student_id uuid not null references students(id) on delete cascade,
+  status     text not null check (status in ('going_well','getting_by','struggling')),
+  message    text,
+  created_at timestamptz not null default now()
+);
+create index student_checkins_student_idx on student_checkins (student_id, created_at desc);
+create index student_checkins_recent_idx  on student_checkins (created_at desc);
+alter table student_checkins enable row level security;
+
+commit;
