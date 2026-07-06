@@ -1,0 +1,438 @@
+/* quiz.css — the /quiz feature area. After components.css.
+   Ported from practice_quiz_demo globals.css, re-based on tokens.css:
+   old --panel  (white)     -> --card
+   old --panel-2 (warm)     -> --panel
+   old --accent / --accent-strong -> --cardinal / --cardinal-dark
+   Scoped under .quiz-area so the ported plain <button>/<textarea> markup keeps
+   its look without leaking styles into the rest of the app. */
+
+.quiz-area .card {
+  margin-bottom: 20px;
+  padding: 24px;
+}
+
+.quiz-area .muted { color: var(--muted); }
+.quiz-area .small { font-size: 0.85rem; }
+.quiz-area .error { color: var(--bad); }
+
+.quiz-area textarea {
+  width: 100%;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  padding: 10px 12px;
+  font-size: 1rem;
+  font-family: inherit;
+  min-height: 160px;
+  resize: vertical;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.quiz-area textarea:focus {
+  outline: none;
+  border-color: var(--cardinal);
+  box-shadow: 0 0 0 4px rgba(153, 0, 0, 0.1);
+}
+
+.quiz-area button {
+  background: var(--cardinal-dark);
+  color: #fff;
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 10px 18px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s ease, box-shadow 0.14s ease, transform 0.05s ease;
+}
+.quiz-area button:active { transform: translateY(1px); }
+.quiz-area button:hover { background: var(--cardinal); }
+/* Lightened disabled label so it stays legible. */
+.quiz-area button:disabled { background: #475569; color: #cbd5e1; cursor: not-allowed; }
+
+.quiz-area button.secondary {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+.quiz-area button.secondary:hover { background: var(--panel); }
+
+.quiz-area .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.quiz-area .spread { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+
+.quiz-area .progressbar {
+  height: 8px;
+  background: var(--panel);
+  border-radius: 999px;
+  overflow: hidden;
+  flex: 1;
+}
+.quiz-area .progressbar > span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #7a0000, var(--cardinal) 55%, #d0454f);
+  transition: width 0.2s;
+}
+
+/* Anti-cheat: question content is not selectable. The answer textarea below
+   is a separate element and stays fully usable. */
+.qcontent {
+  user-select: none;
+  -webkit-user-select: none;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 16px 18px;
+  margin-bottom: 16px;
+}
+/* --- Rendered Markdown inside question prompts --------------------------- */
+.qcontent > :first-child { margin-top: 0; }
+.qcontent > :last-child { margin-bottom: 0; }
+.qcontent p { margin: 0 0 12px; }
+.qcontent h1, .qcontent h2, .qcontent h3, .qcontent h4 {
+  margin: 16px 0 8px;
+  line-height: 1.3;
+}
+.qcontent h1 { font-size: 1.25rem; }
+.qcontent h2 { font-size: 1.1rem; }
+.qcontent h3, .qcontent h4 { font-size: 1rem; }
+.qcontent ul, .qcontent ol { margin: 0 0 12px; padding-left: 22px; }
+.qcontent li { margin: 2px 0; }
+.qcontent li > p { margin: 0; }
+.qcontent strong { font-weight: 700; }
+.qcontent a { text-decoration: underline; }
+.qcontent hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 16px 0;
+}
+.qcontent blockquote {
+  margin: 0 0 12px;
+  padding: 4px 14px;
+  border-left: 3px solid var(--cardinal);
+  color: var(--muted);
+}
+
+/* Fenced code blocks */
+.qcontent pre {
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  overflow-x: auto;
+  white-space: pre;
+  margin: 0 0 12px;
+}
+.qcontent pre code {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 0.9rem;
+  color: #e2e8f0;
+}
+/* Inline code */
+.qcontent code {
+  font-family: var(--font-mono);
+  background: var(--code-bg);
+  color: #e2e8f0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 0.88em;
+}
+
+/* GFM tables (R2 sample input / expected output) */
+.qcontent .table-scroll {
+  overflow-x: auto;
+  margin: 0 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.qcontent table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.qcontent th, .qcontent td {
+  border: 1px solid var(--border);
+  padding: 6px 10px;
+  text-align: left;
+  white-space: nowrap;
+}
+.qcontent thead th {
+  background: var(--card);
+  color: var(--text);
+  font-weight: 700;
+}
+
+.quiz-area .choice {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  margin-bottom: 8px;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.14s ease, background 0.14s ease, transform 0.08s ease;
+}
+.quiz-area .choice:hover { background: var(--card); }
+.quiz-area .choice.selected { border-color: var(--gold); background: var(--gold-soft); color: var(--text); }
+.quiz-area .choice input { margin-top: 4px; width: auto; min-height: 0; }
+.quiz-area .choice:focus-within { outline: 2px solid var(--cardinal); }
+
+.quiz-area .pill {
+  display: inline-block;
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.quiz-area .toast {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  background: var(--bad);
+  color: white;
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+  z-index: 50;
+}
+/* Amber "heads-up" notice toast vs red error toast. */
+.quiz-area .toast.notice { background: #d97706; color: #1c1300; font-weight: 600; }
+.quiz-area .toast.error { background: var(--bad); color: #fff; }
+
+.quiz-area .banner {
+  background: linear-gradient(180deg, #fffdf8, rgba(153, 0, 0, 0.05));
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--cardinal);
+  border-radius: var(--radius-sm);
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  font-size: 0.9rem;
+}
+
+.quiz-area .paste-hint { font-size: 0.8rem; color: var(--muted); margin-top: 6px; }
+
+/* --- Code answer editor (react-simple-code-editor) ----------------------- */
+.code-answer {
+  background: var(--code-bg);
+  color: #e2e8f0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: auto;
+}
+.code-answer :focus { outline: none; }
+.code-answer textarea { outline: none !important; box-shadow: none !important; }
+.code-answer.readonly { opacity: 0.95; }
+.quiz-area .run-local-note {
+  background: rgba(153, 0, 0, 0.06);
+  border: 1px solid var(--cardinal);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  font-size: 0.85rem;
+  margin: 0 0 10px;
+}
+
+/* --- Copy button on the inputs box --------------------------------------- */
+.quiz-area .copy-btn {
+  font-size: 0.78rem;
+  padding: 4px 10px;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  border-radius: 6px;
+  font-weight: 600;
+}
+.quiz-area .copy-btn:hover { background: var(--card); color: var(--text); }
+
+/* --- Prism Python token colors (dark) ------------------------------------ */
+.qcontent .token.comment,
+.qcontent .token.prolog,
+.qcontent .token.doctype,
+.qcontent .token.cdata,
+.code-answer .token.comment,
+.inputs-body .token.comment { color: #7b88a1; }
+.qcontent .token.punctuation,
+.code-answer .token.punctuation,
+.inputs-body .token.punctuation { color: #c5cdd9; }
+.qcontent .token.keyword,
+.qcontent .token.boolean,
+.code-answer .token.keyword,
+.code-answer .token.boolean,
+.inputs-body .token.keyword,
+.inputs-body .token.boolean { color: #c792ea; }
+.qcontent .token.string,
+.qcontent .token.char,
+.qcontent .token.attr-value,
+.code-answer .token.string,
+.code-answer .token.char,
+.inputs-body .token.string { color: #a5e075; }
+.qcontent .token.number,
+.code-answer .token.number,
+.inputs-body .token.number { color: #f78c6c; }
+.qcontent .token.function,
+.code-answer .token.function,
+.inputs-body .token.function { color: #82aaff; }
+.qcontent .token.operator,
+.code-answer .token.operator,
+.inputs-body .token.operator { color: #89ddff; background: transparent; }
+.qcontent .token.builtin,
+.qcontent .token.class-name,
+.code-answer .token.builtin,
+.code-answer .token.class-name,
+.inputs-body .token.builtin,
+.inputs-body .token.class-name { color: #ffcb6b; }
+.qcontent .token.decorator,
+.code-answer .token.decorator,
+.inputs-body .token.decorator { color: #82aaff; }
+
+/* --- Copyable inputs box (the ONLY copyable part of a question) ---------- */
+.inputs-box {
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--gold);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  margin: 0 0 14px;
+}
+.inputs-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.inputs-title { font-size: 0.85rem; font-weight: 700; color: var(--text); }
+/* Runnable Python that defines the inputs — selectable + horizontally scrollable. */
+.inputs-body {
+  user-select: text;
+  -webkit-user-select: text;
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--code-bg);
+  color: #e2e8f0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  line-height: 1.5;
+  tab-size: 4;
+}
+.inputs-body code { white-space: pre; }
+
+/* --- Commit confirm, reveal, verdicts, generate-more ---------------------- */
+.confirm-inline {
+  border: 1px solid var(--gold);
+  background: var(--gold-soft);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  box-shadow: 0 6px 20px rgba(153, 0, 0, 0.07);
+}
+
+.reveal { margin-top: 4px; }
+.quiz-area .choice.correct {
+  border-color: var(--good);
+  background: rgba(26, 127, 55, 0.08);
+}
+.quiz-area .choice.incorrect {
+  border-color: var(--bad);
+  background: rgba(179, 38, 30, 0.08);
+}
+.reveal .choice { cursor: default; }
+
+.verdict-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+}
+.verdict-chip.pending { background: var(--panel); color: var(--muted); }
+.verdict-chip.failed {
+  background: rgba(179, 38, 30, 0.06);
+  color: var(--bad);
+  border-color: var(--bad);
+  flex-wrap: wrap;
+}
+.quiz-area .verdict-chip.failed button {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+  padding: 4px 10px;
+  font-size: 0.8rem;
+}
+
+.checking-wrap { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+
+.spinner {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: quiz-spin 0.7s linear infinite;
+  opacity: 0.8;
+}
+@keyframes quiz-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation-duration: 1.6s; }
+}
+
+.ai-feedback {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-left: 3px solid var(--cardinal);
+  background: linear-gradient(180deg, #fffdf8, var(--panel));
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+.model-answer { margin-top: 6px; }
+
+.generate-more ol { padding-left: 22px; }
+.generate-more-prompt {
+  margin-top: 14px;
+  background: var(--code-bg);
+  color: #e2e8f0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 14px;
+  overflow-x: auto;
+  font-size: 0.85rem;
+}
+
+/* --- Motion — guiding, not decorative (gated on reduced-motion) ---------- */
+@keyframes quiz-reveal-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes quiz-pop-in { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Intentionally NOT animating .card — the quiz reuses one card node per
+     question, so a card-level entrance would re-fire on every "Next". Motion
+     is reserved for genuinely new content (reveals). */
+  .reveal, .ai-feedback { animation: quiz-reveal-in 0.28s ease both; }
+  .confirm-inline, .verdict-chip { animation: quiz-pop-in 0.26s ease both; }
+  .quiz-area button:hover { box-shadow: 0 6px 18px rgba(153, 0, 0, 0.18); }
+  .quiz-area button.secondary:hover { box-shadow: none; }
+  .quiz-area .choice:hover { transform: translateY(-1px); }
+}
+
+/* --- Responsive: small screens -------------------------------------------- */
+@media (max-width: 560px) {
+  .quiz-area .spread, .quiz-area .row { flex-direction: column; align-items: stretch; }
+  .quiz-area button { width: 100%; min-height: var(--tap-target); }
+  .qcontent pre,
+  .inputs-body,
+  .qcontent .table-scroll { overflow-x: auto; }
+  /* Keep the small inline buttons small even though buttons go full-width. */
+  .quiz-area .copy-btn, .quiz-area .verdict-chip button { width: auto; }
+}

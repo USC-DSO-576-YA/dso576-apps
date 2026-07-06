@@ -1,0 +1,45 @@
+import { NextRequest, NextResponse } from "next/server";
+import { errorJson, guard } from "@/lib/http";
+import { requireStudent } from "@/lib/auth/session";
+import { loadQuizContext, getAttemptState } from "@/lib/quiz/attempt";
+import { buildDownloadMarkdown, slugifyName } from "@/lib/quiz/download";
+import { assertNoNeverClient } from "@/lib/quiz/strip";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+// GET /api/quiz/download — Markdown of every COMMITTED item: prompt, the
+// student's answer, the correct/model answer + explanation, and the AI
+// evaluation. Built from the same client-safe state (reveal), so the rubric
+// can never leak.
+export async function GET(req: NextRequest) {
+  return guard(async () => {
+    const identity = await requireStudent(req);
+
+    const ctx = await loadQuizContext(identity);
+    if (!ctx) return errorJson("no_active_quiz", 409);
+
+    const state = await getAttemptState(ctx.attempt, ctx.module, identity);
+    assertNoNeverClient(state);
+
+    const md = buildDownloadMarkdown({
+      studentName: identity.name,
+      moduleSlug: ctx.module.slug,
+      moduleLabel: ctx.module.label,
+      quizNumber: ctx.module.quiz_number,
+      dateISO: new Date().toISOString().slice(0, 10),
+      items: state.items,
+    });
+
+    const suffix = ctx.attempt.id.slice(0, 4);
+    const filename = `${ctx.module.slug}-${slugifyName(identity.name)}-${suffix}.md`;
+
+    return new NextResponse(md, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/markdown; charset=utf-8",
+        "Content-Disposition": `attachment; filename="${filename}"`,
+      },
+    });
+  });
+}

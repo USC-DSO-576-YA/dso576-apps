@@ -70,6 +70,7 @@ import {
   generateCode,
   signupStudent,
   resolveStudentByCode,
+  resolveStudentById,
   resolveStudentByEmailGithub,
   getCodeById,
 } from "./identity";
@@ -412,5 +413,49 @@ describe("getCodeById", () => {
     expect(await getCodeById("ac1")).toBe("WFG5DBNF");
     expect(await getCodeById("nope")).toBeNull();
     expect(await getCodeById("   ")).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// resolveStudentById — the session resolver (the dso_session cookie carries
+// only the access_code_id, never the raw code). Ported from the old quiz app's
+// attempt.test.ts.
+// ---------------------------------------------------------------------------
+
+describe("resolveStudentById (session resolver)", () => {
+  it("keys the lookup by access_codes.id and maps to the identity shape", async () => {
+    resolver = (call) => {
+      expect(call.table).toBe("access_codes");
+      expect(call.filters.id).toBe("ac-123");
+      return {
+        data: {
+          id: "ac-123",
+          students: {
+            id: "stu-9",
+            name: "Ada",
+            email: "ada@usc.edu",
+            section_id: "mon_wed",
+            pinned_module_id: null,
+            sections: { current_module_id: "mod-1" },
+          },
+        },
+      };
+    };
+    const identity = await resolveStudentById("ac-123");
+    expect(identity).not.toBeNull();
+    expect(identity!.access_code_id).toBe("ac-123");
+    expect(identity!.student_id).toBe("stu-9");
+    expect(identity!.section_id).toBe("mon_wed");
+    expect(identity!.active_module_id).toBe("mod-1");
+  });
+
+  it("returns null for an unknown id", async () => {
+    resolver = () => ({ data: null });
+    expect(await resolveStudentById("nope")).toBeNull();
+  });
+
+  it("returns null (no DB call) for a blank id", async () => {
+    expect(await resolveStudentById("   ")).toBeNull();
+    expect(calls).toHaveLength(0);
   });
 });
