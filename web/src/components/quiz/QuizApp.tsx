@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import PromptView from "./PromptView";
+import PromptView from "@/components/shared/PromptView";
 import CodeAnswer from "./CodeAnswer";
-import InputsBox from "./InputsBox";
+import InputsBox from "@/components/shared/InputsBox";
 import SignInCard from "@/components/shared/SignInCard";
 import { generateMorePrompt, GENERATE_MORE_STEPS } from "@/lib/quiz/generate-more-prompt";
 import { buildDownloadMarkdown, renderRevealItem, slugifyName } from "@/lib/quiz/download";

@@ -5,6 +5,7 @@ import "@/styles/base.css";
 import "@/styles/chrome.css";
 import "@/styles/components.css";
 import "@/styles/quiz.css";
+import "@/styles/class.css";
 import TopBar from "@/components/shared/TopBar";
 
 // Warm collegiate editorial type (design system §7): Fraunces (variable,

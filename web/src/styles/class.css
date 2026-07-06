@@ -1,0 +1,172 @@
+/* class.css — the /class feature area. Imported after quiz.css.
+   Ported from in_class_work_app globals.css, re-based on tokens.css and scoped
+   under .class-area (same convention as quiz.css) so the ported plain
+   <button>/<textarea> markup keeps its look without leaking styles. Generic
+   controls (button/textarea/choice/toast) mirror quiz.css so the two areas
+   look like one app; the class-only bits (timer, saveind, waiting, identity
+   pill, field sizes) come from the old app. .qcontent and .inputs-box are
+   already unscoped in quiz.css and render identically here. */
+
+.class-area .card {
+  margin-bottom: 20px;
+  padding: 24px;
+}
+
+.class-area .muted { color: var(--muted); }
+.class-area .small { font-size: 0.85rem; }
+.class-area .error { color: var(--bad); }
+.class-area .good { color: var(--good); }
+
+.class-area textarea {
+  width: 100%;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  padding: 10px 12px;
+  font-size: 1rem;
+  font-family: inherit;
+  min-height: 110px;
+  resize: vertical;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.class-area textarea:focus {
+  outline: none;
+  border-color: var(--cardinal);
+  box-shadow: 0 0 0 4px rgba(153, 0, 0, 0.1);
+}
+.class-area textarea.qfield-short { min-height: 46px; }
+.class-area textarea.qfield-long { min-height: 220px; }
+
+.class-area button {
+  background: var(--cardinal-dark);
+  color: #fff;
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 10px 18px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s ease, box-shadow 0.14s ease, transform 0.05s ease;
+}
+.class-area button:active { transform: translateY(1px); }
+.class-area button:hover { background: var(--cardinal); }
+.class-area button:disabled { background: #475569; color: #cbd5e1; cursor: not-allowed; }
+
+.class-area button.secondary {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+.class-area button.secondary:hover { background: var(--panel); }
+.class-area button.small-btn { padding: 6px 12px; font-size: 0.85rem; }
+
+.class-area .spread {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.class-area .stack > * + * { margin-top: 14px; }
+
+/* Answer fields */
+.class-area .field-block { margin-bottom: 18px; }
+.class-area .field-block label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+/* MCQ choices (mirrors .quiz-area .choice) */
+.class-area .choice {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  margin-bottom: 8px;
+  cursor: pointer;
+  user-select: none;
+  background: var(--card);
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.class-area .choice:hover { background: var(--panel); }
+.class-area .choice.selected { border-color: var(--gold); background: var(--gold-soft); color: var(--text); }
+.class-area .choice input { margin-top: 4px; width: auto; min-height: 0; }
+.class-area .choice:focus-within { outline: 2px solid var(--cardinal); }
+
+/* Autosave status line */
+.class-area .saveind { font-size: 0.8rem; color: var(--muted); min-height: 1.2em; }
+.class-area .retry-toast { display: inline-flex; gap: 10px; align-items: center; }
+
+/* Countdown timer */
+.class-area .timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--gold-soft);
+  border: 1px solid var(--gold);
+  color: #4a3b00;
+  font-weight: 800;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+.class-area .timer.warning { background: #ffe0e0; border-color: var(--bad); color: var(--bad); }
+
+/* Toast (mirrors .quiz-area .toast) */
+.class-area .toast {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  max-width: 360px;
+  z-index: 50;
+}
+.class-area .toast.notice { background: #d97706; color: #1c1300; font-weight: 600; }
+.class-area .toast.error { background: var(--bad); color: #fff; }
+
+/* Waiting / closed screen */
+.class-area .waiting {
+  text-align: center;
+  padding: 48px 20px;
+}
+.class-area .waiting .dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--good);
+  margin-right: 8px;
+  animation: class-pulse 1.6s infinite;
+}
+@keyframes class-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+/* Student "signed in" pill (access-code identity) */
+.class-area .identity-confirmed {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  text-align: left;
+  background: var(--gold-soft);
+  border: 1px solid var(--gold);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 18px;
+  box-shadow: 0 6px 18px rgba(153, 0, 0, 0.06);
+}
+.class-area .identity-confirmed .who { font-weight: 700; }
+
+@media (prefers-reduced-motion: reduce) {
+  .class-area .waiting .dot { animation: none; }
+}

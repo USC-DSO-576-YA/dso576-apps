@@ -21,7 +21,6 @@ jobs:
         app:
           - web
           - practice_quiz_demo/web
-          - in_class_work_app/web
           - course_website
     defaults:
       run:
