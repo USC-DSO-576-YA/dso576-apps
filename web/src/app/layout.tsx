@@ -8,6 +8,7 @@ import "@/styles/quiz.css";
 import "@/styles/class.css";
 import "@/styles/setup.css";
 import "@/styles/hw.css";
+import "@/styles/me.css";
 import "@/styles/admin.css";
 import TopBar from "@/components/shared/TopBar";
 

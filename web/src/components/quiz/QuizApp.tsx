@@ -5,6 +5,8 @@ import PromptView from "@/components/shared/PromptView";
 import CodeAnswer from "./CodeAnswer";
 import InputsBox from "@/components/shared/InputsBox";
 import SignInCard from "@/components/shared/SignInCard";
+import CheckinNudge from "@/components/me/CheckinNudge";
+import { homeworkJustCompleted } from "@/lib/me/nudge";
 import { generateMorePrompt, GENERATE_MORE_STEPS } from "@/lib/quiz/generate-more-prompt";
 import { buildDownloadMarkdown, renderRevealItem, slugifyName } from "@/lib/quiz/download";
 import { fetchRetry } from "@/lib/quiz/clientFetch";
@@ -120,6 +122,23 @@ export default function QuizApp() {
   // Track the quiz number we loaded so a mid-session section flip is detectable.
   const loadedQuiz = useRef<number | null>(null);
   const [movedTo, setMovedTo] = useState<number | null>(null);
+  // One-time check-in nudge (plan §5b): fires when the homework set COMPLETES
+  // during this visit (committed count crosses required_count). Dismissal is
+  // visit-only by design — nothing is persisted.
+  const prevHomework = useRef<number | null>(null);
+  const [nudge, setNudge] = useState(false);
+
+  useEffect(() => {
+    if (!state) return;
+    const prev = prevHomework.current;
+    prevHomework.current = state.homework_committed;
+    if (
+      prev !== null &&
+      homeworkJustCompleted(prev, state.homework_committed, state.module.required_count)
+    ) {
+      setNudge(true);
+    }
+  }, [state]);
 
   const setToast = useCallback((msg: string) => setToastState({ msg, kind: "error" }), []);
   const notify = useCallback((msg: string) => setToastState({ msg, kind: "notice" }), []);
@@ -232,6 +251,12 @@ export default function QuizApp() {
   return (
     <>
       {toast && <Toast notice={toast} onClose={clearToast} />}
+      {nudge && (
+        <CheckinNudge
+          message="Homework set complete — nice work. Got 30 seconds? Tell your instructor how it's going."
+          onDismiss={() => setNudge(false)}
+        />
+      )}
       {movedTo !== null && (
         <div className="banner" role="alert">
           Your section moved to Quiz {movedTo}.{" "}

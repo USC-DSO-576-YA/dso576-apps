@@ -1,0 +1,373 @@
+/* me.css — /me (phase 6) + the cross-area check-in nudge banner + the admin
+   dossier page. /me rules are scoped under .me-area; the nudge scopes under
+   its own .checkin-nudge class (it renders inside /quiz and /hw); dossier
+   extras scope under .admin-area .dossier-*.
+   Import order: tokens → base → chrome → components → per-area (after hw.css). */
+
+/* ----- header ----- */
+
+.me-area .me-who {
+  color: var(--muted);
+  margin: 4px 0 0;
+}
+
+.me-area .me-error {
+  color: var(--bad);
+}
+
+.me-area .me-card {
+  margin-top: 18px;
+}
+
+.me-area .me-card h2 {
+  margin: 0 0 4px;
+  font-size: var(--fs-5);
+}
+
+.me-area .me-sub {
+  color: var(--muted);
+  font-size: var(--fs-2);
+  margin: 0 0 14px;
+}
+
+/* ----- profile form ----- */
+
+.me-area .me-profile-form label {
+  display: block;
+  margin-bottom: 12px;
+  font-size: var(--fs-2);
+  font-weight: 600;
+}
+
+.me-area .me-profile-form input,
+.me-area .me-profile-form textarea,
+.me-area .me-checkin-msg {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  font-weight: 400;
+}
+
+.me-area .me-profile-form textarea,
+.me-area .me-checkin-msg {
+  min-height: 64px;
+  resize: vertical;
+}
+
+.me-area .me-form-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.me-area .me-note {
+  font-size: var(--fs-2);
+  color: var(--good);
+}
+
+.me-area .me-note.muted {
+  color: var(--muted);
+}
+
+/* ----- check-in widget ----- */
+
+.me-area .me-checkin-choices {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.me-area .me-checkin-choice {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  padding: 10px 18px;
+  min-height: var(--tap-target);
+  font-size: var(--fs-3);
+}
+
+.me-area .me-checkin-choice.selected {
+  border-color: var(--cardinal);
+  box-shadow: inset 0 0 0 1px var(--cardinal);
+  background: var(--card);
+  font-weight: 600;
+}
+
+.me-area .me-checkin-history {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--border);
+  display: grid;
+  gap: 8px;
+}
+
+.me-area .me-checkin-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--fs-3);
+}
+
+.me-area .me-checkin-when {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--fs-1);
+  white-space: nowrap;
+}
+
+/* status dots (shared with the admin dossier) */
+.me-status-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  align-self: center;
+  background: var(--muted);
+}
+.me-status-dot.going_well {
+  background: var(--good);
+}
+.me-status-dot.getting_by {
+  background: var(--warn);
+}
+.me-status-dot.struggling {
+  background: var(--bad);
+}
+
+/* ----- history (quizzes + in-class) ----- */
+
+.me-area .me-history-item,
+.admin-area .me-history-item {
+  border-top: 1px solid var(--border);
+  padding: 10px 0;
+}
+
+.me-area .me-history-item summary,
+.admin-area .me-history-item summary {
+  cursor: pointer;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.me-history-meta {
+  color: var(--muted);
+  font-size: var(--fs-2);
+}
+
+.me-area .me-quiz-item {
+  border-top: 1px dashed var(--border);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+
+.me-quiz-kicker,
+.dossier-kicker {
+  font-size: var(--fs-2);
+  color: var(--muted);
+  margin: 0 0 6px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.me-verdict {
+  font-size: var(--fs-1);
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+.me-verdict.good {
+  color: var(--good);
+  background: var(--good-bg);
+}
+.me-verdict.bad {
+  color: var(--bad);
+  background: var(--warn-bg);
+}
+
+.me-area .me-quiz-prompt {
+  font-size: var(--fs-3);
+}
+
+.me-area .me-answer {
+  margin: 8px 0 0;
+  font-size: var(--fs-3);
+}
+
+.me-area .me-answer-text {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  background: var(--panel);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  font-size: var(--fs-3);
+}
+
+.me-area .me-ai-feedback {
+  margin-top: 10px;
+  border-left: 3px solid var(--border-strong);
+  padding-left: 12px;
+  font-size: var(--fs-3);
+}
+
+.me-area .me-model-answer {
+  margin-top: 8px;
+  font-size: var(--fs-3);
+}
+
+.me-area .me-model-answer summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.me-area .me-class-field {
+  margin-top: 10px;
+}
+
+/* ----- repos ----- */
+
+.me-repos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  font-size: var(--fs-3);
+}
+
+.me-repo-status {
+  color: var(--muted);
+}
+
+/* ----- the check-in nudge banner (renders on /quiz and /hw) ----- */
+
+.checkin-nudge {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--gold-soft);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  margin: 12px 0;
+  font-size: var(--fs-3);
+}
+
+.checkin-nudge-link {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.checkin-nudge-dismiss {
+  margin-left: auto;
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+  padding: 6px 10px;
+  min-height: 0;
+  cursor: pointer;
+}
+
+.checkin-nudge-dismiss:hover {
+  color: var(--text);
+}
+
+/* ----- admin dossier page ----- */
+
+.admin-area .dossier-who {
+  color: var(--muted);
+  margin: -6px 0 16px;
+}
+
+.admin-area .dossier-card {
+  margin-top: 16px;
+}
+
+.admin-area .dossier-card h2 {
+  margin: 0 0 10px;
+  font-size: var(--fs-5);
+}
+
+.admin-area .dossier-profile div {
+  margin-bottom: 10px;
+}
+
+.admin-area .dossier-profile dt {
+  font-size: var(--fs-1);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.admin-area .dossier-profile dd {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+}
+
+.admin-area .dossier-checkins {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.admin-area .dossier-checkins .checkin {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+}
+
+/* struggling rows jump out (plan §6) */
+.admin-area .dossier-checkins .checkin.struggling {
+  background: var(--warn-bg);
+  border: 1px solid var(--border-strong);
+}
+
+.admin-area .dossier-when {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--fs-1);
+  white-space: nowrap;
+}
+
+.admin-area .dossier-attempts {
+  font-size: var(--fs-2);
+}
+
+.admin-area .dossier-quiz-item {
+  border-top: 1px dashed var(--border);
+  margin-top: 10px;
+  padding-top: 10px;
+}
+
+.admin-area .dossier-quiz-item details summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: var(--fs-2);
+}
+
+.admin-area .dossier-answer {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  background: var(--panel);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  font-size: var(--fs-3);
+}
+
+.admin-area .dossier-repo-error {
+  color: var(--bad);
+  font-size: var(--fs-2);
+}

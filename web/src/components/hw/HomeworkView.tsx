@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import SignInCard from "@/components/shared/SignInCard";
+import CheckinNudge from "@/components/me/CheckinNudge";
+import { checkinStale } from "@/lib/me/nudge";
 
 // /hw client (plan §3): this week's checklist — the repo to clone (linked on
 // GitHub once provisioned, plain expected name + "not yet created" note
@@ -28,6 +30,9 @@ export default function HomeworkView() {
   const [hw, setHw] = useState<HomeworkWeek | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Stale-check-in nudge (plan §5b): shown when the last check-in is > 7 days
+  // old (or never). Dismissal lasts this visit only — nothing is persisted.
+  const [nudge, setNudge] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -41,6 +46,17 @@ export default function HomeworkView() {
       setAuth("authed");
       setHw(d.hw ?? null);
       setLoaded(true);
+      // Lightweight follow-up read for the nudge condition (best-effort —
+      // a failure just means no nudge).
+      try {
+        const prof = await fetch("/api/me/profile", { cache: "no-store" });
+        if (prof.ok) {
+          const p = (await prof.json()) as { last_checkin_at?: string | null };
+          if (checkinStale(p.last_checkin_at ?? null)) setNudge(true);
+        }
+      } catch {
+        /* no nudge */
+      }
     } catch {
       setError("Couldn't load your homework — check your connection and reload.");
       setAuth("authed");
@@ -78,6 +94,13 @@ export default function HomeworkView() {
           View your section&rsquo;s calendar &rarr;
         </a>
       </div>
+
+      {nudge && (
+        <CheckinNudge
+          message="It's been a while since your last check-in — how's the course going?"
+          onDismiss={() => setNudge(false)}
+        />
+      )}
 
       {error && <p className="hw-error">{error}</p>}
 

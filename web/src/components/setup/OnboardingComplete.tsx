@@ -109,6 +109,13 @@ export default function OnboardingComplete({
         </a>
       </div>
 
+      {signedIn && (
+        <p className="done-foot">
+          One more optional minute:{" "}
+          <a href="/me">tell your instructor about yourself &rarr;</a>
+        </p>
+      )}
+
       <p className="done-foot">
         Bookmark this site — the <a href="/help">Help page</a> stays useful all semester.
       </p>
