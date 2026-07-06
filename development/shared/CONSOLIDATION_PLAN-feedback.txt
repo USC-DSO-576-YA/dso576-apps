@@ -1,0 +1,48 @@
+I'm now giving feedback on the consolidation plan. First, I don't really need backward compatibility. You can immediately remove all of the previous apps as you go and we can just rebuild everything here. No one is using it, everything is prototype and demo.
+
+Your two-week migration plan is too complex. Can simplify and just make this repository new.
+
+I don't know. I don't think we need a projector QR code. That complicates things. And I don't know if we need a login page because all they need is their access code. And I want to keep the whole thing simple. It's possible login page will accomplish this simplicity that we want, but we can discuss this. 
+
+I think finishing setup also logs in you make sense. And in the future, if they get into a new browser or such, they can either putting their USC name as well as the GitHub username together to as well as their full name to retrieve again their access code and logging at the same time.
+
+So basically logging in using both USC email as well as the GitHub email or log in using the access code. Keep it simple. 
+
+The help and glossary are mostly for the setup page. I'm not sure if we need both of them. We can just have help and put the glossary as a tab. We want to keep it as simple as possible. This way the help can support all three apps and putting other FAQ or other IT issues. Help one place for IT issues of using this website. And this one can say take screenshots and email the instructor. 
+
+About the top bar, there should be some way to note that this dot dot dot dot dot is the access code. Otherwise people may not understand what this is. Or you hover over it and says show or copy access code. 
+
+The repo structure should also have as in this shared folder this history of edits because mostly AI agents are doing the development. So it's good to keep a log of what's going on. Make the log dated so it's easy to search over and understand over the history of this development.
+
+Dated meaning the file name should have the format of the year, month, date. 
+
+New feature: a `/homework` page (not part of `/class`) that shows students the git steps needed for each week's repo. The setup page already provisions each student's first repo; the instructor should be able to reuse that same mechanism to provision subsequent repos by cloning a specified template.
+
+This is per-section, not global — Yeganeh provisions her sections, I provision mine, each independently choosing which template repo to clone. Naming follows the quiz schedule: it's currently `01-onboarding-<usc-username>` (prefix before `@usc.edu`), and each week increments the prefix (`02-...`, etc.) as classes progress. Prefixes should be pre-specifiable per section in the admin/database, since Yeganeh's and my sections can differ. If no prefix is specified, it defaults to `02-<usc-username>.git`, `03-<usc-username>.git`, etc.
+
+Today the homework page only needs to show: cloning/downloading the personal repo, instructions for pushing, and any other week-specific instructions — a clear checklist of what's due, matching the syllabus (see the parallel `course_contents` repo: `syllabus/syllabus.md` and the `DSO-576.*.pdf` files).
+
+Since in-class work is graded separately for Yeganeh's students and mine, I want to make sure the schema change still lets us easily filter in-class submissions by which instructor's students responded to which questions.
+
+The previous cohort's setup tried to support that — please check whether the rebuilt schema still can. [Note: confirmed compatible — `sections.instructor_id` already exists, and once `icw_sessions.section_id` and `icw_submissions.student_id` are real FKs per this plan, admin routes can filter submissions via session → section → `instructor_id`, the same pattern the practice-quiz admin already uses.]
+
+I don't plan to add more quizzes, but I will keep revising quiz questions through the semester based on how earlier quizzes go. Yeganeh and I also each control our own roster, so importing a roster needs to specify which section it's for — and it's not a one-time import; we need to be able to re-run it later as students are added or dropped.
+
+The most common admin task is opening an in-class question and deploying it live — make that the default/opening tab in the admin console, not Overview.
+
+For practice-quiz effort per section, let us filter or sort by lowest effort so we can follow up with those students in class. Same for in-class participation — let us easily flag students who aren't participating.
+
+Because of the homework page, the instructor should also be able to specify a new template repo per prefix — e.g. template "02" for Yeganeh's three sections, template "03" for my two sections — and provision student repos from it through the app. More complex provisioning (e.g. randomized per-student datasets) stays a manual CLI job outside the app; the app doesn't need to support that.
+
+Even repos we provision ourselves via CLI still need their prefix (e.g. "01-onboarding") specified in advance in the admin/database, so the homework page can show students the right repo name. The homework page's active prefix/week advances together with the quiz — whenever a section's quiz advances, its homework prefix advances with it, since both happen on the same weekly cadence.
+
+We should also store what's due for homework ahead of time based on the syllabus, updatable as the semester progresses — potentially a new table listing everything due. The homework page should show: what to clone/download for that week's private repo, how to push it, and anything else due before the next quiz — the practice quiz itself (always due), the repo push, and other reminders (e.g. project deliverables) sourced from the syllabus.
+
+Add a link at the top of the homework page to the student's own section's course calendar — the schedule table already in this plan, not the full syllabus (they don't need that here; they get it via Brightspace). This should probably be its own `/calendar` route, showing each student their own section's schedule.
+
+The calendar should match the per-section calendar tables (Unit / Session / Date / Quiz & What's Due) that `course_contents/syllabus/tools/build_syllabi.py` already generates for my two sections (16314 Mon/Wed, 16313 Tue/Thu) — Yeganeh's section(s) follow the same schedule as my Mon/Wed section. That script's `SECTIONS` data is just the initial seed, though — the calendar can change later in-app, so it should live in the database (seeded from that data) rather than be hardcoded, the same way quizzes/sections/schedule are seeded from `data/` files today.
+
+None of this — quiz, calendar, homework — is visible without logging in, and logging in already implies a section, since the access code is tied to a student's section. And the section is provided when student completes setup and get a code, and updated when we finalize rosters and close the signup part in the setup app, although students can still see the other installation instructions from before, but now using their access code. When we close, we will email access code to all students so they can for sure use that to log in going forward. The login via setup is only for week 1 to avoid roster lag chaos.
+
+
+

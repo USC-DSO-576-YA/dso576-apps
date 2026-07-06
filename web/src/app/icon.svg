@@ -1,0 +1,8 @@
+<!-- Placeholder brand mark: no favicon asset existed in the legacy apps to
+     port (course_website ships none), so this minimal cardinal/gold dot echoes
+     the "● USC DSO 576" brand until a real asset lands. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#990000"/>
+  <circle cx="32" cy="27" r="13" fill="#ffcc00"/>
+  <rect x="12" y="48" width="40" height="6" rx="3" fill="#ffcc00"/>
+</svg>

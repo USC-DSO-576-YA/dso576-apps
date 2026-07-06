@@ -121,7 +121,7 @@ describe("advance_at composition (per-section time; DST fall-back)", () => {
 // self-contained.
 describe("data/quiz_schedule.csv is the well-formed sync source", () => {
   const csv = readFileSync(
-    path.join(here, "../../../data/quiz_schedule.csv"),
+    path.join(here, "../../../../data/quiz_schedule.csv"),
     "utf8"
   );
   const lines = csv.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);

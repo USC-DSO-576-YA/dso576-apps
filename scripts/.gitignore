@@ -1,0 +1,11 @@
+.env
+.venv/
+out/
+# Access-code + student exports — NEVER commit (contain student login codes).
+# export_students.py writes students.csv; legacy codes*.csv exports stay ignored.
+codes*.csv
+students*.csv
+__pycache__/
+*.pyc
+.pytest_cache/
+uv.lock

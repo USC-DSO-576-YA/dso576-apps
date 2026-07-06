@@ -8,7 +8,7 @@ import type { BlueprintSlot, QuestionMeta } from "./types";
 // Load the REAL demo blueprint so the test tracks the shipped config (PRD §7).
 const here = path.dirname(fileURLToPath(import.meta.url));
 const quiz01 = JSON.parse(
-  readFileSync(path.join(here, "../../../data/quiz-01.json"), "utf8")
+  readFileSync(path.join(here, "../../../../data/quiz-01.json"), "utf8")
 );
 const blueprint: BlueprintSlot[] = quiz01.blueprint;
 

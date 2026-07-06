@@ -1,0 +1,221 @@
+/* chrome.css — the app shell: top bar (brand · tabs · session cluster).
+   Visual language carried from the legacy .course-nav (cardinal bar, gold
+   underline). Mobile: two rows, 44px targets. After base.css. */
+
+.topbar {
+  background: var(--cardinal);
+  color: #fff;
+  border-bottom: 4px solid var(--gold);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 18px;
+  flex-wrap: wrap;
+}
+
+.topbar .brand {
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  font-size: 1.02rem;
+  white-space: nowrap;
+  color: #fff;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--tap-target);
+}
+.topbar .brand .dot {
+  color: var(--gold);
+  font-size: 0.9em;
+}
+
+.topbar .tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.topbar .tabs a {
+  color: #fff;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 0.92rem;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-target);
+  border-bottom: 2px solid transparent;
+}
+.topbar .tabs a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.topbar .tabs a[aria-current="page"] {
+  color: var(--gold);
+  border-bottom-color: var(--gold);
+}
+
+/* Right side: "Logged in as <email>" menu or a Sign in button. */
+.topbar .session {
+  margin-left: auto;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.topbar .whoami {
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 999px;
+  color: #fff;
+  padding: 0 14px;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 320px;
+}
+.topbar .whoami .caret {
+  font-size: 0.7em;
+}
+.topbar .whoami .who-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.topbar .whoami:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.topbar .signin-btn {
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  text-decoration: none;
+  background: var(--gold);
+  color: #4a3b00;
+  border: none;
+  border-radius: 999px;
+  padding: 0 18px;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+.topbar .signin-btn:hover {
+  background: #ffd633;
+}
+
+/* Dropdown menu. */
+.topbar .menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow);
+  min-width: 280px;
+  padding: 10px 0;
+  z-index: 50;
+}
+.topbar .menu .menu-head {
+  padding: 6px 16px 10px;
+  border-bottom: 1px solid var(--border);
+}
+.topbar .menu .menu-name {
+  font-weight: 700;
+  font-size: var(--fs-3);
+}
+.topbar .menu .menu-section {
+  font-size: var(--fs-2);
+  color: var(--muted);
+}
+.topbar .menu a.menu-item,
+.topbar .menu button.menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 8px;
+  padding: 0 16px;
+  min-height: var(--tap-target);
+  font: inherit;
+  font-size: var(--fs-3);
+  color: var(--text);
+  text-decoration: none;
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+}
+.topbar .menu a.menu-item:hover,
+.topbar .menu button.menu-item:hover {
+  background: var(--panel);
+}
+
+/* Access-code row inside the menu. */
+.topbar .menu .menu-code {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.topbar .menu .menu-code .code-label {
+  font-size: var(--fs-1);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.topbar .menu .menu-code code {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: var(--fs-3);
+  letter-spacing: 0.12em;
+}
+.topbar .menu .menu-code .code-btn {
+  font: inherit;
+  font-size: var(--fs-1);
+  font-weight: 700;
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 6px 10px;
+  min-height: 32px;
+  border: 1px solid var(--border-strong);
+  background: var(--panel);
+  color: var(--text);
+}
+.topbar .menu .menu-code .code-btn:hover {
+  background: var(--gold-soft);
+}
+
+/* Mobile: two rows (brand+session / tabs), 44px targets throughout. */
+@media (max-width: 640px) {
+  .topbar {
+    padding: 6px 12px;
+  }
+  .topbar .tabs {
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+    gap: 0;
+  }
+  .topbar .session {
+    margin-left: auto;
+  }
+  .topbar .whoami {
+    max-width: 55vw;
+  }
+}
