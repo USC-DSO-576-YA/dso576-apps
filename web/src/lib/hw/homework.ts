@@ -395,11 +395,15 @@ export async function provisionSectionWeek(
 
   const { data: studentData, error: stErr } = await db
     .from("students")
-    .select("id, name, email, section_id, github_username")
+    .select("id, name, email, section_id, github_username, preview_owner")
     .eq("section_id", sectionId)
     .order("name", { ascending: true });
   if (stErr) throw new Error(stErr.message);
-  const students = (studentData ?? []) as ProvisionableStudent[];
+  // PREVIEW students are excluded from the batch entirely — they don't even
+  // appear in the report (and provisionRepo would refuse them anyway).
+  const students = ((studentData ?? []) as (ProvisionableStudent & {
+    preview_owner?: string | null;
+  })[]).filter((s) => (s.preview_owner ?? null) === null);
 
   const base: Omit<BatchResult, "results" | "total" | "invited" | "skipped" | "errors" | "note"> =
     {

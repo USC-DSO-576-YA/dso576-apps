@@ -3,6 +3,23 @@
 -- Apply pieces in reverse order of the up-migration.
 
 -- ----------------------------------------------------------------------------
+-- PREVIEW MODE PIECE (down) — the LAST up piece, so revert it FIRST.
+-- Deletes the two preview students (cascades clean their access_codes /
+-- attempts / attempt_items / icw_submissions / profiles / check-ins) and drops
+-- the column (its unique constraint + FK go with it). The 'debug' section and
+-- its 13 DEBUG-01..13 students are NOT restored — test data, accepted loss
+-- (recreate, if ever needed, from git history: data/sections.json's debug
+-- entry + scripts/seed_debug_codes.py, both removed with the up piece).
+-- ----------------------------------------------------------------------------
+begin;
+
+delete from students where preview_owner is not null;
+
+alter table students drop column if exists preview_owner;
+
+commit;
+
+-- ----------------------------------------------------------------------------
 -- PHASE 3 PIECE (down)
 -- ----------------------------------------------------------------------------
 begin;

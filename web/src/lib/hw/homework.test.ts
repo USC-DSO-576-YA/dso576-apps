@@ -184,6 +184,7 @@ function identity(over: Partial<StudentIdentity> = {}): StudentIdentity {
     email: "jtrojan@usc.edu",
     section_id: "mon_wed",
     active_module_id: "mod-3",
+    is_preview: false,
     ...over,
   };
 }
@@ -543,6 +544,26 @@ describe("provisionSectionWeek (§6a button — per-student report)", () => {
       String(u).includes("/generate")
     );
     expect(String(generateCall![0])).toContain("/repos/USC-DSO-576-PS/02-template/generate");
+  });
+
+  it("PREVIEW students are excluded from the batch entirely (2026-07-07 preview mode)", async () => {
+    scriptHappyGithub();
+    tables.students.push({
+      id: "stu-prev",
+      name: "Peng (preview)",
+      email: null,
+      section_id: "mon_wed", // parked in the section being provisioned
+      github_username: null,
+      preview_owner: "ps",
+    });
+    await setTemplate("mon_wed", 2);
+    const result = await provisionSectionWeek("ps", "mon_wed", 2);
+
+    // Same 3 real students as the statuses test — the preview row doesn't
+    // even appear in the report, let alone reach GitHub or cw_repos.
+    expect(result.total).toBe(3);
+    expect(result.results.map((r) => r.name)).not.toContain("Peng (preview)");
+    expect(tables.cw_repos.find((r) => r.student_id === "stu-prev")).toBeUndefined();
   });
 
   it("debug section: skipped CLEANLY — no instructor → no org, GitHub untouched (§5d)", async () => {

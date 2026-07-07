@@ -92,16 +92,23 @@ export async function listRosterStudents(scope: AdminScope): Promise<RosterStude
   const { data, error } = await db
     .from("students")
     .select(
-      "id, name, email, section_id, github_username, on_roster, created_at, access_codes(id)"
+      "id, name, email, section_id, github_username, on_roster, created_at, preview_owner, access_codes(id)"
     )
     .order("name", { ascending: true });
   if (error) throw new Error(error.message);
 
-  const inScope = (data ?? []).filter((s) => {
-    const sec = (s as { section_id: string | null }).section_id;
-    if (sectionIds === null) return true;
-    return sec === null || sectionIds.includes(sec);
-  });
+  // PREVIEW students (preview_owner != null) are counted NOWHERE: they never
+  // appear on the roster, in the CSV export, in overview counts, or in the
+  // participation columns (which key off this list's ids).
+  const inScope = (data ?? [])
+    .filter(
+      (s) => ((s as { preview_owner?: string | null }).preview_owner ?? null) === null
+    )
+    .filter((s) => {
+      const sec = (s as { section_id: string | null }).section_id;
+      if (sectionIds === null) return true;
+      return sec === null || sectionIds.includes(sec);
+    });
 
   const ids = inScope.map((s) => String((s as { id: unknown }).id));
   const repoByStudent = new Map<string, { status: string | null; repo_url: string | null }>();

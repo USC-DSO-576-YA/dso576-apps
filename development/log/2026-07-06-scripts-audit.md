@@ -20,7 +20,7 @@ No behavior changes beyond the two move-fixes noted below. Not committed.
 | `export_grades.py` | KEEP | Per-quiz responses.csv + summary.csv from the `export_responses` view; v2 records-only export. |
 | `pull_responses.py` | KEEP | Per-student Markdown grading copies; shares `iter_student_grading` with export_grades. |
 | `check_rls.py` | KEEP | RLS guardrail (read-only); ran live — **passed** (every public base table has RLS enabled). |
-| `seed_debug_codes.py` | KEEP | DEBUG-01..13 pinned-quiz codes; idempotent. Was the only CLI with no argparse — added (no options, `--help` now works). |
+| `seed_debug_codes.py` | ~~KEEP~~ **SUPERSEDED → DELETED 2026-07-07** | Original verdict: DEBUG-01..13 pinned-quiz codes; idempotent; argparse added. Superseded by the preview-mode piece (`development/shared/PREVIEW_MODE_PLAN.md`, `development/log/2026-07-07-preview-mode.md`): the debug section + its 13 students are deleted by the migration and replaced by two per-instructor preview students (`students.preview_owner`). Script `git rm`'d; recover from git history if ever needed. |
 | `enrich_mcq_explanations.py` | KEEP | Fills `questions.choice_explanations` (seed_questions doesn't write it); resumable. **Found:** it imports `requests`, which was not declared in pyproject — added `requests>=2.31` to dependencies. |
 | `answered.py` | KEEP (lib) | Single "answered" definition; must mirror the quiz app's `answered.ts` (still at `practice_quiz_demo/web/src/lib/answered.ts` until the consolidated `web/` lands — docstring updated to say so). |
 | `parsers.py` | KEEP (lib) | R1/R2 bank parsers + coding-input→Python conversion for seed_questions. Self-test run against the real banks: R1 56 + R2 58 questions, OK. |

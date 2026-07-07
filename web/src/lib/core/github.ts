@@ -226,9 +226,11 @@ export async function resolveOrgForSection(sectionId: string | null): Promise<st
 export interface ProvisionableStudent {
   id: string;
   name: string;
-  email: string | null; // NULL = debug student = non-provisionable
+  email: string | null; // NULL = preview student = non-provisionable
   section_id: string | null;
   github_username: string | null;
+  /** Instructor preview student — never provisioned (belt: email is NULL anyway). */
+  is_preview?: boolean;
 }
 
 export interface ProvisionResult {
@@ -249,11 +251,20 @@ export async function getProvisionableStudent(
   const db = getServiceClient();
   const { data, error } = await db
     .from("students")
-    .select("id, name, email, section_id, github_username")
+    .select("id, name, email, section_id, github_username, preview_owner")
     .eq("id", studentId)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  return (data as ProvisionableStudent) ?? null;
+  if (!data) return null;
+  const rec = data as Record<string, unknown>;
+  return {
+    id: String(rec.id),
+    name: String(rec.name),
+    email: (rec.email as string | null) ?? null,
+    section_id: (rec.section_id as string | null) ?? null,
+    github_username: (rec.github_username as string | null) ?? null,
+    is_preview: (rec.preview_owner ?? null) !== null,
+  };
 }
 
 /**
@@ -273,7 +284,12 @@ export async function provisionRepo(
   if (!githubConfigured()) {
     return { status: "error", repo_url: null, repo_full_name: null, error: "not_configured" };
   }
-  // Debug students (NULL email) have no USC id → no repo name. Clean error.
+  // PREVIEW students are never provisioned (their NULL email would refuse
+  // below anyway — this guard makes the rule explicit and future-proof).
+  if (student.is_preview) {
+    return { status: "error", repo_url: null, repo_full_name: null, error: "not_provisionable" };
+  }
+  // Emailless students have no USC id → no repo name. Clean error.
   if (!student.email) {
     return { status: "error", repo_url: null, repo_full_name: null, error: "not_provisionable" };
   }

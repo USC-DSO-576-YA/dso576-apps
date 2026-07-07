@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { maskCode } from "@/lib/core/maskCode";
+import PreviewBanner from "./PreviewBanner";
 
 // The ONE top bar (plan §3 + Peng's 2026-07-06 /me split): brand · Quiz /
 // Class / HW / Setup / Me tabs · a "Logged in as <email>" menu (name +
@@ -19,8 +20,10 @@ interface MeResponse {
     name: string;
     email: string | null;
     section_id: string | null;
+    is_preview?: boolean;
   };
   section_label?: string | null;
+  active_quiz?: { quiz_number: number; heading: string } | null;
 }
 
 const TABS: { label: string; href: string }[] = [
@@ -133,9 +136,20 @@ export default function TopBar() {
 
   const identity = me?.identity ?? null;
   const whoLabel = identity ? identity.email ?? identity.name : null;
+  // The PREVIEW banner shows on every student page while the session cookie
+  // belongs to a preview student — but never over the admin console itself.
+  const showPreviewBanner =
+    identity?.is_preview === true && !pathname?.startsWith("/admin");
 
   return (
-    <nav className="topbar" aria-label="Course">
+    <>
+      {showPreviewBanner && (
+        <PreviewBanner
+          sectionLabel={me?.section_label ?? null}
+          quizNumber={me?.active_quiz?.quiz_number ?? null}
+        />
+      )}
+      <nav className="topbar" aria-label="Course">
       <a className="brand" href="/">
         <span className="dot" aria-hidden="true">
           ●
@@ -220,6 +234,7 @@ export default function TopBar() {
           </a>
         )}
       </div>
-    </nav>
+      </nav>
+    </>
   );
 }

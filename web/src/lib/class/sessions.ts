@@ -251,28 +251,35 @@ export async function listSubmissions(sessionId: string): Promise<SubmissionRow[
 export interface SubmissionWithStudent extends SubmissionRow {
   student_name: string;
   email: string | null;
+  /** Preview students' submissions are SHOWN in the live monitor (marked with
+   *  a "(preview)" pill) but excluded from the tally, counts, and the CSV. */
+  is_preview: boolean;
 }
 
 /**
- * Submissions for a session joined to `students` (name + email). Submissions
- * carry only student_id now; grading views and the CSV export join here. A
- * dangling student (shouldn't happen — FK cascade) falls back to the id.
+ * Submissions for a session joined to `students` (name + email + the preview
+ * flag). Submissions carry only student_id now; grading views and the CSV
+ * export join here. A dangling student (shouldn't happen — FK cascade) falls
+ * back to the id.
  */
 export async function listSubmissionsWithStudents(sessionId: string): Promise<SubmissionWithStudent[]> {
   const db = getServiceClient();
   const { data, error } = await db
     .from("icw_submissions")
-    .select("*, students(name, email)")
+    .select("*, students(name, email, preview_owner)")
     .eq("session_id", sessionId)
     .order("updated_at", { ascending: true });
   if (error) throw new Error(error.message);
   return (data ?? []).map((r) => {
     const rec = r as Record<string, unknown>;
-    const student = rec.students as { name?: unknown; email?: unknown } | null;
+    const student = rec.students as
+      | { name?: unknown; email?: unknown; preview_owner?: unknown }
+      | null;
     return {
       ...rowToSubmission(rec),
       student_name: typeof student?.name === "string" ? student.name : String(rec.student_id),
       email: typeof student?.email === "string" ? student.email : null,
+      is_preview: (student?.preview_owner ?? null) !== null,
     };
   });
 }
@@ -287,21 +294,25 @@ export interface RosterStudent {
 /**
  * The section's roster (students.section_id = sectionId), name-ordered. The
  * live monitor subtracts submitters from this to list who hasn't submitted.
- * (Full roster management is the admin Roster tab — phase 7b; this is a read.)
+ * PREVIEW students are excluded — they never count in "N of M responded" and
+ * never appear as non-submitters. (Full roster management is the admin Roster
+ * tab — phase 7b; this is a read.)
  */
 export async function listSectionStudents(sectionId: string): Promise<RosterStudent[]> {
   const db = getServiceClient();
   const { data, error } = await db
     .from("students")
-    .select("id, name, email")
+    .select("id, name, email, preview_owner")
     .eq("section_id", sectionId)
     .order("name", { ascending: true });
   if (error) throw new Error(error.message);
-  return (data ?? []).map((r) => ({
-    id: String((r as { id: unknown }).id),
-    name: String((r as { name: unknown }).name),
-    email: typeof (r as { email?: unknown }).email === "string" ? String((r as { email: unknown }).email) : null,
-  }));
+  return (data ?? [])
+    .filter((r) => ((r as { preview_owner?: unknown }).preview_owner ?? null) === null)
+    .map((r) => ({
+      id: String((r as { id: unknown }).id),
+      name: String((r as { name: unknown }).name),
+      email: typeof (r as { email?: unknown }).email === "string" ? String((r as { email: unknown }).email) : null,
+    }));
 }
 
 /** The authenticated student's own submission for a session, if any. */
@@ -354,8 +365,10 @@ export async function upsertSubmission(input: UpsertSubmissionInput): Promise<Su
 /**
  * Full CSV export for a session (phase-7 admin export calls this): submissions
  * joined to students, section + instructor resolved via core/sections
- * (submission → session → section_id → sections.instructor_id). The route is
- * still responsible for the scope check (canActOnSection) before calling.
+ * (submission → session → section_id → sections.instructor_id). PREVIEW rows
+ * are dropped — the export is a grading artifact and preview work counts
+ * nowhere. The route is still responsible for the scope check
+ * (canActOnSection) before calling.
  */
 export async function exportSessionCsv(session: SessionRow, now: number): Promise<string> {
   const sections = await loadSectionsForApi();
@@ -364,7 +377,9 @@ export async function exportSessionCsv(session: SessionRow, now: number): Promis
     section_label: section?.label ?? session.section_id,
     instructor_name: section?.instructor_name ?? null,
   };
-  const subs = await listSubmissionsWithStudents(session.id);
+  const subs = (await listSubmissionsWithStudents(session.id)).filter(
+    (s) => !s.is_preview
+  );
   return buildSessionCsv(session, info, subs, now);
 }
 

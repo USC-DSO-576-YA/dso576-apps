@@ -63,13 +63,14 @@ interface Monitor {
     student_id: string;
     student_name: string;
     email: string | null;
+    is_preview: boolean; // shown with a "(preview)" pill; excluded from counts/tally
     responses: Record<string, string>;
     submitted: boolean;
     updated_at: string;
   }[];
-  submitted_count: number;
+  submitted_count: number; // server-side: excludes preview submissions
   non_submitters: { student_id: string; name: string; email: string | null }[];
-  roster_count: number;
+  roster_count: number; // server-side: excludes preview students
 }
 
 const PRESETS = [5, 10, 15, 30];
@@ -417,7 +418,13 @@ export default function LiveClassTab({ scope }: { scope: string }) {
                   {monitor.fields
                     .filter((f) => f.type === "mcq")
                     .map((f) => (
-                      <McqTally key={f.id} field={f} submissions={monitor.submissions} />
+                      /* The tally EXCLUDES preview submissions — an instructor
+                         testing the question must not skew the class read. */
+                      <McqTally
+                        key={f.id}
+                        field={f}
+                        submissions={monitor.submissions.filter((s) => !s.is_preview)}
+                      />
                     ))}
                 </div>
               )}
@@ -429,7 +436,10 @@ export default function LiveClassTab({ scope }: { scope: string }) {
                 {monitor.submissions.map((s) => (
                   <div className="admin-sub" key={s.student_id}>
                     <div className="admin-spread">
-                      <span className="admin-sub-name">{s.student_name}</span>
+                      <span className="admin-sub-name">
+                        {s.student_name}
+                        {s.is_preview && <span className="admin-pill preview">preview</span>}
+                      </span>
                       <span className="small muted">{s.submitted ? "submitted" : "draft"}</span>
                     </div>
                     {monitor.fields.map((f) => (

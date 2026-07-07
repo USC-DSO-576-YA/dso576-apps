@@ -107,3 +107,37 @@ create index student_checkins_recent_idx  on student_checkins (created_at desc);
 alter table student_checkins enable row level security;
 
 commit;
+
+-- -----------------------------------------------------------------------------
+-- PREVIEW MODE PIECE (written 2026-07-07; development/shared/PREVIEW_MODE_PLAN.md):
+-- per-instructor preview students replace the debug section + its 13 students.
+--
+-- DEVIATION from the plan doc (deliberate, approved): instead of a bare
+-- `is_preview boolean`, ONE column `preview_owner text unique references
+-- instructors(id)` — NULL for everyone, 'ps'/'ya' on the two preview rows.
+-- Rationale: an unambiguous scope→row lookup (the owner IS the key; no
+-- name-convention fragility, no "which preview row is mine" scan), and the
+-- unique constraint makes "one preview student per instructor" a DB invariant.
+-- Code derives is_preview = (preview_owner IS NOT NULL).
+-- -----------------------------------------------------------------------------
+begin;
+
+alter table students
+  add column preview_owner text unique references instructors(id);
+
+-- The two persistent preview students. NULL email → non-provisionable by
+-- construction (core/github refuses); NULL section until the instructor picks
+-- one in the admin Preview control. Access codes are minted lazily by
+-- ensurePersonalCode on first "Start preview".
+insert into students (name, email, section_id, preview_owner)
+values ('Peng (preview)',    null, null, 'ps'),
+       ('Yeganeh (preview)', null, null, 'ya');
+
+-- Retire the debug world (plan: the 13 DEBUG-01..13 students + the 'debug'
+-- section; the §5c KEEP verdict on seed_debug_codes.py is superseded).
+-- Students first (cascades clean access_codes / attempts / attempt_items /
+-- icw_submissions / student_profiles / student_checkins), then the section row.
+delete from students where section_id = 'debug';
+delete from sections where id = 'debug';
+
+commit;

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import type { QuestionRow } from "./types";
+import type { QuestionRow, SessionRow } from "./types";
 
 // A minimal in-memory fake of the Supabase query builder — just enough of the
 // chain that openSession() / getOpenSessionRow() / upsertSubmission() use, over
@@ -53,6 +53,8 @@ class FakeBuilder {
     inCalls.push([col, vals]);
     return this;
   }
+  /** Just enough of PostgREST or-syntax for loadSectionsForApi (exportSessionCsv). */
+  or() { return this; }
   order() { return this; }
   limit() { return this; }
   range(from: number, to: number) { this.window = [from, to]; return this; }
@@ -115,7 +117,15 @@ vi.mock("../db", () => ({
 }));
 
 // Import AFTER the mock is registered.
-import { openSession, getOpenSessionRow, upsertSubmission, listSessions } from "./sessions";
+import {
+  openSession,
+  getOpenSessionRow,
+  upsertSubmission,
+  listSessions,
+  listSectionStudents,
+  listSubmissionsWithStudents,
+  exportSessionCsv,
+} from "./sessions";
 
 const question: QuestionRow = {
   id: "q1",
@@ -245,5 +255,110 @@ describe("listSessions — counts scoped to the returned sessions", () => {
   it("scoped admin with NO sections → [] without querying submissions", async () => {
     expect(await listSessions([])).toEqual([]);
     expect(inCalls).toHaveLength(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// PREVIEW-student rules (2026-07-07 preview mode): the live monitor SHOWS
+// preview submissions (marked is_preview), but the roster/non-submitter math
+// and the CSV export exclude them entirely.
+// ---------------------------------------------------------------------------
+
+describe("preview students in the class area", () => {
+  const SESSION: SessionRow = {
+    id: "A1",
+    question_id: "q1",
+    question_slug: "reflect",
+    question_title: "Reflection",
+    question_prompt: "Why?",
+    inputs: null,
+    fields: [{ id: "response", type: "text", label: "Your response", required: true }],
+    section_id: "mon_wed",
+    label: "run-A",
+    opened_at: "2026-09-01T10:00:00.000Z",
+    closes_at: "2026-09-01T10:10:00.000Z",
+    closed_at: "2026-09-01T10:10:00.000Z",
+  };
+
+  beforeEach(() => {
+    tables.students = [
+      {
+        id: "stu-real",
+        name: "Ada Lovelace",
+        email: "ada@usc.edu",
+        section_id: "mon_wed",
+        preview_owner: null,
+      },
+      {
+        id: "stu-prev",
+        name: "Peng (preview)",
+        email: null,
+        section_id: "mon_wed",
+        preview_owner: "ps",
+      },
+      {
+        id: "stu-other",
+        name: "Bea Other",
+        email: "bea@usc.edu",
+        section_id: "ya_a",
+        preview_owner: null,
+      },
+    ];
+    tables.sections = [
+      {
+        id: "mon_wed",
+        label: "Peng — Mon/Wed 12:30pm",
+        instructor_id: "ps",
+        meeting_days: "mon_wed",
+        meeting_time: "12:30",
+        enrollment_open: true,
+        instructors: { name: "Peng Shi", github_org: null },
+      },
+    ];
+    tables.icw_submissions = [
+      {
+        id: "sub-real",
+        session_id: "A1",
+        student_id: "stu-real",
+        responses: { response: "real answer" },
+        submitted_at: "2026-09-01T10:05:00.000Z",
+        updated_at: "2026-09-01T10:05:00.000Z",
+        students: { name: "Ada Lovelace", email: "ada@usc.edu", preview_owner: null },
+      },
+      {
+        id: "sub-prev",
+        session_id: "A1",
+        student_id: "stu-prev",
+        responses: { response: "preview answer" },
+        submitted_at: "2026-09-01T10:06:00.000Z",
+        updated_at: "2026-09-01T10:06:00.000Z",
+        students: { name: "Peng (preview)", email: null, preview_owner: "ps" },
+      },
+    ];
+  });
+
+  it("listSectionStudents EXCLUDES preview students (non-submitters + roster_count)", async () => {
+    const roster = await listSectionStudents("mon_wed");
+    expect(roster.map((r) => r.id)).toEqual(["stu-real"]);
+  });
+
+  it("listSubmissionsWithStudents carries is_preview from the students join", async () => {
+    const subs = await listSubmissionsWithStudents("A1");
+    const real = subs.find((s) => s.student_id === "stu-real")!;
+    const prev = subs.find((s) => s.student_id === "stu-prev")!;
+    expect(real.is_preview).toBe(false);
+    expect(real.student_name).toBe("Ada Lovelace");
+    expect(prev.is_preview).toBe(true); // shown in the monitor, marked
+    expect(prev.student_name).toBe("Peng (preview)");
+  });
+
+  it("exportSessionCsv EXCLUDES preview rows (grading artifact — counted nowhere)", async () => {
+    const csv = await exportSessionCsv(SESSION, Date.parse("2026-09-01T11:00:00.000Z"));
+    expect(csv).toContain("Ada Lovelace");
+    expect(csv).toContain("real answer");
+    expect(csv).not.toContain("Peng (preview)");
+    expect(csv).not.toContain("preview answer");
+    // Section + instructor columns still resolve for the kept rows.
+    expect(csv).toContain("Peng — Mon/Wed 12:30pm");
   });
 });

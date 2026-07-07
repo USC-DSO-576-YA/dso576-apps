@@ -1,5 +1,12 @@
 # Instructor preview mode — APPROVED design (2026-07-06), implement AFTER cutover
 
+> **IMPLEMENTED 2026-07-07** — see `development/log/2026-07-07-preview-mode.md`.
+> One deliberate deviation: the flag is `students.preview_owner text unique
+> references instructors(id)` (NULL for everyone; 'ps'/'ya' on the two preview
+> rows) instead of the bare `is_preview boolean` below; code derives
+> `is_preview = preview_owner IS NOT NULL`. Rationale in the log (unambiguous
+> scope→row lookup; one-per-instructor becomes a DB invariant).
+
 Replaces the 13 hard-coded debug students + `debug` section with per-instructor
 preview identities. Decisions locked with Peng 2026-07-06 (voice + follow-up):
 

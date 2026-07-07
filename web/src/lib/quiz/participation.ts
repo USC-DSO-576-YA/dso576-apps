@@ -85,13 +85,18 @@ export async function committedByStudentModule(
     const rows = await fetchAllRows((from, to) =>
       db
         .from("attempts")
-        .select("id, student_id, module_id")
+        .select("id, student_id, module_id, students(preview_owner)")
         .in("student_id", ids)
         .order("id", { ascending: true })
         .range(from, to)
     );
     for (const a of rows) {
       const rec = a as Record<string, unknown>;
+      // PREVIEW-student attempts count nowhere. The roster already excludes
+      // preview ids from `studentIds`; this join-side guard keeps the column
+      // honest even if a caller passes a preview id directly.
+      const student = rec.students as { preview_owner?: unknown } | null;
+      if ((student?.preview_owner ?? null) !== null) continue;
       attempts.push({
         id: String(rec.id),
         student_id: String(rec.student_id),

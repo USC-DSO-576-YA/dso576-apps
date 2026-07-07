@@ -55,6 +55,7 @@ const sub = (over: Partial<SubmissionWithStudent>): SubmissionWithStudent => ({
   student_id: "123",
   student_name: "Ava Martinez",
   email: "ava@usc.edu",
+  is_preview: false,
   responses: { interesting: "loops", q: "b" },
   submitted_at: null,
   updated_at: "2026-09-01T18:04:30Z",

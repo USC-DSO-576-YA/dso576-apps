@@ -170,4 +170,34 @@ vercel --prod                 # ship
    reflection question if you use it.
 3. After the quiz advances: set the new week's template + **Provision week
    NN** (§3).
-4. As needed: roster upkeep (§4), calendar tweaks (§8).
+4. As needed: roster upkeep (§4), calendar tweaks (§8), preview a revised
+   quiz before it goes live (§11).
+
+## 11. Preview mode — see the app as a student
+
+You have a persistent **preview student** ("Peng (preview)" / "Yeganeh
+(preview)" — one per instructor; the super-admin login can drive either).
+It's a real student row, so quizzes, homework, live questions, `/me`,
+check-ins, and real AI feedback all work — but **nothing it does counts
+anywhere** (no roster/participation/tally/export appearance; the live monitor
+shows its submissions marked "(preview)").
+
+**Start a preview**: `/admin` → the **Preview as student** bar (above the
+tabs, on every tab):
+
+1. Pick a **section** — any section, including your co-instructor's, to see
+   exactly what those students see. "No section" is allowed.
+2. Pick a **quiz override** — a specific quiz, or "Follow section" to see the
+   section's current quiz (the override sets `pinned_module_id`, which wins).
+3. Click **Start preview** — a new tab opens signed in as the preview student
+   (your admin session in this tab is untouched). Every student page shows a
+   loud **PREVIEW** banner naming the section + quiz.
+
+**Reset a quiz attempt**: quiz attempts persist (same rule as real students),
+so after revising a quiz click **Reset quiz N attempt** to delete the preview
+student's attempt for that quiz and see it fresh on the next preview.
+
+**Exit**: the banner's **Exit preview** signs the preview student out and
+returns to `/admin` (Back to admin keeps the preview session alive). Starting
+a preview replaces any student session cookie in your browser — sign back in
+with your own code if you were signed in as a real student for some reason.

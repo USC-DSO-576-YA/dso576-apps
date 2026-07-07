@@ -51,7 +51,17 @@ Code: `web/src/lib/quiz/participation.ts` (`currentModuleBySection`,
   `scripts/out/participation.csv` — per student: section, instructor,
   `inclass_submitted`, `inclass_sessions_held`, `inclass_rate` (blank when
   zero sessions), committed counts per module (`quiz-01`…`quiz-13`), and
-  `quiz_committed_total`. Debug students excluded.
+  `quiz_committed_total`. Preview students excluded.
+
+### Preview students are excluded everywhere
+
+The two instructor **preview students** (`students.preview_owner IS NOT
+NULL` — see OPERATIONS.md §11) count in NONE of these numbers: not in either
+participation column, not in the live-class tally / non-submitter list /
+session CSV, not in the check-ins feed or overview counts, and not in any
+offline export below. The one place they appear is the live monitor's
+submissions list, explicitly marked "(preview)". So an instructor can rehearse
+a quiz or live question end-to-end without polluting the class's data.
 
 The Roster tab covers the **current** quiz only; the class-wide view of a
 **past** quiz is `pull_responses.py --participation` (per-module committed
@@ -59,8 +69,8 @@ columns).
 
 ## 2. Offline-analysis exports
 
-All read-only, all excluding debug students, all writing to the gitignored
-`scripts/out/`:
+All read-only, all excluding preview students (and non-real sections), all
+writing to the gitignored `scripts/out/`:
 
 | Command | Output | What it's for |
 |---|---|---|

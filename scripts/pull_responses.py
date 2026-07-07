@@ -15,7 +15,8 @@ division by zero), plus committed quiz items per module and in total. Counts and
 timestamps only; response content never appears. Read-only. The formulas match
 the admin Roster tab's two participation columns (no composite score).
 
-Debug students (section 'debug', is_real=false) are excluded.
+Non-real sections (is_real=false) and the instructor PREVIEW students
+(students.preview_owner is not null) are excluded from every output.
 
 Usage:
   uv run pull_responses.py --module quiz-01
@@ -82,6 +83,7 @@ def iter_student_grading(conn, slug: str):
             join sections sec on sec.id = st.section_id
             left join access_codes ac on ac.student_id = er.student_id
             where er.module_slug = :s and er.is_committed and sec.is_real
+              and st.preview_owner is null
             order by er.student_name, er.order_index
             """
         ),
@@ -209,6 +211,7 @@ def pull_participation(conn, out_path: Path | None = None) -> int:
             from students st
             join sections sec on sec.id = st.section_id
             where sec.is_real
+              and st.preview_owner is null
             order by st.section_id, st.name
             """
         )

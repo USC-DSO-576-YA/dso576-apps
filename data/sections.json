@@ -43,14 +43,5 @@
     "section_number": "16317",
     "label": "Yeganeh — Mon/Wed 2:00pm",
     "is_real": true
-  },
-  {
-    "id": "debug",
-    "instructor_id": null,
-    "meeting_days": null,
-    "meeting_time": null,
-    "section_number": null,
-    "label": "Debug / preview (not real students)",
-    "is_real": false
   }
 ]

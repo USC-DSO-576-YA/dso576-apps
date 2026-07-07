@@ -11,7 +11,9 @@ verdicts/feedback. Writes two CSVs from the `export_responses` view:
   out/<slug>/summary.csv    — ONE ROW PER student: committed_homework/required,
       total committed, auto MCQ score, and short-answer verdict tallies.
 
-Debug students (is_real=false) are excluded.
+Non-real sections (is_real=false) and the instructor PREVIEW students
+(students.preview_owner is not null) are excluded (via pull_responses.
+iter_student_grading — the shared reader).
 
 Usage:
   uv run export_grades.py --module quiz-01

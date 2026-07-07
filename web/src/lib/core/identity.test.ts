@@ -161,18 +161,19 @@ describe("resolveStudentByCode", () => {
       email: "jo@usc.edu",
       section_id: "mon_wed",
       active_module_id: "m3",
+      is_preview: false,
     });
   });
 
-  it("debug pin wins over the section's current module", async () => {
+  it("the quiz pin wins over the section's current module", async () => {
     resolver = () => ({
       data: {
         id: "ac1",
         students: {
           id: "st1",
-          name: "Debug",
+          name: "Pinned",
           email: null,
-          section_id: "debug",
+          section_id: "mon_wed",
           pinned_module_id: "m-pin",
           sections: { current_module_id: "m3" },
         },
@@ -181,6 +182,26 @@ describe("resolveStudentByCode", () => {
     const identity = await resolveStudentByCode("AAAA2222");
     expect(identity?.active_module_id).toBe("m-pin");
     expect(identity?.email).toBeNull();
+  });
+
+  it("carries is_preview=true for a preview student (preview_owner set)", async () => {
+    resolver = () => ({
+      data: {
+        id: "ac-prev",
+        students: {
+          id: "st-prev",
+          name: "Peng (preview)",
+          email: null,
+          section_id: "mon_wed",
+          pinned_module_id: null,
+          preview_owner: "ps",
+          sections: { current_module_id: "m3" },
+        },
+      },
+    });
+    const identity = await resolveStudentByCode("AAAA2222");
+    expect(identity?.is_preview).toBe(true);
+    expect(identity?.active_module_id).toBe("m3");
   });
 
   it("returns null for an unknown or empty code", async () => {
@@ -231,8 +252,19 @@ describe("resolveStudentByEmailGithub", () => {
         email: "jo.doe@usc.edu",
         section_id: "mon_wed",
         active_module_id: "m3",
+        is_preview: false,
       });
     }
+  });
+
+  it("NEVER matches a preview student (assert on top of their NULL email)", async () => {
+    // Even if a preview row somehow matched the email query, the guard answers
+    // not_found before the phase gate or the GitHub half can run.
+    resolver = emailGithubResolver({ ...OPEN_STUDENT, preview_owner: "ps" });
+    const result = await resolveStudentByEmailGithub("jo.doe@usc.edu", "octocat");
+    expect(result.status).toBe("not_found");
+    // No code row was minted for the preview student on this path.
+    expect(calls.some((c) => c.table === "access_codes")).toBe(false);
   });
 
   it("requires an EXACT (normalized) github match — near misses are not_found", async () => {
@@ -344,6 +376,7 @@ describe("signupStudent", () => {
         email: "jo.doe@usc.edu",
         section_id: "mon_wed",
         active_module_id: "m3",
+        is_preview: false, // signup can never create a preview student
       });
     }
   });

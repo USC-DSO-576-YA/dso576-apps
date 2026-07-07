@@ -1,12 +1,14 @@
 # Data model
 
 One Supabase Postgres project. `db/schema.sql` is the canonical record of the
-**16 live tables + the `export_responses` view**, introspected from prod
-2026-07-06. **Four more tables plus an `icw_submissions` rebuild are pending**
-in `db/migrations/202610_consolidation.sql` (written, reviewed, NOT yet
-applied to live — permission-gated; it must be applied before the consolidated
-app deploys; down-migration: `202610_consolidation_down.sql`). Schema changes
-go through `db/migrations/` — never by editing and re-running `schema.sql`.
+**20 tables + the `export_responses` view** (16 introspected from prod
+2026-07-06 + the 4 added by `db/migrations/202610_consolidation.sql`, applied
+to live at the 2026-07-06 cutover; down-migration:
+`202610_consolidation_down.sql`). The migration's **PREVIEW MODE piece**
+(written 2026-07-07) adds `students.preview_owner`, inserts the two
+per-instructor preview students, and deletes the retired `debug` section +
+its 13 students — apply it before deploying preview mode. Schema changes go
+through `db/migrations/` — never by editing and re-running `schema.sql`.
 
 ## Security posture (RLS)
 
@@ -48,8 +50,8 @@ Three ownership classes:
 | Table | Purpose | Key columns | Written by |
 |---|---|---|---|
 | `instructors` | `ps` / `ya` + their GitHub org | `id` (text PK), `github_org`, `sort_order` | `seed_core.py` |
-| `sections` | THE control unit — holds the current quiz for its students | `id` (text PK, e.g. `mon_wed`, `ya_a`, `debug`), `instructor_id` FK (NULL = shared/debug), `current_module_id` FK→modules, `enrollment_open` (the roster lock), `meeting_days`/`meeting_time` (key the schedule; display strings are rendered, never baked into `label`), `is_real` (false = debug, hidden from roster/grades, never auto-advanced) | `seed_core.py` (attributes); cron + Quizzes tab (`current_module_id`); Roster tab (`enrollment_open`) |
-| `students` | The one shared roster | `id` uuid PK, `email` unique nullable (debug students have none), `section_id` FK, `github_username` (unique case-insensitive), `pinned_module_id` (debug pin, wins over section quiz), `on_roster` (false = flagged absent, never deleted) | signup, Roster tab, `import_roster.py` |
+| `sections` | THE control unit — holds the current quiz for its students | `id` (text PK, e.g. `mon_wed`, `ya_a`), `instructor_id` FK (NULL = shared; no such row live since the `debug` section was deleted by the preview piece), `current_module_id` FK→modules, `enrollment_open` (the roster lock), `meeting_days`/`meeting_time` (key the schedule; display strings are rendered, never baked into `label`), `is_real` (false = hidden from roster/grades, never auto-advanced) | `seed_core.py` (attributes); cron + Quizzes tab (`current_module_id`); Roster tab (`enrollment_open`) |
+| `students` | The one shared roster | `id` uuid PK, `email` unique nullable (preview students have none), `section_id` FK, `github_username` (unique case-insensitive), `pinned_module_id` (quiz pin, wins over section quiz — set by the admin Preview control), `on_roster` (false = flagged absent, never deleted), `preview_owner` (unique FK→instructors; NULL for everyone, `ps`/`ya` on the two **preview students** — see the preview rule below) | signup, Roster tab, `import_roster.py`, Preview control (`section_id`/`pinned_module_id` of preview rows) |
 | `access_codes` | ONE per student — the only student credential | `student_id` unique FK cascade, `code` unique (8 chars, 30-symbol alphabet) | signup / roster add / re-mint / `import_roster.py` |
 
 ### Quiz
@@ -97,7 +99,34 @@ never by student routes.
 
 Until the migration is applied, `/hw`, `/calendar`, `/me` saves, `/class`
 submits, and the admin Homework tab will fail against live — apply it (then
-run `check_rls.py`) before deploying.
+run `check_rls.py`) before deploying. (Applied at the 2026-07-06 cutover; the
+2026-07-07 preview piece is the currently-pending tail of the same file.)
+
+## Preview students (the exclusion rule)
+
+Two persistent `students` rows — "Peng (preview)" / "Yeganeh (preview)",
+flagged `preview_owner = 'ps' / 'ya'` (unique FK → instructors) — replace the
+retired `debug` section and its 13 `DEBUG-NN` students (deleted by the
+preview migration piece; `seed_debug_codes.py` retired with them). Code
+derives `is_preview = preview_owner IS NOT NULL`; the deliberate deviation
+from the plan doc's `is_preview boolean` makes the scope→row lookup
+unambiguous (the owner IS the key).
+
+- Driven from the admin console's **Preview as student** bar
+  (`POST /api/admin/preview` sets `section_id` + `pinned_module_id` and signs
+  the browser in as the preview student). Either instructor may point their
+  preview student at ANY section — deliberately no scope restriction.
+- Preview students can do everything real students can (drafts, commits, real
+  LLM eval, live-class submissions, check-ins) so every flow is debuggable
+  end-to-end.
+- **Counted NOWHERE**: excluded from the roster list + CSV export, both
+  participation columns, live-class tally / non-submitters / roster counts /
+  session CSV, the check-ins feed, overview counts, provisioning batches, and
+  every offline export (`export_students.py`, `export_grades.py`,
+  `pull_responses.py`). Where a monitor deliberately shows them (the live
+  monitor submissions list), they carry a "(preview)" mark.
+- NULL email → non-provisionable and unreachable by email+GitHub sign-in /
+  signup (asserted in `core/identity`, not just incidental).
 
 ## Two-phase login rules
 

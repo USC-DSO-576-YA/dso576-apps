@@ -37,7 +37,6 @@ Supabase **Session pooler** string; the direct connection is IPv6-only).
 | `export_students.py` | One-row-per-student CSV: section, instructor, access code, repo status, quiz progress → `out/students.csv`. |
 | `export_grades.py` | Per-quiz CSVs from `export_responses`: `out/<slug>/responses.csv` + `summary.csv` (`--module` or `--all`). |
 | `pull_responses.py` | Per-student Markdown grading copies (answers + instructor-only keys/rubrics + AI verdicts) → `out/<slug>/`. |
-| `seed_debug_codes.py` | Seed 13 debug students with pinned-quiz codes `DEBUG-01`..`DEBUG-13` in the synthetic `debug` section. |
 | `check_rls.py` | Guardrail: fail if any public base table has RLS disabled (read-only; `--dry-run` skips the DB). |
 | `answered.py` | Library: the single "answered" definition — **must stay in sync with the quiz app's `answered.ts`**. |
 | `parsers.py` | Library: parses the Round-1/Round-2 interview banks and converts coding inputs to runnable Python (`uv run python parsers.py <r1.md> <r2.md>` self-tests). |
@@ -59,6 +58,13 @@ gitignored because they carry access codes.
 - **Re-seeding is safe** (idempotent upserts); `seed_core.py` never touches
   `sections.enrollment_open` unless you pass `--write-enrollment-open`
   (`import_core.py` always writes it — export first so edits round-trip).
+- **Preview students are excluded everywhere.** The two instructor preview
+  students (`students.preview_owner IS NOT NULL` — see
+  `development/shared/PREVIEW_MODE_PLAN.md`) never appear in `export_students.py`,
+  `export_grades.py`, or `pull_responses.py` output (grading copies AND
+  `--participation`). `seed_debug_codes.py` and the synthetic `debug` section
+  were retired with preview mode (2026-07-07; the 2026-07-06 audit's KEEP
+  verdict is superseded) — the rows live only in git history.
 - **Planned extensions** (consolidation plan): `export_core.py`/`import_core.py`
   will gain `calendar.csv` coverage (phase 5); `pull_responses.py` will gain
   participation counts (phase 7).

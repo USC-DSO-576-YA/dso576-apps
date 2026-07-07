@@ -224,3 +224,57 @@
     min-height: var(--tap-target);
   }
 }
+
+/* ----- Instructor PREVIEW banner (fixed on every student page) ----- */
+
+.preview-banner {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 8px 16px;
+  background: var(--gold);
+  color: var(--gold-ink); /* the ONLY legal text color on gold surfaces */
+  border-top: 2px solid var(--cardinal);
+  font-size: var(--fs-3);
+}
+
+.preview-banner-text strong {
+  letter-spacing: 0.06em;
+}
+
+.preview-banner-actions {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.preview-banner-btn {
+  display: inline-block;
+  padding: 3px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--gold-ink);
+  background: transparent;
+  color: var(--gold-ink);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  min-height: 0;
+}
+
+.preview-banner-btn:hover {
+  background: var(--cardinal);
+  border-color: var(--cardinal);
+  color: #fff;
+}
+
+/* Keep the fixed banner from covering the last line of page content. */
+body:has(.preview-banner) main {
+  padding-bottom: 64px;
+}

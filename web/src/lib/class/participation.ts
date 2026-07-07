@@ -87,7 +87,7 @@ export async function loadClassParticipation(
       const rows = await fetchAllRows((from, to) =>
         db
           .from("icw_submissions")
-          .select("id, student_id, icw_sessions(section_id)")
+          .select("id, student_id, icw_sessions(section_id), students(preview_owner)")
           .in("student_id", ids)
           .order("id", { ascending: true })
           .range(from, to)
@@ -95,14 +95,24 @@ export async function loadClassParticipation(
       subs.push(...rows);
     }
     submitted_by_student = groupSubmissionsByStudent(
-      subs.map((r) => {
-        const rec = r as Record<string, unknown>;
-        const sess = rec.icw_sessions as { section_id?: unknown } | null;
-        return {
-          student_id: String(rec.student_id),
-          section_id: sess?.section_id ? String(sess.section_id) : null,
-        };
-      })
+      subs
+        // PREVIEW-student submissions count nowhere. The roster already
+        // excludes preview ids from `studentIds`; this join-side guard keeps
+        // the rate honest even if a caller passes a preview id directly.
+        .filter((r) => {
+          const student = (r as Record<string, unknown>).students as
+            | { preview_owner?: unknown }
+            | null;
+          return (student?.preview_owner ?? null) === null;
+        })
+        .map((r) => {
+          const rec = r as Record<string, unknown>;
+          const sess = rec.icw_sessions as { section_id?: unknown } | null;
+          return {
+            student_id: String(rec.student_id),
+            section_id: sess?.section_id ? String(sess.section_id) : null,
+          };
+        })
     );
   }
 

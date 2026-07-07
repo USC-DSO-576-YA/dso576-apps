@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import AdminHomework from "./AdminHomework";
 import LiveClassTab from "./LiveClassTab";
 import OverviewTab from "./OverviewTab";
+import PreviewBar from "./PreviewBar";
 import QuestionsTab from "./QuestionsTab";
 import QuizzesTab from "./QuizzesTab";
 import RosterTab from "./RosterTab";
@@ -152,6 +153,9 @@ export default function AdminShell() {
           </button>
         </div>
       </div>
+
+      {/* Preview-as-student control — above the tabs, visible on every tab. */}
+      <PreviewBar scope={auth.scope} />
 
       {/* ARIA tabs pattern: roving tabindex + Left/Right arrows move and
           focus the neighbouring tab; each tab points at the shared panel. */}

@@ -374,6 +374,51 @@ describe("GET /api/admin/class/submissions (live monitor)", () => {
     const r = await SUBMISSIONS(get("/api/admin/class/submissions?session=nope"));
     expect(r.status).toBe(404);
   });
+
+  it("PREVIEW submissions are SHOWN with is_preview but EXCLUDED from submitted_count (2026-07-07)", async () => {
+    getSessionMock.mockResolvedValue(sessionRow({}));
+    listSubsWithStudentsMock.mockResolvedValue([
+      {
+        id: "sub1",
+        session_id: "s1",
+        student_id: "stu1",
+        student_name: "Ada",
+        email: "ada@usc.edu",
+        is_preview: false,
+        responses: { response: "real" },
+        submitted_at: "2026-07-06T17:01:00.000Z",
+        updated_at: "2026-07-06T17:01:00.000Z",
+      },
+      {
+        id: "sub-prev",
+        session_id: "s1",
+        student_id: "stu-prev",
+        student_name: "Peng (preview)",
+        email: null,
+        is_preview: true,
+        responses: { response: "instructor testing" },
+        submitted_at: "2026-07-06T17:02:00.000Z",
+        updated_at: "2026-07-06T17:02:00.000Z",
+      },
+    ]);
+    // listSectionStudents itself already excludes preview students (covered in
+    // lib/class/sessions.test.ts) — the roster here is real students only.
+    listSectionStudentsMock.mockResolvedValue([
+      { id: "stu1", name: "Ada", email: "ada@usc.edu" },
+    ]);
+
+    const r = await SUBMISSIONS(get("/api/admin/class/submissions?session=s1"));
+    const body = await r.json();
+    // Shown + flagged (the monitor renders the "(preview)" pill off this)…
+    const prev = body.submissions.find(
+      (s: { student_id: string }) => s.student_id === "stu-prev"
+    );
+    expect(prev).toMatchObject({ student_name: "Peng (preview)", is_preview: true });
+    // …but counted nowhere: "1 of 1 responded", no preview non-submitter noise.
+    expect(body.submitted_count).toBe(1);
+    expect(body.roster_count).toBe(1);
+    expect(body.non_submitters).toEqual([]);
+  });
 });
 
 describe("GET /api/admin/class/export (CSV)", () => {

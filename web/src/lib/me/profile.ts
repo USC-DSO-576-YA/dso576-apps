@@ -230,6 +230,7 @@ interface CheckinJoinRow {
     name: string | null;
     email: string | null;
     section_id: string | null;
+    preview_owner?: string | null;
   } | null;
 }
 
@@ -249,7 +250,9 @@ export async function latestCheckins(scope: AdminScope): Promise<CheckinFeedRow[
   const db = getServiceClient();
   const { data, error } = await db
     .from("student_checkins")
-    .select("student_id, status, message, created_at, students(name, email, section_id)")
+    .select(
+      "student_id, status, message, created_at, students(name, email, section_id, preview_owner)"
+    )
     .order("created_at", { ascending: false })
     .limit(FEED_SCAN_LIMIT);
   if (error) throw new Error(error.message);
@@ -259,6 +262,9 @@ export async function latestCheckins(scope: AdminScope): Promise<CheckinFeedRow[
   for (const raw of (data ?? []) as unknown as CheckinJoinRow[]) {
     if (seen.has(raw.student_id)) continue; // rows are newest-first: first wins
     seen.add(raw.student_id);
+    // Preview students check in like real students (the flow is debuggable)
+    // but their check-ins never reach the instructor feed.
+    if ((raw.students?.preview_owner ?? null) !== null) continue;
     const sectionId = raw.students?.section_id ?? null;
     if (sectionIds !== null && sectionId !== null && !sectionIds.includes(sectionId)) {
       continue;

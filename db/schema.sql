@@ -84,13 +84,14 @@ create table if not exists instructors (
 --   is RENDERED from meeting_days + meeting_time at read time (don't bake the
 --   time into `label`). Attributes are synced from data/sections.json;
 --   enrollment_open is RUNTIME state (live-toggled per section), so seed_core
---   never overwrites it. 'debug' is the shared/cross-instructor section, keyed
---   by instructor_id IS NULL.
+--   never overwrites it. The old shared 'debug' section (instructor_id IS
+--   NULL, is_real=false) was DELETED by the preview-mode migration piece —
+--   every live section is now real and instructor-owned.
 -- -----------------------------------------------------------------------------
 create table if not exists sections (
-  id                text primary key,        -- opaque: 'mon_wed' | 'tue_thu' | 'ya_a'.. | 'debug'
+  id                text primary key,        -- opaque: 'mon_wed' | 'tue_thu' | 'ya_a'..
   label             text not null,           -- a name/room only (NO time string)
-  is_real           boolean not null default true,   -- false for 'debug': hidden from roster/grades
+  is_real           boolean not null default true,   -- false = hidden from roster/grades, never auto-advanced (no such row live since the debug section was deleted)
   current_module_id uuid references modules(id) on delete set null,
   updated_at        timestamptz not null default now(),
   instructor_id     text references instructors(id),  -- NULL = shared (e.g. 'debug')
@@ -106,12 +107,13 @@ create table if not exists sections (
 create table if not exists students (
   id               uuid primary key default gen_random_uuid(),
   name             text not null,
-  email            text unique,              -- nullable (debug students have none); unique allows many NULLs
+  email            text unique,              -- nullable (preview students have none); unique allows many NULLs
   created_at       timestamptz not null default now(),
   section_id       text references sections(id) on delete set null,
-  pinned_module_id uuid references modules(id) on delete set null,  -- non-null => debug pin (wins via coalesce)
+  pinned_module_id uuid references modules(id) on delete set null,  -- non-null => quiz pin, wins via coalesce (set by the admin preview control)
   github_username  text,                     -- linked by the setup site
-  on_roster        boolean not null default true  -- false = DB-present but absent from the authoritative roster (flag, never delete)
+  on_roster        boolean not null default true, -- false = DB-present but absent from the authoritative roster (flag, never delete)
+  preview_owner    text unique references instructors(id)  -- NULL for everyone; 'ps'/'ya' on the two instructor preview students. is_preview = (preview_owner IS NOT NULL): counted NOWHERE, shown "(preview)" in monitors
 );
 
 create index if not exists students_section_idx on students (section_id);

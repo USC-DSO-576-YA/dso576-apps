@@ -185,7 +185,12 @@ function seedCheckin(
   studentId: string,
   status: string,
   createdAt: string,
-  student: { name: string; email: string | null; section_id: string | null },
+  student: {
+    name: string;
+    email: string | null;
+    section_id: string | null;
+    preview_owner?: string | null;
+  },
   message: string | null = null
 ): void {
   tables.student_checkins.push({
@@ -363,5 +368,22 @@ describe("latestCheckins (admin feed, plan §6)", () => {
       status: "going_well",
       created_at: "2026-06-20T00:00:00Z",
     });
+  });
+
+  it("PREVIEW students' check-ins never reach the feed (any scope)", async () => {
+    // The preview student checks in like a real student (the flow must be
+    // debuggable end-to-end) — but the instructor feed drops the row.
+    seedCheckin("stu-prev", "struggling", "2026-06-30T00:00:00Z", {
+      name: "Peng (preview)",
+      email: null,
+      section_id: "mon_wed",
+      preview_owner: "ps",
+    });
+    for (const scope of ["all", "ps", "ya"]) {
+      const ids = (await latestCheckins(scope)).map((r) => r.student_id);
+      expect(ids).not.toContain("stu-prev");
+    }
+    // Real students are unaffected.
+    expect((await latestCheckins("all")).map((r) => r.student_id)).toContain("stu-ps");
   });
 });

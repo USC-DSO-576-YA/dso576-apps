@@ -21,7 +21,10 @@ export interface StudentIdentity {
   name: string;
   email: string | null;
   section_id: string | null;
-  active_module_id: string | null; // section's current quiz (debug pin wins)
+  active_module_id: string | null; // section's current quiz (pinned module wins)
+  /** True for the two instructor preview students (students.preview_owner
+   *  IS NOT NULL). Counted NOWHERE; dashboards mark them "(preview)". */
+  is_preview: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -146,7 +149,7 @@ export async function getCodeById(accessCodeId: string): Promise<string | null> 
 // ---------------------------------------------------------------------------
 
 const IDENTITY_SELECT =
-  "id, students(id, name, email, section_id, pinned_module_id, sections(current_module_id))";
+  "id, students(id, name, email, section_id, pinned_module_id, preview_owner, sections(current_module_id))";
 
 interface IdentityJoinRow {
   id: string;
@@ -156,6 +159,7 @@ interface IdentityJoinRow {
     email: string | null;
     section_id: string | null;
     pinned_module_id: string | null;
+    preview_owner: string | null;
     sections: { current_module_id: string | null } | null;
   } | null;
 }
@@ -170,6 +174,7 @@ function toIdentity(row: IdentityJoinRow): StudentIdentity | null {
     email: s.email ?? null,
     section_id: s.section_id,
     active_module_id: s.pinned_module_id ?? s.sections?.current_module_id ?? null,
+    is_preview: (s.preview_owner ?? null) !== null,
   };
 }
 
@@ -228,6 +233,7 @@ interface StudentEmailJoinRow {
   section_id: string | null;
   github_username: string | null;
   pinned_module_id: string | null;
+  preview_owner: string | null;
   sections: { enrollment_open: boolean | null; current_module_id: string | null } | null;
 }
 
@@ -250,13 +256,20 @@ export async function resolveStudentByEmailGithub(
   const { data, error } = await db
     .from("students")
     .select(
-      "id, name, email, section_id, github_username, pinned_module_id, sections(enrollment_open, current_module_id)"
+      "id, name, email, section_id, github_username, pinned_module_id, preview_owner, sections(enrollment_open, current_module_id)"
     )
     .eq("email", email)
     .maybeSingle();
   if (error) throw error;
   const row = data as unknown as StudentEmailJoinRow | null;
   if (!row) return { status: "not_found" };
+
+  // ASSERT: email+GitHub recovery must NEVER resolve a preview student. Their
+  // email is NULL by construction (so the .eq above can't match), but this
+  // guard makes the invariant explicit rather than incidental.
+  if (row.preview_owner !== null && row.preview_owner !== undefined) {
+    return { status: "not_found" };
+  }
 
   // Phase gate FIRST: once the roster locks, this path "stops working" (§3) —
   // the answer is roster_locked regardless of the GitHub half, so a locked
@@ -282,6 +295,7 @@ export async function resolveStudentByEmailGithub(
       section_id: row.section_id,
       active_module_id:
         row.pinned_module_id ?? row.sections.current_module_id ?? null,
+      is_preview: false, // guarded above — a preview row never reaches here
     },
   };
 }
@@ -394,6 +408,10 @@ export async function signupStudent(input: SignupInput): Promise<SignupResult> {
       email: student.email,
       section_id: student.section_id,
       active_module_id: section.current_module_id ?? null,
+      // Signup can never create/match a preview student: the insert never sets
+      // preview_owner, and the email-existence check can't collide with a
+      // preview row (their email is NULL; a non-empty email never matches).
+      is_preview: false,
     },
   };
 }

@@ -154,12 +154,27 @@ describe("POST (the /setup completion seam: signup → provision week 1)", () =>
     expect(state.upserts).toEqual([]);
   });
 
-  it("debug student (NULL email) → clean not_provisionable, no GitHub call, 200", async () => {
+  it("emailless student (NULL email) → clean not_provisionable, no GitHub call, 200", async () => {
     state.studentRow = { ...STUDENT_ROW, email: null };
     const r = await POST(req("POST"));
     expect(r.status).toBe(200);
     const body = await r.json();
     expect(body).toMatchObject({ ok: true, status: "error", error: "not_provisionable" });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(state.upserts).toEqual([]);
+  });
+
+  it("PREVIEW student → not_provisionable even WITH an email/GitHub, no GitHub call (2026-07-07)", async () => {
+    // Belt over the NULL-email suspenders: the preview_owner flag alone
+    // refuses provisioning, so a preview student can never mint repos.
+    state.studentRow = { ...STUDENT_ROW, preview_owner: "ps" };
+    const r = await POST(req("POST"));
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({
+      ok: true,
+      status: "error",
+      error: "not_provisionable",
+    });
     expect(fetchMock).not.toHaveBeenCalled();
     expect(state.upserts).toEqual([]);
   });

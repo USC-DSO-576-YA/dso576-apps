@@ -53,15 +53,20 @@ export async function GET(req: NextRequest) {
           f.type === "mcq" ? (f.choices ?? []).map((c) => ({ id: c.id, text: c.text })) : null,
         correct_choice: f.type === "mcq" ? (f.correct_choice ?? null) : null,
       })),
+      // Preview submissions are SHOWN (marked is_preview → "(preview)" pill in
+      // the monitor) but excluded from every count: submitted_count, the MCQ
+      // tally (client filters on the flag), and the roster/non-submitter math
+      // (listSectionStudents already excludes preview students).
       submissions: subs.map((s) => ({
         student_id: s.student_id,
         student_name: s.student_name,
         email: s.email,
+        is_preview: s.is_preview,
         responses: s.responses,
         submitted: effectiveSubmittedAt(s, session, now) != null,
         updated_at: s.updated_at,
       })),
-      submitted_count: subs.length,
+      submitted_count: subs.filter((s) => !s.is_preview).length,
       non_submitters: roster
         .filter((r) => !submitterIds.has(r.id))
         .map((r) => ({ student_id: r.id, name: r.name, email: r.email })),

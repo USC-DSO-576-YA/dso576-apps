@@ -10,8 +10,9 @@ is the instructor's reminder/lookup list. ONE ROW PER student with:
   no active module can be resolved).
 
 The active module is coalesce(student.pinned_module_id, section.current_module_id);
-progress counts COMMITTED homework items (order_index < required_count). Debug /
-non-real sections are excluded by default (--include-debug to keep them).
+progress counts COMMITTED homework items (order_index < required_count). Non-real
+sections are excluded by default (--include-debug to keep them); the instructor
+PREVIEW students (students.preview_owner is not null) are ALWAYS excluded.
 
 Writes to `scripts/out/students.csv` (gitignored; the filename also matches the
 `students*.csv` ignore rule so access codes can never be committed). LOCAL-ONLY.
@@ -80,6 +81,7 @@ from students st
   left join access_codes ac on ac.student_id = st.id
   left join cw_repos    cr  on cr.student_id = st.id and cr.kind = '01-onboarding'
   left join modules     m   on m.id = coalesce(st.pinned_module_id, s.current_module_id)
+where st.preview_owner is null
 order by ins.sort_order nulls last, s.id nulls last, st.name
 """
 

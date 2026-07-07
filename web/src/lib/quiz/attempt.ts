@@ -43,6 +43,22 @@ export async function getModuleById(moduleId: string): Promise<ModuleRow | null>
   return (data as ModuleRow) ?? null;
 }
 
+/** Module lookup by quiz number (quiz_number is unique — one module per quiz).
+ *  Used by the admin preview control to resolve a quiz-N override to the
+ *  modules.id it pins. Null for an unseeded/unknown number. */
+export async function getModuleByQuizNumber(
+  quizNumber: number
+): Promise<ModuleRow | null> {
+  const db = getServiceClient();
+  const { data, error } = await db
+    .from("modules")
+    .select(MODULE_COLUMNS)
+    .eq("quiz_number", quizNumber)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as ModuleRow) ?? null;
+}
+
 export function toClientModule(mod: ModuleRow): ClientModule {
   return {
     slug: mod.slug,

@@ -81,6 +81,7 @@ const identity: StudentIdentity = {
   email: "ada@usc.edu",
   section_id: "mon_wed",
   active_module_id: "m3",
+  is_preview: false,
 };
 
 const MODULE_ROW = {
