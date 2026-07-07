@@ -1,8 +1,7 @@
 """The single definition of "answered" for the offline scripts (PRD §5).
 
-This MUST stay in sync with the quiz app's answered.ts (currently
-practice_quiz_demo/web/src/lib/answered.ts; web/src/lib/answered.ts once the
-consolidated app lands):
+This MUST stay in sync with the quiz app's answered.ts
+(web/src/lib/quiz/answered.ts):
   short_answer -> trim(answer_text).length >= 1
   mcq          -> a non-empty selected_choice is present
 

@@ -9,7 +9,7 @@ section identifier that is the USC *section number*, e.g. 16314 — which maps t
   * sets `section_id` AUTHORITATIVELY from the roster (overriding any self-picked
     section a Phase-1 signup chose);
   * mints ONE access code for a new student (code-gen below, formerly in
-    seed_roster.py — kept in sync with web/src/lib/codes.ts);
+    seed_roster.py — kept in sync with web/src/lib/core/identity.ts);
   * marks `on_roster=true`.
 
 Then it RECONCILES: any student who is in the DB, is in one of the sections COVERED
@@ -45,7 +45,7 @@ from db import REPO, ROOT
 
 SECTIONS_JSON = REPO / "data" / "sections.json"
 
-# Access-code format — MUST stay in sync with web/src/lib/codes.ts.
+# Access-code format — MUST stay in sync with web/src/lib/core/identity.ts.
 ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ"  # no 0/O/1/I/L/U
 CODE_LEN = 8
 

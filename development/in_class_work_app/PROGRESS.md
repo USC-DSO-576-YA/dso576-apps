@@ -2,6 +2,13 @@
 
 Append-only, newest on top. See `../README.md` for the entry format.
 
+## 2026-07-06 — FINAL ENTRY: app consolidated, log retired
+- `in_class_work_app/` was deleted in the 2026-07-06 consolidation (the live
+  in-class flow now lives in the single app under `web/` at `/class` + the
+  admin Live Class tab). This log is closed; new work is logged in
+  `development/log/YYYY-MM-DD-<topic>.md`. The old backlog was removed (see
+  git history). Docs for the one-app world: `docs/OVERVIEW.md`.
+
 ## 2026-07-04 — Show the access code in the top bar (parity with quiz) + nav font
 - The top bar now shows the code even after an SSO-only entry (no typed code):
   new `GET /api/my-code` reads the session's `access_code_id` and fetches the raw

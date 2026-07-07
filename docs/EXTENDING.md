@@ -1,0 +1,107 @@
+# Extending the app
+
+Three recipes, in rising order of effort. All scripts run from `scripts/`
+with `uv run <script.py>`; all web tests with `cd web && npm test`.
+
+## 1. Add or revise a quiz
+
+Quiz content is file-owned: `data/quiz-NN.json` (module config + blueprint +
+short-answer sources) and `data/mcqs-quiz-NN.json` (the MCQ bank). The DB is
+just a projection of these files.
+
+**Add a new quiz module**
+
+1. Copy `data/_module-template.json` → `data/quiz-NN.json`; fill `label`,
+   `quiz_number`, `description`, `sources`, `blueprint` (delete the
+   `_README`/`_comment_*` keys). Blueprint slots are
+   `{slot, type, topic_group, difficulty}`; `required_count` = blueprint
+   length = the homework target.
+2. Write `data/mcqs-quiz-NN.json`: array of
+   `{id, type:"mcq", topic_group, difficulty, prompt, choices:[{id,text}],
+   correct_choice, explanation}` — each item's `id` becomes the DB `source`
+   key; exactly 4 choices.
+3. `uv run seed_questions.py --module quiz-NN` (validates blueprint strata,
+   fails loudly on gaps; short-answer banks come from `BANKS_DIR`, default
+   `../mock interviews/`).
+4. `uv run enrich_mcq_explanations.py --module quiz-NN` (needs
+   `OPENROUTER_API_KEY`; fills per-choice rationales; resumable).
+5. Add the quiz's row(s) to `data/quiz_schedule.csv` if not already there →
+   `uv run seed_core.py`.
+
+**Revise questions — THE SAME-SOURCE RULE**
+
+Revise in place **under the same `source` id**. The upsert key is
+`(module_id, source)`:
+
+- Same source id → the existing row is updated; student history stays intact.
+- Renamed/new source id → a NEW question; the old one stays in the pool.
+  That's fine — but **never add a prune/delete step**: `attempt_items`
+  cascade-delete from `questions`, so deleting a question erases student
+  answers. Also note past /me history renders against the live `questions`
+  row, so an in-place revision changes how old attempts display (accepted).
+- Revised an MCQ's choices/answer? Null its `choice_explanations` first
+  (`update questions set choice_explanations = null where module_id = … and
+  source = …` via `DATABASE_URL`), then re-run
+  `enrich_mcq_explanations.py --module quiz-NN` — the seeder never clears
+  that column and enrich only fills NULL rows.
+
+Then re-seed: `uv run seed_questions.py --module quiz-NN` (or `--all`).
+
+## 2. Add a section or instructor
+
+Core config is file-owned in `data/`:
+
+1. `data/instructors.json` — add `{id, name, email, github_org, sort_order}`
+   (a NEW instructor also needs their GitHub org created, with
+   `GITHUB_PROVISION_TOKEN`'s owner as an admin member, and the org name in
+   `github_org`).
+2. `data/sections.json` — add
+   `{id, instructor_id, meeting_days, meeting_time, section_number, label,
+   is_real}`. The section `id` is opaque and permanent; `meeting_days` +
+   `instructor_id` key the quiz schedule.
+3. `data/quiz_schedule.csv` — 13 rows for the new
+   `(instructor_id, meeting_days)` track if it doesn't exist yet.
+4. `data/calendar.csv` — the new section's calendar rows (copy a sibling
+   section's block and adjust; keyed by `section_id, sort_order`).
+5. Sync: `uv run seed_core.py --dry-run` → `uv run seed_core.py`, then
+   `uv run import_core.py` for the calendar. (`seed_core.py` never touches
+   `enrollment_open` or `current_module_id`.)
+6. **Admin password for a new instructor**: the scope mapping lives in
+   `web/src/lib/auth/session.ts` (`checkAdminCredentials`) and the
+   `AdminSession` scope union — today `all | ps | ya`, backed by
+   `ADMIN_PASSWORD[_PS|_YA]` env vars. A third instructor means: extend the
+   scope union + mapping + `core/sections.ts` scope predicates, add
+   `ADMIN_PASSWORD_<X>` in Vercel, and extend the tests
+   (`auth/cookies.test.ts` and roster/scope tests).
+7. `hw_weeks` rows need nothing — they auto-create with defaults on first
+   read/visit (`ensureDefaultWeeks`).
+
+## 3. Add a page / area
+
+1. **Where the logic goes**: a new lib area `web/src/lib/<area>/` (or an
+   existing one). Layer rules are enforced by `web/src/lib/layers.test.ts`:
+   feature areas import only `core/` + foundations (`db.ts`, `http.ts`,
+   `auth/`), never each other; new top-level lib dirs must be added to its
+   `FEATURE_AREAS` list or the guard throws. Cross-area composition happens
+   in the route file (see the dossier route,
+   `web/src/app/api/admin/student/[id]/route.ts`).
+2. **Routes**: page at `web/src/app/<url>/page.tsx`; APIs under
+   `web/src/app/api/<area>/…/route.ts` with `requireStudent`/`requireAdmin`
+   as the first line inside `guard()`; admin writes scope-check via
+   `canActOnSection` BEFORE touching data. Strip instructor-only fields from
+   any payload carrying question data (`quiz/strip.ts` / `class/strip.ts`).
+3. **CSS**: a new `web/src/styles/<area>.css`, everything scoped under a
+   single `.<area>-area` class on the page wrapper; import it in
+   `web/src/app/layout.tsx` after the shared files. Reuse tokens; gold text
+   only via `--gold-ink`.
+4. **Nav**: add the tab to `web/src/components/shared/TopBar.tsx` if students
+   need it; a landing card in `web/src/app/page.tsx` if it deserves one.
+5. **Tests**: colocated `*.test.ts` for the lib logic (pure functions
+   preferred — see `hw/currentWeek.ts` for the pattern) and a route test for
+   auth/scope/strip behavior. New tables ⇒ migration + RLS in the same
+   transaction + [DATA_MODEL.md](DATA_MODEL.md) + `check_rls.py`.
+6. **Definition of done** (the contract in the root `CLAUDE.md`): read the
+   relevant doc first; behavior change ⇒ tests in the same change; schema
+   change ⇒ migration + DATA_MODEL.md + check_rls.py; professor-facing
+   change ⇒ OPERATIONS.md; `npm test` + `npm run build` green; dated log in
+   `development/log/`; runtime change verified end-to-end.

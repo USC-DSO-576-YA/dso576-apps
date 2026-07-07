@@ -55,7 +55,7 @@ gitignored because they carry access codes.
   `BANKS_DIR` env var or a module's `sources` block in `data/<slug>.json`.
 - **Keep `answered.py` ⇄ `answered.ts` in lockstep** — drift silently
   desynchronizes the app's submit gate from instructor grading counts. Same
-  for the access-code alphabet in `import_roster.py` ⇄ `web/src/lib/codes.ts`.
+  for the access-code alphabet in `import_roster.py` ⇄ `web/src/lib/core/identity.ts`.
 - **Re-seeding is safe** (idempotent upserts); `seed_core.py` never touches
   `sections.enrollment_open` unless you pass `--write-enrollment-open`
   (`import_core.py` always writes it — export first so edits round-trip).

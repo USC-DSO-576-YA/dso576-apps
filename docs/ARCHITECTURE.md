@@ -1,0 +1,178 @@
+# Architecture
+
+One Next.js 15.5.x + React 19 + TypeScript-strict app in `web/`, tested with
+vitest, deployed as Vercel project `dso-576`. Data lives in one Supabase
+Postgres project reached exclusively through the service-role key (see
+[DATA_MODEL.md](DATA_MODEL.md) for the RLS posture).
+
+## 1. Layers in `web/src/lib/`
+
+```
+db.ts, http.ts, auth/            ← foundations
+core/                            ← identity, sections, roster, github, maskCode, ratelimit
+quiz/  class/  setup/  hw/  me/  ← feature areas: import core/foundations, NEVER each other
+src/app/** routes                ← thin; the ONLY place cross-area composition may happen
+```
+
+Rules (enforced statically by `web/src/lib/layers.test.ts`, which walks every
+lib source file and resolves its imports):
+
+1. Feature areas import only core + foundations — never each other.
+2. `core/` never imports a feature area.
+3. Foundations never import a feature area (`auth/` → `core/` is allowed:
+   `requireStudent` returns a core `StudentIdentity`).
+
+When a page needs data from several areas, the **route** composes it. The
+canonical example is the office-hours dossier,
+`web/src/app/api/admin/student/[id]/route.ts`, which pulls `lib/me` (profile +
+check-ins), `lib/quiz` (`listPastAttempts`), `lib/class` (`listStudentHistory`
+— includes the end-of-session reflections), and `core/github` (repos). The
+admin roster route does the same for the two participation columns
+(`web/src/app/api/admin/roster/assemble.ts`).
+
+## 2. Auth & session
+
+All in `web/src/lib/auth/` + `web/src/lib/core/identity.ts`.
+
+**Cookies** (`auth/session.ts`, `auth/cookies.ts`):
+
+- Payloads are HMAC-SHA256-signed JSON (`<base64url body>.<sig>`) keyed by
+  `SESSION_SECRET` — no JWT dependency. `sign()` embeds an `exp` inside the
+  signed payload, so expiry is tamper-proof; `verify()` uses constant-time
+  comparison and rejects tampered/expired tokens. Any payload carrying a
+  `kind` field is rejected as a session (guards against future tagged tokens).
+- `dso_session` — student session, `{ access_code_id }`, TTL ~120 days
+  (`SESSION_TTL_SECONDS`), `httpOnly`, `secure` in prod, `SameSite=Lax`
+  (the accepted CSRF posture). `requireStudent(req)` verifies the cookie
+  **and resolves against the DB every time** (`resolveStudentById`), so a
+  revoked/re-minted code stops working immediately.
+- `dso_admin` — instructor session, `{ scope: "all" | "ps" | "ya" }`, TTL 24h.
+  `requireAdmin(req)` verifies signature + scope enum; no DB hit.
+
+**Admin credential mapping** (`checkAdminCredentials`, deterministic — no
+password-only trial match):
+
+| Username | Password env | Scope |
+|---|---|---|
+| `admin` or blank | `ADMIN_PASSWORD` | `all` |
+| `ps` | `ADMIN_PASSWORD_PS` | `ps` |
+| `ya` | `ADMIN_PASSWORD_YA` | `ya` |
+
+**Student sign-in** (`POST /api/auth/login`, body `{code}` or
+`{email, github_username}`):
+
+- Code path: 8-char code from a 30-symbol unambiguous alphabet (30⁸ space),
+  case-normalized.
+- Email+GitHub path: **phase-1 only** — works while the student's section has
+  `enrollment_open = true`. Once locked it returns `roster_locked`
+  ("Rosters are final…") *before* checking the GitHub half, so a locked roster
+  never confirms whether a pair is valid. Unknown code and unknown pair return
+  the SAME guidance (uniform errors — no probing which half was wrong).
+- Both `/api/auth/login` and `/api/auth/signup` are rate-limited
+  (`core/ratelimit.ts`: 20 hits / 10 s / IP, best-effort in-memory per warm
+  isolate — a cheap burst blunter, not the primary defense).
+
+**Signup** (`POST /api/auth/signup` → `core/identity.signupStudent`): THE one
+signup function — the inline card and the `/setup` completion step both call
+exactly it (the latter additionally triggers `POST /api/setup/provision`).
+It **rejects an already-registered email** (`email_exists`) — the legacy
+silently-relink-GitHub-on-re-signup behavior was deleted because it enabled
+account takeover. GitHub-username changes are **admin-only** (Roster tab →
+`core/roster.updateStudent`). Signup requires a real section with enrollment
+open, a USC email, and a format-valid GitHub username (`GH_RE`).
+
+**Own-code display**: the top bar shows "Access code: ••••••••"; the raw code
+is fetched on click via `GET /api/auth/my-code` (session → id → code) and is
+never stored in the browser.
+
+## 3. Route map
+
+Student pages: `/`, `/quiz`, `/class`, `/hw` (+ `/homework` alias),
+`/calendar`, `/me`, `/setup`, `/setup/[os]`, `/help`, plus a custom 404
+(`web/src/app/not-found.tsx`). Admin pages: `/admin`, `/admin/student/[id]`.
+
+Every API route's first line is a guard (`requireStudent` / `requireAdmin`),
+wrapped in `guard()` from `lib/http.ts` which maps `HttpError` → JSON errors.
+
+**Auth** — `POST /api/auth/signup` · `POST/DELETE /api/auth/login` ·
+`GET /api/auth/me` · `GET /api/auth/my-code` ·
+`POST /api/auth/admin/login|logout` · `GET /api/auth/admin/me` ·
+`GET /api/sections` (public section list for the signup form).
+
+**Student** —
+`/api/quiz/attempt|response|commit|evaluation|download` · `GET /api/quiz/history` ·
+`GET /api/class/live` · `POST /api/class/submit` · `GET /api/class/my-submission` ·
+`GET /api/class/history` · `GET /api/hw` · `GET /api/calendar` ·
+`GET/PATCH /api/me/profile` · `POST /api/me/checkin` ·
+`GET/POST /api/setup/provision` (week-1 repo; GET is status-only).
+
+**Admin** (scope-enforced, see §4) —
+`GET /api/admin/class/state` · `POST /api/admin/class/open|extend|close` ·
+`GET /api/admin/class/sessions|submissions|export` ·
+`GET/POST/PATCH/DELETE /api/admin/class/questions` (+ `/import`) ·
+`GET /api/admin/quiz/status` · `POST /api/admin/quiz/set` ·
+`GET/PATCH /api/admin/hw` · `POST /api/admin/hw/copy|provision` ·
+`GET /api/admin/roster` · `POST/PATCH /api/admin/roster/student` ·
+`POST /api/admin/roster/code/reveal|remint` ·
+`POST /api/admin/roster/import` · `GET /api/admin/roster/export` ·
+`POST /api/admin/enrollment` (the roster lock toggle) ·
+`GET /api/admin/overview` · `GET /api/admin/student/[id]` (dossier).
+
+**Cron** — `GET /api/cron/advance-sections`, the ONLY cron (7 daily fires in
+`web/vercel.json`). Fail-closed: requires `Authorization: Bearer $CRON_SECRET`;
+an unset secret in production rejects rather than opening the endpoint.
+Forward-only and idempotent (extra fires are harmless); records a heartbeat in
+`cron_health`. Weekly repo provisioning is deliberately NOT a cron — it's
+on-demand (button/script, see [OPERATIONS.md](OPERATIONS.md) §3).
+
+## 4. Invariants (do not break these)
+
+- **The rubric never leaves the server.** `web/src/lib/quiz/strip.ts` defines
+  two tiers: `NEVER_CLIENT = ["rubric"]` (never in any payload — the defensive
+  `assertNoNeverClient()` walk runs on outbound quiz payloads and the dossier)
+  and `REVEAL_ONLY` (`correct_choice`, `explanation`, `ideal_answer`,
+  `choice_explanations` — hidden before commit, returned only inside a
+  committed item's reveal). `toClientQuestion()` strips both tiers; only a
+  derived `min_answer_chars` number is computed from `ideal_answer`.
+- **In-class instructor fields are stripped for students.**
+  `web/src/lib/class/strip.ts`: `assertNoInstructorFields()` walks every
+  outbound payload carrying question data and throws if an MCQ
+  `correct_choice` would leak.
+- **Scope enforcement pattern**: `requireAdmin` first line, then
+  `canActOnSection(scope, sectionId)` / `scopedSections` from
+  `core/sections.ts` **before any read or write** — `ps`/`ya` touch only their
+  own sections; `all` touches everything. Reads keyed by a client-supplied id
+  (e.g. session submissions) scope-check the id's own section so ids can't be
+  guessed across instructors.
+- **Auth endpoints are rate-limited with uniform errors** (§2).
+- **The layer test** (`lib/layers.test.ts`) must stay green — cross-area needs
+  go in routes, not in lib imports.
+- **Raw access codes never appear in list payloads** (roster list sends code
+  *presence*; reveal is a separate per-student POST). The session cookie
+  carries only the `access_code_id`, never the code.
+- **`loadRealSections()` is real-only on purpose** — the cron auto-advance
+  loops it, and the shared `debug` section (instructor_id NULL,
+  `is_real=false`) must never be auto-advanced or provisioned.
+
+## 5. Design system
+
+Plain global CSS, no Tailwind. `web/src/styles/` loads in order:
+`tokens.css` (USC palette, type scale, `--gold-ink` is the only legal text
+color on gold) → `base.css` (reset + text utilities `.muted .small .error
+.good`) → `chrome.css` (top bar) → `components.css` (shared blocks incl. the
+`.work-area` card look) → one scoped file per area (`.quiz-area`,
+`.class-area`, `.hw-area`, `.me-area`, `.setup-area`/`.help-area`,
+`.admin-area`). Inter (body) + Fraunces (headings); light theme only; gold is
+never text on white. Accessibility: gold-on-cardinal focus rings,
+reduced-motion kill-switch, skip-to-content, 44px touch targets, aria-live on
+save/countdown indicators.
+
+## 6. LLM feedback
+
+All knobs are version-controlled in `web/src/lib/quiz/llm-config.ts` (ordered
+OpenRouter fallback `models` list, temperature 0, reasoning disabled, hard
+timeout); the only secret is `OPENROUTER_API_KEY`. Output is plain-text
+feedback, no JSON, no grade. Every slug in the list is validated against
+OpenRouter's `/models` by a (key-gated, skipped-by-default) unit test. Served
+model recorded per item in `attempt_items.ai_model`; identical short answers
+dedupe through `eval_cache`.

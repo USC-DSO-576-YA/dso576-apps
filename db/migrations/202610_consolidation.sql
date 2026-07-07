@@ -6,7 +6,8 @@
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
--- PHASE 3 PIECE (applied 2026-07-06): in-class area
+-- PHASE 3 PIECE (written 2026-07-06; NOT yet applied to live — the whole file
+-- is applied in one go before the consolidated app deploys): in-class area
 --   1. icw_sessions.section_id gains its FK (was a cross-app HTTP boundary).
 --   2. quiz_schedule.instructor_id gains its FK.
 --   3. icw_submissions REBUILT: identity is now student_id (uuid FK → students)

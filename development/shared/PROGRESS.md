@@ -2,6 +2,15 @@
 
 Append-only, newest on top. See `../README.md` for the entry format.
 
+## 2026-07-06 — FINAL ENTRY: apps consolidated, log retired
+- The three apps became ONE (`web/`), per `CONSOLIDATION_PLAN.md` in this
+  folder — every cross-app contract this log tracked (shared keys, table
+  prefixes, `courseApps.ts` nav, SSO hand-offs) is gone by design. This log is
+  closed; new work is logged in `development/log/YYYY-MM-DD-<topic>.md`. The
+  shared backlog was removed (git history has it). This folder keeps
+  `CONSOLIDATION_PLAN.md` + its feedback file and `MIGRATION_PLAN.md` as
+  history. Docs for the one-app world: `docs/OVERVIEW.md`.
+
 ## 2026-07-04 — Code shows on RETURN/after sign-in without a manual reload (all 3)
 - Bug: the top-bar code appeared only when the app already had it cached. A
   returning setup student (linked profile, no cached code) saw "You're all set"

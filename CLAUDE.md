@@ -1,47 +1,51 @@
-# DSO-576 Apps — repo guide for agents
+# DSO-576 — agent contract
 
-This repo holds the **three deployable web apps** for DSO-576. Course content
-(syllabus, design, exams, planning) lives in the separate
-`dso576-course-contents` repo — not here.
+ONE app now (the 2026-07 consolidation). The three old apps are deleted; their
+code exists only in git history. Do not resurrect old paths, envs, or SSO.
 
-## Where things are
+## Repo map
 
-- `course_website/`, `in_class_work_app/`, `practice_quiz_demo/` — the three
-  apps. Each has its own `CLAUDE.md` — **read that app's `CLAUDE.md` before
-  working in it.**
-- `SHARED.md` — the only things that couple the apps (shared Supabase project,
-  table-prefix isolation, the hand-synced `courseApps.ts` nav). Read it only when
-  a change touches one of those.
-- `development/` — feature backlogs + progress logs, one folder per app. Pick up
-  work here and record what you did. See `development/README.md`.
+- `web/` — THE app (Next.js 15.5.x, Vercel project `dso-576`,
+  https://dso-576.vercel.app). Tests: `cd web && npm test`.
+- `db/` — canonical `schema.sql` (live 16-table state) + `migrations/`
+  (`202610_consolidation.sql` = 4 new tables + icw rebuild, **pending — not
+  yet applied to live**).
+- `data/` — quiz content + core config (instructors/sections/schedule/
+  calendar). Source of truth; synced by scripts.
+- `scripts/` — offline Python pipeline (`cd scripts && uv run <script> --help`).
+- `docs/` — the reference docs. **`docs/OVERVIEW.md` is the routing table**:
+  "changing X? → edit code at Y, tests at Z, doc W". Start there.
+- `development/` — plans + dated logs (`development/log/YYYY-MM-DD-<topic>.md`).
+  History, not reference.
 
-## Working on an app (the normal case)
+## Definition of done — every change, no exceptions
 
-1. Scope yourself to **one** app folder. Read its `CLAUDE.md`.
-2. Read that app's `development/<app>/BACKLOG.md` for what to do.
-3. Make the change inside that app's folder only.
-4. Append a dated entry to `development/<app>/PROGRESS.md`.
+1. **Read the relevant doc before editing an area** (find it via
+   `docs/OVERVIEW.md`'s routing table).
+2. **Behavior change ⇒ tests in the same change** (colocated `*.test.ts`;
+   route tests for auth/scope/strip behavior).
+3. **Schema change ⇒ migration + `docs/DATA_MODEL.md` + run
+   `scripts/check_rls.py`** (new tables enable RLS in the same transaction).
+4. **Professor-facing change ⇒ update `docs/OPERATIONS.md`.**
+5. **`npm test` + `npm run build` green** (in `web/`) before calling it done.
+6. **Dated log**: append `development/log/YYYY-MM-DD-<topic>.md` describing
+   what changed and why.
+7. **Runtime change ⇒ verify end-to-end** (run it and watch it work — dev
+   server or preview deploy, not just tests).
 
-Stay inside one app unless the task is explicitly cross-app. If a change would
-touch a shared contract, stop and read `SHARED.md` first.
+## Hard invariants (docs/ARCHITECTURE.md §4 has the full list)
 
-## Shared contracts (short version — full detail in `SHARED.md`)
+- lib layers: feature areas (`quiz/class/setup/hw/me`) import only `core/` +
+  foundations, never each other — cross-area composition happens in routes.
+  Enforced by `web/src/lib/layers.test.ts`.
+- The quiz `rubric` and MCQ `correct_choice` never reach a student client
+  (`strip.ts` guards). Raw access codes never appear in list payloads.
+- Admin routes: `requireAdmin` first line, `canActOnSection` before any
+  section-keyed read/write.
+- Quiz questions are revised under the **same `source` id**; never prune
+  `questions` (cascade kills student history).
+- Dead env vars stay dead: `INTERNAL_API_SECRET`, `QUIZ_APP_URL`,
+  `GITHUB_REPO_PREFIX`, `GITHUB_PAT`.
 
-- **Same Supabase project**, isolated by **table prefix** (e.g. `icw_*` is the
-  in-class app). Never read/write another app's tables.
-- **Same `NEXT_PUBLIC_SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`** across apps.
-  Rotating the key means updating all relevant Vercel projects.
-- **`courseApps.ts`** is a hand-synced canonical copy in each app (the inter-app
-  nav links). Change one → change all three.
-
-## Deploys
-
-Each app is its own Vercel project, connected to this repo with a per-app **Root
-Directory** (`course_website`, `practice_quiz_demo/web`, `in_class_work_app/web`).
-See the table in `SHARED.md`.
-
-## Parallel agents
-
-Different agents should take different apps. To run two at once without working-
-tree collisions, use a **git worktree per app/branch** (`.claude/worktrees/` is
-gitignored). Branch names: `feat/<app-short>/<thing>`.
+Secrets live in gitignored `.env` (repo root) + `web/.env.local` — never
+commit them; templates are `.env.example` / `web/.env.example`.

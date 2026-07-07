@@ -2,6 +2,13 @@
 
 Append-only, newest on top. See `../README.md` for the entry format.
 
+## 2026-07-06 — FINAL ENTRY: app consolidated, log retired
+- `practice_quiz_demo/` was deleted in the 2026-07-06 consolidation (the quiz
+  engine, admin, cron, scripts and data moved into the single app: `web/`,
+  `scripts/`, `data/`, `db/`). This log is closed; new work is logged in
+  `development/log/YYYY-MM-DD-<topic>.md`. The old backlog was removed (see
+  git history). Docs for the one-app world: `docs/OVERVIEW.md`.
+
 ## 2026-07-04 — Internal /api/code-by-id (lets in-class show the code) + nav font
 - New **`POST /api/code-by-id`**: internal, server-to-server, `SESSION_SECRET`-guarded
   (`x-internal-key`), returns the raw code for an `access_code_id` (reuses `getCodeById`).

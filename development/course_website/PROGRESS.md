@@ -2,6 +2,13 @@
 
 Append-only, newest on top. See `../README.md` for the entry format.
 
+## 2026-07-06 — FINAL ENTRY: app consolidated, log retired
+- `course_website/` was deleted in the 2026-07-06 consolidation (its setup
+  pathway, provisioning, and roster admin now live in the single app under
+  `web/`). This log is closed; new work is logged in
+  `development/log/YYYY-MM-DD-<topic>.md`. The old backlog was removed (see
+  git history). Docs for the one-app world: `docs/OVERVIEW.md`.
+
 ## 2026-07-04 — Returning-student code on load + tabs carry sign-in into the other apps
 - **Code shows on return.** A returning linked student (profile has GitHub but no
   cached code) saw "You're all set" and an empty top bar. New read-only, gated
