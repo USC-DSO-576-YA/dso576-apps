@@ -58,8 +58,12 @@ the rest are logged here as the standing backlog.
    is resolved one line earlier, so student-keying is free and correct; IP-keying stays
    on anonymous login/signup where it belongs.
 4. **Up-to-30-minute quiz-advance lag at class start.** ✅FIXED — cron was hourly
-   (`0 16-22`); a 12:30 class saw last week's quiz until 13:00. Now `*/15 16-23`
-   (route is idempotent; the 23:00 slot covers the 14:00 PST section after DST ends).
+   (`0 16-22`); a 12:30 class saw last week's quiz until 13:00. The Vercel project is
+   on the **Hobby tier**, which rejects sub-daily crons (a `*/15` attempt was refused
+   at deploy), so the fix is 8 **daily** crons aligned to each class-start time in both
+   PDT and PST (16:31/18:01/19:31/21:01 + 17:31/19:01/20:31/22:01 UTC) — ~0 lag at
+   class start, off-season entries are idempotent no-ops. A Pro-tier `*/15` would be
+   simpler if the plan is ever upgraded.
 
 ### Data capture (gets impossible after first roster import)
 5. **No LMS/USC student-ID column anywhere.** `uscId()` is just the email local-part
