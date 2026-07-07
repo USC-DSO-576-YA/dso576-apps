@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from "react";
 import AdminHomework from "./AdminHomework";
+import LiveClassTab from "./LiveClassTab";
+import QuestionsTab from "./QuestionsTab";
+import QuizzesTab from "./QuizzesTab";
 
-// The admin console shell (phase-5 minimal version, plan §6): login card →
-// six-tab bar. Only Homework is live; the other five are explicit phase-7
-// stubs. Phase 7 flips the default tab to Live Class per the plan — until that
-// tab exists, Homework (the only working one) is selected on load.
+// The admin console shell (plan §6): login card → six-tab bar. Live Class is
+// the DEFAULT tab (phase 7a); Questions, Quizzes and Homework are live too.
+// Roster and Overview land in phase 7b.
 
 const TABS = [
   "Live Class",
@@ -22,7 +24,7 @@ type AuthState = { status: "loading" } | { status: "login" } | { status: "in"; s
 
 export default function AdminShell() {
   const [auth, setAuth] = useState<AuthState>({ status: "loading" });
-  const [tab, setTab] = useState<Tab>("Homework");
+  const [tab, setTab] = useState<Tab>("Live Class");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -158,12 +160,18 @@ export default function AdminShell() {
         ))}
       </div>
 
-      {tab === "Homework" ? (
+      {tab === "Live Class" ? (
+        <LiveClassTab scope={auth.scope} />
+      ) : tab === "Questions" ? (
+        <QuestionsTab />
+      ) : tab === "Quizzes" ? (
+        <QuizzesTab scope={auth.scope} />
+      ) : tab === "Homework" ? (
         <AdminHomework scope={auth.scope} />
       ) : (
         <div className="card admin-stub">
           <h2>{tab}</h2>
-          <p>Coming in phase 7.</p>
+          <p>Coming in phase 7b.</p>
         </div>
       )}
     </>

@@ -78,8 +78,9 @@ export async function recordCronHealth(
   if (error) console.error("[cron_health] upsert failed:", error);
 }
 
-/** Each section's current quiz number (via its current_module_id join). */
-async function currentQuizBySection(): Promise<Map<string, number | null>> {
+/** Each section's current quiz number (via its current_module_id join).
+ *  Exported for the admin Quizzes tab (Current vs Schedule-says). */
+export async function currentQuizBySection(): Promise<Map<string, number | null>> {
   const db = getServiceClient();
   const { data, error } = await db
     .from("sections")

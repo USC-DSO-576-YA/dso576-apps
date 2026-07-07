@@ -256,6 +256,33 @@ export async function listSubmissionsWithStudents(sessionId: string): Promise<Su
   });
 }
 
+/** A roster row for the live monitor's non-submitters list. */
+export interface RosterStudent {
+  id: string;
+  name: string;
+  email: string | null;
+}
+
+/**
+ * The section's roster (students.section_id = sectionId), name-ordered. The
+ * live monitor subtracts submitters from this to list who hasn't submitted.
+ * (Full roster management is the admin Roster tab — phase 7b; this is a read.)
+ */
+export async function listSectionStudents(sectionId: string): Promise<RosterStudent[]> {
+  const db = getServiceClient();
+  const { data, error } = await db
+    .from("students")
+    .select("id, name, email")
+    .eq("section_id", sectionId)
+    .order("name", { ascending: true });
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((r) => ({
+    id: String((r as { id: unknown }).id),
+    name: String((r as { name: unknown }).name),
+    email: typeof (r as { email?: unknown }).email === "string" ? String((r as { email: unknown }).email) : null,
+  }));
+}
+
 /** The authenticated student's own submission for a session, if any. */
 export async function getSubmissionByStudent(
   sessionId: string,

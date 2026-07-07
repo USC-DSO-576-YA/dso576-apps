@@ -257,6 +257,306 @@
   color: var(--muted);
 }
 
+/* ----- phase-7a shared utilities (scoped) ----- */
+
+.admin-area .muted {
+  color: var(--muted);
+}
+
+.admin-area .small {
+  font-size: var(--fs-2);
+}
+
+.admin-area .good {
+  color: var(--good);
+}
+
+.admin-area .admin-error {
+  color: var(--bad);
+  font-size: var(--fs-2);
+}
+
+.admin-area .btn-small {
+  padding: 5px 12px;
+  font-size: var(--fs-2);
+}
+
+.admin-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.admin-spread {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.admin-spread h2,
+.admin-spread h3 {
+  margin: 0;
+}
+
+.admin-table-wrap {
+  overflow-x: auto;
+  margin-top: 10px;
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-2);
+}
+
+.admin-table th,
+.admin-table td {
+  border: 1px solid var(--border);
+  padding: 6px 9px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.admin-table th {
+  background: var(--panel);
+}
+
+.admin-pill {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  font-size: var(--fs-1);
+  color: var(--muted);
+  vertical-align: middle;
+}
+
+.admin-pill.mcq {
+  background: var(--gold-soft);
+  color: var(--text);
+}
+
+.admin-pill.live {
+  background: var(--good);
+  color: #fff;
+  border-color: var(--good);
+}
+
+/* ----- Live Class tab ----- */
+
+.admin-live-card {
+  border-color: var(--good);
+}
+
+.admin-timer {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 4px 10px;
+}
+
+.admin-timer.warning {
+  background: #ffe0e0;
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+.admin-monitor {
+  margin-top: 14px;
+  display: grid;
+  gap: 12px;
+}
+
+.admin-tally {
+  margin-top: 4px;
+}
+
+.admin-tally-q {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.admin-tally-row {
+  display: grid;
+  grid-template-columns: minmax(8em, 1fr) 2fr auto;
+  gap: 8px;
+  align-items: center;
+  padding: 2px 0;
+}
+
+.admin-tally-row.correct .admin-tally-label {
+  color: var(--good);
+  font-weight: 600;
+}
+
+.admin-tally-bar-wrap {
+  background: var(--panel);
+  border-radius: 4px;
+  height: 12px;
+  overflow: hidden;
+}
+
+.admin-tally-bar {
+  background: var(--cardinal);
+  height: 100%;
+}
+
+.admin-tally-count {
+  font-size: var(--fs-2);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.admin-subs {
+  display: grid;
+  gap: 8px;
+}
+
+.admin-sub {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  background: var(--card);
+}
+
+.admin-sub-name {
+  font-weight: 600;
+}
+
+.admin-sub-resp {
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.admin-nonsub {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  color: var(--muted);
+}
+
+.admin-launch-card {
+  border-color: var(--gold);
+}
+
+.admin-preview {
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 14px;
+  margin: 12px 0;
+  background: var(--panel);
+}
+
+.admin-qlist-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  margin-top: 10px;
+  background: var(--card);
+}
+
+.admin-qlist-item.blank {
+  background: var(--gold-soft);
+  border-color: var(--gold);
+}
+
+.admin-qlist-item.archived {
+  opacity: 0.55;
+}
+
+.admin-qlist-item .admin-row {
+  margin-top: 0;
+}
+
+/* ----- Questions tab editor ----- */
+
+.admin-editor-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.admin-preview-panel h3 {
+  margin: 0 0 8px;
+  font-size: var(--fs-3);
+  color: var(--muted);
+}
+
+.admin-editor-field {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  margin-top: 10px;
+  display: grid;
+  gap: 10px;
+}
+
+.admin-check {
+  display: flex !important;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400 !important;
+}
+
+.admin-check input {
+  width: auto;
+}
+
+.admin-choice-row {
+  display: grid;
+  grid-template-columns: auto auto 1fr auto;
+  gap: 8px;
+  align-items: center;
+  margin-top: 6px;
+}
+
+.admin-choice-row input[type="radio"] {
+  width: auto;
+}
+
+/* ----- Quizzes tab ----- */
+
+.admin-diverge {
+  color: var(--bad);
+  font-weight: 700;
+}
+
+.admin-table tr.diverges td {
+  background: #fff6f6;
+}
+
+.admin-schedule-block {
+  margin-top: 16px;
+}
+
+.admin-schedule-block h3 {
+  font-size: var(--fs-3);
+}
+
+.admin-table tr.admin-past td {
+  color: var(--muted);
+}
+
+@media (max-width: 900px) {
+  .admin-editor-split {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 640px) {
   .admin-field-row {
     grid-template-columns: 1fr;
