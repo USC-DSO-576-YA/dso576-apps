@@ -112,7 +112,9 @@ export default function OnboardingComplete({
       {signedIn && (
         <p className="done-foot">
           One more optional minute:{" "}
-          <a href="/me">tell your instructor about yourself &rarr;</a>
+          <a href="/profile">
+            tell your instructor about yourself — update your profile &rarr;
+          </a>
         </p>
       )}
 

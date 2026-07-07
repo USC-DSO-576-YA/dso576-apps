@@ -1,7 +1,8 @@
-/* me.css — /me (phase 6) + the cross-area check-in nudge banner + the admin
-   dossier page. /me rules are scoped under .me-area; the nudge scopes under
-   its own .checkin-nudge class (it renders inside /quiz and /hw); dossier
-   extras scope under .admin-area .dossier-*.
+/* me.css — /me + /profile (phase 6; split 2026-07-06) + the cross-area
+   check-in nudge banner + the admin dossier page. /me and /profile rules are
+   scoped under .me-area (both pages wrap in it); the nudge scopes under its
+   own .checkin-nudge class (it renders inside /quiz and /hw); dossier extras
+   scope under .admin-area .dossier-*.
    Import order: tokens → base → chrome → components → per-area (after hw.css). */
 
 /* ----- header ----- */
@@ -136,6 +137,32 @@
 }
 .me-status-dot.struggling {
   background: var(--bad);
+}
+
+/* ----- the one-line week/session reminder (between check-in and history) ----- */
+
+.me-area .me-week-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 18px 0 0;
+  padding: 10px 14px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-3);
+}
+
+.me-area .me-week-now {
+  font-weight: 600;
+}
+
+.me-area .me-week-links {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--fs-2);
+  white-space: nowrap;
 }
 
 /* ----- history (quizzes + in-class) ----- */

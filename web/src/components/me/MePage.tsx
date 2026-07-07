@@ -3,20 +3,21 @@
 import { useCallback, useEffect, useState } from "react";
 import PromptView from "@/components/shared/PromptView";
 import SignInCard from "@/components/shared/SignInCard";
-import {
-  PROFILE_FIELD_MAX,
-  PREFERRED_NAME_MAX,
-  CHECKIN_MESSAGE_MAX,
-  type CheckinStatus,
-} from "@/lib/me/limits";
+import { CHECKIN_MESSAGE_MAX, type CheckinStatus } from "@/lib/me/limits";
+import { quizHeading } from "@/lib/quiz/quizzes";
+import { upcomingSession, type SessionRef } from "@/lib/hw/currentWeek";
 
-// /me — the student homepage (plan §3): profile card (editable), check-in
-// widget (three statuses + optional note + history), full history of past
-// quizzes (committed items + AI feedback, expandable) and in-class work
-// (including end-of-session reflections), and the Repos section (every
-// provisioned repo with GitHub links). Debug students (NULL email): the name
-// stands in for the email, history works, and the repos section shows the
-// §5d non-provisionable note. Signed out → the shared inline SignInCard.
+// /me — the student HOME page (Peng, 2026-07-06 post-review restructure), in
+// visit order: (1) the weekly check-in widget (three statuses + optional note
+// + history), (2) ONE compact week/session reminder line (active week from
+// /api/auth/me active_quiz + the current/upcoming session from /api/calendar,
+// linking to /hw and /calendar — the due-item DETAIL lives on /hw, not here),
+// (3) past progress: quizzes (committed items + AI feedback, expandable),
+// in-class work (incl. end-of-session reflections), and the Repos section.
+// The profile edit form moved to /profile (ProfilePage.tsx). Debug students
+// (NULL email): the name stands in for the email, history works, and the repos
+// section shows the §5d non-provisionable note. Signed out → the shared inline
+// SignInCard.
 
 // ---- payload types (mirroring the APIs, client-safe) ------------------------
 
@@ -24,15 +25,6 @@ interface Identity {
   name: string;
   email: string | null;
   section_id: string | null;
-}
-
-interface Profile {
-  preferred_name: string;
-  background: string;
-  interests: string;
-  goals: string;
-  anything_else: string;
-  updated_at: string | null;
 }
 
 interface Checkin {
@@ -50,7 +42,6 @@ interface Repo {
 
 interface ProfileResponse {
   ok?: boolean;
-  profile?: Profile;
   checkins?: Checkin[];
   repos?: Repo[];
   provisionable?: boolean;
@@ -124,7 +115,8 @@ export default function MePage() {
   const [auth, setAuth] = useState<AuthState>("loading");
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [sectionLabel, setSectionLabel] = useState<string | null>(null);
-  const [profile, setProfile] = useState<Profile | null>(null);
+  const [activeQuiz, setActiveQuiz] = useState<{ quiz_number: number } | null>(null);
+  const [session, setSession] = useState<SessionRef | null>(null);
   const [checkins, setCheckins] = useState<Checkin[]>([]);
   const [repos, setRepos] = useState<Repo[]>([]);
   const [provisionable, setProvisionable] = useState(true);
@@ -133,6 +125,8 @@ export default function MePage() {
   const [error, setError] = useState<string | null>(null);
   // Per-section fetch failures — shown as "Couldn't load …" + retry, never
   // masked as an empty state ("Nothing yet" must mean genuinely nothing).
+  // (The one-line week reminder is the exception: best-effort cosmetic copy,
+  // it just goes partial/absent when its fetch fails.)
   const [sectionErrors, setSectionErrors] = useState({
     profile: false,
     quizzes: false,
@@ -152,24 +146,35 @@ export default function MePage() {
       const me = (await meRes.json()) as {
         identity?: Identity;
         section_label?: string | null;
+        active_quiz?: { quiz_number: number; heading: string } | null;
       };
       setIdentity(me.identity ?? null);
       setSectionLabel(me.section_label ?? null);
+      setActiveQuiz(me.active_quiz ?? null);
       setAuth("authed");
 
-      const [profRes, quizRes, classRes] = await Promise.all([
+      const [profRes, quizRes, classRes, calRes] = await Promise.all([
         fetch("/api/me/profile", { cache: "no-store" }),
         fetch("/api/quiz/history", { cache: "no-store" }),
         fetch("/api/class/history", { cache: "no-store" }),
+        fetch("/api/calendar", { cache: "no-store" }),
       ]);
       if (profRes.ok) {
         const d = (await profRes.json()) as ProfileResponse;
-        setProfile(d.profile ?? null);
         setCheckins(d.checkins ?? []);
         setRepos(d.repos ?? []);
         setProvisionable(d.provisionable ?? true);
       } else {
         setSectionErrors((s) => ({ ...s, profile: true }));
+      }
+      // Best-effort: the reminder line simply omits the session on failure.
+      if (calRes.ok) {
+        const d = (await calRes.json().catch(() => null)) as {
+          rows?: SessionRef[];
+        } | null;
+        setSession(upcomingSession(d?.rows ?? [], new Date()));
+      } else {
+        setSession(null);
       }
       if (quizRes.ok) {
         const d = (await quizRes.json()) as { attempts?: QuizAttempt[] };
@@ -208,7 +213,7 @@ export default function MePage() {
       <>
         <h1>My page</h1>
         <p className="lede">
-          Sign in to see your profile, check-ins, and everything you&rsquo;ve done so far.
+          Sign in to check in, see your week, and everything you&rsquo;ve done so far.
         </p>
         <SignInCard onSignedIn={() => void load()} />
       </>
@@ -231,19 +236,19 @@ export default function MePage() {
 
       {error && <p className="me-error">{error}</p>}
 
-      {sectionErrors.profile ? (
+      {sectionErrors.profile && (
         <SectionLoadError
-          what="your profile, check-ins, and repos"
+          what="your check-ins and repos"
           onRetry={() => void load()}
         />
-      ) : (
-        profile && <ProfileCard profile={profile} onSaved={(p) => setProfile(p)} />
       )}
 
       {/* The check-in FORM doesn't depend on the profile GET — it must stay
           usable even when that fetch failed (only the history list comes from
           the profile payload, and the error card above covers that). */}
       <CheckinCard checkins={checkins} onCheckedIn={(list) => setCheckins(list)} />
+
+      <WeekLine quizNumber={activeQuiz?.quiz_number ?? null} session={session} />
 
       {sectionErrors.quizzes ? (
         <SectionLoadError what="your quiz history" onRetry={() => void load()} />
@@ -278,113 +283,36 @@ function SectionLoadError({ what, onRetry }: { what: string; onRetry: () => void
 }
 
 // ---------------------------------------------------------------------------
-function ProfileCard({
-  profile,
-  onSaved,
+/**
+ * The ONE-line week/session reminder (Peng's spec): "Week 1 · Session 3 —
+ * Mon 8/31", linking to /hw and /calendar. The due-item DETAIL stays on /hw —
+ * this line only orients. Renders nothing when neither half is known (no
+ * active module AND no upcoming session — e.g. pre-term or the debug section).
+ */
+function WeekLine({
+  quizNumber,
+  session,
 }: {
-  profile: Profile;
-  onSaved: (p: Profile) => void;
+  quizNumber: number | null;
+  session: SessionRef | null;
 }) {
-  const [form, setForm] = useState(profile);
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
-  const set = (k: keyof Profile) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-    setForm((f) => ({ ...f, [k]: e.target.value }));
-
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setNote(null);
-    try {
-      const res = await fetch("/api/me/profile", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          preferred_name: form.preferred_name,
-          background: form.background,
-          interests: form.interests,
-          goals: form.goals,
-          anything_else: form.anything_else,
-        }),
-      });
-      const d = (await res.json().catch(() => null)) as { profile?: Profile } | null;
-      if (res.ok && d?.profile) {
-        onSaved(d.profile);
-        setForm(d.profile);
-        setNote("Saved ✓");
-      } else {
-        setNote("Couldn't save — try again.");
-      }
-    } catch {
-      setNote("Couldn't save — try again.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
+  if (quizNumber === null && session === null) return null;
   return (
-    <section className="card me-card" aria-label="Profile">
-      <h2>About you</h2>
-      <p className="me-sub">
-        Your instructor reads this before office hours — a minute here goes a long way.
-      </p>
-      <form onSubmit={save} className="me-profile-form">
-        <label>
-          What should we call you?
-          <input
-            type="text"
-            value={form.preferred_name}
-            maxLength={PREFERRED_NAME_MAX}
-            onChange={set("preferred_name")}
-            placeholder="Preferred name"
-          />
-        </label>
-        <label>
-          Your background
-          <textarea
-            value={form.background}
-            maxLength={PROFILE_FIELD_MAX}
-            onChange={set("background")}
-            placeholder="Major, work experience, how much you've coded before…"
-          />
-        </label>
-        <label>
-          Interests
-          <textarea
-            value={form.interests}
-            maxLength={PROFILE_FIELD_MAX}
-            onChange={set("interests")}
-            placeholder="Inside or outside class — what are you into?"
-          />
-        </label>
-        <label>
-          Goals
-          <textarea
-            value={form.goals}
-            maxLength={PROFILE_FIELD_MAX}
-            onChange={set("goals")}
-            placeholder="What do you want out of this course / your career?"
-          />
-        </label>
-        <label>
-          Anything else you&rsquo;d like your instructor to know?
-          <textarea
-            value={form.anything_else}
-            maxLength={PROFILE_FIELD_MAX}
-            onChange={set("anything_else")}
-          />
-        </label>
-        <div className="me-form-foot">
-          <button type="submit" disabled={busy}>
-            {busy ? "Saving…" : "Save profile"}
-          </button>
-          {note && <span className="me-note" role="status">{note}</span>}
-          {!note && profile.updated_at && (
-            <span className="me-note muted">Last saved {formatWhen(profile.updated_at)}</span>
-          )}
-        </div>
-      </form>
-    </section>
+    <p className="me-week-line">
+      <span className="me-week-now">
+        {quizNumber !== null && <>Week {quizNumber}</>}
+        {quizNumber !== null && session && <> · </>}
+        {session && (
+          <>
+            Session {session.session_label} — {session.date_text}
+          </>
+        )}
+      </span>
+      <span className="me-week-links">
+        <a href="/hw">This week&rsquo;s homework &rarr;</a> ·{" "}
+        <a href="/calendar">calendar</a>
+      </span>
+    </p>
   );
 }
 
@@ -505,9 +433,9 @@ function QuizHistory({ attempts }: { attempts: QuizAttempt[] | null }) {
         list.map((a) => (
           <details key={a.attempt_id} className="me-history-item">
             <summary>
-              <strong>
-                Quiz {a.module.quiz_number} — {a.module.label}
-              </strong>
+              {/* quizHeading de-dupes labels that already start "Quiz N — "
+                  (the seed labels do) — never hand-compose this heading. */}
+              <strong>{quizHeading(a.module.quiz_number, a.module.label)}</strong>
               <span className="me-history-meta">
                 {a.homework_committed}/{a.module.required_count} homework ·{" "}
                 {a.pool_committed} committed

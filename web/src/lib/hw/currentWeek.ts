@@ -54,3 +54,31 @@ export function isCurrentWeek(
   if (!d) return false;
   return weekStart(d).getTime() === weekStart(today).getTime();
 }
+
+/** The two calendar fields the /me reminder line needs (GET /api/calendar rows). */
+export interface SessionRef {
+  session_label: string; // "1" … "26", "—" (no class), "Final"
+  date_text: string; // "Mon 8/24" (display string; year-less in source)
+}
+
+/**
+ * The current-or-next class session for the /me reminder line: the FIRST row
+ * (rows arrive in calendar sort order) whose date is today or later and whose
+ * session_label names a real session (not "—"/blank). Today's session counts
+ * as "current" until midnight. Rows without a parseable M/D date ("Dec 9–16",
+ * "—") never match; null once every dated session is in the past.
+ */
+export function upcomingSession<T extends SessionRef>(
+  rows: T[],
+  today: Date,
+  fallYear: number = TERM_FALL_YEAR
+): T | null {
+  const midnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  for (const row of rows) {
+    const label = row.session_label.trim();
+    if (!label || label === "—") continue;
+    const d = parseDateText(row.date_text, fallYear);
+    if (d && d.getTime() >= midnight.getTime()) return row;
+  }
+  return null;
+}

@@ -27,7 +27,8 @@ development/  plans + dated work logs (history — not reference docs)
 | `/class` | In-class live question for the student's section | student login |
 | `/hw` (`/homework` = alias) | This week's checklist: repo to clone + GitHub link, instructions, due items | student login |
 | `/calendar` | Own section's term calendar (current week highlighted) | student login |
-| `/me` | Student homepage: profile, check-ins, quiz/in-class history, repos | student login |
+| `/me` | Student home: check-in first, one-line week/session reminder, then quiz/in-class history + repos | student login |
+| `/profile` | Profile edit form (split out of `/me`; usually filled once) | student login |
 | `/setup`, `/setup/[os]` | Laptop-setup pathway + account creation (finishing signup logs you in) | public |
 | `/help` | Setup/IT FAQ tab + Glossary tab | public |
 | `/admin` | Instructor console — tabs: Live Class (default) · Questions · Quizzes · Homework · Roster · Overview | instructor login |
@@ -49,7 +50,7 @@ open) USC email + GitHub username, or the "I'm new" signup form.
 | **Calendar** (dates, units, due notes) | `data/calendar.csv` → `scripts/import_core.py` (per-section replace); read code `web/src/lib/hw/calendar.ts`, `currentWeek.ts`, UI `CalendarView.tsx` | `web/src/lib/hw/calendar.test.ts`, `currentWeek.test.ts` | [OPERATIONS.md](OPERATIONS.md) §8 |
 | **Setup stages** (the laptop-setup pathway copy) | `web/src/content/stages.ts` (+ `site.ts` for repo/course constants), components `web/src/components/setup/` | build + eyeball `/setup/[os]`; provisioning tests `web/src/app/api/setup/provision/route.test.ts` | [EXTENDING.md](EXTENDING.md) §3 |
 | **Help / glossary copy** | `web/src/content/help.ts`, `web/src/content/glossary.ts` | build + eyeball `/help` | — |
-| **Profile / check-ins** | `web/src/lib/me/` (`profile.ts`, `limits.ts`, `nudge.ts`), routes `web/src/app/api/me/*`, UI `MePage.tsx`, `CheckinNudge.tsx` | `web/src/lib/me/*.test.ts`, `web/src/app/api/me/routes.test.ts` | [DATA_MODEL.md](DATA_MODEL.md) |
+| **Profile / check-ins** | `web/src/lib/me/` (`profile.ts`, `limits.ts`, `nudge.ts`), routes `web/src/app/api/me/*`, UI `MePage.tsx` (/me), `ProfilePage.tsx` (/profile), `CheckinNudge.tsx` | `web/src/lib/me/*.test.ts`, `web/src/app/api/me/routes.test.ts` | [DATA_MODEL.md](DATA_MODEL.md) |
 | **Roster** (students, codes, GitHub usernames, enrollment lock) | Admin UI (Roster tab) — code: `web/src/lib/core/roster.ts`, routes `web/src/app/api/admin/roster/*` + `api/admin/enrollment`; bulk: `scripts/import_roster.py` | `web/src/lib/core/roster.test.ts`, `web/src/app/api/admin/roster/route.test.ts` | [OPERATIONS.md](OPERATIONS.md) §4–6 |
 | **Auth / session** (login, signup, cookies, scopes) | `web/src/lib/auth/` + `web/src/lib/core/identity.ts`, routes `web/src/app/api/auth/*` | `web/src/lib/auth/cookies.test.ts`, `core/identity.test.ts` | [ARCHITECTURE.md](ARCHITECTURE.md) §2 |
 | **Styles / design** | `web/src/styles/` — ordered: `tokens.css` → `base.css` → `chrome.css` → `components.css` → per-area (`quiz/class/hw/me/setup/admin.css`) | build + eyeball; keep gold-never-text-on-white | [ARCHITECTURE.md](ARCHITECTURE.md) §5 |

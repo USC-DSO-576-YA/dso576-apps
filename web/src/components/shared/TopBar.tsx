@@ -4,9 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { maskCode } from "@/lib/core/maskCode";
 
-// The ONE top bar (plan §3): brand · Quiz / Class / HW / Setup tabs · a
-// "Logged in as <email>" menu (name + section, /me link, fully-masked access
-// code with [Show]/[Copy], Sign out). Signed out: a Sign in button.
+// The ONE top bar (plan §3 + Peng's 2026-07-06 /me split): brand · Quiz /
+// Class / HW / Setup / Me tabs · a "Logged in as <email>" menu (name +
+// section, "Edit profile" → /profile, fully-masked access code with
+// [Show]/[Copy], Sign out). Signed out: a Sign in button.
 //
 // The session cookie is the ONLY session state — no localStorage code caches.
 // The raw code is fetched on demand (GET /api/auth/my-code) when the student
@@ -27,6 +28,7 @@ const TABS: { label: string; href: string }[] = [
   { label: "Class", href: "/class" },
   { label: "HW", href: "/hw" },
   { label: "Setup", href: "/setup" },
+  { label: "Me", href: "/me" },
 ];
 
 // Mask length shown before the real code has been fetched.
@@ -180,8 +182,8 @@ export default function TopBar() {
                     <div className="menu-section">{me.section_label}</div>
                   )}
                 </div>
-                <a className="menu-item" href="/me">
-                  My page
+                <a className="menu-item" href="/profile">
+                  Edit profile
                 </a>
                 <div className="menu-code">
                   <span className="code-label">Access code</span>

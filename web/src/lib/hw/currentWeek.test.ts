@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { inferYear, parseDateText, weekStart, isCurrentWeek } from "./currentWeek";
+import {
+  inferYear,
+  parseDateText,
+  weekStart,
+  isCurrentWeek,
+  upcomingSession,
+} from "./currentWeek";
 
 // The /calendar current-week matcher (plan §3): date_text is a year-less
 // display string; months >= 8 belong to the fall year (2026), months < 8 to
@@ -71,5 +77,36 @@ describe("isCurrentWeek", () => {
   it("unparseable rows never highlight", () => {
     expect(isCurrentWeek("Dec 9–16", new Date(2026, 11, 10))).toBe(false);
     expect(isCurrentWeek("—", new Date(2026, 7, 26))).toBe(false);
+  });
+});
+
+describe("upcomingSession (the /me week/session reminder line)", () => {
+  const rows = [
+    { session_label: "1", date_text: "Mon 8/24" },
+    { session_label: "2", date_text: "Wed 8/26" },
+    { session_label: "—", date_text: "Mon 8/31" }, // no-class row: never shown
+    { session_label: "3", date_text: "Wed 9/2" },
+    { session_label: "Final", date_text: "Dec 9–16" }, // unparseable: never shown
+  ];
+
+  it("today IS a session day → that session (current until midnight)", () => {
+    expect(upcomingSession(rows, new Date(2026, 7, 24))?.session_label).toBe("1");
+  });
+
+  it("between sessions → the NEXT one", () => {
+    expect(upcomingSession(rows, new Date(2026, 7, 25))?.session_label).toBe("2");
+  });
+
+  it("skips '—' (no class) rows even when their date is next", () => {
+    // Thu 8/27: the next dated rows are — (8/31) then session 3 (9/2).
+    expect(upcomingSession(rows, new Date(2026, 7, 27))?.session_label).toBe("3");
+  });
+
+  it("unparseable dates never match; past-everything → null", () => {
+    expect(upcomingSession(rows, new Date(2026, 11, 10))).toBeNull();
+  });
+
+  it("empty calendar → null", () => {
+    expect(upcomingSession([], new Date(2026, 7, 24))).toBeNull();
   });
 });

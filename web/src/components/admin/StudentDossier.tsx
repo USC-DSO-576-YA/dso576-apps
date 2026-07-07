@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import PromptView from "@/components/shared/PromptView";
 import type { CheckinStatus } from "@/lib/me/limits";
 import { CHECKIN_LABELS, formatWhen } from "@/components/me/MePage";
+import { quizHeading } from "@/lib/quiz/quizzes";
 
 // The office-hours dossier (plan §6): one student's profile, check-in history
 // (struggling highlighted), latest quiz answers + AI feedback, in-class
@@ -247,7 +248,8 @@ export default function StudentDossier({ studentId }: { studentId: string }) {
           {d.quiz.latest ? (
             <>
               {" "}
-              — Quiz {d.quiz.latest.module.quiz_number}, {d.quiz.latest.module.label}
+              {/* quizHeading de-dupes labels that already start "Quiz N — ". */}
+              — {quizHeading(d.quiz.latest.module.quiz_number, d.quiz.latest.module.label)}
             </>
           ) : null}
         </h2>

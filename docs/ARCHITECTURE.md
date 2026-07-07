@@ -88,8 +88,10 @@ never stored in the browser.
 ## 3. Route map
 
 Student pages: `/`, `/quiz`, `/class`, `/hw` (+ `/homework` alias),
-`/calendar`, `/me`, `/setup`, `/setup/[os]`, `/help`, plus a custom 404
-(`web/src/app/not-found.tsx`). Admin pages: `/admin`, `/admin/student/[id]`.
+`/calendar`, `/me` (home: check-in → week reminder → history), `/profile`
+(the profile form, split out of `/me`), `/setup`, `/setup/[os]`, `/help`,
+plus a custom 404 (`web/src/app/not-found.tsx`). Admin pages: `/admin`,
+`/admin/student/[id]`.
 
 Every API route's first line is a guard (`requireStudent` / `requireAdmin`),
 wrapped in `guard()` from `lib/http.ts` which maps `HttpError` → JSON errors.

@@ -25,6 +25,15 @@ interface HomeworkWeek {
 
 type AuthState = "loading" | "signin" | "authed";
 
+/** Plain text inside a react-markdown node's children (for the empty-code check). */
+function textOf(children: React.ReactNode): string {
+  if (children == null) return "";
+  if (Array.isArray(children)) return children.map(textOf).join("");
+  return typeof children === "string" || typeof children === "number"
+    ? String(children)
+    : "";
+}
+
 export default function HomeworkView() {
   const [auth, setAuth] = useState<AuthState>("loading");
   const [hw, setHw] = useState<HomeworkWeek | null>(null);
@@ -148,7 +157,24 @@ export default function HomeworkView() {
               /* .qcontent scopes the pre/table scroll rules (quiz.css) so
                  fenced code blocks scroll in place, not the whole page. */
               <div className="hw-instructions qcontent">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>{hw.instructions_md}</ReactMarkdown>
+                <ReactMarkdown
+                  remarkPlugins={[remarkGfm]}
+                  components={{
+                    // Live bug (Peng, 2026-07-06): the week-1 "…it creates
+                    // your `…` repo" instructions can carry an EMPTY code
+                    // span (instructions_md is admin-edited text, not
+                    // per-student) — thread THIS student's expected repo
+                    // name into it, or drop the empty element entirely.
+                    code: ({ node: _node, children, ...props }) => {
+                      if (!textOf(children).trim()) {
+                        return hw.repo_name ? <code {...props}>{hw.repo_name}</code> : null;
+                      }
+                      return <code {...props}>{children}</code>;
+                    },
+                  }}
+                >
+                  {hw.instructions_md}
+                </ReactMarkdown>
               </div>
             )}
           </li>
