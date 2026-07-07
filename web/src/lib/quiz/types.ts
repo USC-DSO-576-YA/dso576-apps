@@ -107,9 +107,3 @@ export interface AttemptState {
   pool_committed: number; // committed across the whole pool
   pool_size: number;
 }
-
-/** Minimal answer shape used by answered.ts and autosave. */
-export interface DraftAnswer {
-  answer_text?: string | null;
-  selected_choice?: string | null;
-}

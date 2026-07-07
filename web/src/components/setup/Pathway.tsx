@@ -165,6 +165,9 @@ export function Pathway({ os }: { os: OS }) {
 
   return (
     <>
+      {/* Every page needs exactly one h1 (a11y/landmark navigation); the
+          pathway's visual hierarchy starts at the chapter h2s, so it's sr-only. */}
+      <h1 className="sr-only">{OS_LABEL[os]} setup guide</h1>
       <div className="bar">
         <div className="bar-inner">
           <span className="muted">

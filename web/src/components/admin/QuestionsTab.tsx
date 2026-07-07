@@ -91,6 +91,8 @@ function StudentPreview({ draft }: { draft: Draft }) {
 
 export default function QuestionsTab() {
   const [questions, setQuestions] = useState<QuestionRow[]>([]);
+  const [listState, setListState] = useState<"loading" | "error" | "ready">("loading");
+  const [listErr, setListErr] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [importText, setImportText] = useState("");
@@ -99,10 +101,22 @@ export default function QuestionsTab() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/admin/class/questions", { cache: "no-store" });
-    if (res.ok) {
+    // Error + retry on failure (RosterTab pattern) — a failed load must never
+    // masquerade as "No questions yet". ONE error state at a time: before the
+    // first successful load, failures render the listState "error" block
+    // (load-failed + retry); after it, failures render the listErr banner over
+    // the kept list (listErr only shows when listState is "ready", and a
+    // successful load clears it — no permanent stale "Couldn't refresh").
+    try {
+      const res = await fetch("/api/admin/class/questions", { cache: "no-store" });
+      if (!res.ok) throw new Error(`questions ${res.status}`);
       const d = (await res.json()) as { questions?: QuestionRow[] };
       setQuestions(d.questions ?? []);
+      setListErr(null);
+      setListState("ready");
+    } catch {
+      setListState((s) => (s === "ready" ? s : "error"));
+      setListErr("Couldn't refresh the question bank — check your connection.");
     }
   }, []);
   useEffect(() => {
@@ -186,14 +200,19 @@ export default function QuestionsTab() {
       default_minutes: draft.default_minutes,
       fields: draft.fields,
     };
-    const res = await fetch("/api/admin/class/questions", {
-      method: draft.id ? "PATCH" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) {
-      const d = (await res.json().catch(() => ({}))) as { error?: string };
-      setError(d.error ?? "Could not save");
+    try {
+      const res = await fetch("/api/admin/class/questions", {
+        method: draft.id ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const d = (await res.json().catch(() => ({}))) as { error?: string };
+        setError(d.error ?? "Could not save");
+        return;
+      }
+    } catch {
+      setError("Could not save — network problem. Your draft is still here; try again.");
       return;
     }
     setDraft(null);
@@ -201,16 +220,27 @@ export default function QuestionsTab() {
   };
 
   const archive = async (id: string, archived: boolean) => {
-    if (archived) {
-      await fetch("/api/admin/class/questions", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, archived: false }),
-      });
-    } else {
-      await fetch(`/api/admin/class/questions?id=${encodeURIComponent(id)}`, {
-        method: "DELETE",
-      });
+    setListErr(null);
+    try {
+      const res = archived
+        ? await fetch("/api/admin/class/questions", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id, archived: false }),
+          })
+        : await fetch(`/api/admin/class/questions?id=${encodeURIComponent(id)}`, {
+            method: "DELETE",
+          });
+      if (!res.ok) {
+        const d = (await res.json().catch(() => ({}))) as { error?: string };
+        setListErr(
+          `Could not ${archived ? "restore" : "archive"} (${d.error ?? res.status}).`
+        );
+        return;
+      }
+    } catch {
+      setListErr(`Could not ${archived ? "restore" : "archive"} — network problem.`);
+      return;
     }
     await load();
   };
@@ -220,19 +250,31 @@ export default function QuestionsTab() {
     if (j < 0 || j >= questions.length) return;
     const a = questions[i],
       b = questions[j];
-    await Promise.all([
-      fetch("/api/admin/class/questions", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: a.id, sort_order: b.sort_order }),
-      }),
-      fetch("/api/admin/class/questions", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: b.id, sort_order: a.sort_order }),
-      }),
-    ]);
+    setListErr(null);
+    let failMsg: string | null = null;
+    try {
+      const results = await Promise.all([
+        fetch("/api/admin/class/questions", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: a.id, sort_order: b.sort_order }),
+        }),
+        fetch("/api/admin/class/questions", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: b.id, sort_order: a.sort_order }),
+        }),
+      ]);
+      if (results.some((r) => !r.ok)) {
+        failMsg = "Could not reorder — reloading the current order.";
+      }
+    } catch {
+      failMsg = "Could not reorder — network problem.";
+    }
+    // Reload first — a successful load clears listErr, so the reorder error
+    // must be (re)stamped after it to survive.
     await load();
+    if (failMsg) setListErr(failMsg);
   };
 
   const doImport = async () => {
@@ -403,8 +445,8 @@ export default function QuestionsTab() {
                 </label>
               )}
               {f.type === "mcq" && (
-                <div>
-                  <label>Choices (select the correct one)</label>
+                <div role="radiogroup" aria-labelledby={`choices-label-${i}`}>
+                  <label id={`choices-label-${i}`}>Choices (select the correct one)</label>
                   {(f.choices ?? []).map((c, ci) => (
                     <div className="admin-choice-row" key={ci}>
                       <input
@@ -478,7 +520,21 @@ export default function QuestionsTab() {
           Open a question from the Live Class tab — no redeploy needed. Edits don&apos;t affect a
           question that is already live (sessions snapshot the question).
         </p>
-        {questions.length === 0 && (
+        {listState === "ready" && listErr && (
+          <p className="admin-error" role="alert">
+            {listErr}
+          </p>
+        )}
+        {listState === "loading" && <p className="muted">Loading…</p>}
+        {listState === "error" && (
+          <p className="admin-error" role="alert">
+            Couldn&rsquo;t load the question bank.{" "}
+            <button type="button" className="btn-link" onClick={() => void load()}>
+              Try again
+            </button>
+          </p>
+        )}
+        {listState === "ready" && questions.length === 0 && (
           <p className="muted">No questions yet. Create one, or import the starter bank below.</p>
         )}
         {questions.map((q, i) => (

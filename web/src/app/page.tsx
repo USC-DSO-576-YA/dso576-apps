@@ -21,9 +21,17 @@ interface LiveState {
   closes_at?: string;
 }
 
+/** The active quiz, humanized by /api/auth/me ("Quiz N — Title"). */
+interface ActiveQuiz {
+  quiz_number: number;
+  heading: string;
+}
+
 export default function HomePage() {
   const [state, setState] = useState<
-    { status: "loading" } | { status: "out" } | { status: "in"; identity: Identity }
+    | { status: "loading" }
+    | { status: "out" }
+    | { status: "in"; identity: Identity; activeQuiz: ActiveQuiz | null }
   >({ status: "loading" });
   const [live, setLive] = useState<LiveState | null>(null);
   const [adminScope, setAdminScope] = useState<string | null>(null);
@@ -32,9 +40,13 @@ export default function HomePage() {
     let alive = true;
     fetch("/api/auth/me", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: { ok?: boolean; identity?: Identity } | null) => {
+      .then((d: { ok?: boolean; identity?: Identity; active_quiz?: ActiveQuiz | null } | null) => {
         if (!alive) return;
-        setState(d?.ok && d.identity ? { status: "in", identity: d.identity } : { status: "out" });
+        setState(
+          d?.ok && d.identity
+            ? { status: "in", identity: d.identity, activeQuiz: d.active_quiz ?? null }
+            : { status: "out" }
+        );
       })
       .catch(() => {
         if (alive) setState({ status: "out" });
@@ -133,9 +145,11 @@ export default function HomePage() {
         <a className="home-card" href="/quiz">
           <h3>Practice quiz</h3>
           <p>
-            {identity.active_module_id
-              ? `This week's closed-book practice (${identity.active_module_id}).`
-              : "No quiz assigned yet — check back after class."}
+            {state.activeQuiz
+              ? `This week's closed-book practice: ${state.activeQuiz.heading}.`
+              : identity.active_module_id
+                ? "This week's closed-book practice."
+                : "No quiz assigned yet — check back after class."}
           </p>
         </a>
         <a className="home-card" href="/hw">

@@ -1,4 +1,5 @@
 import { getServiceClient } from "../db";
+import { chunk, fetchAllRows } from "../core/chunk";
 
 // Quiz participation reads for the admin Roster tab (plan §6, DECIDED: two
 // plain sortable columns, NO composite score). The quiz column is
@@ -64,12 +65,6 @@ export function groupCommittedByModule(
 
 const IN_CHUNK = 200;
 
-function chunk<T>(items: T[], size: number): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
-  return out;
-}
-
 /**
  * DB-backed committed counts for a set of students, across ALL modules
  * (student_id → module_id → committed count). The roster route picks each
@@ -81,14 +76,21 @@ export async function committedByStudentModule(
   if (studentIds.length === 0) return new Map();
   const db = getServiceClient();
 
+  // Every read below is a .range() pagination loop (core/chunk fetchAllRows):
+  // PostgREST caps un-ranged selects at 1000 rows, and a chunk of 200 students
+  // can easily own more attempt/committed-item rows than that — silent
+  // truncation here would under-count committed work (grading data).
   const attempts: { id: string; student_id: string; module_id: string }[] = [];
   for (const ids of chunk(studentIds, IN_CHUNK)) {
-    const { data, error } = await db
-      .from("attempts")
-      .select("id, student_id, module_id")
-      .in("student_id", ids);
-    if (error) throw new Error(error.message);
-    for (const a of data ?? []) {
+    const rows = await fetchAllRows((from, to) =>
+      db
+        .from("attempts")
+        .select("id, student_id, module_id")
+        .in("student_id", ids)
+        .order("id", { ascending: true })
+        .range(from, to)
+    );
+    for (const a of rows) {
       const rec = a as Record<string, unknown>;
       attempts.push({
         id: String(rec.id),
@@ -101,13 +103,18 @@ export async function committedByStudentModule(
 
   const items: { attempt_id: string }[] = [];
   for (const ids of chunk(attempts.map((a) => a.id), IN_CHUNK)) {
-    const { data, error } = await db
-      .from("attempt_items")
-      .select("attempt_id")
-      .in("attempt_id", ids)
-      .eq("is_committed", true);
-    if (error) throw new Error(error.message);
-    for (const it of data ?? []) {
+    // `id` is selected as the dedupe key (fetchAllRows guards against page
+    // boundaries shifting under concurrent commits — double-counted items).
+    const rows = await fetchAllRows((from, to) =>
+      db
+        .from("attempt_items")
+        .select("id, attempt_id")
+        .in("attempt_id", ids)
+        .eq("is_committed", true)
+        .order("id", { ascending: true })
+        .range(from, to)
+    );
+    for (const it of rows) {
       items.push({ attempt_id: String((it as { attempt_id: unknown }).attempt_id) });
     }
   }

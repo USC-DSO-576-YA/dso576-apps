@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { errorJson, HttpError } from "@/lib/http";
+import { errorJson, guard } from "@/lib/http";
 import { requireAdmin } from "@/lib/auth/session";
 import { canActOnSection } from "@/lib/core/sections";
 import { codesByStudent, toCsv } from "@/lib/core/roster";
@@ -42,7 +42,7 @@ const COLUMNS: { header: string; get: (r: RosterRowWithCode) => unknown }[] = [
 type RosterRowWithCode = RosterApiRow & { code: string | null };
 
 export async function GET(req: NextRequest) {
-  try {
+  return guard(async () => {
     const admin = requireAdmin(req);
     const sectionId = req.nextUrl.searchParams.get("section");
     if (sectionId && !(await canActOnSection(admin.scope, sectionId))) {
@@ -67,9 +67,5 @@ export async function GET(req: NextRequest) {
         "Content-Disposition": `attachment; filename="${filename}"`,
       },
     });
-  } catch (e) {
-    if (e instanceof HttpError) return errorJson(e.code, e.status);
-    console.error("[api] roster export error:", e);
-    return errorJson("server_error", 500);
-  }
+  });
 }

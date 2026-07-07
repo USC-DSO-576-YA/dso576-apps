@@ -7,9 +7,9 @@ import { CHECKIN_LABELS, formatWhen } from "@/components/me/MePage";
 
 // The office-hours dossier (plan §6): one student's profile, check-in history
 // (struggling highlighted), latest quiz answers + AI feedback, in-class
-// responses (incl. end-of-session reflections), repos, and the participation
-// placeholder. Reachable by URL now (/admin/student/<id>); the Roster tab's
-// click-through wiring lands with phase 7.
+// responses (incl. end-of-session reflections), repos, and the whole-term
+// participation numbers (same as the Roster tab columns). Reached from the
+// Roster tab click-through or by URL (/admin/student/<id>).
 
 interface Dossier {
   student: {
@@ -82,6 +82,8 @@ interface Dossier {
     quiz_attempts: number;
     quiz_items_committed: number;
     class_submissions: number;
+    in_class: { submitted: number; held: number; rate: number | null };
+    current_quiz: { quiz_number: number; committed: number; required: number } | null;
     note: string;
   };
 }
@@ -277,7 +279,10 @@ export default function StudentDossier({ studentId }: { studentId: string }) {
               </p>
               <details>
                 <summary>Prompt</summary>
-                <PromptView text={it.question.prompt} />
+                {/* .qcontent: fenced code blocks scroll in place (quiz.css). */}
+                <div className="qcontent">
+                  <PromptView text={it.question.prompt} />
+                </div>
               </details>
               <p className="dossier-answer">
                 {it.question.type === "mcq"
@@ -290,7 +295,9 @@ export default function StudentDossier({ studentId }: { studentId: string }) {
               {it.reveal?.ai_evaluation?.feedback_markdown && (
                 <details>
                   <summary>AI feedback</summary>
-                  <PromptView text={it.reveal.ai_evaluation.feedback_markdown} />
+                  <div className="qcontent">
+                    <PromptView text={it.reveal.ai_evaluation.feedback_markdown} />
+                  </div>
                 </details>
               )}
             </div>
@@ -356,7 +363,18 @@ export default function StudentDossier({ studentId }: { studentId: string }) {
       <section className="card dossier-card" aria-label="Participation">
         <h2>Participation</h2>
         <p>
-          {d.participation.class_submissions} in-class submission
+          In-class: {d.participation.in_class.submitted}/{d.participation.in_class.held}{" "}
+          sessions
+          {d.participation.in_class.rate !== null
+            ? ` (${Math.round(d.participation.in_class.rate * 100)}%)`
+            : " (—)"}{" "}
+          ·{" "}
+          {d.participation.current_quiz
+            ? `Quiz ${d.participation.current_quiz.quiz_number}: ${d.participation.current_quiz.committed}/${d.participation.current_quiz.required} committed`
+            : "no current quiz"}
+        </p>
+        <p>
+          Whole term: {d.participation.class_submissions} in-class submission
           {d.participation.class_submissions === 1 ? "" : "s"} ·{" "}
           {d.participation.quiz_items_committed} quiz answers committed across{" "}
           {d.participation.quiz_attempts} quiz

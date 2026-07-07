@@ -17,6 +17,9 @@ Every script has `--help`, and the destructive-ish ones have `--dry-run`.
 4. Afterwards: the Sessions table has per-session CSV export (includes
    section + instructor columns).
 
+The legacy in-app quiz ZIP export is gone — bulk quiz-response pulls are
+`scripts/pull_responses.py` (see `docs/ANALYTICS.md`).
+
 One live question per section at a time (opening a new one closes the old).
 Question content is snapshot at open time — editing the bank later never
 disturbs a past session. Edit the bank in the **Questions** tab (list, editor

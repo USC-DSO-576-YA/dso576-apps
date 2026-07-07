@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { isInScope, sectionsInScope, loadRealSections, loadSectionsForApi } from "./sections";
+import {
+  isInScope,
+  sectionsInScope,
+  loadRealSections,
+  loadSectionsForApi,
+  canActOnSection,
+} from "./sections";
 
 // --- Fake Supabase query builder that records how the section list is filtered.
 // A single chainable, thenable object: `await db.from(...).select(...)...order()`
@@ -40,6 +46,13 @@ function makeBuilder(rows: unknown[]) {
       return builder;
     },
     order: () => builder,
+    // Row-level lookup (canActOnSection): apply the recorded .eq filters.
+    maybeSingle: () => {
+      const hit = rows.filter((r) =>
+        calls.eq.every(([col, val]) => (r as Record<string, unknown>)[col] === val)
+      );
+      return Promise.resolve({ data: hit[0] ?? null, error: null });
+    },
     then: (resolve: (r: { data: unknown[]; error: null }) => unknown) =>
       resolve({ data: rows, error: null }),
   };
@@ -125,5 +138,60 @@ describe("sectionsInScope (filter)", () => {
 
   it("ps gets his sections + shared, never ya's", () => {
     expect(sectionsInScope("ps", all)).toEqual([ps, shared]);
+  });
+});
+
+describe("canActOnSection (write gate; queries the sections TABLE directly)", () => {
+  // A retired section: still a row in `sections`, but is_real=false so it is
+  // ABSENT from loadRealSections/loadSectionsForApi. Historical exports and
+  // dossiers still target it, so the write gate must resolve it.
+  const RETIRED_ROW = {
+    id: "fall25_mw",
+    label: "Fall 25 Mon/Wed (retired)",
+    instructor_id: "ps",
+    is_real: false,
+    meeting_days: "mon_wed",
+    meeting_time: "10:00",
+    enrollment_open: false,
+    instructors: { name: "Peng", github_org: "USC-DSO-576-PS" },
+  };
+  const TABLE = [REAL_ROW, SHARED_ROW, RETIRED_ROW];
+
+  beforeEach(() => {
+    // Fresh builder per .from() — each canActOnSection call is its own query.
+    fromRows.mockImplementation(() => makeBuilder(TABLE));
+  });
+
+  it("super-admin can act on an EXISTING section", async () => {
+    expect(await canActOnSection("all", "mon_wed")).toBe(true);
+    expect(await canActOnSection("all", "debug")).toBe(true);
+  });
+
+  it("a garbage section id is rejected EVEN for the super-admin (no FK 500 later)", async () => {
+    expect(await canActOnSection("all", "no-such-section")).toBe(false);
+  });
+
+  it("empty id is rejected without touching the DB", async () => {
+    fromRows.mockReset();
+    expect(await canActOnSection("all", "")).toBe(false);
+    expect(fromRows).not.toHaveBeenCalled();
+  });
+
+  it("scoped instructor: own section yes, other instructor's no, shared yes", async () => {
+    expect(await canActOnSection("ps", "mon_wed")).toBe(true);
+    expect(await canActOnSection("ya", "mon_wed")).toBe(false);
+    expect(await canActOnSection("ya", "debug")).toBe(true);
+  });
+
+  it("RETIRED (is_real=false) sections stay actionable: 'all' and the owner yes, others no", async () => {
+    expect(await canActOnSection("all", "fall25_mw")).toBe(true);
+    expect(await canActOnSection("ps", "fall25_mw")).toBe(true);
+    expect(await canActOnSection("ya", "fall25_mw")).toBe(false);
+  });
+
+  it("the existence check filters by id only — never the is_real/shared API filter", async () => {
+    await canActOnSection("all", "fall25_mw");
+    expect(lastCalls.eq).toEqual([["id", "fall25_mw"]]);
+    expect(lastCalls.or).toHaveLength(0);
   });
 });

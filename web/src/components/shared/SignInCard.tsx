@@ -6,6 +6,10 @@ import { useEffect, useState } from "react";
 //   [I have an access code]        → code input → signed in.
 //   [I'm new — get my access code] → name, USC email, section, GitHub username
 //                                    → code shown in full ONCE → signed in.
+// Plus lost-code recovery (plan §3 two-phase rules): "Lost your code?" → USC
+// email + GitHub username → POST /api/auth/login {email, github_username}.
+// While rosters are open that signs the student back in; once rosters lock the
+// server answers with the "Rosters are final…" guidance, surfaced verbatim.
 // Wrong input guides to /setup. Every gated page renders this same card; the
 // URL never changes.
 
@@ -26,7 +30,9 @@ interface Identity {
 // GitHub username format (client-side mirror of core/identity GH_RE).
 const GH_RE = /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/;
 
-type Mode = "choose" | "code" | "new" | "done";
+type Mode = "choose" | "code" | "new" | "lost" | "done";
+
+const RATE_LIMITED_MESSAGE = "Too many attempts — wait a minute and try again.";
 
 export default function SignInCard({
   onSignedIn,
@@ -42,32 +48,57 @@ export default function SignInCard({
 
   // New-student form
   const [sections, setSections] = useState<SectionOption[] | null>(null);
+  const [sectionsError, setSectionsError] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [sectionId, setSectionId] = useState("");
   const [github, setGithub] = useState("");
 
+  // Lost-code recovery form
+  const [lostEmail, setLostEmail] = useState("");
+  const [lostGithub, setLostGithub] = useState("");
+
   // One-time code reveal
   const [mintedCode, setMintedCode] = useState<string | null>(null);
   const [identity, setIdentity] = useState<Identity | null>(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    if (mode !== "new" || sections !== null) return;
+    if (mode !== "new" || sections !== null || sectionsError) return;
     let alive = true;
     fetch("/api/sections", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`sections ${r.status}`))))
       .then((d: { sections?: SectionOption[] } | null) => {
         if (!alive) return;
         // Only instructor-owned (real) sections are self-enrollable.
         setSections((d?.sections ?? []).filter((s) => s.instructor_id !== null));
       })
       .catch(() => {
-        if (alive) setSections([]);
+        // A failed fetch is an ERROR state (note + retry), never a silent
+        // empty dropdown — "no sections" is reserved for a real empty list.
+        if (alive) setSectionsError(true);
       });
     return () => {
       alive = false;
     };
-  }, [mode, sections]);
+  }, [mode, sections, sectionsError]);
+
+  const retrySections = () => {
+    setSectionsError(false);
+    setSections(null); // re-arms the fetch effect
+  };
+
+  // The signup form only makes sense with a section to pick — while the list
+  // is loading, failed, or empty the submit stays disabled (no dead-end on
+  // "Please pick your section." with no picker on screen).
+  const sectionsReady = !sectionsError && sections !== null && sections.length > 0;
+
+  // Every mode switch clears the previous mode's error (stale errors must not
+  // leak across forms).
+  const switchMode = (m: Mode) => {
+    setError(null);
+    setMode(m);
+  };
 
   const finish = (id: Identity) => {
     if (onSignedIn) onSignedIn(id);
@@ -87,15 +118,66 @@ export default function SignInCard({
       const d = (await r.json().catch(() => ({}))) as {
         ok?: boolean;
         identity?: Identity;
+        error?: string;
         message?: string;
       };
       if (r.ok && d.ok && d.identity) {
         finish(d.identity);
         return;
       }
+      if (d.error === "rate_limited") {
+        setError({ text: RATE_LIMITED_MESSAGE });
+        return;
+      }
       setError({
         text: d.message ?? "No account found — get set up here →",
         setupLink: true,
+      });
+    } catch {
+      setError({ text: "Something went wrong — please try again." });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Lost-code recovery: email + GitHub username → the SAME login endpoint.
+  // The server's `message` is authoritative (not_found guidance while rosters
+  // are open; the "Rosters are final…" text once they lock).
+  const submitLost = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const gh = lostGithub.trim().replace(/^@/, "");
+    if (!GH_RE.test(gh)) {
+      setError({
+        text: "That doesn't look like a GitHub username (letters, numbers, single hyphens).",
+      });
+      return;
+    }
+    setBusy(true);
+    try {
+      const r = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: lostEmail, github_username: gh }),
+      });
+      const d = (await r.json().catch(() => ({}))) as {
+        ok?: boolean;
+        identity?: Identity;
+        error?: string;
+        message?: string;
+      };
+      if (r.ok && d.ok && d.identity) {
+        finish(d.identity);
+        return;
+      }
+      if (d.error === "rate_limited") {
+        setError({ text: RATE_LIMITED_MESSAGE });
+        return;
+      }
+      setError({
+        text: d.message ?? "Something went wrong — please try again.",
+        // "No account found" → guide to setup; "Rosters are final…" → don't.
+        setupLink: d.error === "not_found",
       });
     } catch {
       setError({ text: "Something went wrong — please try again." });
@@ -145,6 +227,9 @@ export default function SignInCard({
         bad_github:
           "That doesn't look like a GitHub username (letters, numbers, single hyphens).",
         bad_section: "Please pick your section.",
+        github_taken:
+          "That GitHub username is already linked to another student — make sure you entered your own username.",
+        rate_limited: RATE_LIMITED_MESSAGE,
       };
       setError({
         text:
@@ -167,20 +252,14 @@ export default function SignInCard({
             <button
               type="button"
               className="btn btn-primary btn-block"
-              onClick={() => {
-                setError(null);
-                setMode("code");
-              }}
+              onClick={() => switchMode("code")}
             >
               I have an access code
             </button>
             <button
               type="button"
               className="btn btn-block"
-              onClick={() => {
-                setError(null);
-                setMode("new");
-              }}
+              onClick={() => switchMode("new")}
             >
               I&rsquo;m new — get my access code
             </button>
@@ -218,11 +297,89 @@ export default function SignInCard({
               {busy ? "Signing in…" : "Sign in"}
             </button>
             <div className="back-row">
-              <button type="button" className="btn-link" onClick={() => setMode("new")}>
+              <button
+                type="button"
+                className="btn-link"
+                onClick={() => switchMode("lost")}
+              >
+                Lost your code?
+              </button>
+              {" · "}
+              <button
+                type="button"
+                className="btn-link"
+                onClick={() => switchMode("new")}
+              >
                 I&rsquo;m new — get my access code
               </button>
               {" · "}
-              <button type="button" className="btn-link" onClick={() => setMode("choose")}>
+              <button
+                type="button"
+                className="btn-link"
+                onClick={() => switchMode("choose")}
+              >
+                Back
+              </button>
+            </div>
+          </form>
+        </>
+      )}
+
+      {mode === "lost" && (
+        <>
+          <h2>Lost your code?</h2>
+          <p className="sub">
+            Sign back in with your USC email and GitHub username — we&rsquo;ll match them
+            to your account.
+          </p>
+          <form onSubmit={submitLost}>
+            <div>
+              <label htmlFor="lost-email">USC email</label>
+              <input
+                id="lost-email"
+                type="email"
+                autoComplete="email"
+                placeholder="you@usc.edu"
+                value={lostEmail}
+                onChange={(e) => setLostEmail(e.target.value)}
+                required
+              />
+            </div>
+            <div>
+              <label htmlFor="lost-github">GitHub username</label>
+              <input
+                id="lost-github"
+                type="text"
+                autoComplete="username"
+                spellCheck={false}
+                value={lostGithub}
+                onChange={(e) => setLostGithub(e.target.value)}
+                required
+              />
+            </div>
+            {error && (
+              <div className="error" role="alert">
+                {error.text}{" "}
+                {error.setupLink && <a href="/setup">Get set up</a>}
+              </div>
+            )}
+            <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+              {busy ? "Signing in…" : "Sign in"}
+            </button>
+            <div className="back-row">
+              <button
+                type="button"
+                className="btn-link"
+                onClick={() => switchMode("code")}
+              >
+                I found my code
+              </button>
+              {" · "}
+              <button
+                type="button"
+                className="btn-link"
+                onClick={() => switchMode("choose")}
+              >
                 Back
               </button>
             </div>
@@ -260,23 +417,37 @@ export default function SignInCard({
             </div>
             <div>
               <label htmlFor="signup-section">Section</label>
-              <select
-                id="signup-section"
-                value={sectionId}
-                onChange={(e) => setSectionId(e.target.value)}
-                required
-              >
-                <option value="" disabled>
-                  {sections === null ? "Loading sections…" : "Choose your section"}
-                </option>
-                {(sections ?? []).map((s) => (
-                  <option key={s.id} value={s.id} disabled={!s.enrollment_open}>
-                    {s.label}
-                    {s.instructor_name ? ` — ${s.instructor_name}` : ""}
-                    {s.enrollment_open ? "" : " (closed)"}
+              {sectionsError ? (
+                <div className="field-hint" role="alert">
+                  Couldn&rsquo;t load the class sections right now.{" "}
+                  <button type="button" className="btn-link" onClick={retrySections}>
+                    Try again
+                  </button>
+                </div>
+              ) : sections !== null && sections.length === 0 ? (
+                <div className="field-hint">
+                  No class sections are open for sign-up yet. Check back soon, or contact
+                  your instructor.
+                </div>
+              ) : (
+                <select
+                  id="signup-section"
+                  value={sectionId}
+                  onChange={(e) => setSectionId(e.target.value)}
+                  required
+                >
+                  <option value="" disabled>
+                    {sections === null ? "Loading sections…" : "Choose your section"}
                   </option>
-                ))}
-              </select>
+                  {(sections ?? []).map((s) => (
+                    <option key={s.id} value={s.id} disabled={!s.enrollment_open}>
+                      {s.label}
+                      {s.instructor_name ? ` — ${s.instructor_name}` : ""}
+                      {s.enrollment_open ? "" : " (closed)"}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
             <div>
               <label htmlFor="signup-github">GitHub username</label>
@@ -302,15 +473,23 @@ export default function SignInCard({
                 {error.text}
               </div>
             )}
-            <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+            {/* No section to pick (loading, failed, or empty list) → submit
+                stays disabled; the field-level hint above carries the error +
+                retry. Otherwise the form dead-ends on "Please pick your
+                section." with no picker on screen. */}
+            <button
+              type="submit"
+              className="btn btn-primary btn-block"
+              disabled={busy || !sectionsReady}
+            >
               {busy ? "Creating your account…" : "Get my access code"}
             </button>
             <div className="back-row">
-              <button type="button" className="btn-link" onClick={() => setMode("code")}>
+              <button type="button" className="btn-link" onClick={() => switchMode("code")}>
                 I already have a code
               </button>
               {" · "}
-              <button type="button" className="btn-link" onClick={() => setMode("choose")}>
+              <button type="button" className="btn-link" onClick={() => switchMode("choose")}>
                 Back
               </button>
             </div>
@@ -335,12 +514,14 @@ export default function SignInCard({
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(mintedCode);
+                setCopied(true);
+                window.setTimeout(() => setCopied(false), 1600);
               } catch {
-                /* ignore */
+                /* the code is visible above — nothing to recover */
               }
             }}
           >
-            Copy code
+            {copied ? "Copied ✓" : "Copy code"}
           </button>
           <button
             type="button"

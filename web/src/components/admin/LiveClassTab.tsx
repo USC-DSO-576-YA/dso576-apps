@@ -153,6 +153,7 @@ export default function LiveClassTab({ scope }: { scope: string }) {
   const [launchLabel, setLaunchLabel] = useState<string>("");
   const [launchTitle, setLaunchTitle] = useState<string>("In-class response");
   const [notice, setNotice] = useState<string | null>(null);
+  const [loadErr, setLoadErr] = useState(false);
   const [now, setNow] = useState(Date.now());
   const clockOffset = useRef(0);
 
@@ -166,8 +167,19 @@ export default function LiveClassTab({ scope }: { scope: string }) {
     const url = section
       ? `/api/admin/class/state?section=${encodeURIComponent(section)}`
       : "/api/admin/class/state";
-    const res = await fetch(url, { cache: "no-store" });
-    if (!res.ok) return;
+    // Error + retry on failure (RosterTab pattern) — never an eternal Loading….
+    let res: Response;
+    try {
+      res = await fetch(url, { cache: "no-store" });
+    } catch {
+      setLoadErr(true);
+      return;
+    }
+    if (!res.ok) {
+      setLoadErr(true);
+      return;
+    }
+    setLoadErr(false);
     const d = (await res.json()) as AdminState & { sections?: SectionItem[] };
     clockOffset.current = Date.parse(d.server_now) - Date.now();
     setState(d);
@@ -303,6 +315,22 @@ export default function LiveClassTab({ scope }: { scope: string }) {
   const activeQuestions = (state?.questions ?? []).filter((q) => !q.archived);
 
   if (!state) {
+    if (loadErr) {
+      return (
+        <div className="card">
+          <p className="admin-error" role="alert">
+            Couldn&rsquo;t load the live-class state.
+          </p>
+          <button
+            type="button"
+            className="btn btn-small"
+            onClick={() => void loadState(selectedSection)}
+          >
+            Try again
+          </button>
+        </div>
+      );
+    }
     return <p className="muted">Loading…</p>;
   }
 
@@ -371,7 +399,8 @@ export default function LiveClassTab({ scope }: { scope: string }) {
           {monitor && (
             <div className="admin-monitor">
               <div className="admin-spread">
-                <strong>
+                {/* Polite live region: screen readers hear the tally move. */}
+                <strong role="status" aria-live="polite">
                   {monitor.submitted_count} of {monitor.roster_count} responded
                 </strong>
                 <a
@@ -519,8 +548,8 @@ export default function LiveClassTab({ scope }: { scope: string }) {
             can be used in different classes).
           </p>
 
-          <label>Time limit</label>
-          <div className="admin-row">
+          <label id="launch-time-limit">Time limit</label>
+          <div className="admin-row" role="group" aria-labelledby="launch-time-limit">
             {PRESETS.map((p) => (
               <button
                 key={p}

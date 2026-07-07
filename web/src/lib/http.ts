@@ -26,8 +26,12 @@ export class HttpError extends Error {
   }
 }
 
-/** Wrap a handler so any thrown error becomes a friendly response (never a stack). */
-export async function guard(fn: () => Promise<NextResponse>): Promise<NextResponse> {
+/**
+ * Wrap a handler so any thrown error becomes a friendly response (never a
+ * stack). Accepts any Response-returning handler (NextResponse or a raw
+ * Response — e.g. the CSV download routes).
+ */
+export async function guard(fn: () => Promise<Response>): Promise<Response> {
   try {
     return await fn();
   } catch (e) {

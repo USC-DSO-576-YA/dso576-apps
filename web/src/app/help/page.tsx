@@ -13,8 +13,26 @@ import { OS_LABEL, HELPDESK_EMAIL, HELPDESK_PHONE } from "@/content/site";
 
 type Tab = "help" | "glossary";
 
+const TAB_ORDER: Tab[] = ["help", "glossary"];
+const tabDomId = (t: Tab) => `help-tab-${t}`;
+// ONE static panel id: only the ACTIVE panel is ever rendered, so per-tab
+// panel ids would leave the unselected tab's aria-controls pointing at a
+// nonexistent element.
+const PANEL_ID = "help-panel";
+
 export default function HelpPage() {
   const [tab, setTab] = useState<Tab>("help");
+
+  // ARIA tabs pattern: roving tabindex + Left/Right arrows move focus.
+  const onTablistKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    const i = TAB_ORDER.indexOf(tab);
+    const next =
+      TAB_ORDER[(i + (e.key === "ArrowRight" ? 1 : TAB_ORDER.length - 1)) % TAB_ORDER.length];
+    setTab(next);
+    document.getElementById(tabDomId(next))?.focus();
+  };
   const [q, setQ] = useState("");
   const query = q.trim().toLowerCase();
   const entries = HELP_ENTRIES.filter((e) => {
@@ -34,11 +52,19 @@ export default function HelpPage() {
           </p>
         </div>
 
-        <div className="help-tabs" role="tablist" aria-label="Help sections">
+        <div
+          className="help-tabs"
+          role="tablist"
+          aria-label="Help sections"
+          onKeyDown={onTablistKeyDown}
+        >
           <button
             type="button"
+            id={tabDomId("help")}
             role="tab"
             aria-selected={tab === "help"}
+            aria-controls={PANEL_ID}
+            tabIndex={tab === "help" ? 0 : -1}
             className={`help-tab${tab === "help" ? " on" : ""}`}
             onClick={() => setTab("help")}
           >
@@ -46,8 +72,11 @@ export default function HelpPage() {
           </button>
           <button
             type="button"
+            id={tabDomId("glossary")}
             role="tab"
             aria-selected={tab === "glossary"}
+            aria-controls={PANEL_ID}
+            tabIndex={tab === "glossary" ? 0 : -1}
             className={`help-tab${tab === "glossary" ? " on" : ""}`}
             onClick={() => setTab("glossary")}
           >
@@ -56,7 +85,7 @@ export default function HelpPage() {
         </div>
 
         {tab === "help" ? (
-          <>
+          <div role="tabpanel" id={PANEL_ID} aria-labelledby={tabDomId("help")}>
             <div className="note help-escalate-first">
               <b>Fastest way to get unstuck:</b> copy the exact command you ran AND the full error
               message, paste both into an AI assistant (Codex, Copilot, or ChatGPT in your
@@ -108,9 +137,9 @@ export default function HelpPage() {
               instructor, bring it to office hours, or contact the Marshall HelpDesk:{" "}
               {HELPDESK_PHONE} · {HELPDESK_EMAIL}.
             </div>
-          </>
+          </div>
         ) : (
-          <>
+          <div role="tabpanel" id={PANEL_ID} aria-labelledby={tabDomId("glossary")}>
             <p className="muted gloss-intro">
               Every computer word in the setup guide, explained simply.
             </p>
@@ -120,7 +149,7 @@ export default function HelpPage() {
                 <span className="gdef">{t.def}</span>
               </div>
             ))}
-          </>
+          </div>
         )}
       </div>
       <SetupFooter />

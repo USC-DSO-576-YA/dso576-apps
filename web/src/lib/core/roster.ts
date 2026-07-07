@@ -1,5 +1,6 @@
 import { getServiceClient } from "../db";
 import { HttpError } from "../http";
+import { escapeCsv } from "./csv";
 import {
   GH_RE,
   ensurePersonalCode,
@@ -620,17 +621,17 @@ export async function importRosterCsv(
 // CSV export (pure renderer — the route supplies the composed rows).
 // ---------------------------------------------------------------------------
 
-function csvCell(v: unknown): string {
-  const s = v == null ? "" : String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
-/** Render rows to CSV given an ordered column spec. */
+/**
+ * Render rows to CSV given an ordered column spec. Cells go through
+ * core/csv.ts escapeCsv — RFC-4180 quoting PLUS the spreadsheet
+ * formula-injection guard (student-controlled names/usernames reach the
+ * instructor's Excel via this export).
+ */
 export function toCsv<T>(
   columns: { header: string; get: (row: T) => unknown }[],
   rows: T[]
 ): string {
   const header = columns.map((c) => c.header).join(",");
-  const body = rows.map((r) => columns.map((c) => csvCell(c.get(r))).join(","));
+  const body = rows.map((r) => columns.map((c) => escapeCsv(c.get(r))).join(","));
   return [header, ...body].join("\n") + "\n";
 }

@@ -7,9 +7,8 @@ import { getScheduleRows, resolveActiveQuizFromEntries } from "./schedule-db";
 // admin.ts — the cron/advance half only). Every advance (cron or a future
 // manual "set quiz" in the admin console) flows through setSectionQuiz and
 // writes a quiz_change_log row; the cron records health in cron_health.
-//
-// TODO(phase 7): the rest of the old admin.ts (roster, code minting, per-quiz
-// progress) is ported with the admin console, not here.
+// (The rest of the old admin.ts — roster, code minting, per-quiz progress —
+// lives in core/roster and the admin routes.)
 
 export type QuizChangeTrigger = "cron" | "manual" | "sync";
 

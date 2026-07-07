@@ -9,6 +9,7 @@
 // → section_id → sections.instructor_id), and student identity comes from the
 // students join (SubmissionWithStudent) instead of denormalized columns.
 
+import { escapeCsv } from "../core/csv";
 import { effectiveSubmittedAt } from "./live";
 import { scoreMcq } from "./questions";
 import type { SubmissionWithStudent } from "./sessions";
@@ -36,15 +37,9 @@ function fmtTs(iso: string | null): string {
   return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}:${get("second")} ${get("timeZoneName")}`;
 }
 
-/** Quote one field per RFC-4180 and neutralize spreadsheet formula injection. */
-export function escapeCsv(value: unknown): string {
-  let s = value == null ? "" : String(value);
-  // Formula-injection guard: a leading =, +, -, @, tab or CR can trigger
-  // formula evaluation in Excel/Sheets. Prefix with a single quote.
-  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
-  if (/[",\n\r]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
-  return s;
-}
+// The escaper itself lives in core/csv.ts (shared with the roster export);
+// re-exported here for existing importers/tests.
+export { escapeCsv };
 
 /** The session's section resolved for export (label + owning instructor). */
 export interface CsvSectionInfo {

@@ -152,18 +152,31 @@ export async function scopedSectionIds(scope: AdminScope): Promise<string[] | nu
 }
 
 /**
- * May this admin act on `sectionId`? Super-admin: always. Otherwise the section
- * must exist and be owned by the caller (instructor_id === scope) OR be shared
- * (instructor_id IS NULL). Unknown sections are rejected.
+ * May this admin act on `sectionId`? The section must EXIST (even for the
+ * super-admin — a garbage id should read as forbidden/404 at the route, not
+ * surface later as an FK 500); then super-admin: always, otherwise it must be
+ * owned by the caller (instructor_id === scope) OR shared (instructor_id IS
+ * NULL). Unknown sections are rejected.
+ *
+ * The existence check queries the sections TABLE directly — any row counts,
+ * including retired (is_real=false) sections. Resolving via
+ * loadSectionsForApi() would hide retired sections and 403 historical
+ * exports/dossiers even for the super-admin or the owning instructor.
  */
 export async function canActOnSection(
   scope: AdminScope,
   sectionId: string
 ): Promise<boolean> {
   if (!sectionId) return false;
+  const db = getServiceClient();
+  const { data, error } = await db
+    .from("sections")
+    .select("id, instructor_id")
+    .eq("id", sectionId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return false;
   if (scope === SUPER_ADMIN) return true;
-  const all = await loadSectionsForApi();
-  const target = all.find((s) => s.id === sectionId);
-  if (!target) return false;
-  return isInScope(scope, target);
+  // Owned (retired or not) or shared (instructor_id IS NULL) → actionable.
+  return isInScope(scope, { instructor_id: (data.instructor_id as string | null) ?? null });
 }

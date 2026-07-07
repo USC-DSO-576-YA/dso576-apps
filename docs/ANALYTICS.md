@@ -53,6 +53,10 @@ Code: `web/src/lib/quiz/participation.ts` (`currentModuleBySection`,
   zero sessions), committed counts per module (`quiz-01`…`quiz-13`), and
   `quiz_committed_total`. Debug students excluded.
 
+The Roster tab covers the **current** quiz only; the class-wide view of a
+**past** quiz is `pull_responses.py --participation` (per-module committed
+columns).
+
 ## 2. Offline-analysis exports
 
 All read-only, all excluding debug students, all writing to the gitignored

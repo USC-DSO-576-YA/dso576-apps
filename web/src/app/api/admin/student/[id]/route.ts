@@ -6,7 +6,9 @@ import { getProvisionableStudent, listReposForStudent } from "@/lib/core/github"
 import { getProfile, listCheckins } from "@/lib/me/profile";
 import { listPastAttempts } from "@/lib/quiz/attempt";
 import { assertNoNeverClient } from "@/lib/quiz/strip";
+import { committedByStudentModule, currentModuleBySection } from "@/lib/quiz/participation";
 import { listStudentHistory } from "@/lib/class/sessions";
+import { inClassRate, loadClassParticipation } from "@/lib/class/participation";
 import { pickLatestAttempt } from "./dossier";
 
 export const runtime = "nodejs";
@@ -45,13 +47,32 @@ export async function GET(
     }
 
     const now = Date.now();
-    const [profile, checkins, attempts, classHistory, repos] = await Promise.all([
-      getProfile(student.id),
-      listCheckins(student.id, 100),
-      listPastAttempts(student.id),
-      listStudentHistory(student.id, now),
-      listReposForStudent(student.id),
-    ]);
+    const [profile, checkins, attempts, classHistory, repos, classPart, committed, moduleBySection] =
+      await Promise.all([
+        getProfile(student.id),
+        listCheckins(student.id, 100),
+        listPastAttempts(student.id),
+        listStudentHistory(student.id, now),
+        listReposForStudent(student.id),
+        loadClassParticipation([student.id]),
+        committedByStudentModule([student.id]),
+        currentModuleBySection(),
+      ]);
+
+    // The SAME whole-term participation numbers as the Roster tab (route-layer
+    // composition — the quiz/class areas never import each other).
+    const held = student.section_id
+      ? classPart.held_by_section.get(student.section_id) ?? 0
+      : 0;
+    const submitted = student.section_id
+      ? classPart.submitted_by_student.get(student.id)?.get(student.section_id) ?? 0
+      : 0;
+    const currentQuiz = student.section_id
+      ? moduleBySection.get(student.section_id) ?? null
+      : null;
+    const currentQuizCommitted = currentQuiz
+      ? committed.get(student.id)?.get(currentQuiz.module_id) ?? 0
+      : 0;
 
     const latest = pickLatestAttempt(attempts);
     const payload = {
@@ -88,14 +109,23 @@ export async function GET(
         status: r.status,
         error: r.error,
       })),
-      // Cheap numbers derivable from what's already loaded. The real
-      // whole-term participation columns (in-class rate = submissions ÷
-      // sessions held; current-quiz committed) land with phase 7's Roster tab.
       participation: {
         quiz_attempts: attempts.length,
         quiz_items_committed: attempts.reduce((n, a) => n + a.pool_committed, 0),
         class_submissions: classHistory.length,
-        note: "Whole-term participation rates arrive with the phase-7 Roster columns.",
+        // Whole-term Roster-tab numbers: in-class rate = submissions ÷ sessions
+        // held for the student's section; quiz = committed items on the
+        // section's CURRENT quiz. null rate/current_quiz = no sessions held yet
+        // / no section / no active quiz (the UI shows "—").
+        in_class: { submitted, held, rate: inClassRate(submitted, held) },
+        current_quiz: currentQuiz
+          ? {
+              quiz_number: currentQuiz.quiz_number,
+              committed: currentQuizCommitted,
+              required: currentQuiz.required_count,
+            }
+          : null,
+        note: "In-class and current-quiz numbers match the Roster tab columns.",
       },
     };
 

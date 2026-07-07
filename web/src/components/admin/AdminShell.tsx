@@ -22,6 +22,12 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number];
 
+const tabDomId = (t: Tab) => `admin-tab-${t.toLowerCase().replace(/\s+/g, "-")}`;
+// ONE static panel id: only the ACTIVE panel is ever rendered, so per-tab
+// panel ids would leave every unselected tab's aria-controls pointing at a
+// nonexistent element.
+const PANEL_ID = "admin-panel";
+
 type AuthState = { status: "loading" } | { status: "login" } | { status: "in"; scope: string };
 
 export default function AdminShell() {
@@ -147,13 +153,31 @@ export default function AdminShell() {
         </div>
       </div>
 
-      <div className="admin-tabs" role="tablist" aria-label="Admin sections">
+      {/* ARIA tabs pattern: roving tabindex + Left/Right arrows move and
+          focus the neighbouring tab; each tab points at the shared panel. */}
+      <div
+        className="admin-tabs"
+        role="tablist"
+        aria-label="Admin sections"
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+          e.preventDefault();
+          const i = TABS.indexOf(tab);
+          const next =
+            TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length];
+          setTab(next);
+          document.getElementById(tabDomId(next))?.focus();
+        }}
+      >
         {TABS.map((t) => (
           <button
             key={t}
+            id={tabDomId(t)}
             type="button"
             role="tab"
             aria-selected={tab === t}
+            aria-controls={PANEL_ID}
+            tabIndex={tab === t ? 0 : -1}
             className={tab === t ? "admin-tab active" : "admin-tab"}
             onClick={() => setTab(t)}
           >
@@ -162,19 +186,21 @@ export default function AdminShell() {
         ))}
       </div>
 
-      {tab === "Live Class" ? (
-        <LiveClassTab scope={auth.scope} />
-      ) : tab === "Questions" ? (
-        <QuestionsTab />
-      ) : tab === "Quizzes" ? (
-        <QuizzesTab scope={auth.scope} />
-      ) : tab === "Homework" ? (
-        <AdminHomework scope={auth.scope} />
-      ) : tab === "Roster" ? (
-        <RosterTab scope={auth.scope} />
-      ) : (
-        <OverviewTab onGoTo={setTab} />
-      )}
+      <div role="tabpanel" id={PANEL_ID} aria-labelledby={tabDomId(tab)}>
+        {tab === "Live Class" ? (
+          <LiveClassTab scope={auth.scope} />
+        ) : tab === "Questions" ? (
+          <QuestionsTab />
+        ) : tab === "Quizzes" ? (
+          <QuizzesTab scope={auth.scope} />
+        ) : tab === "Homework" ? (
+          <AdminHomework scope={auth.scope} />
+        ) : tab === "Roster" ? (
+          <RosterTab scope={auth.scope} />
+        ) : (
+          <OverviewTab onGoTo={setTab} />
+        )}
+      </div>
     </>
   );
 }

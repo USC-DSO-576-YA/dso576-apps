@@ -108,10 +108,10 @@
 .work-area button:hover {
   background: var(--cardinal);
 }
-/* Lightened disabled label so it stays legible. */
+/* Lightened disabled label so it stays legible (warm palette tokens). */
 .work-area button:disabled {
-  background: #475569;
-  color: #cbd5e1;
+  background: var(--muted);
+  color: var(--panel);
   cursor: not-allowed;
 }
 .work-area button.secondary {
@@ -179,6 +179,21 @@
   background: #d97706;
   color: #1c1300;
   font-weight: 600;
+}
+/* Keyboard-accessible dismiss (the whole toast is also click-to-close). */
+.work-area .toast .toast-close {
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-weight: 700;
+  padding: 2px 8px;
+  margin-left: 6px;
+  min-height: 0;
+  cursor: pointer;
+}
+.work-area .toast .toast-close:hover,
+.work-area .toast .toast-close:focus-visible {
+  background: rgba(255, 255, 255, 0.2);
 }
 
 /* Touch targets: every work-area button hits 44px on small screens. */

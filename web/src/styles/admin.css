@@ -1,5 +1,5 @@
-/* admin.css — the /admin console (phase-5 minimal shell). Scoped under
-   .admin-area. Import order: tokens → base → chrome → components → per-area. */
+/* admin.css — the /admin console (all six tabs). Scoped under .admin-area.
+   Import order: tokens → base → chrome → components → per-area. */
 
 .admin-area {
   max-width: 900px; /* the console wants more room than reading pages */

@@ -145,7 +145,9 @@ export default function HomeworkView() {
               </>
             )}
             {hw.instructions_md && (
-              <div className="hw-instructions">
+              /* .qcontent scopes the pre/table scroll rules (quiz.css) so
+                 fenced code blocks scroll in place, not the whole page. */
+              <div className="hw-instructions qcontent">
                 <ReactMarkdown remarkPlugins={[remarkGfm]}>{hw.instructions_md}</ReactMarkdown>
               </div>
             )}
@@ -167,8 +169,9 @@ export default function HomeworkView() {
             <h2>3 · Due this week</h2>
             {hw.due_items.length > 0 ? (
               <ul className="hw-due">
-                {hw.due_items.map((item) => (
-                  <li key={item}>
+                {hw.due_items.map((item, i) => (
+                  // Composite key: due items are free text and can repeat.
+                  <li key={`${i}-${item}`}>
                     {/^practice quiz/i.test(item) ? <a href="/quiz">{item}</a> : item}
                   </li>
                 ))}

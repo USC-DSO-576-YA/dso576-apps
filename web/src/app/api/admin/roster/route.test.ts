@@ -143,6 +143,9 @@ describe("GET /api/admin/roster", () => {
     expect(body.rows).toHaveLength(1);
     expect(body.rows[0].has_code).toBe(true);
     expect(JSON.stringify(body)).not.toContain("ABCD2345");
+    // T3: not just the value — a raw `code` FIELD must never exist in the
+    // list payload (reveal / re-mint / export are the only code-bearing paths).
+    expect("code" in body.rows[0]).toBe(false);
   });
 });
 

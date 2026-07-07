@@ -184,4 +184,13 @@ describe("toCsv", () => {
     );
     expect(csv).toBe('name,note\n"Lovelace, Ada","say ""hi"", ok"\n');
   });
+
+  it("neutralizes formula injection in student-controlled cells (core escapeCsv)", () => {
+    const csv = toCsv(
+      [{ header: "name", get: (r: { n: string }) => r.n }],
+      [{ n: '=HYPERLINK("https://evil","x")' }]
+    );
+    // The would-be formula is prefixed with a quote (and RFC-4180 quoted).
+    expect(csv.split("\n")[1].startsWith("\"'=")).toBe(true);
+  });
 });

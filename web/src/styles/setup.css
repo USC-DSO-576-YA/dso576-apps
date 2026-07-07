@@ -979,3 +979,16 @@
     gap: 2px;
   }
 }
+
+/* Touch targets: the per-step check button and the pill buttons must hit the
+   44px minimum on small/touch screens (desktop sizes stay compact). */
+@media (max-width: 640px) {
+  .setup-area .checkbtn {
+    width: var(--tap-target);
+    height: var(--tap-target);
+  }
+  .setup-area .modeswitch,
+  .setup-area .linkpill {
+    min-height: var(--tap-target);
+  }
+}

@@ -162,7 +162,6 @@ export default function TopBar() {
               type="button"
               className="whoami"
               aria-expanded={menuOpen}
-              aria-haspopup="true"
               onClick={() => setMenuOpen((o) => !o)}
             >
               <span className="who-label">Logged in as {whoLabel}</span>
@@ -171,14 +170,17 @@ export default function TopBar() {
               </span>
             </button>
             {menuOpen && (
-              <div className="menu" role="menu" aria-label="Account">
+              /* Plain labelled popover — NOT role="menu" (that ARIA pattern
+                 demands menuitem roving focus we don't implement; ordinary
+                 links/buttons are the simpler correct semantics). */
+              <div className="menu" role="group" aria-label="Account">
                 <div className="menu-head">
                   <div className="menu-name">{identity.name}</div>
                   {me?.section_label && (
                     <div className="menu-section">{me.section_label}</div>
                   )}
                 </div>
-                <a className="menu-item" href="/me" role="menuitem">
+                <a className="menu-item" href="/me">
                   My page
                 </a>
                 <div className="menu-code">
@@ -204,12 +206,7 @@ export default function TopBar() {
                     {copied ? "Copied ✓" : "Copy"}
                   </button>
                 </div>
-                <button
-                  type="button"
-                  className="menu-item"
-                  role="menuitem"
-                  onClick={signOut}
-                >
+                <button type="button" className="menu-item" onClick={signOut}>
                   Sign out
                 </button>
               </div>

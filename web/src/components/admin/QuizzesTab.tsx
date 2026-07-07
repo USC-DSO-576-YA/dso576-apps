@@ -44,13 +44,21 @@ function meetingLabel(r: StatusRow): string {
 
 export default function QuizzesTab({ scope }: { scope: string }) {
   const [status, setStatus] = useState<Status | null>(null);
+  const [loadErr, setLoadErr] = useState(false);
   const [pending, setPending] = useState<Record<string, number>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [busySection, setBusySection] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/admin/quiz/status", { cache: "no-store" });
-    if (res.ok) setStatus((await res.json()) as Status);
+    // Error + retry on failure (RosterTab pattern) — never an eternal Loading….
+    setLoadErr(false);
+    try {
+      const res = await fetch("/api/admin/quiz/status", { cache: "no-store" });
+      if (!res.ok) throw new Error(`status ${res.status}`);
+      setStatus((await res.json()) as Status);
+    } catch {
+      setLoadErr(true);
+    }
   }, []);
   useEffect(() => {
     void load();
@@ -88,6 +96,18 @@ export default function QuizzesTab({ scope }: { scope: string }) {
     }
   };
 
+  if (loadErr && !status) {
+    return (
+      <div className="card">
+        <p className="admin-error" role="alert">
+          Couldn&rsquo;t load the quiz status.
+        </p>
+        <button type="button" className="btn btn-small" onClick={() => void load()}>
+          Try again
+        </button>
+      </div>
+    );
+  }
   if (!status) return <p className="muted">Loading…</p>;
 
   const rows = status.rows;

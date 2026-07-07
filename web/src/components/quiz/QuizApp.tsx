@@ -995,7 +995,18 @@ function Toast({ notice, onClose }: { notice: Notice; onClose: () => void }) {
       onClick={onClose}
       role={notice.kind === "error" ? "alert" : "status"}
     >
-      {notice.msg}
+      {notice.msg}{" "}
+      <button
+        type="button"
+        className="toast-close"
+        aria-label="Dismiss notification"
+        onClick={(e) => {
+          e.stopPropagation(); // the div's own onClick also closes — don't double-fire
+          onClose();
+        }}
+      >
+        ✕
+      </button>
     </div>
   );
 }

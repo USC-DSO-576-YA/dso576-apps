@@ -18,8 +18,14 @@ interface Row {
 
 let tables: Record<string, Row[]> = {};
 let idCounter = 0;
+// Every upsert payload, captured verbatim (T4: the autosave payload must OMIT
+// submitted_at — conflict-update only touches provided columns).
+let upsertPayloads: Record<string, unknown>[] = [];
+// Every .in() filter, captured verbatim (listSessions must scope its
+// submission-count read to the returned sessions' ids — never a full drain).
+let inCalls: [string, unknown[]][] = [];
 
-type Filter = { kind: "eq" | "is"; col: string; val: unknown };
+type Filter = { kind: "eq" | "is" | "in"; col: string; val: unknown };
 
 class FakeBuilder {
   private op: "select" | "update" | "insert" | "upsert" = "select";
@@ -36,18 +42,28 @@ class FakeBuilder {
   upsert(payload: Record<string, unknown>, opts?: { onConflict?: string }) {
     this.op = "upsert";
     this.payload = payload;
+    upsertPayloads.push(payload);
     this.conflictCols = (opts?.onConflict ?? "").split(",").map((s) => s.trim()).filter(Boolean);
     return this;
   }
   eq(col: string, val: unknown) { this.filters.push({ kind: "eq", col, val }); return this; }
   is(col: string, val: unknown) { this.filters.push({ kind: "is", col, val }); return this; }
+  in(col: string, vals: unknown[]) {
+    this.filters.push({ kind: "in", col, val: vals });
+    inCalls.push([col, vals]);
+    return this;
+  }
   order() { return this; }
   limit() { return this; }
+  range(from: number, to: number) { this.window = [from, to]; return this; }
+  private window: [number, number] | null = null;
 
   private match(r: Row): boolean {
-    return this.filters.every((f) =>
-      f.kind === "is" ? (f.val === null ? r[f.col] == null : r[f.col] === f.val) : r[f.col] === f.val
-    );
+    return this.filters.every((f) => {
+      if (f.kind === "is") return f.val === null ? r[f.col] == null : r[f.col] === f.val;
+      if (f.kind === "in") return (f.val as unknown[]).includes(r[f.col]);
+      return r[f.col] === f.val;
+    });
   }
 
   private run(): { data: Row[] | Row | null; error: null } {
@@ -74,9 +90,10 @@ class FakeBuilder {
       for (const r of hit) Object.assign(r, this.payload);
       return { data: this.returnRows ? hit[0] ?? null : null, error: null };
     }
-    const hit = this.rows
+    let hit = this.rows
       .filter((r) => this.match(r))
       .sort((a, b) => ((a.opened_at as string) < (b.opened_at as string) ? 1 : -1)); // opened_at desc
+    if (this.window) hit = hit.slice(this.window[0], this.window[1] + 1);
     return { data: hit, error: null };
   }
 
@@ -98,7 +115,7 @@ vi.mock("../db", () => ({
 }));
 
 // Import AFTER the mock is registered.
-import { openSession, getOpenSessionRow, upsertSubmission } from "./sessions";
+import { openSession, getOpenSessionRow, upsertSubmission, listSessions } from "./sessions";
 
 const question: QuestionRow = {
   id: "q1",
@@ -114,6 +131,8 @@ const question: QuestionRow = {
 
 beforeEach(() => {
   idCounter = 0;
+  upsertPayloads = [];
+  inCalls = [];
   tables = {
     icw_sessions: [
       { id: "A1", section_id: "mon_wed", closed_at: null, opened_at: "2026-09-01T10:00:00.000Z" },
@@ -181,5 +200,50 @@ describe("upsertSubmission — keyed on (session_id, student_id) (plan §5a)", (
     const after = await upsertSubmission({ session_id: "A1", student_id: "stu-1", responses: { r: "final tweak" }, finalize: false, now: now + 5000 });
     expect(after.submitted_at).toBe(new Date(now).toISOString()); // untouched
     expect(after.responses).toEqual({ r: "final tweak" });
+  });
+
+  it("T4: the autosave upsert payload OMITS submitted_at entirely (never null-clears)", async () => {
+    await upsertSubmission({ session_id: "A1", student_id: "stu-1", responses: { r: "final" }, finalize: true, now });
+    await upsertSubmission({ session_id: "A1", student_id: "stu-1", responses: { r: "tweak" }, finalize: false, now: now + 5000 });
+
+    expect(upsertPayloads).toHaveLength(2);
+    // Finalize: submitted_at present and stamped.
+    expect(upsertPayloads[0]).toHaveProperty("submitted_at", new Date(now).toISOString());
+    // Autosave: the KEY must be absent — sending submitted_at: null would
+    // clear a finalize under real conflict-update semantics.
+    expect(Object.keys(upsertPayloads[1])).not.toContain("submitted_at");
+  });
+});
+
+describe("listSessions — counts scoped to the returned sessions", () => {
+  beforeEach(() => {
+    tables.icw_submissions = [
+      { id: "s1", session_id: "A1", student_id: "stu-1" },
+      { id: "s2", session_id: "A1", student_id: "stu-2" },
+      { id: "s3", session_id: "B1", student_id: "stu-3" },
+    ];
+  });
+
+  it("scoped admin: only their sections' sessions, and the submission read is .in()-scoped to those ids", async () => {
+    const out = await listSessions(["mon_wed"]);
+    expect(out.map((s) => s.id)).toEqual(["A1"]);
+    expect(out[0].submission_count).toBe(2);
+
+    // The count query must target ONLY the returned sessions' ids — never
+    // drain the whole icw_submissions table (other sections' rows).
+    const subScopes = inCalls.filter(([col]) => col === "session_id");
+    expect(subScopes).toEqual([["session_id", ["A1"]]]);
+  });
+
+  it("super-admin (null) lists every section's sessions with per-session counts", async () => {
+    const out = await listSessions(null);
+    const byId = new Map(out.map((s) => [s.id, s.submission_count]));
+    expect(byId.get("A1")).toBe(2);
+    expect(byId.get("B1")).toBe(1);
+  });
+
+  it("scoped admin with NO sections → [] without querying submissions", async () => {
+    expect(await listSessions([])).toEqual([]);
+    expect(inCalls).toHaveLength(0);
   });
 });

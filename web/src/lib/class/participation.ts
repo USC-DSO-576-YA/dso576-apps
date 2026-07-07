@@ -1,4 +1,5 @@
 import { getServiceClient } from "../db";
+import { chunk, fetchAllRows } from "../core/chunk";
 
 // In-class participation reads for the admin Roster tab (plan §6, DECIDED:
 // two plain sortable columns, NO composite score). The in-class column is
@@ -53,6 +54,8 @@ export function inClassRate(submitted: number, held: number): number | null {
   return submitted / held;
 }
 
+const IN_CHUNK = 200;
+
 /**
  * DB-backed load for a set of students: whole-term session counts per section
  * plus each student's submission counts per section.
@@ -62,23 +65,37 @@ export async function loadClassParticipation(
 ): Promise<ClassParticipation> {
   const db = getServiceClient();
 
-  const { data: sessions, error: sErr } = await db
-    .from("icw_sessions")
-    .select("section_id");
-  if (sErr) throw new Error(sErr.message);
+  // Paginated reads (core/chunk fetchAllRows): PostgREST caps un-ranged
+  // selects at 1000 rows — a term's worth of sessions × students would
+  // silently truncate and under-count participation (grading data). `id` is
+  // selected as the dedupe key: a session opened mid-drain shifts the page
+  // boundaries, and without the key guard a row could be double-counted
+  // (9/8-sessions style overcounts).
+  const sessions = await fetchAllRows((from, to) =>
+    db.from("icw_sessions").select("id, section_id").order("id", { ascending: true }).range(from, to)
+  );
   const held_by_section = countHeldBySection(
-    (sessions ?? []).map((r) => ({ section_id: String((r as { section_id: unknown }).section_id) }))
+    sessions.map((r) => ({ section_id: String((r as { section_id: unknown }).section_id) }))
   );
 
   let submitted_by_student = new Map<string, Map<string, number>>();
   if (studentIds.length > 0) {
-    const { data: subs, error: subErr } = await db
-      .from("icw_submissions")
-      .select("student_id, icw_sessions(section_id)")
-      .in("student_id", studentIds);
-    if (subErr) throw new Error(subErr.message);
+    // Chunk the .in() input (long id lists overflow URL limits) AND paginate
+    // each chunk's join read.
+    const subs: unknown[] = [];
+    for (const ids of chunk(studentIds, IN_CHUNK)) {
+      const rows = await fetchAllRows((from, to) =>
+        db
+          .from("icw_submissions")
+          .select("id, student_id, icw_sessions(section_id)")
+          .in("student_id", ids)
+          .order("id", { ascending: true })
+          .range(from, to)
+      );
+      subs.push(...rows);
+    }
     submitted_by_student = groupSubmissionsByStudent(
-      (subs ?? []).map((r) => {
+      subs.map((r) => {
         const rec = r as Record<string, unknown>;
         const sess = rec.icw_sessions as { section_id?: unknown } | null;
         return {

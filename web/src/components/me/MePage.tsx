@@ -131,8 +131,17 @@ export default function MePage() {
   const [quizzes, setQuizzes] = useState<QuizAttempt[] | null>(null);
   const [classWork, setClassWork] = useState<ClassItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Per-section fetch failures — shown as "Couldn't load …" + retry, never
+  // masked as an empty state ("Nothing yet" must mean genuinely nothing).
+  const [sectionErrors, setSectionErrors] = useState({
+    profile: false,
+    quizzes: false,
+    classWork: false,
+  });
 
   const load = useCallback(async () => {
+    setError(null);
+    setSectionErrors({ profile: false, quizzes: false, classWork: false });
     try {
       const meRes = await fetch("/api/auth/me", { cache: "no-store" });
       if (meRes.status === 401) {
@@ -159,18 +168,22 @@ export default function MePage() {
         setCheckins(d.checkins ?? []);
         setRepos(d.repos ?? []);
         setProvisionable(d.provisionable ?? true);
+      } else {
+        setSectionErrors((s) => ({ ...s, profile: true }));
       }
       if (quizRes.ok) {
         const d = (await quizRes.json()) as { attempts?: QuizAttempt[] };
         setQuizzes(d.attempts ?? []);
       } else {
-        setQuizzes([]);
+        setQuizzes(null);
+        setSectionErrors((s) => ({ ...s, quizzes: true }));
       }
       if (classRes.ok) {
         const d = (await classRes.json()) as { submissions?: ClassItem[] };
         setClassWork(d.submissions ?? []);
       } else {
-        setClassWork([]);
+        setClassWork(null);
+        setSectionErrors((s) => ({ ...s, classWork: true }));
       }
     } catch {
       setError("Couldn't load your page — check your connection and reload.");
@@ -218,18 +231,49 @@ export default function MePage() {
 
       {error && <p className="me-error">{error}</p>}
 
-      {profile && (
-        <ProfileCard profile={profile} onSaved={(p) => setProfile(p)} />
+      {sectionErrors.profile ? (
+        <SectionLoadError
+          what="your profile, check-ins, and repos"
+          onRetry={() => void load()}
+        />
+      ) : (
+        profile && <ProfileCard profile={profile} onSaved={(p) => setProfile(p)} />
       )}
 
+      {/* The check-in FORM doesn't depend on the profile GET — it must stay
+          usable even when that fetch failed (only the history list comes from
+          the profile payload, and the error card above covers that). */}
       <CheckinCard checkins={checkins} onCheckedIn={(list) => setCheckins(list)} />
 
-      <QuizHistory attempts={quizzes} />
+      {sectionErrors.quizzes ? (
+        <SectionLoadError what="your quiz history" onRetry={() => void load()} />
+      ) : (
+        <QuizHistory attempts={quizzes} />
+      )}
 
-      <ClassHistory items={classWork} />
+      {sectionErrors.classWork ? (
+        <SectionLoadError what="your in-class work" onRetry={() => void load()} />
+      ) : (
+        <ClassHistory items={classWork} />
+      )}
 
-      <ReposCard repos={repos} provisionable={provisionable} />
+      {!sectionErrors.profile && <ReposCard repos={repos} provisionable={provisionable} />}
     </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+/** A section that failed to load: honest error + retry (never an empty state). */
+function SectionLoadError({ what, onRetry }: { what: string; onRetry: () => void }) {
+  return (
+    <section className="card me-card">
+      <p className="me-error" role="alert">
+        Couldn&rsquo;t load {what} — check your connection.
+      </p>
+      <button type="button" onClick={onRetry}>
+        Try again
+      </button>
+    </section>
   );
 }
 
@@ -495,7 +539,9 @@ function QuizItemView({ item, n }: { item: QuizItem; n: number }) {
           </span>
         )}
       </p>
-      <div className="me-quiz-prompt">
+      {/* .qcontent scopes the pre/table scroll rules — fenced code blocks
+          scroll in place instead of stretching the page (quiz.css). */}
+      <div className="me-quiz-prompt qcontent">
         <PromptView text={q.prompt} />
       </div>
       {q.type === "mcq" ? (
@@ -523,14 +569,16 @@ function QuizItemView({ item, n }: { item: QuizItem; n: number }) {
           </p>
           <p className="me-answer-text">{item.answer_text || "(not answered)"}</p>
           {r?.eval_status === "done" && r.ai_evaluation?.feedback_markdown && (
-            <div className="me-ai-feedback">
+            <div className="me-ai-feedback qcontent">
               <PromptView text={r.ai_evaluation.feedback_markdown} />
             </div>
           )}
           {r?.ideal_answer && (
             <details className="me-model-answer">
               <summary>Model answer</summary>
-              <PromptView text={r.ideal_answer} />
+              <div className="qcontent">
+                <PromptView text={r.ideal_answer} />
+              </div>
             </details>
           )}
         </>

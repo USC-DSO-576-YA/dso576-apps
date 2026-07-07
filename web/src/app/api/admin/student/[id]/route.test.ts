@@ -44,6 +44,20 @@ vi.mock("@/lib/class/sessions", () => ({
   listStudentHistory: (...a: unknown[]) => listStudentHistoryMock(...a),
 }));
 
+// Roster-tab participation reads (mock the DB halves; inClassRate runs REAL).
+const loadClassPartMock = vi.fn();
+vi.mock("@/lib/class/participation", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("@/lib/class/participation")>();
+  return { ...mod, loadClassParticipation: (ids: string[]) => loadClassPartMock(ids) };
+});
+
+const committedMock = vi.fn();
+const moduleBySectionMock = vi.fn();
+vi.mock("@/lib/quiz/participation", () => ({
+  committedByStudentModule: (ids: string[]) => committedMock(ids),
+  currentModuleBySection: () => moduleBySectionMock(),
+}));
+
 // NOTE: @/lib/quiz/strip is NOT mocked — the real assertNoNeverClient guards
 // the payload in these tests too.
 
@@ -121,6 +135,16 @@ beforeEach(() => {
       attempt(1, "2026-06-01T00:00:00Z", 10),
       attempt(2, "2026-06-20T00:00:00Z", 7, [{ question: { id: "q1" }, answer_text: "hi" }]),
     ]);
+  loadClassPartMock.mockReset().mockResolvedValue({
+    held_by_section: new Map([["mon_wed", 10]]),
+    submitted_by_student: new Map([["stu-1", new Map([["mon_wed", 8]])]]),
+  });
+  committedMock.mockReset().mockResolvedValue(new Map([["stu-1", new Map([["mod-2", 7]])]]));
+  moduleBySectionMock
+    .mockReset()
+    .mockResolvedValue(
+      new Map([["mon_wed", { module_id: "mod-2", quiz_number: 2, required_count: 10 }]])
+    );
   listStudentHistoryMock.mockReset().mockResolvedValue([
     {
       session_id: "s1",
@@ -197,8 +221,19 @@ describe("the composed dossier", () => {
       quiz_attempts: 2,
       quiz_items_committed: 17,
       class_submissions: 1,
+      // The Roster-tab whole-term numbers, wired in via the participation libs.
+      in_class: { submitted: 8, held: 10, rate: 0.8 },
+      current_quiz: { quiz_number: 2, committed: 7, required: 10 },
     });
-    expect(body.participation.note).toMatch(/phase-7/);
+  });
+
+  it("no section → no in-class rate / current quiz (null, never NaN)", async () => {
+    getStudentMock.mockResolvedValue({ ...STUDENT, section_id: null });
+    const r = await req();
+    expect(r.status).toBe(200);
+    const body = await r.json();
+    expect(body.participation.in_class).toEqual({ submitted: 0, held: 0, rate: null });
+    expect(body.participation.current_quiz).toBeNull();
   });
 
   it("the rubric NEVER leaves the server — a leak turns into a 500", async () => {

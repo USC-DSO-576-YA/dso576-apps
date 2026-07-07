@@ -6,6 +6,7 @@
 // name_key/identity_key/cohort columns are gone.
 
 import { getServiceClient } from "../db";
+import { chunk, fetchAllRows } from "../core/chunk";
 import { loadSectionsForApi } from "../core/sections";
 import { buildSessionCsv, type CsvSectionInfo } from "./csv";
 import { effectiveSubmittedAt, isLive } from "./live";
@@ -196,21 +197,41 @@ export interface SessionSummary extends SessionRow {
  */
 export async function listSessions(sectionIds: string[] | null): Promise<SessionSummary[]> {
   const db = getServiceClient();
-  let q = db.from("icw_sessions").select("*").order("opened_at", { ascending: false });
-  if (sectionIds !== null) {
-    if (sectionIds.length === 0) return [];
-    q = q.in("section_id", sectionIds);
-  }
-  const { data, error } = await q;
-  if (error) throw new Error(error.message);
-  const sessions = (data ?? []).map(rowToSession);
+  if (sectionIds !== null && sectionIds.length === 0) return [];
 
-  const { data: subs, error: subErr } = await db.from("icw_submissions").select("session_id");
-  if (subErr) throw new Error(subErr.message);
+  // Paginated reads (core/chunk fetchAllRows): PostgREST caps un-ranged
+  // selects at 1000 rows, and a term's worth of submissions blows past that —
+  // truncation here would under-count submissions (grading data).
+  const rows = await fetchAllRows((from, to) => {
+    let q = db
+      .from("icw_sessions")
+      .select("*")
+      .order("opened_at", { ascending: false })
+      .order("id", { ascending: true });
+    if (sectionIds !== null) q = q.in("section_id", sectionIds);
+    return q.range(from, to);
+  });
+  const sessions = rows.map((r) => rowToSession(r as Record<string, unknown>));
+
+  // Count submissions ONLY for the returned sessions (.in on their ids) — the
+  // old drain-the-whole-icw_submissions-table read fetched every section's
+  // rows just to throw most of them away. The id list is chunked for the
+  // .in() URL limit, and each chunk is a deduped fetchAllRows drain (`id` key)
+  // so a submission landing mid-drain can't be double-counted.
   const counts = new Map<string, number>();
-  for (const s of subs ?? []) {
-    const k = String((s as { session_id: unknown }).session_id);
-    counts.set(k, (counts.get(k) ?? 0) + 1);
+  for (const ids of chunk(sessions.map((s) => s.id), 200)) {
+    const subs = await fetchAllRows((from, to) =>
+      db
+        .from("icw_submissions")
+        .select("id, session_id")
+        .in("session_id", ids)
+        .order("id", { ascending: true })
+        .range(from, to)
+    );
+    for (const s of subs) {
+      const k = String((s as { session_id: unknown }).session_id);
+      counts.set(k, (counts.get(k) ?? 0) + 1);
+    }
   }
   return sessions.map((s) => ({ ...s, submission_count: counts.get(s.id) ?? 0 }));
 }

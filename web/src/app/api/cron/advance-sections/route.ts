@@ -1,9 +1,23 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextRequest } from "next/server";
 import { json, errorJson, guard } from "@/lib/http";
 import { advanceSectionsBySchedule, recordCronHealth } from "@/lib/quiz/advance";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+/**
+ * Local constant-time bearer compare. Deliberately NOT auth/cookies safeEqual:
+ * that one HMACs with SESSION_SECRET (and throws when it's unset), which would
+ * 500 a CRON_SECRET-valid request on an unrelated missing env var. The length
+ * equality guard may short-circuit — fine for a high-entropy bearer token
+ * (length isn't a secret).
+ */
+function tokenEqual(a: string, b: string): boolean {
+  const ba = Buffer.from(a, "utf8");
+  const bb = Buffer.from(b, "utf8");
+  return ba.length === bb.length && timingSafeEqual(ba, bb);
+}
 
 // GET /api/cron/advance-sections — Vercel Cron target (see web/vercel.json).
 // The ONLY cron (plan §4/§6a — the old provision cron is deleted by design).
@@ -22,7 +36,8 @@ export async function GET(req: NextRequest) {
       process.env.NODE_ENV === "production" || process.env.VERCEL_ENV === "production";
     if (secret) {
       const auth = req.headers.get("authorization") ?? "";
-      if (auth !== `Bearer ${secret}`) return errorJson("unauthorized", 401);
+      // Constant-time compare — no timing oracle on the bearer token.
+      if (!tokenEqual(auth, `Bearer ${secret}`)) return errorJson("unauthorized", 401);
     } else if (isProd) {
       return errorJson("unauthorized", 401);
     }
