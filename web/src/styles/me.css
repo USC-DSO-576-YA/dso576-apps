@@ -188,7 +188,7 @@
 }
 .me-verdict.bad {
   color: var(--bad);
-  background: var(--warn-bg);
+  background: var(--bad-bg);
 }
 
 .me-area .me-quiz-prompt {
@@ -279,6 +279,14 @@
 
 .checkin-nudge-dismiss:hover {
   color: var(--text);
+}
+
+/* 44px dismiss target on phones. */
+@media (max-width: 640px) {
+  .checkin-nudge-dismiss {
+    min-height: var(--tap-target);
+    min-width: var(--tap-target);
+  }
 }
 
 /* ----- admin dossier page ----- */

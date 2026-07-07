@@ -39,7 +39,7 @@
 
 .hw-cmd {
   background: var(--code-bg);
-  color: #f3f1ea;
+  color: var(--code-fg);
   border-radius: var(--radius-sm);
   padding: 12px 14px;
   overflow-x: auto; /* commands scroll in their OWN box, never the page */

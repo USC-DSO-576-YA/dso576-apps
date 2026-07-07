@@ -4,61 +4,11 @@
    old --panel-2 (warm)     -> --panel
    old --accent / --accent-strong -> --cardinal / --cardinal-dark
    Scoped under .quiz-area so the ported plain <button>/<textarea> markup keeps
-   its look without leaking styles into the rest of the app. */
-
-.quiz-area .card {
-  margin-bottom: 20px;
-  padding: 24px;
-}
-
-.quiz-area .muted { color: var(--muted); }
-.quiz-area .small { font-size: 0.85rem; }
-.quiz-area .error { color: var(--bad); }
-
-.quiz-area textarea {
-  width: 100%;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--text);
-  padding: 10px 12px;
-  font-size: 1rem;
-  font-family: inherit;
-  min-height: 160px;
-  resize: vertical;
-  transition: border-color 0.14s ease, box-shadow 0.14s ease;
-}
-.quiz-area textarea:focus {
-  outline: none;
-  border-color: var(--cardinal);
-  box-shadow: 0 0 0 4px rgba(153, 0, 0, 0.1);
-}
-
-.quiz-area button {
-  background: var(--cardinal-dark);
-  color: #fff;
-  border: none;
-  border-radius: var(--radius-sm);
-  padding: 10px 18px;
-  font-size: 0.95rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: background 0.14s ease, box-shadow 0.14s ease, transform 0.05s ease;
-}
-.quiz-area button:active { transform: translateY(1px); }
-.quiz-area button:hover { background: var(--cardinal); }
-/* Lightened disabled label so it stays legible. */
-.quiz-area button:disabled { background: #475569; color: #cbd5e1; cursor: not-allowed; }
-
-.quiz-area button.secondary {
-  background: transparent;
-  color: var(--text);
-  border: 1px solid var(--border);
-}
-.quiz-area button.secondary:hover { background: var(--panel); }
+   its look without leaking styles into the rest of the app.
+   Card/button/textarea/choice/toast base rules shared with /class live in
+   components.css ("Work-area controls"); this file is quiz-only. */
 
 .quiz-area .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-.quiz-area .spread { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 
 .quiz-area .progressbar {
   height: 8px;
@@ -128,13 +78,13 @@
   border: none;
   padding: 0;
   font-size: 0.9rem;
-  color: #e2e8f0;
+  color: var(--code-fg);
 }
 /* Inline code */
 .qcontent code {
   font-family: var(--font-mono);
   background: var(--code-bg);
-  color: #e2e8f0;
+  color: var(--code-fg);
   border: 1px solid var(--border);
   border-radius: 4px;
   padding: 1px 5px;
@@ -165,23 +115,6 @@
   font-weight: 700;
 }
 
-.quiz-area .choice {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  margin-bottom: 8px;
-  cursor: pointer;
-  user-select: none;
-  transition: border-color 0.14s ease, background 0.14s ease, transform 0.08s ease;
-}
-.quiz-area .choice:hover { background: var(--card); }
-.quiz-area .choice.selected { border-color: var(--gold); background: var(--gold-soft); color: var(--text); }
-.quiz-area .choice input { margin-top: 4px; width: auto; min-height: 0; }
-.quiz-area .choice:focus-within { outline: 2px solid var(--cardinal); }
-
 .quiz-area .pill {
   display: inline-block;
   font-size: 0.75rem;
@@ -190,21 +123,6 @@
   border: 1px solid var(--border);
   color: var(--muted);
 }
-
-.quiz-area .toast {
-  position: fixed;
-  bottom: 20px;
-  right: 20px;
-  background: var(--bad);
-  color: white;
-  padding: 12px 16px;
-  border-radius: var(--radius-sm);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
-  z-index: 50;
-}
-/* Amber "heads-up" notice toast vs red error toast. */
-.quiz-area .toast.notice { background: #d97706; color: #1c1300; font-weight: 600; }
-.quiz-area .toast.error { background: var(--bad); color: #fff; }
 
 .quiz-area .banner {
   background: linear-gradient(180deg, #fffdf8, rgba(153, 0, 0, 0.05));
@@ -221,7 +139,7 @@
 /* --- Code answer editor (react-simple-code-editor) ----------------------- */
 .code-answer {
   background: var(--code-bg);
-  color: #e2e8f0;
+  color: var(--code-fg);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   overflow: auto;
@@ -315,7 +233,7 @@
   margin: 0;
   padding: 10px 12px;
   background: var(--code-bg);
-  color: #e2e8f0;
+  color: var(--code-fg);
   border: 1px solid var(--border);
   border-radius: 6px;
   overflow-x: auto;
@@ -403,7 +321,7 @@
 .generate-more-prompt {
   margin-top: 14px;
   background: var(--code-bg);
-  color: #e2e8f0;
+  color: var(--code-fg);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   padding: 14px;

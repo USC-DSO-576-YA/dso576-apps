@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 // appears automatically.
 export default function ClassPage() {
   return (
-    <div className="container class-area">
+    <div className="container work-area class-area">
       <StudentLive />
     </div>
   );

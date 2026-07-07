@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 // cookie identifies the student and their section's current quiz loads.
 export default function QuizPage() {
   return (
-    <div className="container quiz-area">
+    <div className="container work-area quiz-area">
       <QuizApp />
     </div>
   );

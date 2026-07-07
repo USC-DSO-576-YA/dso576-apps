@@ -101,7 +101,7 @@
   font-weight: 700;
   text-decoration: none;
   background: var(--gold);
-  color: #4a3b00;
+  color: var(--gold-ink);
   border: none;
   border-radius: 999px;
   padding: 0 18px;
@@ -217,5 +217,10 @@
   }
   .topbar .whoami {
     max-width: 55vw;
+  }
+  /* 44px touch targets for the session cluster on phones. */
+  .topbar .whoami,
+  .topbar .signin-btn {
+    min-height: var(--tap-target);
   }
 }

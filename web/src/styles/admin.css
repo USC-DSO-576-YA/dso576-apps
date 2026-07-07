@@ -101,14 +101,6 @@
   border-radius: 6px;
 }
 
-.admin-stub {
-  color: var(--muted);
-}
-
-.admin-stub h2 {
-  margin-top: 0;
-}
-
 /* ----- Homework tab ----- */
 
 .admin-controls {
@@ -257,19 +249,8 @@
   color: var(--muted);
 }
 
-/* ----- phase-7a shared utilities (scoped) ----- */
-
-.admin-area .muted {
-  color: var(--muted);
-}
-
-.admin-area .small {
-  font-size: var(--fs-2);
-}
-
-.admin-area .good {
-  color: var(--good);
-}
+/* ----- phase-7a shared utilities ----- */
+/* (.muted/.small/.error/.good text utilities are global — base.css.) */
 
 .admin-area .admin-error {
   color: var(--bad);
@@ -364,7 +345,7 @@
 }
 
 .admin-timer.warning {
-  background: #ffe0e0;
+  background: var(--bad-bg);
   border-color: var(--bad);
   color: var(--bad);
 }
@@ -536,7 +517,7 @@
 }
 
 .admin-table tr.diverges td {
-  background: #fff6f6;
+  background: var(--bad-bg);
 }
 
 .admin-schedule-block {
@@ -665,7 +646,7 @@
 }
 
 .dot-getting-by {
-  color: #b58900;
+  color: var(--warn);
 }
 
 .dot-going-well {
@@ -677,7 +658,7 @@
 }
 
 .admin-row-struggling td {
-  background: #fff6f6;
+  background: var(--bad-bg);
 }
 
 .admin-repo-bad {
@@ -709,13 +690,13 @@
 }
 
 .admin-pill.enroll-open {
-  background: #eaf6ea;
+  background: var(--good-bg);
   border-color: var(--good);
   color: var(--good);
 }
 
 .admin-pill.enroll-locked {
-  background: #fff0f0;
+  background: var(--bad-bg);
   border-color: var(--bad);
   color: var(--bad);
 }
@@ -729,7 +710,7 @@
 .admin-importcard textarea {
   width: 100%;
   margin-top: 8px;
-  font-family: var(--mono, ui-monospace, monospace);
+  font-family: var(--font-mono);
   font-size: var(--fs-2);
 }
 
@@ -747,7 +728,7 @@
 }
 
 .admin-stat-num {
-  font-size: var(--fs-6, 2rem);
+  font-size: var(--fs-6);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -777,7 +758,7 @@
 
 .admin-feed-item.highlight {
   border-color: var(--bad);
-  background: #fff6f6;
+  background: var(--bad-bg);
 }
 
 .admin-feed-main {

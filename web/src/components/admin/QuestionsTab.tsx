@@ -65,7 +65,7 @@ function StudentPreview({ draft }: { draft: Draft }) {
   return (
     <div className="admin-preview-panel">
       <h3>Student view (live preview)</h3>
-      <div className="class-area admin-preview">
+      <div className="work-area class-area admin-preview">
         <h2 style={{ marginTop: 0 }}>{draft.title.trim() || "Untitled question"}</h2>
         {draft.prompt.trim() && (
           <div className="qcontent">

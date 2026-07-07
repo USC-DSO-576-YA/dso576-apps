@@ -30,7 +30,10 @@
   --warn: #8a6d1b;
   --warn-bg: #fff5d6;
   --bad: #c0392b;
+  --bad-bg: #fdecea;
   --code-bg: #201f1c;
+  --code-fg: #f3efe7; /* light text on --code-bg */
+  --gold-ink: #4a3b00; /* the ONLY legal text color on gold surfaces */
 
   /* Shape + depth */
   --radius: 14px;

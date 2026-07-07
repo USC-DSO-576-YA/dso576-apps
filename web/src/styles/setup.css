@@ -3,10 +3,7 @@
    .help-area so nothing leaks into quiz/class. Imported after class.css.
    Tokens come from tokens.css (same USC palette, byte-for-byte). */
 
-.setup-area .muted,
-.help-area .muted {
-  color: var(--muted);
-}
+/* (.muted/.small/.error/.good text utilities are global — base.css.) */
 
 /* ---------- Setup landing (/setup): summary card + OS picker ---------- */
 .setup-area .summary {
@@ -487,7 +484,7 @@
   padding: 12px 14px;
   overflow-x: auto;
   flex: 1;
-  color: #f3efe7;
+  color: var(--code-fg);
   font-size: 14.5px;
   line-height: 1.55;
   white-space: pre;

@@ -65,6 +65,20 @@ small,
   color: var(--muted);
 }
 
+/* Text utilities — used in every area (were re-declared per area pre-7c). */
+.muted {
+  color: var(--muted);
+}
+.small {
+  font-size: var(--fs-2);
+}
+.error {
+  color: var(--bad);
+}
+.good {
+  color: var(--good);
+}
+
 /* Forms: inputs never below 16px (iOS zoom guard); comfortable targets. */
 input,
 select,
@@ -113,7 +127,7 @@ textarea:focus-visible {
   left: -9999px;
   top: 0;
   background: var(--gold);
-  color: #4a3b00;
+  color: var(--gold-ink);
   padding: 10px 16px;
   border-radius: 0 0 var(--radius-sm) 0;
   font-weight: 700;

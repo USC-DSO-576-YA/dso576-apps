@@ -452,7 +452,7 @@ export default function LiveClassTab({ scope }: { scope: string }) {
           </p>
 
           {/* Student-view preview: reuse the /class components + styles. */}
-          <div className="class-area admin-preview">
+          <div className="work-area class-area admin-preview">
             {launch.mode === "blank" ? (
               <>
                 <input

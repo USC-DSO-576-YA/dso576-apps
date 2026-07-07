@@ -54,6 +54,140 @@
   color: var(--cardinal-dark);
 }
 
+/* ---- Work-area controls (shared by /quiz, /class, and the admin question
+   previews) ----
+   The legacy quiz/in-class look for plain <button>/<textarea>/.choice/.toast
+   markup, scoped under .work-area (the wrapper carries BOTH classes, e.g.
+   "work-area quiz-area") so nothing leaks elsewhere. Per-area deltas (textarea
+   min-heights, class-only widgets) stay in quiz.css / class.css. Extracted in
+   phase 7c — these rules were duplicated per area. */
+
+.work-area .card {
+  margin-bottom: 20px;
+  padding: 24px;
+}
+
+.work-area textarea {
+  width: 100%;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  padding: 10px 12px;
+  font-size: 1rem;
+  font-family: inherit;
+  resize: vertical;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.quiz-area textarea {
+  min-height: 160px;
+}
+.class-area textarea {
+  min-height: 110px;
+}
+.work-area textarea:focus {
+  outline: none;
+  border-color: var(--cardinal);
+  box-shadow: 0 0 0 4px rgba(153, 0, 0, 0.1);
+}
+
+.work-area button {
+  background: var(--cardinal-dark);
+  color: #fff;
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 10px 18px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s ease, box-shadow 0.14s ease, transform 0.05s ease;
+}
+.work-area button:active {
+  transform: translateY(1px);
+}
+.work-area button:hover {
+  background: var(--cardinal);
+}
+/* Lightened disabled label so it stays legible. */
+.work-area button:disabled {
+  background: #475569;
+  color: #cbd5e1;
+  cursor: not-allowed;
+}
+.work-area button.secondary {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+.work-area button.secondary:hover {
+  background: var(--panel);
+}
+
+.work-area .spread {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* MCQ choices (identical in both areas; reveal states are quiz-only). */
+.work-area .choice {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  margin-bottom: 8px;
+  cursor: pointer;
+  user-select: none;
+  background: var(--card);
+  transition: border-color 0.14s ease, background 0.14s ease, transform 0.08s ease;
+}
+.work-area .choice:hover {
+  background: var(--panel);
+}
+.work-area .choice.selected {
+  border-color: var(--gold);
+  background: var(--gold-soft);
+  color: var(--text);
+}
+.work-area .choice input {
+  margin-top: 4px;
+  width: auto;
+  min-height: 0;
+}
+.work-area .choice:focus-within {
+  outline: 2px solid var(--cardinal);
+}
+
+/* Toast — red error / amber heads-up notice. */
+.work-area .toast {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+  max-width: 360px;
+  z-index: 50;
+  background: var(--bad);
+  color: #fff;
+}
+.work-area .toast.notice {
+  background: #d97706;
+  color: #1c1300;
+  font-weight: 600;
+}
+
+/* Touch targets: every work-area button hits 44px on small screens. */
+@media (max-width: 640px) {
+  .work-area button {
+    min-height: var(--tap-target);
+  }
+}
+
 /* ---- Landing hero ---- */
 .hero {
   text-align: center;
@@ -71,6 +205,18 @@
   color: var(--muted);
   max-width: 34em;
   margin: 0 auto 1.5em;
+}
+
+/* ---- 404 ---- */
+.notfound-code {
+  font-family: var(--font-display);
+  font-size: clamp(64px, 14vw, 120px);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--cardinal);
+  opacity: 0.16;
+  margin: 0 0 4px;
+  user-select: none;
 }
 
 /* ---- Sign-in card (the one inline gate) ---- */
@@ -107,7 +253,7 @@
   text-align: center;
 }
 .signin-card .error {
-  background: #fdecea;
+  background: var(--bad-bg);
   border: 1px solid #f2c4be;
   color: var(--bad);
   border-radius: var(--radius-sm);
@@ -225,16 +371,4 @@
   margin: 0;
   font-size: var(--fs-2);
   color: var(--muted);
-}
-.home-card .soon {
-  display: inline-block;
-  margin-top: 10px;
-  font-size: var(--fs-1);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--warn);
-  background: var(--warn-bg);
-  border-radius: 999px;
-  padding: 2px 10px;
 }
