@@ -55,7 +55,15 @@ def generate_code() -> str:
 
 
 def ensure_code(conn, student_id: str) -> str:
-    """Return the student's existing access code, minting one if absent."""
+    """Return the student's existing access code, minting one if absent.
+
+    Collision handling is exception-free ON PURPOSE: this runs inside the
+    import's single transaction, and a raised unique-violation would abort
+    that transaction (every later statement fails with InFailedSqlTransaction
+    absent a savepoint). `ON CONFLICT (code) DO NOTHING RETURNING code`
+    reports a code collision as "no row returned" instead, so we can just
+    mint a new code and retry.
+    """
     existing = conn.execute(
         text("select code from access_codes where student_id = :s"),
         {"s": student_id},
@@ -65,22 +73,15 @@ def ensure_code(conn, student_id: str) -> str:
 
     for _ in range(20):
         code = generate_code()
-        try:
-            conn.execute(
-                text("insert into access_codes (student_id, code) values (:s, :c)"),
-                {"s": student_id, "c": code},
-            )
-            return code
-        except Exception as e:  # unique violation -> retry (code) or re-read (student)
-            msg = str(e).lower()
-            if "duplicate" not in msg and "unique" not in msg:
-                raise
-            again = conn.execute(
-                text("select code from access_codes where student_id = :s"),
-                {"s": student_id},
-            ).first()
-            if again:
-                return str(again[0])
+        inserted = conn.execute(
+            text(
+                "insert into access_codes (student_id, code) values (:s, :c) "
+                "on conflict (code) do nothing returning code"
+            ),
+            {"s": student_id, "c": code},
+        ).first()
+        if inserted:
+            return str(inserted[0])
     raise SystemExit("could not mint a unique code after retries")
 
 
@@ -227,7 +228,11 @@ def upsert_roster_student(conn, name: str, email: str, section_id: str) -> str:
 
 
 def flag_absent(conn, covered: set[str], file_emails: list[str]) -> int:
-    """Set on_roster=false for students in a covered section but absent from the file."""
+    """Set on_roster=false for students in a covered section but absent from the file.
+
+    Preview students (preview_owner IS NOT NULL) are never flagged — an
+    instructor may have parked their preview student in a covered section.
+    """
 
     result = conn.execute(
         text(
@@ -236,6 +241,7 @@ def flag_absent(conn, covered: set[str], file_emails: list[str]) -> int:
                set on_roster = false
              where section_id = any(:secs)
                and on_roster = true
+               and preview_owner is null
                and (email is null or lower(trim(email)) <> all(:emails))
             """
         ),

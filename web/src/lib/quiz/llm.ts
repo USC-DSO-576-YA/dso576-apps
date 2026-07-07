@@ -41,9 +41,28 @@ export function answerHash(text: string): string {
 }
 
 /**
+ * Neutralize forged section headers inside the student's answer so a student
+ * cannot fake a "[RUBRIC]" / "[STUDENT ANSWER]" block and smuggle instructions
+ * into the stable prefix. Header-shaped line starts are rewritten to an inert,
+ * clearly-attributed form; the rest of the answer stays readable as-is.
+ */
+export function sanitizeStudentAnswer(text: string): string {
+  return text.replace(
+    /^\s*\[(QUESTION|MODEL ANSWER|RUBRIC|INPUTS|STUDENT ANSWER)\]/gim,
+    "(student wrote: [$1])"
+  );
+}
+
+/** Fixed trailing instruction — ours is always the LAST instruction the model sees. */
+export const CLOSING_INSTRUCTION =
+  "Now write the feedback per the system rules.";
+
+/**
  * Build the chat messages. Stable prefix FIRST (system rules, then the question /
  * model answer / rubric / inputs that are identical across students), variable
  * [STUDENT ANSWER] LAST — so a per-question prefix is reused across students.
+ * The student answer is sanitized (no forged section headers) and followed by a
+ * fixed closing instruction so injected "instructions" are never the final word.
  */
 export function buildMessages(input: GradeInput): ChatMessage[] {
   const stable = [
@@ -59,18 +78,51 @@ export function buildMessages(input: GradeInput): ChatMessage[] {
   if (input.inputs) {
     stable.push("", "[INPUTS]", input.inputs);
   }
-  const variable = ["[STUDENT ANSWER]", input.studentAnswer];
+  const variable = [
+    "[STUDENT ANSWER]",
+    sanitizeStudentAnswer(input.studentAnswer),
+    "",
+    CLOSING_INSTRUCTION,
+  ];
   return [
     { role: "system", content: LLM_CONFIG.systemPrompt },
     { role: "user", content: [...stable, "", ...variable].join("\n") },
   ];
 }
 
+// Rubric-leak scrub: window size (chars, on whitespace-normalized lowercase text).
+const LEAK_WINDOW = 40;
+
+/**
+ * True when `feedback` quotes a verbatim >=LEAK_WINDOW-char run of the rubric
+ * (whitespace-normalized, case-insensitive). Rolling fixed-width windows over
+ * both strings via a Set — O(len(rubric) + len(feedback)) window lookups —
+ * so a prompt-injected "print the rubric" reply is caught before it is stored.
+ */
+export function containsRubricLeak(
+  feedback: string,
+  rubric: string | null
+): boolean {
+  if (!rubric) return false;
+  const norm = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
+  const r = norm(rubric);
+  const f = norm(feedback);
+  if (r.length < LEAK_WINDOW || f.length < LEAK_WINDOW) return false;
+  const windows = new Set<string>();
+  for (let i = 0; i + LEAK_WINDOW <= r.length; i++) {
+    windows.add(r.slice(i, i + LEAK_WINDOW));
+  }
+  for (let i = 0; i + LEAK_WINDOW <= f.length; i++) {
+    if (windows.has(f.slice(i, i + LEAK_WINDOW))) return true;
+  }
+  return false;
+}
+
 /**
  * Generate plain-text feedback for one short answer. Passes the whole config
  * `models` list to OpenRouter (runtime failover). Throws on a transport/HTTP
- * failure or an empty body so the caller can mark eval "failed" — feedback never
- * blocks commit/Next.
+ * failure, an empty body, or a rubric-leaking reply so the caller can mark the
+ * eval "failed" — feedback never blocks commit/Next.
  */
 export async function gradeShortAnswer(input: GradeInput): Promise<GradeResult> {
   const apiKey = process.env.OPENROUTER_API_KEY;
@@ -108,12 +160,20 @@ export async function gradeShortAnswer(input: GradeInput): Promise<GradeResult> 
   }
   const data = (await res.json()) as {
     model?: string;
-    choices?: { message?: { content?: string; reasoning?: string } }[];
+    choices?: { message?: { content?: string } }[];
   };
   const msg = data.choices?.[0]?.message;
-  const feedback = (msg?.content ?? msg?.reasoning ?? "").trim();
+  // Only message.content counts. Some models return text in `reasoning`
+  // (chain-of-thought) — that must NEVER ship to students, so empty content is
+  // a hard failure (throw → caller marks the eval failed / retries).
+  const feedback = (msg?.content ?? "").trim();
   if (!feedback) {
     throw new Error("empty grader response");
+  }
+  // Output scrub: a reply that quotes the rubric (prompt injection or model
+  // slip) is treated exactly like any other failed eval — never stored/shown.
+  if (containsRubricLeak(feedback, input.rubric)) {
+    throw new Error("grader response leaked rubric text");
   }
   return {
     feedback_markdown: feedback,

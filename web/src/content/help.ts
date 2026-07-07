@@ -104,6 +104,36 @@ export const HELP_ENTRIES: HelpEntry[] = [
     commands: ['create_engine("postgresql+psycopg://user:password@host:5432/dbname")'],
   },
   {
+    id: "no-repo-invite",
+    title: "I finished signup but never got my GitHub repo invitation",
+    symptom: "No email about your course repo.",
+    fix: "First check your USC email inbox (and spam) — the invite goes to the address GitHub has for you. Also look at github.com/notifications while signed in to GitHub: pending invitations show up there even if the email got lost. Still nothing? Go back to the Setup page and press the try-again button on the repo step — it's safe to press more than once.",
+  },
+  {
+    id: "access-code-rejected",
+    title: "My access code doesn't work",
+    symptom: "Signing in with your code fails.",
+    fix: "Codes are not case-sensitive, so capitalization isn't the problem — but re-check easily confused characters (0 vs O, 1 vs l). If you're still signed in on another device (your laptop, another browser), sign in there and click your code in the top bar to reveal it again. Otherwise use \"Lost your code?\" on the sign-in card: enter your USC email and GitHub username and you're back in. If none of that works, email your instructor.",
+  },
+  {
+    id: "github-username-typo",
+    title: "I typed my GitHub username wrong at signup",
+    symptom: "Repo invites go to the wrong GitHub account.",
+    fix: "You can't fix this yourself — only your instructor can change the GitHub username on file. Email them your correct username (copy it exactly from your GitHub profile page) and they'll update it and re-send the repo invitation.",
+  },
+  {
+    id: "email-already-registered",
+    title: '"This email already has an account" when signing up',
+    symptom: "Signup says your USC email is taken.",
+    fix: "You already have an account — you signed up earlier and just need to sign back in, not create a new account. If you don't have your access code anymore, use \"Lost your code?\" on the sign-in card with your USC email and GitHub username.",
+  },
+  {
+    id: "repo-link-404",
+    title: "My course repo link shows a 404 page",
+    symptom: "GitHub says the repository doesn't exist.",
+    fix: "The repo exists — GitHub shows 404 until you accept your invitations. There are TWO: one to join the course organization and one for your personal repo. Check your USC email and github.com/notifications and accept both. Make sure you're signed in to the GitHub account whose username you gave at signup, then open the link again.",
+  },
+  {
     id: "let-ai-debug",
     title: "Let an AI assistant debug an error for you",
     symptom: "A command failed and you don't know why.",

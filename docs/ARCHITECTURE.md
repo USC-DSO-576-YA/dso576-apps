@@ -120,8 +120,8 @@ wrapped in `guard()` from `lib/http.ts` which maps `HttpError` → JSON errors.
 `POST /api/admin/enrollment` (the roster lock toggle) ·
 `GET /api/admin/overview` · `GET /api/admin/student/[id]` (dossier).
 
-**Cron** — `GET /api/cron/advance-sections`, the ONLY cron (7 daily fires in
-`web/vercel.json`). Fail-closed: requires `Authorization: Bearer $CRON_SECRET`;
+**Cron** — `GET /api/cron/advance-sections`, the ONLY cron (every 15 min,
+16–23 UTC, in `web/vercel.json`). Fail-closed: requires `Authorization: Bearer $CRON_SECRET`;
 an unset secret in production rejects rather than opening the endpoint.
 Forward-only and idempotent (extra fires are harmless); records a heartbeat in
 `cron_health`. Weekly repo provisioning is deliberately NOT a cron — it's

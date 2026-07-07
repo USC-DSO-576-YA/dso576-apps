@@ -4,16 +4,19 @@ The database is one **shared Supabase Postgres** project used by all three
 DSO-576 apps (practice quiz, in-class work, setup site).
 [`schema.sql`](./schema.sql) is the single **canonical merged schema** — it
 documents every table of every app in one file and reflects live prod exactly
-(introspected 2026-07-06). It supersedes the old per-app schema files under
-`practice_quiz_demo/db`, `in_class_work_app/db` and `course_website/db`.
+(16 tables introspected 2026-07-06 + everything added by the fully-applied
+`migrations/202610_consolidation.sql`). It supersedes the old per-app schema
+files under `practice_quiz_demo/db`, `in_class_work_app/db` and
+`course_website/db`.
 
 **Schema changes go through [`migrations/`](./migrations/)** — don't evolve
 prod by editing and re-running `schema.sql`. After a migration is applied,
 update `schema.sql` to match the new live state. The cumulative consolidation
-migration (`migrations/202610_consolidation.sql`) starts in a later phase of
-the app consolidation (see `development/shared/CONSOLIDATION_PLAN.md`).
+migration (`migrations/202610_consolidation.sql`) is applied to live in full
+(2026-07-06/07; each piece carries an `APPLIED to live` marker — see
+`development/shared/CONSOLIDATION_PLAN.md`).
 
-## What's in the database (16 tables + 1 view)
+## What's in the database (20 tables + 1 view)
 
 | Family | Tables | Owner (pre-consolidation) |
 |---|---|---|
@@ -21,6 +24,7 @@ the app consolidation (see `development/shared/CONSOLIDATION_PLAN.md`).
 | **quiz** | `modules`, `questions`, `attempts`, `attempt_items`, `eval_cache`, `quiz_schedule`, `cron_health`, `quiz_change_log` | quiz app |
 | **in-class** | `icw_questions`, `icw_sessions`, `icw_submissions` | in-class app |
 | **provisioning** | `cw_repos` | setup site |
+| **consolidation** | `hw_weeks`, `calendar_sessions`, `student_profiles`, `student_checkins` | consolidated app (202610_consolidation.sql) |
 | **view** | `export_responses` (security_invoker) | quiz export pipeline |
 
 Notes on the seams:
@@ -30,9 +34,9 @@ Notes on the seams:
   `coalesce(student.pinned_module_id, section.current_module_id)`.
 - **One access code per student** — the single shared credential across all
   three apps (quiz sign-in, in-class identity, shown by the setup site).
-- `icw_sessions.section_id` and `icw_submissions.identity_key` reference the
-  core tables **without FKs** — a leftover of the old cross-app HTTP boundary
-  (the in-class app historically never touched non-`icw_` tables directly).
+- `icw_sessions.section_id` → `sections` and `icw_submissions.student_id` →
+  `students` are real FKs since the consolidation migration (they were
+  FK-less text references across the old cross-app HTTP boundary).
 - `quiz_schedule` is keyed `(instructor_id, meeting_days, quiz_number)`,
   date-only; the per-section switch timestamp is derived at read time as
   `quiz_date @ section.meeting_time`.
@@ -47,6 +51,13 @@ psql "$DATABASE_URL" -f db/schema.sql
 psql "$DATABASE_URL" -f db/migrations/202606_quiz_schedule.sql   # neutralized legacy seed
 psql "$DATABASE_URL" -f db/migrations/202608_practice_v2.sql     # v1 -> v2 quiz cutover
 psql "$DATABASE_URL" -f db/migrations/202609_multi_instructor.sql
+psql "$DATABASE_URL" -f db/migrations/202610_consolidation.sql   # cumulative; ALL pieces applied 2026-07-06/07
+# (down-migration, if a piece ever has to be reverted:)
+#   db/migrations/202610_consolidation_down.sql
+
+# One-time pre-term test-data reset (requires the consolidation migration —
+# including its preview piece — already applied):
+psql "$DATABASE_URL" -f db/reset_test_data.sql
 ```
 
 ## Security model
@@ -70,7 +81,7 @@ question fields behind commit and never sends `rubric` — defense in depth.
   stratified selection lookup.
 - `icw_one_live_per_section` — partial-unique on `icw_sessions (section_id)
   where closed_at is null`: at most one open question per section.
-- `icw_submissions`: unique `(session_id, identity_key)` — the upsert key.
+- `icw_submissions`: unique `(session_id, student_id)` — the upsert key.
 - `students_github_idx` — partial-unique on `lower(github_username)`: one
   GitHub account per roster.
 - `cw_repos`: unique `(student_id, kind)`.

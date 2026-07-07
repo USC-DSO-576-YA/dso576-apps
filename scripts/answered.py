@@ -1,7 +1,8 @@
 """The single definition of "answered" for the offline scripts (PRD §5).
 
-This MUST stay in sync with the quiz app's answered.ts
-(web/src/lib/quiz/answered.ts):
+This MUST stay in sync with the app's answer gate, which lives INLINE in
+web/src/lib/quiz/attempt.ts (the `hasAnswer` check in commitItem — there is
+no separate answered.ts anymore):
   short_answer -> trim(answer_text).length >= 1
   mcq          -> a non-empty selected_choice is present
 
@@ -17,9 +18,12 @@ def is_answered(
     answer_text: str | None,
     selected_choice: str | None,
 ) -> bool:
-    """Mirror of isAnswered() in answered.ts. Keep the two in sync."""
+    """Mirror of the commitItem answer gate in web/src/lib/quiz/attempt.ts.
+
+    Keep the two in sync (that gate carries a matching pointer back here).
+    """
     if qtype == "mcq":
-        # answered.ts: a selected_choice present (length > 0); no trim.
+        # attempt.ts: a selected_choice present (length > 0); no trim.
         return selected_choice is not None and len(selected_choice) > 0
     # short_answer: trim(answer_text).length >= 1
     return answer_text is not None and len(answer_text.strip()) >= 1

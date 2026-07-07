@@ -39,13 +39,18 @@ Revise in place **under the same `source` id**. The upsert key is
   cascade-delete from `questions`, so deleting a question erases student
   answers. Also note past /me history renders against the live `questions`
   row, so an in-place revision changes how old attempts display (accepted).
-- Revised an MCQ's choices/answer? Null its `choice_explanations` first
-  (`update questions set choice_explanations = null where module_id = … and
-  source = …` via `DATABASE_URL`), then re-run
-  `enrich_mcq_explanations.py --module quiz-NN` — the seeder never clears
-  that column and enrich only fills NULL rows.
+- **Both stale-content invalidations are automatic** — the seeder handles
+  them in the same transaction as the upsert, no manual SQL:
+  - an MCQ whose `choices` or `correct_choice` changed gets its
+    `choice_explanations` NULLed — just re-run
+    `enrich_mcq_explanations.py --module quiz-NN` afterwards to refill the
+    per-choice rationales (enrich fills NULL rows);
+  - a question whose `prompt`/`ideal_answer`/`rubric` changed has its
+    `eval_cache` rows deleted, so nobody is served an LLM grade cached
+    against the pre-revision question.
 
-Then re-seed: `uv run seed_questions.py --module quiz-NN` (or `--all`).
+Then re-seed: `uv run seed_questions.py --module quiz-NN` (or `--all`;
+`--dry-run` first validates the files without touching the DB).
 
 ## 2. Add a section or instructor
 

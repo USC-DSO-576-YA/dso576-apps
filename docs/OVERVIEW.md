@@ -22,7 +22,7 @@ development/  plans + dated work logs (history — not reference docs)
 
 | URL | What | Access |
 |---|---|---|
-| `/` | Landing: hero + sign-in; signed in → status cards (a live class question promotes itself; admins see an Admin console card) | public |
+| `/` | Smart redirect, no page of its own: student → `/hw`, instructor → `/admin`; signed out → `/setup` while any real section is enrolling, else `/hw` (inline sign-in card) | public |
 | `/quiz` | Practice quiz (autosave, commit-to-reveal, AI feedback on short answers) | student login |
 | `/class` | In-class live question for the student's section | student login |
 | `/hw` (`/homework` = alias) | This week's checklist: repo to clone + GitHub link, instructions, due items | student login |
@@ -57,7 +57,7 @@ open) USC email + GitHub username, or the "I'm new" signup form.
 | **Styles / design** | `web/src/styles/` — ordered: `tokens.css` → `base.css` → `chrome.css` → `components.css` → per-area (`quiz/class/hw/me/setup/admin.css`) | build + eyeball; keep gold-never-text-on-white | [ARCHITECTURE.md](ARCHITECTURE.md) §5 |
 | **DB schema** | `db/migrations/` (new file or append to the pending cumulative one) + update `db/schema.sql` | `cd scripts && uv run check_rls.py` after applying | [DATA_MODEL.md](DATA_MODEL.md) |
 | **Scripts** (offline pipeline) | `scripts/*.py` (uv-managed; see `scripts/README.md`) | `uv run pytest test_answered.py`; every CLI has `--dry-run`/`--help` | [OPERATIONS.md](OPERATIONS.md), [ANALYTICS.md](ANALYTICS.md) |
-| **Crons** | `web/vercel.json` (the ONLY cron: `advance-sections` ×7 daily) + `web/src/app/api/cron/advance-sections/route.ts` | route test + `web/src/lib/quiz/schedule.test.ts` | [OPERATIONS.md](OPERATIONS.md) §2, §9 |
+| **Crons** | `web/vercel.json` (the ONLY cron: `advance-sections`, every 15 min 16–23 UTC) + `web/src/app/api/cron/advance-sections/route.ts` | route test + `web/src/lib/quiz/schedule.test.ts` | [OPERATIONS.md](OPERATIONS.md) §2, §9 |
 | **Deploy / env** | Vercel project `dso-576` from `web/`; vars in `web/.env.example` | `cd web && npm test && npm run build`, then preview → prod | [OPERATIONS.md](OPERATIONS.md) §9 |
 
 ## The docs

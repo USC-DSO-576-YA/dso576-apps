@@ -17,10 +17,12 @@ DB (there is no --prune here; deletion is a deliberate, separate action).
 `enrollment_open` is RUNTIME state (live-toggled per section by the admin), so by
 DEFAULT this seeder does NOT write it (write_enrollment_open=False) — a plain
 re-sync must never reopen a section an instructor closed (§2.2). Pass
-`--write-enrollment-open` to include it (the round-trip import_core.py path, E5).
+`--write-enrollment-open` to include it (the round-trip import_core.py path, E5) —
+and even then the write is PRESENCE-AWARE: only section rows that explicitly carry
+the `enrollment_open` key are written; rows without it leave the DB flag alone.
 The shared `upsert_sections(..., write_enrollment_open=...)` function is the single
-choke point both seed_core and a future import_core share (the flag makes the
-divergence intentional and testable).
+choke point seed_core and import_core share (the flag makes the divergence
+intentional and testable).
 
 Usage:
   uv run seed_core.py                        # UPSERT into DB (needs DATABASE_URL)
@@ -176,9 +178,14 @@ def upsert_sections(
 ) -> None:
     """UPSERT sections. `current_module_id` is NEVER touched (runtime state).
 
-    `enrollment_open` is written only when write_enrollment_open=True — otherwise it
-    is set on INSERT via the DB default and excluded from the do-update-set, so a
-    re-sync cannot reopen a section an instructor closed (§2.2).
+    `enrollment_open` is written only when write_enrollment_open=True AND the
+    section dict actually carries the key (PRESENCE-AWARE): the import path is
+    fed either an export_core.py dump (which always includes the flag) or the
+    checked-in data/sections.json (which omits it as runtime state). A row
+    without the key leaves the DB value untouched — so e.g. the documented
+    calendar-edit workflow (`import_core.py` against data/) can never silently
+    re-open a section an instructor locked (§2.2). Otherwise the column is set
+    on INSERT via the DB default and excluded from the do-update-set.
     """
     from sqlalchemy import text
 
@@ -192,8 +199,8 @@ def upsert_sections(
             "meeting_time": s.get("meeting_time"),
             "section_number": s.get("section_number"),
         }
-        if write_enrollment_open:
-            params["enrollment_open"] = bool(s.get("enrollment_open", True))
+        if write_enrollment_open and "enrollment_open" in s:
+            params["enrollment_open"] = bool(s["enrollment_open"])
             conn.execute(
                 text(
                     """
@@ -299,7 +306,8 @@ def main() -> None:
 
     print(
         "seeded core: instructors + sections + quiz_schedule "
-        f"(enrollment_open {'written' if args.write_enrollment_open else 'preserved'})."
+        "(enrollment_open "
+        f"{'written where the file carries it' if args.write_enrollment_open else 'preserved'})."
     )
 
 

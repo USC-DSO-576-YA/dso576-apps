@@ -4,15 +4,19 @@
 -- Merged 2026-07-06 as part of the app consolidation
 -- (development/shared/CONSOLIDATION_PLAN.md). This file supersedes the three
 -- per-app schema files (practice_quiz_demo/db, in_class_work_app/db,
--- course_website/db) and reflects the LIVE production database exactly as
--- introspected on 2026-07-06: 16 tables + 1 view, RLS enabled everywhere.
+-- course_website/db) and reflects the LIVE production database exactly:
+-- 20 tables + 1 view, RLS enabled everywhere (16 tables introspected from
+-- prod 2026-07-06, plus the 4 tables, 2 FKs, the icw_submissions rebuild and
+-- students.preview_owner added by db/migrations/202610_consolidation.sql —
+-- fully applied to live 2026-07-06/07).
 --
 -- Column order, constraint names, defaults, indexes and FKs below match live
 -- prod (migration-added columns therefore appear at the end of their tables).
 --
 -- >>> Schema CHANGES go through db/migrations/ — do not evolve prod by editing
 -- >>> and re-running this file. The cumulative consolidation migration
--- >>> (db/migrations/202610_consolidation.sql) starts in a later phase.
+-- >>> (db/migrations/202610_consolidation.sql) is FULLY APPLIED to live; each
+-- >>> of its pieces carries an "APPLIED to live" marker.
 --
 -- Security model (all tables):
 --   * RLS is ENABLED on every table with NO policies => deny-all for the
@@ -29,8 +33,10 @@
 --                     quiz_schedule, cron_health, quiz_change_log
 --   §3 in-class     — icw_questions, icw_sessions, icw_submissions
 --   §4 provisioning — cw_repos
---   §5 views        — export_responses
---   §6 RLS          — enable on every table, no policies
+--   §5 consolidation — hw_weeks, calendar_sessions, student_profiles,
+--                     student_checkins (added by 202610_consolidation.sql)
+--   §6 views        — export_responses
+--   §7 RLS          — enable on every table, no policies
 --
 -- This file is idempotent: safe to run repeatedly (fresh-DB bootstrap or
 -- documentation replay). FK ordering is safe top-to-bottom.
@@ -234,7 +240,7 @@ create table if not exists eval_cache (
 --   data/quiz_schedule.csv via scripts/seed_core.py.
 -- -----------------------------------------------------------------------------
 create table if not exists quiz_schedule (
-  instructor_id text not null,               -- 'ps' | 'ya'
+  instructor_id text not null references instructors(id),  -- 'ps' | 'ya' (FK added by 202610_consolidation, phase 3)
   meeting_days  text not null,               -- 'mon_wed' | 'tue_thu'
   quiz_number   int  not null,
   quiz_date     date not null,               -- date the quiz goes live; time computed @ section.meeting_time
@@ -301,8 +307,9 @@ create table if not exists icw_questions (
 --   one live question PER SECTION, not one globally. A student resolves to a
 --   real `section_id` via their shared access code. A question is live iff
 --   `closed_at IS NULL AND now < closes_at` (server-authoritative, no cron).
---   section_id was migration-added, hence trailing position; no FK to
---   sections(id) (was a cross-app boundary).
+--   section_id was migration-added, hence trailing position; its FK to
+--   sections(id) — once a cross-app boundary — was added by
+--   202610_consolidation.sql (phase 3).
 -- -----------------------------------------------------------------------------
 create table if not exists icw_sessions (
   id              uuid primary key default gen_random_uuid(),
@@ -317,7 +324,7 @@ create table if not exists icw_sessions (
   closes_at       timestamptz not null,         -- opened_at + minutes
   closed_at       timestamptz,                  -- set on manual early close (or when a newer Q opens)
   created_at      timestamptz not null default now(),
-  section_id      text not null                 -- references sections(id) (no FK; see above)
+  section_id      text not null references sections(id)  -- migration-added, hence trailing
 );
 
 -- One live question PER SECTION (partial-unique on the open row).
@@ -332,24 +339,19 @@ create index if not exists icw_sessions_section_idx
 
 -- -----------------------------------------------------------------------------
 -- icw_submissions  (one row per student per session, revisable while live)
---   Identity is the authenticated ACCESS CODE, not a typed name. The legacy
---   name columns are kept (additive) but repurposed. cohort was migration-
---   added, hence trailing position.
+--   REBUILT by 202610_consolidation.sql (phase 3, drop+recreate): identity is
+--   now student_id (uuid FK → students, via the shared access code) — the
+--   legacy name/name_key/identity_key/cohort text columns are gone.
 -- -----------------------------------------------------------------------------
 create table if not exists icw_submissions (
-  id            uuid primary key default gen_random_uuid(),
-  session_id    uuid not null references icw_sessions(id) on delete cascade,
-  student_name  text not null,                  -- student_id (best human handle available)
-  name_key      text not null,                  -- = access_code_id (legacy column; no longer a name hash)
-  identity_key  text not null,                  -- = access_code_id — the upsert key (one row per student/session)
-  student_id    text,                           -- resolved from the access code (joins to the shared roster)
-  email         text,                           -- unused now (access codes carry no email here)
-  responses     jsonb not null default '{}'::jsonb,  -- { fieldId: text-or-choiceId }
-  submitted_at  timestamptz,                    -- set on final submit / auto-finalize on close
-  updated_at    timestamptz not null default now(),
-  created_at    timestamptz not null default now(),
-  cohort        text,                           -- section display label (e.g. Mon/Wed 11:00am), backfilled at submit
-  unique (session_id, identity_key)             -- upsert key; covers `where session_id=?`
+  id           uuid primary key default gen_random_uuid(),
+  session_id   uuid not null references icw_sessions(id) on delete cascade,
+  student_id   uuid not null references students(id) on delete cascade,
+  responses    jsonb not null default '{}'::jsonb,   -- { fieldId: text-or-choiceId }
+  submitted_at timestamptz,                          -- set on final submit / auto-finalize on close
+  updated_at   timestamptz not null default now(),
+  created_at   timestamptz not null default now(),
+  unique (session_id, student_id)                    -- upsert key; covers `where session_id=?`
 );
 
 -- =============================================================================
@@ -380,7 +382,76 @@ create table if not exists cw_repos (
 create index if not exists cw_repos_status_idx on cw_repos (kind, status);
 
 -- =============================================================================
--- §5 VIEWS
+-- §5 CONSOLIDATION ADDITIONS  (homework weeks, per-section calendar, student
+--    profiles & check-ins — created by db/migrations/202610_consolidation.sql,
+--    phases 5–6)
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- hw_weeks  (per-section homework config; homework week = quiz number)
+--   UI-owned (rows auto-created by ensureDefaultWeeks, edited in the admin UI;
+--   deliberately NOT seeded from CSV).
+-- -----------------------------------------------------------------------------
+create table if not exists hw_weeks (
+  section_id      text not null references sections(id) on delete cascade,
+  quiz_number     int  not null,               -- homework week = quiz number
+  repo_prefix     text not null,               -- "01-onboarding", "02", "03"…
+  template_repo   text,                        -- NULL = manual/CLI week
+  instructions_md text not null default '',
+  due_items       jsonb not null default '[]'::jsonb,
+  updated_at      timestamptz not null default now(),
+  primary key (section_id, quiz_number)
+);
+
+-- -----------------------------------------------------------------------------
+-- calendar_sessions  (per-section course calendar)
+--   Seeded from data/calendar.csv (source: build_syllabi.py SECTIONS). Keyed on
+--   sort_order, NOT session number — the syllabus has "—" (no class) and "Final"
+--   rows. Per-section forever (sections can diverge).
+-- -----------------------------------------------------------------------------
+create table if not exists calendar_sessions (
+  section_id    text not null references sections(id) on delete cascade,
+  sort_order    int  not null,                 -- 1-based position in the section's calendar
+  session_label text not null,                 -- "1".."28", "—", "Final"
+  date_text     text not null,                 -- display string, year-less ("Mon 8/24", "Dec 9–16")
+  unit          text not null default '',      -- display label ("Unit I: Envision & Read"); "—" on holiday/final rows
+  note          text not null default '',      -- "Quiz 3 · Project: Vision due"
+  primary key (section_id, sort_order)
+);
+
+-- -----------------------------------------------------------------------------
+-- student_profiles  (/me + instructor dossier, 1:1 with students)
+--   No questions field (students email instead), no photos.
+-- -----------------------------------------------------------------------------
+create table if not exists student_profiles (
+  student_id     uuid primary key references students(id) on delete cascade,
+  preferred_name text not null default '',
+  background     text not null default '',
+  interests      text not null default '',
+  goals          text not null default '',
+  anything_else  text not null default '',    -- "Anything else you'd like your instructor to know?"
+  updated_at     timestamptz not null default now()
+);
+
+-- -----------------------------------------------------------------------------
+-- student_checkins  (timestamped history, never overwritten)
+--   Nudged after the homework set completes and on /hw when the last check-in
+--   is > 7 days old.
+-- -----------------------------------------------------------------------------
+create table if not exists student_checkins (
+  id         uuid primary key default gen_random_uuid(),
+  student_id uuid not null references students(id) on delete cascade,
+  status     text not null check (status in ('going_well','getting_by','struggling')),
+  message    text,
+  created_at timestamptz not null default now()
+);
+create index if not exists student_checkins_student_idx
+  on student_checkins (student_id, created_at desc);
+create index if not exists student_checkins_recent_idx
+  on student_checkins (created_at desc);
+
+-- =============================================================================
+-- §6 VIEWS
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
@@ -431,7 +502,7 @@ from attempt_items ai
   join students  st on st.id = a.student_id;
 
 -- =============================================================================
--- §6 ROW LEVEL SECURITY: enable on EVERY table, define NO policies => deny-all.
+-- §7 ROW LEVEL SECURITY: enable on EVERY table, define NO policies => deny-all.
 --    Service role / direct postgres connections bypass RLS by design.
 -- =============================================================================
 
@@ -458,3 +529,9 @@ alter table icw_submissions enable row level security;
 
 -- provisioning
 alter table cw_repos        enable row level security;
+
+-- consolidation additions
+alter table hw_weeks          enable row level security;
+alter table calendar_sessions enable row level security;
+alter table student_profiles  enable row level security;
+alter table student_checkins  enable row level security;

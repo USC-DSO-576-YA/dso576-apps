@@ -4,11 +4,12 @@ One Supabase Postgres project. `db/schema.sql` is the canonical record of the
 **20 tables + the `export_responses` view** (16 introspected from prod
 2026-07-06 + the 4 added by `db/migrations/202610_consolidation.sql`, applied
 to live at the 2026-07-06 cutover; down-migration:
-`202610_consolidation_down.sql`). The migration's **PREVIEW MODE piece**
-(written 2026-07-07) adds `students.preview_owner`, inserts the two
-per-instructor preview students, and deletes the retired `debug` section +
-its 13 students — apply it before deploying preview mode. Schema changes go
-through `db/migrations/` — never by editing and re-running `schema.sql`.
+`202610_consolidation_down.sql`). The migration's **PREVIEW MODE piece** —
+`students.preview_owner`, the two per-instructor preview students, and the
+deletion of the retired `debug` section + its 13 students — was applied to
+live 2026-07-07; the whole migration file is now live (each piece carries an
+`APPLIED to live` marker). Schema changes go through `db/migrations/` —
+never by editing and re-running `schema.sql`.
 
 ## Security posture (RLS)
 
@@ -43,7 +44,7 @@ Three ownership classes:
    `enrollment_open`, so prefer `seed_core.py` for routine syncs).
 3. **App-written runtime data** — everything students and sessions produce.
 
-## The 16 live tables
+## The 20 live tables
 
 ### Core (roster & identity)
 
@@ -72,8 +73,8 @@ Three ownership classes:
 | Table | Purpose | Key columns | Written by |
 |---|---|---|---|
 | `icw_questions` | Editable question bank | `slug` unique, `fields` jsonb (unified field model; MCQ fields carry instructor-only `correct_choice`), `archived` | Questions tab |
-| `icw_sessions` | One row per "open" event; question content is **snapshot** at open time (no FK to icw_questions, so later edits don't disturb grading) | `section_id` (one live question PER SECTION via partial-unique index; gains its FK→sections in the pending migration), `closes_at`, `closed_at` — live iff `closed_at IS NULL AND now < closes_at` (server-authoritative, no cron) | Live Class tab |
-| `icw_submissions` | One row per student per session, revisable while live | **Live (legacy) shape**: keyed `unique(session_id, identity_key)` with text identity columns. **Pending migration REBUILDS it** (drop+recreate; 2 test rows accepted loss): `(id, session_id FK, student_id uuid FK→students, responses jsonb, submitted_at, updated_at, created_at, unique(session_id, student_id))`. The app code targets the NEW shape — `/class` submits will fail until the migration is applied | `/class` submit |
+| `icw_sessions` | One row per "open" event; question content is **snapshot** at open time (no FK to icw_questions, so later edits don't disturb grading) | `section_id` FK→sections (one live question PER SECTION via partial-unique index; the FK was added by the consolidation migration), `closes_at`, `closed_at` — live iff `closed_at IS NULL AND now < closes_at` (server-authoritative, no cron) | Live Class tab |
+| `icw_submissions` | One row per student per session, revisable while live | Rebuilt by the consolidation migration (drop+recreate; 2 test rows accepted loss): `session_id` uuid FK cascade, `student_id` uuid FK→students cascade, `responses` jsonb, `submitted_at`, **upsert key `unique(session_id, student_id)`** — the legacy text identity columns (`identity_key` etc.) are gone | `/class` submit |
 
 ### Provisioning
 
@@ -88,7 +89,7 @@ questions × modules × students, **including instructor-only columns**;
 consumed only by the offline scripts (`pull_responses.py`, `export_grades.py`),
 never by student routes.
 
-## The 4 pending tables (in `db/migrations/202610_consolidation.sql`)
+## The 4 consolidation tables (added by `db/migrations/202610_consolidation.sql`)
 
 | Table | Key | Purpose / notes |
 |---|---|---|
@@ -97,10 +98,10 @@ never by student routes.
 | `student_profiles` | `student_id` PK (1:1) | `/me` + dossier: `preferred_name`, `background`, `interests`, `goals`, `anything_else`. No questions field (students email instead), no photos |
 | `student_checkins` | `id` PK, indexed `(student_id, created_at desc)` | Append-only history: `status` ∈ going_well \| getting_by \| struggling + optional `message`. Nudged when the homework set completes and on `/hw` when the last check-in is >7 days old |
 
-Until the migration is applied, `/hw`, `/calendar`, `/me` saves, `/class`
-submits, and the admin Homework tab will fail against live — apply it (then
-run `check_rls.py`) before deploying. (Applied at the 2026-07-06 cutover; the
-2026-07-07 preview piece is the currently-pending tail of the same file.)
+The whole consolidation migration — through the 2026-07-07 preview piece — is
+applied to live; `/hw`, `/calendar`, `/me`, `/class`, and the admin Homework
+tab all run against these tables today. Any FUTURE piece appended to the file
+must be applied (then `check_rls.py` run) before deploying code that needs it.
 
 ## Preview students (the exclusion rule)
 
@@ -150,10 +151,10 @@ Revise a question **in place under the same `source` id** in
 `(module_id, source)`. A renamed source is a NEW question; the old row stays
 in the pool (that's fine). **Never add a prune step**: `attempt_items`
 cascade-delete from `questions`, so deleting a question destroys student
-history. After revising MCQs, re-run `scripts/enrich_mcq_explanations.py` —
-**with one caveat**: the seeder's upsert does NOT touch `choice_explanations`,
-and enrich only fills rows where it `IS NULL`. So a *revised* MCQ keeps its
-stale per-choice rationales until you null that column for the changed rows
-first (a one-line `update questions set choice_explanations = null where …`
-via `DATABASE_URL`). A *new* MCQ (new source id) is picked up automatically.
+history. Stale-content invalidation is **automatic** in the seeder's upsert
+transaction: an MCQ whose choices/correct answer changed gets
+`choice_explanations` NULLed (re-run `scripts/enrich_mcq_explanations.py` to
+refill — it fills NULL rows, and picks up *new* MCQs automatically), and a
+question whose prompt/ideal_answer/rubric changed has its `eval_cache` rows
+deleted so no stale LLM grade is served.
 Full walkthrough: [EXTENDING.md](EXTENDING.md) §1.

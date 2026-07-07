@@ -7,9 +7,10 @@ code exists only in git history. Do not resurrect old paths, envs, or SSO.
 
 - `web/` — THE app (Next.js 15.5.x, Vercel project `dso-576`,
   https://dso-576.vercel.app). Tests: `cd web && npm test`.
-- `db/` — canonical `schema.sql` (live 16-table state) + `migrations/`
-  (`202610_consolidation.sql` = 4 new tables + icw rebuild, **pending — not
-  yet applied to live**).
+- `db/` — canonical `schema.sql` (reflects the live 20-table state) +
+  `migrations/` (`202610_consolidation.sql` = 4 new tables + icw rebuild +
+  preview piece, **applied to live in full, 2026-07-06/07** — see its
+  per-piece applied markers).
 - `data/` — quiz content + core config (instructors/sections/schedule/
   calendar). Source of truth; synced by scripts.
 - `scripts/` — offline Python pipeline (`cd scripts && uv run <script> --help`).

@@ -29,16 +29,17 @@ Supabase **Session pooler** string; the direct connection is IPv6-only).
 |---|---|
 | `db.py` | Shared plumbing (imported, not run): loads `.env`, builds the SQLAlchemy engine from `DATABASE_URL`. |
 | `seed_core.py` | Upsert instructors / sections / quiz_schedule from `data/*` (no deletes; `--dry-run` validates only). |
-| `import_core.py` | Round-trip import of the same three files from `data/` or an edited export dir (`--from`, optional `--prune`). |
-| `export_core.py` | Dump the three core tables to editable files in `scripts/out/` (read-only; feed back via `import_core.py`). |
-| `seed_questions.py` | Seed a module's questions + blueprint from `data/<slug>.json` (`--module` or `--all`; validates strata). |
+| `import_core.py` | Round-trip import of the same four files (incl. `calendar.csv`) from `data/` or an edited export dir (`--from`, optional `--prune`). |
+| `export_core.py` | Dump the core config to four editable files (`instructors.json`, `sections.json`, `quiz_schedule.csv`, `calendar.csv`) in `scripts/out/` (read-only; feed back via `import_core.py`). |
+| `seed_questions.py` | Seed a module's questions + blueprint from `data/<slug>.json` (`--module` or `--all`; validates strata; `--dry-run` validates only; auto-invalidates stale `choice_explanations` + `eval_cache` on revision). |
 | `enrich_mcq_explanations.py` | Fill `questions.choice_explanations` for MCQs via OpenRouter (resumable; needs `OPENROUTER_API_KEY`). |
 | `import_roster.py` | Import a USC roster CSV as authoritative enrollment: upsert students, mint codes, flag absentees (`--dry-run`). |
+| `provision_week.py` | Provision one homework week's per-student GitHub repos for a section (offline twin of the admin "Provision week NN" button; needs `GITHUB_PROVISION_TOKEN`; `--dry-run` needs neither token nor GitHub). |
 | `export_students.py` | One-row-per-student CSV: section, instructor, access code, repo status, quiz progress → `out/students.csv`. |
 | `export_grades.py` | Per-quiz CSVs from `export_responses`: `out/<slug>/responses.csv` + `summary.csv` (`--module` or `--all`). |
 | `pull_responses.py` | Per-student Markdown grading copies (answers + instructor-only keys/rubrics + AI verdicts) → `out/<slug>/`. |
 | `check_rls.py` | Guardrail: fail if any public base table has RLS disabled (read-only; `--dry-run` skips the DB). |
-| `answered.py` | Library: the single "answered" definition — **must stay in sync with the quiz app's `answered.ts`**. |
+| `answered.py` | Library: the single "answered" definition — **must stay in sync with the app's inline answer gate in `web/src/lib/quiz/attempt.ts` (commitItem)**. |
 | `parsers.py` | Library: parses the Round-1/Round-2 interview banks and converts coding inputs to runnable Python (`uv run python parsers.py <r1.md> <r2.md>` self-tests). |
 | `test_answered.py` | Parity tests for `answered.py` — `uv run pytest test_answered.py` (or `uv run python test_answered.py`). |
 
@@ -52,9 +53,11 @@ gitignored because they carry access codes.
 - **Banks location:** `seed_questions.py` reads the interview banks from the
   repo's sibling `../mock interviews/` folder by default; override with the
   `BANKS_DIR` env var or a module's `sources` block in `data/<slug>.json`.
-- **Keep `answered.py` ⇄ `answered.ts` in lockstep** — drift silently
-  desynchronizes the app's submit gate from instructor grading counts. Same
-  for the access-code alphabet in `import_roster.py` ⇄ `web/src/lib/core/identity.ts`.
+- **Keep `answered.py` ⇄ the commit gate in `web/src/lib/quiz/attempt.ts` in
+  lockstep** (the `hasAnswer` check inside `commitItem`; there is no separate
+  `answered.ts` anymore) — drift silently desynchronizes the app's submit
+  gate from instructor grading counts. Same for the access-code alphabet in
+  `import_roster.py` ⇄ `web/src/lib/core/identity.ts`.
 - **Re-seeding is safe** (idempotent upserts); `seed_core.py` never touches
   `sections.enrollment_open` unless you pass `--write-enrollment-open`
   (`import_core.py` always writes it — export first so edits round-trip).
@@ -62,9 +65,7 @@ gitignored because they carry access codes.
   students (`students.preview_owner IS NOT NULL` — see
   `development/shared/PREVIEW_MODE_PLAN.md`) never appear in `export_students.py`,
   `export_grades.py`, or `pull_responses.py` output (grading copies AND
-  `--participation`). `seed_debug_codes.py` and the synthetic `debug` section
-  were retired with preview mode (2026-07-07; the 2026-07-06 audit's KEEP
-  verdict is superseded) — the rows live only in git history.
-- **Planned extensions** (consolidation plan): `export_core.py`/`import_core.py`
-  will gain `calendar.csv` coverage (phase 5); `pull_responses.py` will gain
-  participation counts (phase 7).
+  `--participation`), and `provision_week.py` skips them. `seed_debug_codes.py`
+  and the synthetic `debug` section were retired with preview mode
+  (2026-07-07; the 2026-07-06 audit's KEEP verdict is superseded) — the rows
+  live only in git history.

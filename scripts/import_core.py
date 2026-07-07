@@ -20,8 +20,10 @@ calendar.csv is fine (older exports) — the calendar step is skipped with a not
 Unlike a plain `seed_core.py` re-sync, this path calls `upsert_sections(...,
 write_enrollment_open=True)`, so an OFFLINE bulk edit CAN change a section's
 `enrollment_open` flag (§2.2/E5). Export first (`export_core.py`) so the flag you
-edit reflects live runtime state; a `sections.json` lacking the key defaults the
-flag to open on the rows it touches.
+edit reflects live runtime state. The write is PRESENCE-AWARE: a `sections.json`
+row that lacks the `enrollment_open` key (e.g. the checked-in data/sections.json,
+used for calendar edits) leaves the DB flag untouched — importing can never
+silently re-open a section an instructor locked.
 
 DELETES: by DEFAULT there are NONE — a row removed from a file STAYS in the DB.
 Pass `--prune` to additionally DELETE rows absent from the files, per-table, in
@@ -294,7 +296,7 @@ def main() -> None:
 
     print(
         "imported core: instructors + sections + quiz_schedule + calendar "
-        "(enrollment_open written)."
+        "(enrollment_open written where the file carries it)."
     )
 
 

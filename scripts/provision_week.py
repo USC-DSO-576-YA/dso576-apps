@@ -11,15 +11,17 @@ Per student in the section:
   - repo name  = `<prefix>-<usc id>`  (usc id = email local part, repo-safe)
   - prefix     = hw_weeks.repo_prefix for (section, week); falls back to the
                  default ("01-onboarding" for week 1, else the zero-padded
-                 number) when the row/table is missing (pre-migration DBs)
+                 number) when the week has no hw_weeks row yet
   - creates the repo from --template (GitHub "generate"), invites the student
     as a push collaborator, best-effort org membership invite, records the
     result in cw_repos (status invited | error)
 
 IDEMPOTENT: students whose (student_id, kind) row is already `invited` are
-skipped without touching GitHub; error rows are retried on re-run. Students
-with no email (debug) or no GitHub username are reported and skipped. Debug/
-shared sections (no instructor -> no org) are refused outright.
+skipped without touching GitHub; error rows are retried on re-run. The
+instructor preview students (students.preview_owner IS NOT NULL) are excluded
+from the sweep entirely; students with no email or no GitHub username are
+reported and skipped. Sections with no instructor (-> no org) are refused
+outright.
 
 Auth: Postgres via DATABASE_URL (db.py); GitHub REST via GITHUB_PROVISION_TOKEN
 (GITHUB_PAT accepted as a fallback). --dry-run needs NEITHER GitHub nor a
@@ -133,22 +135,16 @@ def fetch_section(conn, section_id: str) -> dict | None:
 
 
 def fetch_prefix(conn, section_id: str, week: int) -> str | None:
-    """hw_weeks.repo_prefix, or None when the row/table is missing."""
+    """hw_weeks.repo_prefix, or None when the week has no row yet."""
     from sqlalchemy import text
 
-    try:
-        row = conn.execute(
-            text(
-                "select repo_prefix from hw_weeks "
-                "where section_id = :s and quiz_number = :q"
-            ),
-            {"s": section_id, "q": week},
-        ).first()
-    except Exception:
-        # hw_weeks not migrated yet — reset the aborted transaction so later
-        # reads on this connection still work, then fall back to the default.
-        conn.rollback()
-        return None
+    row = conn.execute(
+        text(
+            "select repo_prefix from hw_weeks "
+            "where section_id = :s and quiz_number = :q"
+        ),
+        {"s": section_id, "q": week},
+    ).first()
     return None if row is None else row.repo_prefix
 
 
@@ -160,7 +156,7 @@ def fetch_students(conn, section_id: str) -> list[dict]:
         for r in conn.execute(
             text(
                 "select id, name, email, github_username from students "
-                "where section_id = :s order by name"
+                "where section_id = :s and preview_owner is null order by name"
             ),
             {"s": section_id},
         )
@@ -250,7 +246,7 @@ def main() -> None:
             raise SystemExit(f"unknown section '{args.section}'")
         if section["instructor_id"] is None:
             raise SystemExit(
-                f"section '{args.section}' has no instructor (debug/shared) — "
+                f"section '{args.section}' has no instructor — "
                 "no org to provision into; nothing to do."
             )
         org = section["github_org"] or os.environ.get("GITHUB_REPO_OWNER") or "USC-DSO-576-PS"

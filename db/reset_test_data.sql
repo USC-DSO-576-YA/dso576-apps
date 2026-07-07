@@ -1,5 +1,7 @@
 -- Phase-10 test-data reset (CONSOLIDATION_PLAN.md §10.10) — run ONCE before
 -- term against the shared DB, AFTER 202610_consolidation.sql is applied.
+-- REQUIRES the migration's PREVIEW piece applied (it filters on
+-- students.preview_owner, added by that piece — applied to live 2026-07-07).
 -- (Updated for the preview-mode piece: the debug section is gone; the two
 -- PREVIEW students — students.preview_owner IS NOT NULL — are the persistent
 -- rows to keep now.)

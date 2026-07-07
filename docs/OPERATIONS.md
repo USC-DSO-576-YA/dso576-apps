@@ -27,7 +27,7 @@ with live preview, JSON import/export, "Import starter bank").
 
 ## 2. Advance / verify quizzes (weekly sanity check)
 
-Normally automatic: the `advance-sections` cron (7 daily fires,
+Normally automatic: the `advance-sections` cron (every 15 min, 16–23 UTC —
 `web/vercel.json`) advances each real section to the quiz its schedule says,
 at `quiz_date @ section meeting time` (Pacific). Forward-only, idempotent;
 every change lands in `quiz_change_log`; heartbeat in `cron_health`.
@@ -111,6 +111,13 @@ sign in by code only. Toggle back anytime.
 - **Code compromised**: Roster tab → **Re-mint** (confirm) — the old code
   AND any session cookie built on it die instantly; hand over the new code.
 
+**Emailing the codes**: export the per-student CSV either from the Roster tab
+(**Export CSV** — no terminal needed) or with `uv run export_students.py`
+(→ `scripts/out/students.csv`), then mail-merge it from USC Outlook (one
+email per student with their code). The CSV carries every access code —
+**delete it as soon as the merge is sent**. Fallback for stragglers: Roster
+tab → **Reveal** per student and send the code individually.
+
 ## 7. Check-ins & the dossier (before office hours)
 
 - **Overview** tab: check-ins feed (who/status/message/when, struggling
@@ -135,6 +142,11 @@ The calendar is CSV-owned, per section:
 
 Sections may diverge (that's the design) — edit just that section's rows.
 
+Safe to run against locked enrollment: `import_core.py` writes
+`sections.enrollment_open` only for section rows that explicitly carry the
+key (an `export_core.py` dump does; the checked-in `data/sections.json` does
+not), so a calendar sync never silently re-opens a locked section.
+
 ## 9. Deploy
 
 From `web/` (the Vercel project `dso-576` is linked there):
@@ -158,9 +170,12 @@ vercel --prod                 # ship
   the current Vercel plan; if the quota is tighter, collapse to 2–3 daily
   slots — the route is idempotent and date-driven, so fewer fires still
   converge the same day.
-- **Before the first deploy of a schema-touching change**: apply the pending
-  migration (`db/migrations/202610_consolidation.sql`) via `DATABASE_URL`,
-  then `uv run check_rls.py`.
+- **Schema state**: nothing is pending — every piece of
+  `db/migrations/202610_consolidation.sql` is applied to live (each piece
+  header carries an `-- APPLIED to live YYYY-MM-DD` marker; check those
+  markers if you're ever unsure what's live). If a FUTURE migration/piece is
+  added, apply it via `DATABASE_URL`, run `uv run check_rls.py`, and stamp
+  its header with the applied marker before deploying code that needs it.
 
 ## 10. Weekly rhythm (term-time checklist)
 
@@ -201,3 +216,38 @@ student's attempt for that quiz and see it fresh on the next preview.
 returns to `/admin` (Back to admin keeps the preview session alive). Starting
 a preview replaces any student session cookie in your browser — sign back in
 with your own code if you were signed in as a real student for some reason.
+
+## 12. Backups
+
+The database is the single point of loss (code is in git; Vercel redeploys
+from it). **Confirm the Supabase plan tier**: paid tiers include automated
+daily backups / PITR (check Database → Backups in the Supabase dashboard);
+the free tier does not. If there is no PITR on the current plan, take a
+weekly dump alongside the weekly grading pull:
+
+```bash
+pg_dump "$DATABASE_URL" > backups/dso576-$(date +%F).sql
+```
+
+Keep a few weeks of dumps somewhere private (they contain student data and
+access codes — never in git). Restore = create/clean a database, then
+`psql "$DATABASE_URL" -f backups/dso576-YYYY-MM-DD.sql`.
+
+## 13. Secrets
+
+Where every secret lives, whether it expires, and what breaks when you rotate
+it. "Vercel" = the `dso-576` project's env vars (template: `web/.env.example`);
+"local `.env`" = the gitignored repo-root `.env` the scripts read (template:
+`.env.example`).
+
+| Var | Where set | Expiry | Rotation blast radius |
+|---|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Vercel + local `.env` | none | Not a secret (project URL); changes only if the Supabase project changes. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Vercel | none (until rotated in Supabase) | ALL server-side data access — rotate in Supabase, update Vercel, redeploy; the app is down against the DB in between. |
+| `SESSION_SECRET` | Vercel | none | **Signs out everyone at once** — every student and admin cookie is invalidated the moment the new value deploys. Rotate outside class hours. |
+| `ADMIN_PASSWORD` / `ADMIN_PASSWORD_PS` / `ADMIN_PASSWORD_YA` | Vercel | none | Only that admin login; existing admin cookies stay valid until expiry. |
+| `OPENROUTER_API_KEY` | Vercel + local `.env` | none | Short-answer LLM grading + `enrich_mcq_explanations.py` fail until updated (quiz taking itself keeps working). |
+| `CRON_SECRET` | Vercel | none | Must match what Vercel Cron sends — a mismatch silently stops `advance-sections` (watch `cron_health`). |
+| `GITHUB_PROVISION_TOKEN` | Vercel + local `.env` | **YES — fine-grained PAT with an expiry date. Calendar the expiry** (GitHub also emails a warning). | Repo provisioning: `/setup` signup, the Homework tab's Provision button, and `provision_week.py` all error until a fresh token (admin on both instructor orgs) is set. |
+| `GITHUB_TEMPLATE_REPO` / `GITHUB_REPO_OWNER` | Vercel (+ local `.env` for the owner fallback) | none | Config, not secrets — wrong values mis-target provisioning but leak nothing. |
+| `DATABASE_URL` | local `.env` only (never Vercel) | none (rotates with the DB password) | Offline scripts only; the deployed app is unaffected. |

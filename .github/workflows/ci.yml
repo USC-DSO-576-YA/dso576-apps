@@ -47,4 +47,20 @@ jobs:
       - uses: astral-sh/setup-uv@v5
 
       - name: Test
-        run: uv run pytest test_answered.py
+        run: uv run pytest
+
+      # No-DB smokes: each --dry-run parses + validates the checked-in data
+      # files and stops before any DB connection (DATABASE_URL is not set in
+      # CI, which is the point — a regression that reaches for the DB fails).
+      - name: Smoke seed_core --dry-run
+        run: uv run python seed_core.py --dry-run
+
+      - name: Smoke import_core --dry-run
+        run: uv run python import_core.py --dry-run
+
+      # seed_questions.py --dry-run is deliberately NOT run here: every module
+      # sources its short-answer banks from the repo's SIBLING
+      # "../mock interviews/" folder (BANKS_DIR), which does not exist in a CI
+      # checkout, and an MCQ-only validation would fail the blueprint strata
+      # check (blueprints include short_answer slots). Run it locally instead:
+      #   uv run python seed_questions.py --dry-run --module quiz-NN

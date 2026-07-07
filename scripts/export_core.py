@@ -21,7 +21,7 @@ them (§2.2/E5).
 READ-ONLY on the DB — only SELECTs. `scripts/out/` is gitignored.
 
 Usage:
-  uv run export_core.py             # dump the 3 tables to scripts/out/ (needs DATABASE_URL)
+  uv run export_core.py             # dump the 4 files to scripts/out/ (needs DATABASE_URL)
   uv run export_core.py --out DIR   # dump to a different directory
   uv run export_core.py --dry-run   # compile/import only; NO DB connection (--dry works too)
 """

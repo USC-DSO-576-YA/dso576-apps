@@ -1,4 +1,5 @@
-"""Parity check for is_answered (must match the quiz app's answered.ts).
+"""Parity check for is_answered (must match the app's inline answer gate in
+web/src/lib/quiz/attempt.ts — the `hasAnswer` check in commitItem).
 
 Run with either:
   uv run pytest test_answered.py     (pytest)

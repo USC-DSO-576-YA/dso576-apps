@@ -12,6 +12,7 @@ changes.
 
   uv run seed_questions.py --module quiz-01
   uv run seed_questions.py --all                    # seed every data/<slug>.json
+  uv run seed_questions.py --dry-run --module quiz-01   # parse + validate only, NO DB
 
 Each module's content comes from its data file (v2):
   data/<slug>.json
@@ -30,6 +31,12 @@ Each module's content comes from its data file (v2):
   * set any source to null to disable it (e.g. an all-MCQ or all-short-answer module).
 
 Idempotent: upsert on (module_id, source). Fails loudly on blueprint/stratum gaps.
+
+Revision invalidation is AUTOMATIC (same transaction as the upsert):
+  * an MCQ whose choices or correct_choice changed gets choice_explanations
+    NULLed (re-run enrich_mcq_explanations.py to refill it);
+  * a question whose prompt/ideal_answer/rubric changed gets its eval_cache
+    rows deleted, so no student is served a stale cached LLM grade.
 """
 
 from __future__ import annotations
@@ -42,7 +49,7 @@ from pathlib import Path
 
 from sqlalchemy import text
 
-from db import get_engine, REPO
+from db import REPO
 from parsers import parse_round1, parse_round2
 
 DATA_DIR = REPO / "data"
@@ -59,11 +66,22 @@ DEFAULT_SOURCES = {
 
 
 def discover_data_slugs() -> list[str]:
-    """Every module slug that has a data/<slug>.json (excludes mcqs-*/_* files)."""
+    """Every module slug that has a data/<slug>.json.
+
+    Excludes mcqs-*/_* files AND the core-config files (instructors.json,
+    sections.json, …) that share data/ — a module file is a JSON OBJECT with
+    a "blueprint" key.
+    """
     slugs = []
     for p in sorted(DATA_DIR.glob("*.json")):
         if p.name.startswith(("mcqs-", "_")):
             continue
+        try:
+            doc = json.loads(p.read_text())
+        except json.JSONDecodeError:
+            continue
+        if not (isinstance(doc, dict) and "blueprint" in doc):
+            continue  # core config (instructors/sections/…), not a module
         slugs.append(p.stem)
     return slugs
 
@@ -204,6 +222,10 @@ def upsert_module(conn, slug: str, cfg: dict) -> str:
 
 
 def upsert_questions(conn, module_id: str, questions: list[dict]) -> None:
+    # choice_explanations is auto-NULLed when the choices or the correct
+    # answer actually change, so enrich_mcq_explanations.py (which only fills
+    # NULL rows) regenerates rationales for revised MCQs instead of serving
+    # stale ones. An unchanged upsert keeps the existing value.
     stmt = text(
         """
         insert into questions
@@ -224,7 +246,13 @@ def upsert_questions(conn, module_id: str, questions: list[dict]) -> None:
           topic = excluded.topic,
           topic_group = excluded.topic_group,
           difficulty = excluded.difficulty,
-          inputs = excluded.inputs
+          inputs = excluded.inputs,
+          choice_explanations = case
+            when questions.choices is distinct from excluded.choices
+              or questions.correct_choice is distinct from excluded.correct_choice
+            then null
+            else questions.choice_explanations
+          end
         """
     )
     for q in questions:
@@ -248,16 +276,70 @@ def upsert_questions(conn, module_id: str, questions: list[dict]) -> None:
         )
 
 
-def seed_one(conn, slug: str) -> None:
+def load_and_validate(slug: str) -> tuple[dict, list[dict]]:
+    """Parse + validate one module from its data files. NO DB — used by --dry-run."""
     cfg = load_module_config(slug)
     questions = load_questions(slug, cfg)
     print(f"[{slug}] parsed {len(questions)} questions.")
 
     validate_blueprint(cfg["blueprint"], questions)
     print(f"[{slug}] blueprint OK (every slot's stratum is satisfied)")
+    return cfg, questions
+
+
+def _existing_eval_fields(conn, module_id: str) -> dict[str, tuple]:
+    """source -> (prompt, ideal_answer, rubric) for the module's current rows."""
+    return {
+        r.source: (r.prompt, r.ideal_answer, r.rubric)
+        for r in conn.execute(
+            text(
+                "select source, prompt, ideal_answer, rubric "
+                "from questions where module_id = :m"
+            ),
+            {"m": module_id},
+        )
+    }
+
+
+def invalidate_eval_cache(conn, module_id: str, changed_sources: list[str]) -> int:
+    """Delete cached LLM grades for revised questions (same transaction)."""
+    result = conn.execute(
+        text(
+            "delete from eval_cache where question_id in ("
+            "  select id from questions"
+            "  where module_id = :m and source = any(:sources))"
+        ),
+        {"m": module_id, "sources": changed_sources},
+    )
+    return result.rowcount or 0
+
+
+def seed_one(conn, slug: str) -> None:
+    cfg, questions = load_and_validate(slug)
 
     module_id = upsert_module(conn, slug, cfg)
+
+    # Snapshot the grading-relevant columns BEFORE the upsert so we can detect
+    # which existing questions were revised (prompt/ideal_answer/rubric) and
+    # kill their cached LLM grades — otherwise students keep getting feedback
+    # graded against the pre-revision question.
+    before = _existing_eval_fields(conn, module_id)
+
     upsert_questions(conn, module_id, questions)
+
+    changed = sorted(
+        q["source"]
+        for q in questions
+        if q["source"] in before
+        and before[q["source"]] != (q["prompt"], q["ideal_answer"], q["rubric"])
+    )
+    if changed:
+        n = invalidate_eval_cache(conn, module_id, changed)
+        print(
+            f"[{slug}] revised prompt/ideal_answer/rubric on {len(changed)} "
+            f"question(s) {changed} — deleted {n} stale eval_cache row(s)."
+        )
+
     print(f"[{slug}] seeded (id={module_id}) with {len(questions)} questions.")
 
 
@@ -271,6 +353,12 @@ def main() -> None:
         "--all", action="store_true",
         help="Seed every data/<slug>.json found (auto-populate all modules).",
     )
+    ap.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Parse + validate the data files/banks/blueprint only; NO DB "
+        "(stops before any connection — DATABASE_URL not needed).",
+    )
     args = ap.parse_args()
 
     # --all walks every data/<slug>.json file
@@ -278,7 +366,15 @@ def main() -> None:
     if args.all:
         if not slugs:
             raise SystemExit("no data/<slug>.json files found.")
-        print(f"Seeding modules: {slugs}")
+        print(f"{'Validating' if args.dry_run else 'Seeding'} modules: {slugs}")
+
+    if args.dry_run:
+        for slug in slugs:
+            load_and_validate(slug)
+        print("dry-run: validation OK — no DB writes.")
+        return
+
+    from db import get_engine
 
     engine = get_engine()
     with engine.begin() as conn:

@@ -462,7 +462,9 @@ export async function commitItem(
     };
   }
 
-  // Require an answer to commit.
+  // Require an answer to commit. This is the app-side definition of
+  // "answered" — it MUST stay in sync with scripts/answered.py (is_answered),
+  // which the offline pipeline uses for instructor-side completion counts.
   const hasAnswer =
     q.type === "mcq"
       ? !!row.selected_choice
