@@ -7,11 +7,20 @@ out/<slug>/<student>.md from the `export_responses` view: the committed question
 the student's answers, the stored AI evaluation, AND the instructor-only ideal
 answers / rubrics / MCQ keys. Never shown to students.
 
+--participation writes out/participation.csv instead: one row per student with
+whole-term participation COUNTS (plan §5c — this replaces the separately-planned
+export_participation.py). Per student: in-class submissions vs sessions held for
+THEIR section (rate blank when the section has held no sessions yet — never a
+division by zero), plus committed quiz items per module and in total. Counts and
+timestamps only; response content never appears. Read-only. The formulas match
+the admin Roster tab's two participation columns (no composite score).
+
 Debug students (section 'debug', is_real=false) are excluded.
 
 Usage:
   uv run pull_responses.py --module quiz-01
   uv run pull_responses.py --all
+  uv run pull_responses.py --participation
 """
 
 from __future__ import annotations
@@ -177,17 +186,141 @@ def pull_module(conn, slug: str) -> int:
     return written
 
 
+def participation_rate(submitted: int, held: int) -> str:
+    """In-class rate as a CSV cell. ZERO-SESSIONS GUARD: no sessions held for
+    the section yet -> blank (there is nothing to divide by), never 0%."""
+    if held <= 0:
+        return ""
+    return f"{submitted / held:.3f}"
+
+
+def pull_participation(conn, out_path: Path | None = None) -> int:
+    """Write one CSV row per real-section student with participation counts.
+
+    In-class: the student's icw_submissions whose SESSION belongs to their
+    CURRENT section, over all sessions ever held for that section (whole
+    term). Quiz: committed attempt_items per module (columns ordered by quiz
+    number) + a total. Counts only — no response content.
+    """
+    students = conn.execute(
+        text(
+            """
+            select st.id, st.name, st.email, st.section_id
+            from students st
+            join sections sec on sec.id = st.section_id
+            where sec.is_real
+            order by st.section_id, st.name
+            """
+        )
+    ).mappings().all()
+
+    held_by_section = {
+        str(r[0]): int(r[1])
+        for r in conn.execute(
+            text("select section_id, count(*) from icw_sessions group by section_id")
+        )
+    }
+
+    submitted: dict[tuple[str, str], int] = {}
+    for r in conn.execute(
+        text(
+            """
+            select sub.student_id, ses.section_id, count(*)
+            from icw_submissions sub
+            join icw_sessions ses on ses.id = sub.session_id
+            group by sub.student_id, ses.section_id
+            """
+        )
+    ):
+        submitted[(str(r[0]), str(r[1]))] = int(r[2])
+
+    modules = conn.execute(
+        text("select id, slug, quiz_number from modules order by quiz_number")
+    ).all()
+
+    committed: dict[tuple[str, str], int] = {}
+    for r in conn.execute(
+        text(
+            """
+            select a.student_id, a.module_id, count(*)
+            from attempt_items ai
+            join attempts a on a.id = ai.attempt_id
+            where ai.is_committed
+            group by a.student_id, a.module_id
+            """
+        )
+    ):
+        committed[(str(r[0]), str(r[1]))] = int(r[2])
+
+    out_path = out_path or (ROOT / "out" / "participation.csv")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    import csv
+
+    with out_path.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(
+            [
+                "student_id",
+                "name",
+                "email",
+                "section_id",
+                "inclass_submitted",
+                "inclass_sessions_held",
+                "inclass_rate",
+            ]
+            + [f"{slug}_committed" for _mid, slug, _qn in modules]
+            + ["quiz_committed_total"]
+        )
+        for st in students:
+            sid = str(st["id"])
+            section = str(st["section_id"])
+            held = held_by_section.get(section, 0)
+            subs = submitted.get((sid, section), 0)
+            per_module = [committed.get((sid, str(mid)), 0) for mid, _slug, _qn in modules]
+            writer.writerow(
+                [
+                    sid,
+                    st["name"],
+                    st["email"] or "",
+                    section,
+                    subs,
+                    held,
+                    participation_rate(subs, held),
+                ]
+                + per_module
+                + [sum(per_module)]
+            )
+
+    print(f"[participation] wrote {len(students)} student row(s) to {out_path}")
+    return len(students)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(
-        description="Write one Markdown grading copy per student for a quiz."
+        description=(
+            "Write one Markdown grading copy per student for a quiz, or (with "
+            "--participation) a whole-term participation-counts CSV."
+        )
     )
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--module", help="Slug of the quiz to pull (e.g. quiz-01).")
     g.add_argument("--all", action="store_true", help="Pull every quiz.")
+    g.add_argument(
+        "--participation",
+        action="store_true",
+        help=(
+            "Write out/participation.csv: per-student in-class submissions vs "
+            "sessions held for their section + committed quiz items per module."
+        ),
+    )
     args = ap.parse_args()
 
     engine = get_engine()
     with engine.connect() as conn:
+        if args.participation:
+            pull_participation(conn)
+            return
         slugs = all_slugs(conn) if args.all else [args.module]
         for slug in slugs:
             pull_module(conn, slug)

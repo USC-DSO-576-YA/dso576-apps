@@ -1,0 +1,93 @@
+import { getServiceClient } from "../db";
+
+// In-class participation reads for the admin Roster tab (plan §6, DECIDED:
+// two plain sortable columns, NO composite score). The in-class column is
+//
+//   submissions ÷ sessions held for the student's section (whole term)
+//
+// "Held" = every session ever opened for the section (a currently-live one
+// counts — it was held). "Submissions" = the student's icw_submissions rows
+// whose SESSION belongs to that section (one per session by unique key), so a
+// student moved between sections is measured against their current section.
+// Formula documented in docs/ANALYTICS.md (phase 8).
+//
+// Pure grouping/math is exported separately so the column math unit-tests
+// without a DB. This module stays class-area-pure (imports core/foundations
+// only); the roster route composes it with quiz + me reads.
+
+export interface ClassParticipation {
+  /** section_id → sessions held (whole term). */
+  held_by_section: Map<string, number>;
+  /** student_id → (section_id → submission count). */
+  submitted_by_student: Map<string, Map<string, number>>;
+}
+
+/** Pure: count rows per section. */
+export function countHeldBySection(rows: { section_id: string }[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const r of rows) out.set(r.section_id, (out.get(r.section_id) ?? 0) + 1);
+  return out;
+}
+
+/** Pure: group submissions per student per session-section. */
+export function groupSubmissionsByStudent(
+  rows: { student_id: string; section_id: string | null }[]
+): Map<string, Map<string, number>> {
+  const out = new Map<string, Map<string, number>>();
+  for (const r of rows) {
+    if (!r.section_id) continue; // dangling session (shouldn't happen — FK)
+    const per = out.get(r.student_id) ?? new Map<string, number>();
+    per.set(r.section_id, (per.get(r.section_id) ?? 0) + 1);
+    out.set(r.student_id, per);
+  }
+  return out;
+}
+
+/**
+ * Pure: the in-class rate. ZERO-SESSIONS GUARD: a section that has held no
+ * sessions yet (term start, debug section) has NO rate — null, never NaN/∞ —
+ * and the UI shows "—" instead of punishing the student with 0%.
+ */
+export function inClassRate(submitted: number, held: number): number | null {
+  if (!Number.isFinite(held) || held <= 0) return null;
+  return submitted / held;
+}
+
+/**
+ * DB-backed load for a set of students: whole-term session counts per section
+ * plus each student's submission counts per section.
+ */
+export async function loadClassParticipation(
+  studentIds: string[]
+): Promise<ClassParticipation> {
+  const db = getServiceClient();
+
+  const { data: sessions, error: sErr } = await db
+    .from("icw_sessions")
+    .select("section_id");
+  if (sErr) throw new Error(sErr.message);
+  const held_by_section = countHeldBySection(
+    (sessions ?? []).map((r) => ({ section_id: String((r as { section_id: unknown }).section_id) }))
+  );
+
+  let submitted_by_student = new Map<string, Map<string, number>>();
+  if (studentIds.length > 0) {
+    const { data: subs, error: subErr } = await db
+      .from("icw_submissions")
+      .select("student_id, icw_sessions(section_id)")
+      .in("student_id", studentIds);
+    if (subErr) throw new Error(subErr.message);
+    submitted_by_student = groupSubmissionsByStudent(
+      (subs ?? []).map((r) => {
+        const rec = r as Record<string, unknown>;
+        const sess = rec.icw_sessions as { section_id?: unknown } | null;
+        return {
+          student_id: String(rec.student_id),
+          section_id: sess?.section_id ? String(sess.section_id) : null,
+        };
+      })
+    );
+  }
+
+  return { held_by_section, submitted_by_student };
+}

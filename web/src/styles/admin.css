@@ -569,3 +569,257 @@
     display: none;
   }
 }
+
+/* ----- Roster tab (phase 7b) ----- */
+
+.admin-inline-label {
+  display: inline-flex !important;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.admin-inline-label select {
+  width: auto;
+}
+
+.admin-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.admin-chip {
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--card);
+  padding: 4px 12px;
+  font-size: var(--fs-2);
+  cursor: pointer;
+}
+
+.admin-chip.active {
+  background: var(--cardinal);
+  border-color: var(--cardinal);
+  color: #fff;
+}
+
+.admin-chip-count {
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-sort {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.admin-sort:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.admin-roster-table td {
+  vertical-align: middle;
+}
+
+.admin-student-link {
+  font-weight: 600;
+}
+
+.admin-flag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--gold-soft);
+  border: 1px solid var(--gold);
+  font-size: var(--fs-1);
+  white-space: nowrap;
+}
+
+.admin-codecell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.admin-remint {
+  color: var(--bad);
+}
+
+.admin-dot {
+  font-size: 0.9em;
+}
+
+.dot-struggling {
+  color: var(--bad);
+}
+
+.dot-getting-by {
+  color: #b58900;
+}
+
+.dot-going-well {
+  color: var(--good);
+}
+
+.dot-none {
+  color: var(--muted);
+}
+
+.admin-row-struggling td {
+  background: #fff6f6;
+}
+
+.admin-repo-bad {
+  color: var(--bad);
+}
+
+.admin-formula-note {
+  margin-top: 8px;
+}
+
+.admin-enrollment ul.admin-enrollment-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.admin-enrollment-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.admin-enrollment-label {
+  font-weight: 600;
+  min-width: 10em;
+}
+
+.admin-pill.enroll-open {
+  background: #eaf6ea;
+  border-color: var(--good);
+  color: var(--good);
+}
+
+.admin-pill.enroll-locked {
+  background: #fff0f0;
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+.admin-addcard .admin-row input,
+.admin-addcard .admin-row select {
+  width: auto;
+  flex: 1 1 10em;
+}
+
+.admin-importcard textarea {
+  width: 100%;
+  margin-top: 8px;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: var(--fs-2);
+}
+
+/* ----- Overview tab (phase 7b) ----- */
+
+.admin-stat-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10em, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.admin-stat {
+  text-align: center;
+}
+
+.admin-stat-num {
+  font-size: var(--fs-6, 2rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-stat-label {
+  color: var(--muted);
+  font-size: var(--fs-2);
+}
+
+.admin-feed {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.admin-feed-item {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  background: var(--card);
+}
+
+.admin-feed-item.highlight {
+  border-color: var(--bad);
+  background: #fff6f6;
+}
+
+.admin-feed-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-feed-status {
+  color: var(--muted);
+  font-size: var(--fs-2);
+}
+
+.admin-feed-msg {
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.admin-feed-when {
+  white-space: nowrap;
+}
+
+.admin-pointer-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14em, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.admin-pointer {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+
+.admin-pointer:hover {
+  border-color: var(--cardinal);
+}
+
+@media (max-width: 640px) {
+  .admin-enrollment-label {
+    min-width: 0;
+  }
+}

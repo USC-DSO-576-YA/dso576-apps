@@ -3,12 +3,14 @@
 import { useEffect, useState } from "react";
 import AdminHomework from "./AdminHomework";
 import LiveClassTab from "./LiveClassTab";
+import OverviewTab from "./OverviewTab";
 import QuestionsTab from "./QuestionsTab";
 import QuizzesTab from "./QuizzesTab";
+import RosterTab from "./RosterTab";
 
-// The admin console shell (plan §6): login card → six-tab bar. Live Class is
-// the DEFAULT tab (phase 7a); Questions, Quizzes and Homework are live too.
-// Roster and Overview land in phase 7b.
+// The admin console shell (plan §6): login card → six-tab bar, all live.
+// Live Class is the DEFAULT tab (phase 7a); Roster and Overview landed in
+// phase 7b.
 
 const TABS = [
   "Live Class",
@@ -168,11 +170,10 @@ export default function AdminShell() {
         <QuizzesTab scope={auth.scope} />
       ) : tab === "Homework" ? (
         <AdminHomework scope={auth.scope} />
+      ) : tab === "Roster" ? (
+        <RosterTab scope={auth.scope} />
       ) : (
-        <div className="card admin-stub">
-          <h2>{tab}</h2>
-          <p>Coming in phase 7b.</p>
-        </div>
+        <OverviewTab onGoTo={setTab} />
       )}
     </>
   );
