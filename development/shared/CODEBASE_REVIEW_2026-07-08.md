@@ -133,6 +133,30 @@ ruff clean, build + tsc clean, RLS check green, working tree clean on `main`.
    secret set once (same note as #2):
    `gh secret set DATABASE_URL -R pengshi-usc/dso576-apps`.
 
+## 3b. Morning follow-ups (2026-07-08, commits ..9fea2c6)
+
+Peng's morning directives, all shipped:
+- **Self-heal everywhere**: the heal now runs on EVERY week-referring student
+  read — `/api/quiz/attempt`, `/api/hw`, `/api/auth/me` (every page) — so the
+  quiz/homework/week state is correct **the second class starts** on the
+  first load; crons realigned to exact class-start minutes (:30/:00) as
+  backstop. Invariant documented in ARCHITECTURE.
+- **Per-week question banks** (+ flexibility for the in-flux v4 quiz design):
+  `data/banks/<slug>/round{1,2}.md`; a week needs ONLY the banks its
+  blueprint draws from — MCQ-less or SA-less weeks seed cleanly; placeholder
+  warnings are need-driven. Expressiveness vs the v4 draft mapped in
+  `development/log/2026-07-08-blueprint-flexibility.md` (spine→slot order,
+  bucket→stratum pool; the one un-built gap: an optional bucket-narrowing
+  tag, deliberately deferred until the design firms up).
+- **Authoring made easy**: `data/banks/README.md` is the single canonical
+  bank-format spec (examples pinned as parser-test fixtures); EXTENDING §1
+  has the "add ONE question" quick path.
+- **Backups automated**: daily `pg_dump` → private GH artifact workflow.
+
+**THE ONE OPEN ITEM** → §3 #2/#4: Peng runs the `gh secret set` one-liner
+(OPENROUTER_API_KEY + DATABASE_URL) so the slug-check and backup workflows go
+live; both fail loudly until then, by design.
+
 ## 4. Session verification trail
 
 - Six waves, each gated on full tests + build + tsc before commit
