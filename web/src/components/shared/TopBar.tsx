@@ -20,7 +20,7 @@ const TABS: { label: string; href: string }[] = [
   { label: "HW", href: "/hw" },
   { label: "Class", href: "/class" },
   { label: "Quiz", href: "/quiz" },
-  { label: "Me", href: "/me" },[]
+  { label: "Me", href: "/me" },
 ];
 
 // Mask length shown before the real code has been fetched.
