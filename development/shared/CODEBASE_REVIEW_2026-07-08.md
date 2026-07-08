@@ -153,9 +153,13 @@ Peng's morning directives, all shipped:
   has the "add ONE question" quick path.
 - **Backups automated**: daily `pg_dump` → private GH artifact workflow.
 
-**THE ONE OPEN ITEM** → §3 #2/#4: Peng runs the `gh secret set` one-liner
-(OPENROUTER_API_KEY + DATABASE_URL) so the slug-check and backup workflows go
-live; both fail loudly until then, by design.
+**All items closed** — Peng set the two GitHub secrets (07-08) and both
+workflows were trigger-verified green: `llm-slug-check` (all three OpenRouter
+slugs live) and `db-backup` (real 2.1 MB dump artifact). Note: the backup
+workflow's FIRST run exposed a pipe-masked failure (pg_dump 16 vs the PG 17.6
+server → a 170-byte empty "success"); fixed with pipefail + a pinned PG17
+client + a ≥20-CREATE-TABLE sanity gate, so an empty dump can never read as
+success again.
 
 ## 4. Session verification trail
 
