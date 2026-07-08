@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CommandBlock } from "@/components/setup/CommandBlock";
 import { AccountStep } from "@/components/setup/AccountStep";
 import OnboardingComplete from "@/components/setup/OnboardingComplete";
 import { SetupFooter } from "@/components/setup/SetupFooter";
+import { useStudentAuth } from "@/components/shared/useStudentAuth";
 import { getStages } from "@/content/stages";
 import type { Stage, Step } from "@/content/types";
 import { OS, OS_LABEL } from "@/content/site";
@@ -19,11 +20,6 @@ import { loadMode, saveMode, loadDone, saveDone, type Mode } from "@/lib/setup/p
 
 const ACK = "__ack"; // synthetic "I've read this" key for reading-only chapters
 
-interface MeInfo {
-  name: string;
-  sectionLabel: string | null;
-}
-
 export function Pathway({ os }: { os: OS }) {
   const router = useRouter();
   const allStages = useMemo(() => getStages(os), [os]);
@@ -32,7 +28,10 @@ export function Pathway({ os }: { os: OS }) {
   const [open, setOpen] = useState<string>(allStages[0]?.id ?? "");
   const [done, setDone] = useState<Set<string>>(new Set());
   const [lockedHint, setLockedHint] = useState<string>(""); // stage id a user tried to skip to
-  const [me, setMe] = useState<MeInfo | null>(null);
+  // Signed-in state comes from /api/auth/me (a failed check just renders the
+  // signed-out bar); refreshMe re-checks after the account step signs up.
+  const { identity, sectionLabel, retry: refreshMe } = useStudentAuth();
+  const me = identity ? { name: identity.name, sectionLabel } : null;
 
   const key = (stageId: string, stepId: string) => `${stageId}/${stepId}`;
 
@@ -65,29 +64,6 @@ export function Pathway({ os }: { os: OS }) {
     setOpen(walkStages[i === -1 ? 0 : i]?.id ?? walkStages[0]?.id ?? "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [os]);
-
-  const refreshMe = useCallback(() => {
-    fetch("/api/auth/me", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then(
-        (d: {
-          ok?: boolean;
-          identity?: { name: string };
-          section_label?: string | null;
-        } | null) => {
-          setMe(
-            d?.ok && d.identity
-              ? { name: d.identity.name, sectionLabel: d.section_label ?? null }
-              : null
-          );
-        }
-      )
-      .catch(() => setMe(null));
-  }, []);
-
-  useEffect(() => {
-    refreshMe();
-  }, [refreshMe]);
 
   function setMode(m: Mode) {
     setModeState(m);

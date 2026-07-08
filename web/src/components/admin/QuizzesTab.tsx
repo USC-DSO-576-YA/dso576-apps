@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
+import { useApiGet } from "@/components/shared/useApiGet";
 import { QUIZ_COUNT } from "@/lib/quiz/quizzes";
 
 // The Quizzes tab (plan §6): per-section Current quiz vs *Schedule says*
@@ -29,6 +30,7 @@ interface ScheduleEntry {
 }
 
 interface Status {
+  ok?: boolean;
   rows: StatusRow[];
   schedule: Record<string, ScheduleEntry[]>;
   now_pacific: string;
@@ -43,26 +45,13 @@ function meetingLabel(r: StatusRow): string {
 }
 
 export default function QuizzesTab({ scope }: { scope: string }) {
-  const [status, setStatus] = useState<Status | null>(null);
-  const [loadErr, setLoadErr] = useState(false);
+  // Error + retry on failure (RosterTab pattern) — never an eternal Loading….
+  const { data: status, error: loadErr, retry: load } = useApiGet<Status>(
+    "/api/admin/quiz/status"
+  );
   const [pending, setPending] = useState<Record<string, number>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [busySection, setBusySection] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    // Error + retry on failure (RosterTab pattern) — never an eternal Loading….
-    setLoadErr(false);
-    try {
-      const res = await fetch("/api/admin/quiz/status", { cache: "no-store" });
-      if (!res.ok) throw new Error(`status ${res.status}`);
-      setStatus((await res.json()) as Status);
-    } catch {
-      setLoadErr(true);
-    }
-  }, []);
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   const setQuiz = async (row: StatusRow, quizNumber: number) => {
     setBusySection(row.section_id);

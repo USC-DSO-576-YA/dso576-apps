@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import PromptView from "@/components/shared/PromptView";
+import { useApiGet } from "@/components/shared/useApiGet";
 import type { CheckinStatus } from "@/lib/me/limits";
 import { CHECKIN_LABELS, formatWhen } from "@/components/me/MePage";
 import { quizHeading } from "@/lib/quiz/quizzes";
@@ -13,6 +14,7 @@ import { quizHeading } from "@/lib/quiz/quizzes";
 // Roster tab click-through or by URL (/admin/student/<id>).
 
 interface Dossier {
+  ok?: boolean;
   student: {
     id: string;
     name: string;
@@ -90,14 +92,6 @@ interface Dossier {
   };
 }
 
-type State =
-  | { s: "loading" }
-  | { s: "unauthorized" }
-  | { s: "forbidden" }
-  | { s: "not_found" }
-  | { s: "error" }
-  | { s: "ok"; d: Dossier };
-
 const PROFILE_ROWS: { key: keyof Dossier["profile"]; label: string }[] = [
   { key: "preferred_name", label: "Preferred name" },
   { key: "background", label: "Background" },
@@ -106,28 +100,27 @@ const PROFILE_ROWS: { key: keyof Dossier["profile"]; label: string }[] = [
   { key: "anything_else", label: "Anything else" },
 ];
 
-export default function StudentDossier({ studentId }: { studentId: string }) {
-  const [state, setState] = useState<State>({ s: "loading" });
+type State =
+  | { s: "loading" }
+  | { s: "unauthorized" }
+  | { s: "forbidden" }
+  | { s: "not_found" }
+  | { s: "error" }
+  | { s: "ok"; d: Dossier };
 
-  useEffect(() => {
-    let alive = true;
-    fetch(`/api/admin/student/${encodeURIComponent(studentId)}`, { cache: "no-store" })
-      .then(async (r) => {
-        if (!alive) return;
-        if (r.status === 401) return setState({ s: "unauthorized" });
-        if (r.status === 403) return setState({ s: "forbidden" });
-        if (r.status === 404) return setState({ s: "not_found" });
-        if (!r.ok) return setState({ s: "error" });
-        const d = (await r.json()) as Dossier;
-        setState({ s: "ok", d });
-      })
-      .catch(() => {
-        if (alive) setState({ s: "error" });
-      });
-    return () => {
-      alive = false;
-    };
-  }, [studentId]);
+export default function StudentDossier({ studentId }: { studentId: string }) {
+  const dossierQ = useApiGet<Dossier>(`/api/admin/student/${encodeURIComponent(studentId)}`);
+  const state: State = dossierQ.data
+    ? { s: "ok", d: dossierQ.data }
+    : dossierQ.error === null
+      ? { s: "loading" }
+      : dossierQ.error.status === 401
+        ? { s: "unauthorized" }
+        : dossierQ.error.status === 403
+          ? { s: "forbidden" }
+          : dossierQ.error.status === 404
+            ? { s: "not_found" }
+            : { s: "error" };
 
   if (state.s === "loading") {
     return (
@@ -183,29 +176,26 @@ export default function StudentDossier({ studentId }: { studentId: string }) {
     evalStatus: "done" | "failed",
     feedback: string | null
   ) => {
-    setState((prev) => {
-      if (prev.s !== "ok" || !prev.d.quiz.latest) return prev;
+    dossierQ.setData((prev) => {
+      if (!prev || !prev.quiz.latest) return prev;
       return {
-        s: "ok",
-        d: {
-          ...prev.d,
-          quiz: {
-            ...prev.d.quiz,
-            latest: {
-              ...prev.d.quiz.latest,
-              items: prev.d.quiz.latest.items.map((it) =>
-                it.question.id === questionId && it.reveal
-                  ? {
-                      ...it,
-                      reveal: {
-                        ...it.reveal,
-                        eval_status: evalStatus,
-                        ai_evaluation: feedback ? { feedback_markdown: feedback } : null,
-                      },
-                    }
-                  : it
-              ),
-            },
+        ...prev,
+        quiz: {
+          ...prev.quiz,
+          latest: {
+            ...prev.quiz.latest,
+            items: prev.quiz.latest.items.map((it) =>
+              it.question.id === questionId && it.reveal
+                ? {
+                    ...it,
+                    reveal: {
+                      ...it.reveal,
+                      eval_status: evalStatus,
+                      ai_evaluation: feedback ? { feedback_markdown: feedback } : null,
+                    },
+                  }
+                : it
+            ),
           },
         },
       };

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { maskCode } from "@/lib/core/maskCode";
 import PreviewBanner from "./PreviewBanner";
+import { useStudentAuth } from "./useStudentAuth";
 
 // The ONE top bar (plan §3 + Peng's 2026-07-06 /me split): brand · Quiz /
 // Class / HW / Setup / Me tabs · a "Logged in as <email>" menu (name +
@@ -13,18 +14,6 @@ import PreviewBanner from "./PreviewBanner";
 // The session cookie is the ONLY session state — no localStorage code caches.
 // The raw code is fetched on demand (GET /api/auth/my-code) when the student
 // clicks Show/Copy, and lives only in transient component state.
-
-interface MeResponse {
-  ok?: boolean;
-  identity?: {
-    name: string;
-    email: string | null;
-    section_id: string | null;
-    is_preview?: boolean;
-  };
-  section_label?: string | null;
-  active_quiz?: { quiz_number: number; heading: string } | null;
-}
 
 const TABS: { label: string; href: string }[] = [
   { label: "Quiz", href: "/quiz" },
@@ -39,27 +28,23 @@ const MASK_PLACEHOLDER = maskCode("XXXXXXXX");
 
 export default function TopBar() {
   const pathname = usePathname();
-  const [me, setMe] = useState<MeResponse | null>(null);
+  const { identity, sectionLabel, activeQuiz, retry: recheckAuth } = useStudentAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [code, setCode] = useState<string | null>(null); // transient only
   const [revealed, setRevealed] = useState(false);
   const [copied, setCopied] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
+  // Re-check the session on every navigation (sign-in/out happens on other
+  // pages); the hook already fetched once on mount.
+  const firstNav = useRef(true);
   useEffect(() => {
-    let alive = true;
-    fetch("/api/auth/me", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: MeResponse | null) => {
-        if (alive) setMe(d && d.ok ? d : null);
-      })
-      .catch(() => {
-        if (alive) setMe(null);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [pathname]);
+    if (firstNav.current) {
+      firstNav.current = false;
+      return;
+    }
+    void recheckAuth();
+  }, [pathname, recheckAuth]);
 
   // Close the menu on outside click / Escape; drop the fetched code with it.
   useEffect(() => {
@@ -134,7 +119,6 @@ export default function TopBar() {
     window.location.assign("/");
   };
 
-  const identity = me?.identity ?? null;
   const whoLabel = identity ? identity.email ?? identity.name : null;
   // The PREVIEW banner shows on every student page while the session cookie
   // belongs to a preview student — but never over the admin console itself.
@@ -145,8 +129,8 @@ export default function TopBar() {
     <>
       {showPreviewBanner && (
         <PreviewBanner
-          sectionLabel={me?.section_label ?? null}
-          quizNumber={me?.active_quiz?.quiz_number ?? null}
+          sectionLabel={sectionLabel}
+          quizNumber={activeQuiz?.quiz_number ?? null}
         />
       )}
       <nav className="topbar" aria-label="Course">
@@ -192,9 +176,7 @@ export default function TopBar() {
               <div className="menu" role="group" aria-label="Account">
                 <div className="menu-head">
                   <div className="menu-name">{identity.name}</div>
-                  {me?.section_label && (
-                    <div className="menu-section">{me.section_label}</div>
-                  )}
+                  {sectionLabel && <div className="menu-section">{sectionLabel}</div>}
                 </div>
                 <a className="menu-item" href="/profile">
                   Edit profile

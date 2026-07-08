@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useApiGet } from "@/components/shared/useApiGet";
 
 // The admin Homework tab (plan §6): section picker (scope-filtered server-side
 // by GET /api/admin/hw) → the 13-week grid. Each week edits repo_prefix /
@@ -60,53 +61,45 @@ function toDraft(w: WeekRow): WeekDraft {
 }
 
 export default function AdminHomework({ scope }: { scope: string }) {
-  const [sections, setSections] = useState<Section[]>([]);
   const [sectionId, setSectionId] = useState<string>("");
-  const [weeks, setWeeks] = useState<WeekRow[]>([]);
   const [drafts, setDrafts] = useState<Record<number, WeekDraft>>({});
   const [open, setOpen] = useState<number | null>(null);
   const [busyWeek, setBusyWeek] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [report, setReport] = useState<{ week: number; data: ProvisionReport } | null>(null);
 
-  const loadSection = useCallback(async (id: string) => {
+  // Section list (scope-filtered by the API), then the picked section's weeks.
+  const sectionsQ = useApiGet<{ ok?: boolean; sections?: Section[] }>("/api/admin/hw");
+  const sections = useMemo(() => sectionsQ.data?.sections ?? [], [sectionsQ.data]);
+  const weeksQ = useApiGet<{ ok?: boolean; weeks?: WeekRow[] }>(
+    sectionId ? `/api/admin/hw?section=${encodeURIComponent(sectionId)}` : null
+  );
+  const weeks = useMemo(() => weeksQ.data?.weeks ?? [], [weeksQ.data]);
+
+  // Auto-select the first real section once the list arrives.
+  useEffect(() => {
+    if (sectionId || sections.length === 0) return;
+    const first = sections.find((s) => s.instructor_id !== null) ?? sections[0];
+    if (first) setSectionId(first.id);
+  }, [sections, sectionId]);
+
+  // Fresh weeks (a load or a save's response) reset the editable drafts.
+  useEffect(() => {
+    setDrafts(Object.fromEntries(weeks.map((row) => [row.quiz_number, toDraft(row)])));
+  }, [weeks]);
+
+  const pickSection = (id: string) => {
     setNotice(null);
     setReport(null);
     setOpen(null);
-    const res = await fetch(`/api/admin/hw?section=${encodeURIComponent(id)}`, {
-      cache: "no-store",
-    });
-    if (!res.ok) {
-      setNotice("Couldn't load that section's weeks.");
-      return;
-    }
-    const d = (await res.json()) as { weeks?: WeekRow[] };
-    const w = d.weeks ?? [];
-    setWeeks(w);
-    setDrafts(Object.fromEntries(w.map((row) => [row.quiz_number, toDraft(row)])));
-  }, []);
+    setSectionId(id); // the weeks hook refetches on the url change
+  };
 
-  // Section list (scope-filtered by the API), then auto-select the first real one.
-  useEffect(() => {
-    let alive = true;
-    fetch("/api/admin/hw", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: { sections?: Section[] } | null) => {
-        if (!alive || !d?.sections) return;
-        setSections(d.sections);
-        const first = d.sections.find((s) => s.instructor_id !== null) ?? d.sections[0];
-        if (first) {
-          setSectionId(first.id);
-          void loadSection(first.id);
-        }
-      })
-      .catch(() => {
-        if (alive) setNotice("Couldn't load sections.");
-      });
-    return () => {
-      alive = false;
-    };
-  }, [loadSection]);
+  // Load failures surface in the same notice slot the mutations use.
+  const shownNotice =
+    notice ??
+    (weeksQ.error ? "Couldn't load that section's weeks." : null) ??
+    (sectionsQ.error ? "Couldn't load sections." : null);
 
   const current = useMemo(
     () => sections.find((s) => s.id === sectionId) ?? null,
@@ -152,8 +145,8 @@ export default function AdminHomework({ scope }: { scope: string }) {
       if (!res.ok) throw new Error(String(res.status));
       const d = (await res.json()) as { weeks?: WeekRow[] };
       if (d.weeks) {
-        setWeeks(d.weeks);
-        setDrafts(Object.fromEntries(d.weeks.map((row) => [row.quiz_number, toDraft(row)])));
+        const fresh = d.weeks;
+        weeksQ.setData((prev) => ({ ...(prev ?? { ok: true }), weeks: fresh }));
       }
       setNotice(`Week ${n} saved.`);
     } catch {
@@ -233,13 +226,7 @@ export default function AdminHomework({ scope }: { scope: string }) {
       <div className="admin-controls">
         <label>
           Section
-          <select
-            value={sectionId}
-            onChange={(e) => {
-              setSectionId(e.target.value);
-              void loadSection(e.target.value);
-            }}
-          >
+          <select value={sectionId} onChange={(e) => pickSection(e.target.value)}>
             {sections.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.label}
@@ -251,9 +238,9 @@ export default function AdminHomework({ scope }: { scope: string }) {
         <span className="admin-scope-note">Scope: {scope}</span>
       </div>
 
-      {notice && (
+      {shownNotice && (
         <p className="admin-notice" role="status">
-          {notice}
+          {shownNotice}
         </p>
       )}
 

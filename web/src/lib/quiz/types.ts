@@ -2,7 +2,11 @@
 // the pre-commit ClientQuestion type; they appear only inside ItemReveal, which
 // the server attaches once an item is committed (see strip.ts).
 
-export type QuestionType = "short_answer" | "mcq";
+// Derived from the questionTypes.ts registry keys — adding a question type is
+// one registry entry, and this union follows. (Type-only import: no runtime
+// cycle; this file emits no code.)
+import type { QuestionType } from "./questionTypes";
+export type { QuestionType };
 export type Verdict = "correct" | "partial" | "incorrect";
 
 export interface Choice {

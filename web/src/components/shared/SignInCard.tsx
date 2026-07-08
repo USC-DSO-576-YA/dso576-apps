@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useApiGet } from "./useApiGet";
 
 // The ONE inline sign-in gate (plan §3). Two buttons:
 //   [I have an access code]        → code input → signed in.
@@ -47,8 +48,6 @@ export default function SignInCard({
   const [codeInput, setCodeInput] = useState("");
 
   // New-student form
-  const [sections, setSections] = useState<SectionOption[] | null>(null);
-  const [sectionsError, setSectionsError] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [sectionId, setSectionId] = useState("");
@@ -63,30 +62,27 @@ export default function SignInCard({
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [copied, setCopied] = useState(false);
 
+  // The section list loads once the signup form is first needed (and isn't
+  // refetched when the student flips modes). A failed fetch is an ERROR state
+  // (note + retry), never a silent empty dropdown — "no sections" is reserved
+  // for a real empty list.
+  const [wantSections, setWantSections] = useState(false);
   useEffect(() => {
-    if (mode !== "new" || sections !== null || sectionsError) return;
-    let alive = true;
-    fetch("/api/sections", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`sections ${r.status}`))))
-      .then((d: { sections?: SectionOption[] } | null) => {
-        if (!alive) return;
-        // Only instructor-owned (real) sections are self-enrollable.
-        setSections((d?.sections ?? []).filter((s) => s.instructor_id !== null));
-      })
-      .catch(() => {
-        // A failed fetch is an ERROR state (note + retry), never a silent
-        // empty dropdown — "no sections" is reserved for a real empty list.
-        if (alive) setSectionsError(true);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [mode, sections, sectionsError]);
-
-  const retrySections = () => {
-    setSectionsError(false);
-    setSections(null); // re-arms the fetch effect
-  };
+    if (mode === "new") setWantSections(true);
+  }, [mode]);
+  const sectionsQ = useApiGet<{ ok?: boolean; sections?: SectionOption[] }>(
+    wantSections ? "/api/sections" : null
+  );
+  // Only instructor-owned (real) sections are self-enrollable. null = loading.
+  const sections = useMemo(
+    () =>
+      sectionsQ.data
+        ? (sectionsQ.data.sections ?? []).filter((s) => s.instructor_id !== null)
+        : null,
+    [sectionsQ.data]
+  );
+  const sectionsError = sectionsQ.error !== null;
+  const retrySections = () => void sectionsQ.retry();
 
   // The signup form only makes sense with a section to pick — while the list
   // is loading, failed, or empty the submit stays disabled (no dead-end on

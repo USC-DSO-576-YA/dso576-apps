@@ -55,6 +55,36 @@ Revise in place **under the same `source` id**. The upsert key is
 Then re-seed: `uv run seed_questions.py --module quiz-NN` (or `--all`;
 `--dry-run` first validates the files without touching the DB).
 
+**Add a quiz question type** (a third kind beyond `mcq` / `short_answer`)
+
+All type-specific lib behavior is data-driven from ONE registry:
+`web/src/lib/quiz/questionTypes.ts` (which answer column it uses, the commit
+gate, sync-at-commit vs async-LLM grading, client-question and reveal shaping,
+pool display rank, download label). The `QuestionType` union derives from its
+keys, so `strip.ts`, `attempt.ts`, `selection.ts`, and `download.ts` need no
+edits. Adding a type touches:
+
+1. `web/src/lib/quiz/questionTypes.ts` — one new registry entry;
+   `questionTypes.test.ts` — add the id to the expected list and cover the
+   entry's invariants (the generic per-entry suite runs automatically).
+2. **DB**: a migration widening the `questions.type` check constraint
+   (+ `db/schema.sql`). The registry test hardcodes the constraint's value
+   list, so it fails until both sides agree.
+3. **UI**: the answer input + reveal rendering switches in
+   `web/src/components/quiz/QuizApp.tsx` (and the history renderers
+   `me/MePage.tsx`, `admin/StudentDossier.tsx` if they show the type) — the UI
+   deliberately keeps explicit per-type switches.
+4. **Seeding**: `scripts/seed_questions.py` — extend the known-type validation
+   and per-type field checks for the bank/blueprint files; blueprint slots in
+   `data/quiz-NN.json` may then use the type.
+5. **Offline "answered" definition**: `scripts/answered.py` (`is_answered`)
+   must match the registry entry's `hasAnswer` — they are kept in sync by
+   convention (a comment pins them to each other).
+6. Only if the type grades via the async LLM pipeline: the grading prompt in
+   `web/src/lib/quiz/llm.ts` is short-answer-shaped today and would need a
+   per-type variant. `download.ts`'s Markdown body is also worth a look if the
+   type isn't text-answer-shaped (the heading label is already registry-driven).
+
 ## 2. Add a section or instructor
 
 Core config is file-owned in `data/`:

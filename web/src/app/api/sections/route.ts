@@ -9,13 +9,13 @@ export const dynamic = "force-dynamic";
 // debug); the signup form filters to instructor-owned sections, so the
 // null-instructor bucket is naturally excluded from student self-enrollment.
 //
-// Response: { instructors: [{ id, name }], sections: RealSection[] }
+// Response: { ok: true, instructors: [{ id, name }], sections: RealSection[] }
 export async function GET() {
   return guard(async () => {
     const [instructors, sections] = await Promise.all([
       loadInstructors(),
       loadSectionsForApi(),
     ]);
-    return json({ instructors, sections });
+    return json({ ok: true, instructors, sections });
   });
 }

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import PromptView from "@/components/shared/PromptView";
 import InputsBox from "@/components/shared/InputsBox";
 import SignInCard from "@/components/shared/SignInCard";
+import { useStudentAuth } from "@/components/shared/useStudentAuth";
 import QuestionField from "./QuestionField";
 import SaveIndicator, { type SaveStatus, type SaveErrorKind } from "./SaveIndicator";
 import type { ClientField } from "@/lib/class/types";
@@ -27,7 +28,6 @@ interface LiveQuestion {
 }
 
 type Notice = { msg: string; kind: "error" | "notice" };
-type AuthState = "loading" | "signin" | "authed";
 
 const POLL_MS = 4000;
 
@@ -57,8 +57,13 @@ function fmtRemaining(ms: number): string {
 }
 
 export default function StudentLive() {
-  const [auth, setAuth] = useState<AuthState>("loading");
-  const [sectionLabel, setSectionLabel] = useState<string | null>(null);
+  // On mount (and again after SignInCard succeeds): the session cookie is the
+  // ONLY session state. /api/auth/me → authed + section label, or the sign-in
+  // gate; a transient failure shows the gate rather than spinning forever
+  // (signing in or a reload recovers). No cached codes, no SSO bounce.
+  const authQ = useStudentAuth();
+  const authed = !authQ.loading && authQ.identity !== null;
+  const sectionLabel = authQ.sectionLabel;
 
   const [live, setLive] = useState<LiveQuestion | null>(null);
   const [loading, setLoading] = useState(true);
@@ -73,13 +78,13 @@ export default function StudentLive() {
 
   const clockOffset = useRef(0); // serverNow - clientNow (ms)
   const answersRef = useRef(answers);
-  const authRef = useRef<AuthState>("loading");
+  const authedRef = useRef(false);
   const sessionRef = useRef<string | null>(null);
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const expiredHandled = useRef(false);
 
   answersRef.current = answers;
-  authRef.current = auth;
+  authedRef.current = authed;
 
   const notify = useCallback((msg: string) => setToast({ msg, kind: "notice" }), []);
   useEffect(() => {
@@ -88,39 +93,11 @@ export default function StudentLive() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  // On mount (and again after SignInCard succeeds): the session cookie is the
-  // ONLY session state. /api/auth/me → authed + section label, or the sign-in
-  // gate. No cached codes, no SSO bounce.
-  const checkAuth = useCallback(async () => {
-    try {
-      const res = await fetch("/api/auth/me", { cache: "no-store" });
-      if (res.status === 401) {
-        setAuth("signin");
-        authRef.current = "signin";
-        return;
-      }
-      if (!res.ok) throw new Error("me_failed");
-      const d = (await res.json()) as { section_label?: string | null };
-      setSectionLabel(d.section_label ?? null);
-      setAuth("authed");
-      authRef.current = "authed";
-    } catch {
-      // Transient failure: show the gate rather than spinning forever; signing
-      // in (or a reload) recovers.
-      setAuth("signin");
-      authRef.current = "signin";
-    }
-  }, []);
-
-  useEffect(() => {
-    void checkAuth();
-  }, [checkAuth]);
-
   // Save the full current answer set. finalize=true stamps submitted_at.
   const save = useCallback(
     async (finalize: boolean, beacon = false): Promise<{ ok: boolean; error?: string; mode?: SaveErrorKind }> => {
       const sid = sessionRef.current;
-      if (authRef.current !== "authed" || !sid) return { ok: false, error: "no_session" };
+      if (!authedRef.current || !sid) return { ok: false, error: "no_session" };
       const body = JSON.stringify({ responses: answersRef.current, finalize });
       if (beacon && typeof navigator.sendBeacon === "function") {
         navigator.sendBeacon("/api/class/submit", new Blob([body], { type: "application/json" }));
@@ -215,16 +192,19 @@ export default function StudentLive() {
     } catch { /* ignore */ }
   }, []);
 
-  // Poll /api/class/live (only while authed). A 401 (revoked/expired session)
-  // drops back to the sign-in gate.
+  // Poll /api/class/live (only while authed). This stateful realtime loop
+  // stays hand-rolled (session-change side effects, clock offset, keep-last-
+  // state on blips) — useApiGet owns plain load paths, not this. A 401
+  // (revoked/expired session) re-checks /api/auth/me, which drops back to the
+  // sign-in gate.
+  const { retry: recheckAuth } = authQ;
   const poll = useCallback(async () => {
     try {
       const res = await fetch("/api/class/live", { cache: "no-store" });
       if (res.status === 401) {
-        setAuth("signin");
-        authRef.current = "signin";
         setLive(null);
         sessionRef.current = null;
+        void recheckAuth();
         return;
       }
       const d = await res.json();
@@ -249,14 +229,14 @@ export default function StudentLive() {
       }
     } catch { /* keep last state */ }
     finally { setLoading(false); }
-  }, [repopulate]);
+  }, [repopulate, recheckAuth]);
 
   useEffect(() => {
-    if (auth !== "authed") return;
+    if (!authed) return;
     void poll();
     const id = setInterval(() => void poll(), POLL_MS);
     return () => clearInterval(id);
-  }, [auth, poll]);
+  }, [authed, poll]);
 
   // Countdown tick.
   useEffect(() => {
@@ -279,7 +259,7 @@ export default function StudentLive() {
 
   // Anti-copy keyboard deterrents.
   useEffect(() => {
-    if (auth !== "authed") return; // never fight the sign-in form
+    if (!authed) return; // never fight the sign-in form
     const inTextarea = () => {
       const el = document.activeElement as HTMLElement | null;
       return !!el && el.tagName === "TEXTAREA";
@@ -303,16 +283,17 @@ export default function StudentLive() {
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [auth, notify]);
+  }, [authed, notify]);
 
-  if (auth === "loading") {
+  if (authQ.loading) {
     return (
       <div className="card waiting"><p className="muted">Loading…</p></div>
     );
   }
 
-  // Signed out: the shared inline sign-in gate (URL never changes).
-  if (auth === "signin") {
+  // Signed out (or the auth check failed): the shared inline sign-in gate
+  // (URL never changes).
+  if (!authed) {
     return (
       <>
         <h1>In-class work</h1>
@@ -323,10 +304,8 @@ export default function StudentLive() {
         </p>
         <SignInCard
           onSignedIn={() => {
-            setAuth("loading");
-            authRef.current = "loading";
             setLoading(true);
-            void checkAuth();
+            void recheckAuth();
           }}
         />
       </>

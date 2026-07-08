@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CommandBlock } from "@/components/setup/CommandBlock";
+import { useApiGet } from "@/components/shared/useApiGet";
+import { useStudentAuth } from "@/components/shared/useStudentAuth";
 import { maskCode } from "@/lib/core/maskCode";
 import {
   REPO_CLONE,
@@ -53,7 +55,21 @@ type MeState =
 type SectionsStatus = "loading" | "ready" | "error";
 
 export function AccountStep({ onAuthChange }: { onAuthChange?: () => void }) {
-  const [me, setMe] = useState<MeState>({ status: "loading" });
+  // Session check via the shared hook (a failed check renders the signup form,
+  // same as signed out). Right after signup the response body is authoritative
+  // — the local override avoids a redundant /api/auth/me round-trip.
+  const auth = useStudentAuth();
+  const [justSignedUp, setJustSignedUp] = useState<{
+    identity: Identity;
+    sectionLabel: string | null;
+  } | null>(null);
+  const me: MeState = justSignedUp
+    ? { status: "in", ...justSignedUp }
+    : auth.loading
+      ? { status: "loading" }
+      : auth.identity
+        ? { status: "in", identity: auth.identity, sectionLabel: auth.sectionLabel }
+        : { status: "out" };
 
   // Signup form
   const [name, setName] = useState("");
@@ -61,9 +77,6 @@ export function AccountStep({ onAuthChange }: { onAuthChange?: () => void }) {
   const [professor, setProfessor] = useState(""); // instructor_id
   const [section, setSection] = useState(""); // section_id
   const [github, setGithub] = useState("");
-  const [instructors, setInstructors] = useState<Instructor[]>([]);
-  const [sections, setSections] = useState<SectionInfo[]>([]);
-  const [sectionsStatus, setSectionsStatus] = useState<SectionsStatus>("loading");
 
   const [busy, setBusy] = useState<"idle" | "saving" | "provisioning">("idle");
   const [error, setError] = useState<string | null>(null);
@@ -76,32 +89,9 @@ export function AccountStep({ onAuthChange }: { onAuthChange?: () => void }) {
   const [revealedCode, setRevealedCode] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
 
-  // Provision status (signed-in only).
+  // Provision status (signed-in only). Stays imperative: it's re-pulled as
+  // part of the provision mutation flow, not a plain page-load path.
   const [prov, setProv] = useState<ProvisionStatus | null>(null);
-
-  async function fetchMe() {
-    try {
-      const r = await fetch("/api/auth/me", { cache: "no-store" });
-      if (!r.ok) {
-        setMe({ status: "out" });
-        return false;
-      }
-      const d = (await r.json()) as {
-        ok?: boolean;
-        identity?: Identity;
-        section_label?: string | null;
-      };
-      if (d.ok && d.identity) {
-        setMe({ status: "in", identity: d.identity, sectionLabel: d.section_label ?? null });
-        return true;
-      }
-      setMe({ status: "out" });
-      return false;
-    } catch {
-      setMe({ status: "out" });
-      return false;
-    }
-  }
 
   async function fetchStatus() {
     try {
@@ -114,45 +104,34 @@ export function AccountStep({ onAuthChange }: { onAuthChange?: () => void }) {
     }
   }
 
+  // First confirmed sign-in (returning student) → pull where they stand. The
+  // signup path fetches inside provision() instead, so it's guarded off here.
+  const statusPulled = useRef(false);
+  const signedIn = me.status === "in";
   useEffect(() => {
-    let alive = true;
-    fetchMe().then((signedIn) => {
-      if (alive && signedIn) fetchStatus();
-    });
-    return () => {
-      alive = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Fetch the live Professor/Section list once the form is needed.
-  async function loadSections() {
-    setSectionsStatus("loading");
-    try {
-      const res = await fetch("/api/sections", { cache: "no-store" });
-      const data = (await res.json().catch(() => null)) as {
-        instructors?: Instructor[];
-        sections?: SectionInfo[];
-      } | null;
-      if (!res.ok || !data) {
-        setSectionsStatus("error");
-        return;
-      }
-      setInstructors(Array.isArray(data.instructors) ? data.instructors : []);
-      // Only instructor-owned (real) sections are self-enrollable.
-      setSections(
-        (Array.isArray(data.sections) ? data.sections : []).filter(
-          (s) => s.instructor_id !== null
-        )
-      );
-      setSectionsStatus("ready");
-    } catch {
-      setSectionsStatus("error");
+    if (signedIn && !statusPulled.current) {
+      statusPulled.current = true;
+      void fetchStatus();
     }
-  }
-  useEffect(() => {
-    if (me.status === "out") loadSections();
-  }, [me.status]);
+  }, [signedIn]);
+
+  // The live Professor/Section list, fetched once the form is needed.
+  const sectionsQ = useApiGet<{
+    ok?: boolean;
+    instructors?: Instructor[];
+    sections?: SectionInfo[];
+  }>(me.status === "out" ? "/api/sections" : null);
+  const instructors = sectionsQ.data?.instructors ?? [];
+  // Only instructor-owned (real) sections are self-enrollable.
+  const sections = useMemo(
+    () => (sectionsQ.data?.sections ?? []).filter((s) => s.instructor_id !== null),
+    [sectionsQ.data]
+  );
+  const sectionsStatus: SectionsStatus = sectionsQ.data
+    ? "ready"
+    : sectionsQ.error
+      ? "error"
+      : "loading";
 
   const forProfessor = useMemo(
     () => sections.filter((s) => !professor || s.instructor_id === professor),
@@ -237,8 +216,8 @@ export function AccountStep({ onAuthChange }: { onAuthChange?: () => void }) {
       }
       // Signed in (the signup response set the cookie). Show the code ONCE.
       setMintedCode(data.code);
-      setMe({
-        status: "in",
+      statusPulled.current = true; // provision() below pulls the status itself
+      setJustSignedUp({
         identity: data.identity,
         sectionLabel: sectionLabelFor(sections, data.identity.section_id),
       });
@@ -332,7 +311,7 @@ export function AccountStep({ onAuthChange }: { onAuthChange?: () => void }) {
           {sectionsStatus === "error" && (
             <div className="note">
               Couldn&apos;t load the class sections right now.{" "}
-              <button type="button" className="linklike" onClick={loadSections}>
+              <button type="button" className="linklike" onClick={() => void sectionsQ.retry()}>
                 Try again
               </button>
               .

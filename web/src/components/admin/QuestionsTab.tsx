@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import PromptView from "../shared/PromptView";
 import InputsBox from "../shared/InputsBox";
+import { useApiGet } from "../shared/useApiGet";
 import QuestionFieldView from "../class/QuestionField";
 import type { ClientField, QuestionField, QuestionRow } from "@/lib/class/types";
 
@@ -90,38 +91,35 @@ function StudentPreview({ draft }: { draft: Draft }) {
 }
 
 export default function QuestionsTab() {
-  const [questions, setQuestions] = useState<QuestionRow[]>([]);
-  const [listState, setListState] = useState<"loading" | "error" | "ready">("loading");
-  const [listErr, setListErr] = useState<string | null>(null);
+  // Error + retry on failure (RosterTab pattern) — a failed load must never
+  // masquerade as "No questions yet". ONE error state at a time: before the
+  // first successful load, failures render the "error" block (load-failed +
+  // retry); after it, failures render the banner over the kept list (a
+  // successful reload clears it — no permanent stale "Couldn't refresh").
+  const listQ = useApiGet<{ ok?: boolean; questions?: QuestionRow[] }>(
+    "/api/admin/class/questions"
+  );
+  const load = listQ.retry;
+  const questions = listQ.data?.questions ?? [];
+  const listState: "loading" | "error" | "ready" = listQ.data
+    ? "ready"
+    : listQ.error
+      ? "error"
+      : "loading";
+  // Mutation failures (archive/reorder) share the banner slot with refresh
+  // failures; each mutation clears it before acting, like the old listErr.
+  const [mutErr, setMutErr] = useState<string | null>(null);
+  const listErr =
+    mutErr ??
+    (listQ.data && listQ.error
+      ? "Couldn't refresh the question bank — check your connection."
+      : null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [importText, setImportText] = useState("");
   const [replaceAll, setReplaceAll] = useState(false);
   const [importMsg, setImportMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  const load = useCallback(async () => {
-    // Error + retry on failure (RosterTab pattern) — a failed load must never
-    // masquerade as "No questions yet". ONE error state at a time: before the
-    // first successful load, failures render the listState "error" block
-    // (load-failed + retry); after it, failures render the listErr banner over
-    // the kept list (listErr only shows when listState is "ready", and a
-    // successful load clears it — no permanent stale "Couldn't refresh").
-    try {
-      const res = await fetch("/api/admin/class/questions", { cache: "no-store" });
-      if (!res.ok) throw new Error(`questions ${res.status}`);
-      const d = (await res.json()) as { questions?: QuestionRow[] };
-      setQuestions(d.questions ?? []);
-      setListErr(null);
-      setListState("ready");
-    } catch {
-      setListState((s) => (s === "ready" ? s : "error"));
-      setListErr("Couldn't refresh the question bank — check your connection.");
-    }
-  }, []);
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   // ---- field editing helpers ----
   const setField = (i: number, patch: Partial<QuestionField>) =>
@@ -220,7 +218,7 @@ export default function QuestionsTab() {
   };
 
   const archive = async (id: string, archived: boolean) => {
-    setListErr(null);
+    setMutErr(null);
     try {
       const res = archived
         ? await fetch("/api/admin/class/questions", {
@@ -233,13 +231,13 @@ export default function QuestionsTab() {
           });
       if (!res.ok) {
         const d = (await res.json().catch(() => ({}))) as { error?: string };
-        setListErr(
+        setMutErr(
           `Could not ${archived ? "restore" : "archive"} (${d.error ?? res.status}).`
         );
         return;
       }
     } catch {
-      setListErr(`Could not ${archived ? "restore" : "archive"} — network problem.`);
+      setMutErr(`Could not ${archived ? "restore" : "archive"} — network problem.`);
       return;
     }
     await load();
@@ -250,7 +248,7 @@ export default function QuestionsTab() {
     if (j < 0 || j >= questions.length) return;
     const a = questions[i],
       b = questions[j];
-    setListErr(null);
+    setMutErr(null);
     let failMsg: string | null = null;
     try {
       const results = await Promise.all([
@@ -274,7 +272,7 @@ export default function QuestionsTab() {
     // Reload first — a successful load clears listErr, so the reorder error
     // must be (re)stamped after it to survive.
     await load();
-    if (failMsg) setListErr(failMsg);
+    if (failMsg) setMutErr(failMsg);
   };
 
   const doImport = async () => {

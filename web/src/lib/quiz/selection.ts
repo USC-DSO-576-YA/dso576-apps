@@ -1,3 +1,4 @@
+import { QUESTION_TYPES } from "./questionTypes";
 import type { BlueprintSlot, QuestionMeta } from "./types";
 
 // Stratified, equivalent-per-student selection (PRD §7). This module is PURE:
@@ -105,11 +106,12 @@ export interface OrderedItem {
   is_homework: boolean;
 }
 
-// Display ordering within a phase: MCQ first, then R1 short-answer (non-coding),
-// then R2 coding problems last. Shuffled WITHIN each rank for per-student variety.
+// Display ordering within a phase: ranks come from the questionTypes.ts
+// registry (MCQ 0 first, then R1 short-answer 1, R2 coding problems 2 last).
+// Shuffled WITHIN each rank for per-student variety.
 function categoryRank(m: QuestionMeta | undefined): number {
-  if (!m || m.type === "mcq") return 0;
-  return m.topic_group === "python-coding" ? 2 : 1;
+  if (!m) return 0;
+  return QUESTION_TYPES[m.type].displayRank(m.topic_group);
 }
 
 function orderByCategory(metas: QuestionMeta[], rand: () => number): QuestionMeta[] {

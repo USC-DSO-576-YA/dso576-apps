@@ -16,14 +16,14 @@ export async function GET(req: NextRequest) {
     const identity = await requireStudent(req);
     const now = Date.now();
     if (!identity.section_id) {
-      return json({ live: false, section_known: false, server_now: new Date(now).toISOString() });
+      return json({ ok: true, live: false, section_known: false, server_now: new Date(now).toISOString() });
     }
     const session = await getLiveSession(now, identity.section_id);
     if (!session) {
-      return json({ live: false, section_known: true, server_now: new Date(now).toISOString() });
+      return json({ ok: true, live: false, section_known: true, server_now: new Date(now).toISOString() });
     }
     const payload = toClientLive(session, now);
     assertNoInstructorFields(payload); // defensive: no correct_choice may leak
-    return json({ live: true, section_known: true, ...payload });
+    return json({ ok: true, live: true, section_known: true, ...payload });
   });
 }

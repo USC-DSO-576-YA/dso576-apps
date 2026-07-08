@@ -9,6 +9,7 @@ export const dynamic = "force-dynamic";
 
 // GET /api/quiz/attempt — the student's persisted items (questions + draft
 // answers + per-item reveal for committed items) for their CURRENT active quiz.
+// Success bodies wear the standard { ok: true, … } envelope (ARCHITECTURE §3).
 export async function GET(req: NextRequest) {
   return guard(async () => {
     const identity = await requireStudent(req);
@@ -18,6 +19,6 @@ export async function GET(req: NextRequest) {
 
     const state = await getAttemptState(ctx.attempt, ctx.module, identity);
     assertNoNeverClient(state); // belt-and-suspenders: rubric never leaks
-    return json(state);
+    return json({ ok: true, ...state });
   });
 }

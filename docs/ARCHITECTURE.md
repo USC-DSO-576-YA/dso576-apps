@@ -101,6 +101,16 @@ plus a custom 404 (`web/src/app/not-found.tsx`). Admin pages: `/admin`,
 Every API route's first line is a guard (`requireStudent` / `requireAdmin`),
 wrapped in `guard()` from `lib/http.ts` which maps `HttpError` → JSON errors.
 
+**The response envelope (invariant).** Every JSON API answers in one shape:
+success bodies are `{ ok: true, … }`; failures are `{ error: "code" }` (plus
+an optional human `message`) with a non-2xx status. Client components load GET
+endpoints only through the shared hooks in `web/src/components/shared/` —
+`useApiGet` (one implementation of loading/error/retry + the ok-check; a 2xx
+without `ok: true` is rejected as `bad_envelope`) and `useStudentAuth` (the one
+reading of `GET /api/auth/me`; 401 = signed out, a state, not an error).
+Mutations stay hand-written in their components. New routes must return the
+envelope; new client loads must use the hooks.
+
 **Auth** — `POST /api/auth/signup` · `POST/DELETE /api/auth/login` ·
 `GET /api/auth/me` · `GET /api/auth/my-code` ·
 `POST /api/auth/admin/login|logout` · `GET /api/auth/admin/me` ·

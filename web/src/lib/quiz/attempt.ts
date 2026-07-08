@@ -1,6 +1,7 @@
 import { getServiceClient } from "../db";
 import { buildPoolOrder } from "./selection";
 import { toClientQuestion, buildReveal, type CommittedItemFields } from "./strip";
+import { QUESTION_TYPES, questionTypeSpec } from "./questionTypes";
 import { answerHash, gradeShortAnswer } from "./llm";
 import type { StudentIdentity } from "../core/identity";
 import type {
@@ -9,6 +10,7 @@ import type {
   ClientModule,
   ItemReveal,
   QuestionMeta,
+  QuestionType,
 } from "./types";
 
 // The QUIZ ENGINE (ported from practice_quiz_demo attempt.ts — engine half
@@ -25,7 +27,7 @@ export interface ModuleRow {
   quiz_number: number;
   label: string;
   description: string | null;
-  blueprint: { slot: number; type: "mcq" | "short_answer"; topic_group: string; difficulty: number }[];
+  blueprint: { slot: number; type: QuestionType; topic_group: string; difficulty: number }[];
   required_count: number;
 }
 
@@ -186,7 +188,7 @@ interface ItemJoinRow {
   ai_evaluated_at: string | null;
   questions: {
     id: string;
-    type: "mcq" | "short_answer";
+    type: QuestionType;
     prompt: string;
     choices: { id: string; text: string }[] | null;
     topic_group: string;
@@ -384,25 +386,14 @@ export async function saveDraft(
   }).questions;
   if (!question) throw new Error(`attempt_item ${questionId} has no joined question`);
 
-  let answerText: string | null = null;
-  let selectedChoice: string | null = null;
-  if (question.type === "short_answer") {
-    const t = typeof body.answer_text === "string" ? body.answer_text : "";
-    answerText = t.trim().length >= 1 ? t : null;
-  } else {
-    const c = typeof body.selected_choice === "string" ? body.selected_choice.trim() : "";
-    if (c.length > 0) {
-      const valid = (question.choices ?? []).some((ch) => ch.id === c);
-      if (!valid) return { ok: false, error: "bad_choice" };
-      selectedChoice = c;
-    }
-  }
+  // Type-specific parse/validate is data-driven from the registry.
+  const parsed = questionTypeSpec(question.type).parseDraft(body, question);
+  if (!parsed.ok) return { ok: false, error: parsed.error };
 
   const { error: upErr } = await db
     .from("attempt_items")
     .update({
-      answer_text: answerText,
-      selected_choice: selectedChoice,
+      ...parsed.fields,
       updated_at: new Date().toISOString(),
     })
     .eq("attempt_id", attempt.id)
@@ -445,6 +436,7 @@ export async function commitItem(
   const row = data as unknown as ItemJoinRow;
   const q = row.questions;
   if (!q) throw new Error(`attempt_item ${questionId} has no joined question`);
+  const spec = QUESTION_TYPES[q.type];
 
   const buildFrom = (item: CommittedItemFields): ItemReveal => buildReveal(q, item);
 
@@ -458,27 +450,24 @@ export async function commitItem(
         ai_evaluation: row.ai_evaluation,
         ai_evaluated_at: row.ai_evaluated_at,
       }),
-      needs_eval: q.type === "short_answer" && !row.ai_evaluation,
+      needs_eval: spec.asyncEval && !row.ai_evaluation,
     };
   }
 
-  // Require an answer to commit. This is the app-side definition of
-  // "answered" — it MUST stay in sync with scripts/answered.py (is_answered),
-  // which the offline pipeline uses for instructor-side completion counts.
-  const hasAnswer =
-    q.type === "mcq"
-      ? !!row.selected_choice
-      : !!(row.answer_text && row.answer_text.trim().length > 0);
-  if (!hasAnswer) return { ok: false, error: "no_answer" };
+  // Require an answer to commit. The registry's hasAnswer is the app-side
+  // definition of "answered" — it MUST stay in sync with scripts/answered.py
+  // (is_answered), which the offline pipeline uses for completion counts.
+  if (!spec.hasAnswer(row)) return { ok: false, error: "no_answer" };
+
+  // Sync-graded types (mcq) compute is_correct at commit; others leave it null.
+  const gradedNow = spec.gradeAtCommit ? spec.gradeAtCommit(q, row) : null;
 
   const nowIso = new Date().toISOString();
   const update: Record<string, unknown> = {
     is_committed: true,
     committed_at: nowIso,
   };
-  if (q.type === "mcq") {
-    update.is_correct = row.selected_choice === q.correct_choice;
-  }
+  if (gradedNow !== null) update.is_correct = gradedNow;
   const { error: upErr } = await db
     .from("attempt_items")
     .update(update)
@@ -490,11 +479,11 @@ export async function commitItem(
     ok: true,
     reveal: buildFrom({
       selected_choice: row.selected_choice,
-      is_correct: q.type === "mcq" ? row.selected_choice === q.correct_choice : null,
+      is_correct: gradedNow,
       ai_evaluation: null,
       ai_evaluated_at: null,
     }),
-    needs_eval: q.type === "short_answer",
+    needs_eval: spec.asyncEval,
   };
 }
 
@@ -553,7 +542,7 @@ export async function evaluateItem(
     } | null;
   };
   if (!row.is_committed || row.ai_evaluation || !row.questions) return; // already done / not gradeable
-  if (row.questions.type !== "short_answer") return;
+  if (!questionTypeSpec(row.questions.type).asyncEval) return;
   const answer = (row.answer_text ?? "").trim();
   if (!answer) return;
 
@@ -739,7 +728,9 @@ export async function forceReevaluate(
   if (qErr) throw qErr;
   const question = q as { module_id: string; type: string } | null;
   if (!question) return { ok: false, error: "not_found" };
-  if (question.type !== "short_answer") return { ok: false, error: "not_evaluable" };
+  if (!questionTypeSpec(question.type).asyncEval) {
+    return { ok: false, error: "not_evaluable" };
+  }
 
   const attempt = await getAttempt(studentId, question.module_id);
   if (!attempt) return { ok: false, error: "not_found" };

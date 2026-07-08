@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useApiGet } from "@/components/shared/useApiGet";
 
 // The admin Overview tab (plan §6): headline counts (students · sections with
 // their enrollment lock state + current quiz · sessions today), the
@@ -27,6 +27,7 @@ interface FeedRow {
 }
 
 interface Overview {
+  ok?: boolean;
   students_total: number;
   sessions_today: number;
   live_now: number;
@@ -64,28 +65,9 @@ export default function OverviewTab({
 }: {
   onGoTo: (tab: "Live Class" | "Roster" | "Quizzes") => void;
 }) {
-  const [data, setData] = useState<Overview | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const { data, error, retry } = useApiGet<Overview>("/api/admin/overview");
 
-  const load = useCallback(async () => {
-    setErr(null);
-    try {
-      const res = await fetch("/api/admin/overview", { cache: "no-store" });
-      const body = (await res.json().catch(() => null)) as
-        | ({ ok?: boolean; error?: string } & Overview)
-        | null;
-      if (!res.ok || !body?.ok) throw new Error(body?.error ?? "load_failed");
-      setData(body);
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : "load_failed");
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  if (err) return <p className="admin-error">Error: {err}</p>;
+  if (error) return <p className="admin-error">Error: {error.code}</p>;
   if (!data)
     return (
       <p className="muted" role="status">
@@ -122,7 +104,7 @@ export default function OverviewTab({
 
       <div className="card admin-spread">
         <h2>Sections</h2>
-        <button type="button" className="btn btn-small" onClick={() => void load()}>
+        <button type="button" className="btn btn-small" onClick={() => void retry()}>
           Refresh
         </button>
       </div>

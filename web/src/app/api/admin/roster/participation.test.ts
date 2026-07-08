@@ -23,6 +23,7 @@ function student(over: Partial<RosterStudent>): RosterStudent {
     has_code: true,
     repo_status: "invited",
     repo_url: "https://github.com/x/y",
+    repo_error: null,
     ...over,
   };
 }

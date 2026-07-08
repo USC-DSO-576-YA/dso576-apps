@@ -1,7 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import SignInCard from "@/components/shared/SignInCard";
+import { useApiGet } from "@/components/shared/useApiGet";
+import { useStudentAuth } from "@/components/shared/useStudentAuth";
 import { formatWhen } from "@/components/me/MePage";
 import { PROFILE_FIELD_MAX, PREFERRED_NAME_MAX } from "@/lib/me/limits";
 
@@ -20,38 +22,16 @@ interface Profile {
   updated_at: string | null;
 }
 
-type AuthState = "loading" | "signin" | "authed";
-
 export default function ProfilePage() {
-  const [auth, setAuth] = useState<AuthState>("loading");
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const auth = useStudentAuth();
+  const ready = !auth.loading && !auth.signedOut && auth.error === null;
+  const profQ = useApiGet<{ ok?: boolean; profile?: Profile }>(
+    ready ? "/api/me/profile" : null
+  );
+  const profile = profQ.data?.profile ?? null;
+  const failed = auth.error !== null || profQ.error !== null;
 
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      const meRes = await fetch("/api/auth/me", { cache: "no-store" });
-      if (meRes.status === 401) {
-        setAuth("signin");
-        return;
-      }
-      if (!meRes.ok) throw new Error(`me ${meRes.status}`);
-      setAuth("authed");
-      const res = await fetch("/api/me/profile", { cache: "no-store" });
-      if (!res.ok) throw new Error(`profile ${res.status}`);
-      const d = (await res.json()) as { profile?: Profile };
-      setProfile(d.profile ?? null);
-    } catch {
-      setError("Couldn't load your profile — check your connection.");
-      setAuth("authed");
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  if (auth === "loading") {
+  if (auth.loading) {
     return (
       <p className="sr-only" role="status">
         Loading…
@@ -59,12 +39,12 @@ export default function ProfilePage() {
     );
   }
 
-  if (auth === "signin") {
+  if (auth.signedOut) {
     return (
       <>
         <h1>Your profile</h1>
         <p className="lede">Sign in to tell your instructor about yourself.</p>
-        <SignInCard onSignedIn={() => void load()} />
+        <SignInCard onSignedIn={() => void auth.retry()} />
       </>
     );
   }
@@ -77,18 +57,31 @@ export default function ProfilePage() {
         <a href="/me">your page</a>.
       </p>
 
-      {error && (
+      {failed && (
         <section className="card me-card">
           <p className="me-error" role="alert">
-            {error}
+            Couldn&rsquo;t load your profile — check your connection.
           </p>
-          <button type="button" onClick={() => void load()}>
+          <button
+            type="button"
+            onClick={() => {
+              // Retry whichever half failed (re-checking auth re-arms the
+              // profile fetch once it succeeds).
+              void auth.retry();
+              void profQ.retry();
+            }}
+          >
             Try again
           </button>
         </section>
       )}
 
-      {profile && <ProfileCard profile={profile} onSaved={(p) => setProfile(p)} />}
+      {profile && (
+        <ProfileCard
+          profile={profile}
+          onSaved={(p) => profQ.setData((d) => ({ ...(d ?? { ok: true }), profile: p }))}
+        />
+      )}
     </>
   );
 }

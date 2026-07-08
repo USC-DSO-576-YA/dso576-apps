@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import PromptView from "@/components/shared/PromptView";
 import SignInCard from "@/components/shared/SignInCard";
+import { useApiGet } from "@/components/shared/useApiGet";
+import { useStudentAuth } from "@/components/shared/useStudentAuth";
 import { CHECKIN_MESSAGE_MAX, type CheckinStatus } from "@/lib/me/limits";
 import { quizHeading } from "@/lib/quiz/quizzes";
 import { upcomingSession, type SessionRef } from "@/lib/hw/currentWeek";
@@ -20,12 +22,6 @@ import { upcomingSession, type SessionRef } from "@/lib/hw/currentWeek";
 // SignInCard.
 
 // ---- payload types (mirroring the APIs, client-safe) ------------------------
-
-interface Identity {
-  name: string;
-  email: string | null;
-  section_id: string | null;
-}
 
 interface Checkin {
   status: CheckinStatus;
@@ -109,98 +105,44 @@ export function formatWhen(iso: string): string {
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
-type AuthState = "loading" | "signin" | "authed";
-
 export default function MePage() {
-  const [auth, setAuth] = useState<AuthState>("loading");
-  const [identity, setIdentity] = useState<Identity | null>(null);
-  const [sectionLabel, setSectionLabel] = useState<string | null>(null);
-  const [activeQuiz, setActiveQuiz] = useState<{ quiz_number: number } | null>(null);
-  const [session, setSession] = useState<SessionRef | null>(null);
-  const [checkins, setCheckins] = useState<Checkin[]>([]);
-  const [repos, setRepos] = useState<Repo[]>([]);
-  const [provisionable, setProvisionable] = useState(true);
-  const [quizzes, setQuizzes] = useState<QuizAttempt[] | null>(null);
-  const [classWork, setClassWork] = useState<ClassItem[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const auth = useStudentAuth();
+  // The section fetches wait for a confirmed sign-in (null url = idle).
+  const ready = !auth.loading && !auth.signedOut && auth.error === null;
   // Per-section fetch failures — shown as "Couldn't load …" + retry, never
   // masked as an empty state ("Nothing yet" must mean genuinely nothing).
   // (The one-line week reminder is the exception: best-effort cosmetic copy,
   // it just goes partial/absent when its fetch fails.)
-  const [sectionErrors, setSectionErrors] = useState({
-    profile: false,
-    quizzes: false,
-    classWork: false,
-  });
+  const profQ = useApiGet<ProfileResponse>(ready ? "/api/me/profile" : null);
+  const quizQ = useApiGet<{ ok?: boolean; attempts?: QuizAttempt[] }>(
+    ready ? "/api/quiz/history" : null
+  );
+  const classQ = useApiGet<{ ok?: boolean; submissions?: ClassItem[] }>(
+    ready ? "/api/class/history" : null
+  );
+  const calQ = useApiGet<{ ok?: boolean; rows?: SessionRef[] }>(
+    ready ? "/api/calendar" : null
+  );
 
-  const load = useCallback(async () => {
-    setError(null);
-    setSectionErrors({ profile: false, quizzes: false, classWork: false });
-    try {
-      const meRes = await fetch("/api/auth/me", { cache: "no-store" });
-      if (meRes.status === 401) {
-        setAuth("signin");
-        return;
-      }
-      if (!meRes.ok) throw new Error(`me ${meRes.status}`);
-      const me = (await meRes.json()) as {
-        identity?: Identity;
-        section_label?: string | null;
-        active_quiz?: { quiz_number: number; heading: string } | null;
-      };
-      setIdentity(me.identity ?? null);
-      setSectionLabel(me.section_label ?? null);
-      setActiveQuiz(me.active_quiz ?? null);
-      setAuth("authed");
+  const identity = auth.identity;
+  const sectionLabel = auth.sectionLabel;
+  const checkins = profQ.data?.checkins ?? [];
+  const repos = profQ.data?.repos ?? [];
+  const provisionable = profQ.data?.provisionable ?? true;
+  // null = still loading (the sections render "Loading…", never a fake empty).
+  const quizzes = quizQ.data ? quizQ.data.attempts ?? [] : null;
+  const classWork = classQ.data ? classQ.data.submissions ?? [] : null;
+  // Best-effort: the reminder line simply omits the session on failure.
+  const calRows = calQ.data?.rows;
+  const session = useMemo(
+    () => upcomingSession(calRows ?? [], new Date()),
+    [calRows]
+  );
+  const error = auth.error
+    ? "Couldn't load your page — check your connection and reload."
+    : null;
 
-      const [profRes, quizRes, classRes, calRes] = await Promise.all([
-        fetch("/api/me/profile", { cache: "no-store" }),
-        fetch("/api/quiz/history", { cache: "no-store" }),
-        fetch("/api/class/history", { cache: "no-store" }),
-        fetch("/api/calendar", { cache: "no-store" }),
-      ]);
-      if (profRes.ok) {
-        const d = (await profRes.json()) as ProfileResponse;
-        setCheckins(d.checkins ?? []);
-        setRepos(d.repos ?? []);
-        setProvisionable(d.provisionable ?? true);
-      } else {
-        setSectionErrors((s) => ({ ...s, profile: true }));
-      }
-      // Best-effort: the reminder line simply omits the session on failure.
-      if (calRes.ok) {
-        const d = (await calRes.json().catch(() => null)) as {
-          rows?: SessionRef[];
-        } | null;
-        setSession(upcomingSession(d?.rows ?? [], new Date()));
-      } else {
-        setSession(null);
-      }
-      if (quizRes.ok) {
-        const d = (await quizRes.json()) as { attempts?: QuizAttempt[] };
-        setQuizzes(d.attempts ?? []);
-      } else {
-        setQuizzes(null);
-        setSectionErrors((s) => ({ ...s, quizzes: true }));
-      }
-      if (classRes.ok) {
-        const d = (await classRes.json()) as { submissions?: ClassItem[] };
-        setClassWork(d.submissions ?? []);
-      } else {
-        setClassWork(null);
-        setSectionErrors((s) => ({ ...s, classWork: true }));
-      }
-    } catch {
-      setError("Couldn't load your page — check your connection and reload.");
-      setAuth("authed");
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  if (auth === "loading") {
+  if (auth.loading) {
     return (
       <p className="sr-only" role="status">
         Loading…
@@ -208,14 +150,14 @@ export default function MePage() {
     );
   }
 
-  if (auth === "signin") {
+  if (auth.signedOut) {
     return (
       <>
         <h1>My page</h1>
         <p className="lede">
           Sign in to check in, see your week, and everything you&rsquo;ve done so far.
         </p>
-        <SignInCard onSignedIn={() => void load()} />
+        <SignInCard onSignedIn={() => void auth.retry()} />
       </>
     );
   }
@@ -236,33 +178,38 @@ export default function MePage() {
 
       {error && <p className="me-error">{error}</p>}
 
-      {sectionErrors.profile && (
+      {profQ.error && (
         <SectionLoadError
           what="your check-ins and repos"
-          onRetry={() => void load()}
+          onRetry={() => void profQ.retry()}
         />
       )}
 
       {/* The check-in FORM doesn't depend on the profile GET — it must stay
           usable even when that fetch failed (only the history list comes from
           the profile payload, and the error card above covers that). */}
-      <CheckinCard checkins={checkins} onCheckedIn={(list) => setCheckins(list)} />
+      <CheckinCard
+        checkins={checkins}
+        onCheckedIn={(list) =>
+          profQ.setData((d) => ({ ...(d ?? { ok: true }), checkins: list }))
+        }
+      />
 
-      <WeekLine quizNumber={activeQuiz?.quiz_number ?? null} session={session} />
+      <WeekLine quizNumber={auth.activeQuiz?.quiz_number ?? null} session={session} />
 
-      {sectionErrors.quizzes ? (
-        <SectionLoadError what="your quiz history" onRetry={() => void load()} />
+      {quizQ.error ? (
+        <SectionLoadError what="your quiz history" onRetry={() => void quizQ.retry()} />
       ) : (
         <QuizHistory attempts={quizzes} />
       )}
 
-      {sectionErrors.classWork ? (
-        <SectionLoadError what="your in-class work" onRetry={() => void load()} />
+      {classQ.error ? (
+        <SectionLoadError what="your in-class work" onRetry={() => void classQ.retry()} />
       ) : (
         <ClassHistory items={classWork} />
       )}
 
-      {!sectionErrors.profile && <ReposCard repos={repos} provisionable={provisionable} />}
+      {!profQ.error && <ReposCard repos={repos} provisionable={provisionable} />}
     </>
   );
 }

@@ -1,3 +1,4 @@
+import { QUESTION_TYPES } from "./questionTypes";
 import type { ClientItem } from "./types";
 
 // Server-side Markdown builder for the student "download everything" (v2). Unlike
@@ -27,7 +28,7 @@ export function renderRevealItem(item: ClientItem, n: number, markAnswers = fals
   const q = item.question;
   const r = item.reveal;
   const lines: string[] = [];
-  lines.push(`### ${n}. ${q.type === "mcq" ? "Multiple choice" : "Short answer"}`);
+  lines.push(`### ${n}. ${QUESTION_TYPES[q.type].label}`);
   lines.push("");
   lines.push(q.prompt);
   lines.push("");
