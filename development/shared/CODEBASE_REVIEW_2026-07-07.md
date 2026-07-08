@@ -66,7 +66,7 @@ the rest are logged here as the standing backlog.
    simpler if the plan is ever upgraded.
 
 ### Data capture (gets impossible after first roster import)
-5. **No LMS/USC student-ID column anywhere.** `uscId()` is just the email local-part
+5. **No LMS/USC student-ID column anywhere.** (VERDICT: No need, because the prefix of USC email is already a unique ID that I can match with. That does not change.) `uscId()` is just the email local-part
    for repo names; every export keys name+email; Brightspace joins on `OrgDefinedId`.
    The August registrar CSV almost certainly carries the ID — capture it at *first*
    import (one nullable `students.lms_id` + one header mapping in `import_roster.py`
@@ -96,7 +96,7 @@ the rest are logged here as the standing backlog.
 
 ## P2 — early/mid term
 
-9. **GitHub provisioning has no retry/backoff.** Any non-2xx throws → `error` row;
+9. **GitHub provisioning has no retry/backoff.** (VERDICT: Do this, retry after failure with jitter, as you recommend, to get around rate limits.) Any non-2xx throws → `error` row;
    a "provision now in class" moment hits GitHub secondary rate limits and leaves a
    pile of errors. The idempotent re-click backstop exists. *Fix:* honor
    `Retry-After`/403-secondary with 1-2 jittered retries in `core/github.ts`. Effort M.
@@ -104,7 +104,7 @@ the rest are logged here as the standing backlog.
 10. **Wrong-org fallback is silent.** `resolveOrgForSection` swallows DB errors and
     defaults to Peng's org with a `console.warn` — a Yeganeh student could land in the
     wrong org. *Fix:* fail loudly (error row) instead of defaulting; add a pre-term
-    "provision the preview student in each section" smoke check. Effort S. P2.
+    "provision the preview student in each section" smoke check. Effort S. P2. (VERDICT: Makes sense, think about how to do this best for usability and implement.)
 11. **`/help` covered zero real week-1 failure modes.** ✅FIXED — added account/repo
     FAQs (no invite, dead code, GitHub typo, "email already has an account", repo 404).
 12. **No projector/presentation view for live class.** The only live view shows student
@@ -112,7 +112,7 @@ the rest are logged here as the standing backlog.
     incident; students never see the tally/answer. *Fix:* an anonymous presentation
     mode (big question, response count, anonymous tally, reveal toggle) + a "live
     question open" banner on `/hw`. Effort M. **Highest-value new feature** — the
-    flagship classroom moment, twice a week × 5 sections. P2 (before first class ideally).
+    flagship classroom moment, twice a week × 5 sections. P2 (before first class ideally). VERDICT: I don't plan to do many such tallies, can just do raise of hands in class if I needed that. However, nice to have a feature like that if it is simple, for example a class vote or something like that or simple multiple choice open ended. Like poll everywhere, but don't need to do crazy things.
 13. **`seed_questions.py` had no `--dry-run`; silent authoring gaps** (topic_group
     typos, difficulty range, duplicate choice ids, misspelled optional keys).
     ✅FIXED — `--dry-run` added; CI now smoke-validates data-file edits with no DB.
@@ -120,7 +120,7 @@ the rest are logged here as the standing backlog.
     gitignored). Only Peng's laptop can re-seed quizzes; the "DB is a projection of
     files" claim is false for SA content. *Fix:* vendor/snapshot the two markdown banks
     into `data/banks/`. Effort S. P2. **Not auto-fixed** (large files; Peng's call on
-    where the canonical copy lives).
+    where the canonical copy lives). VERDICT: No, have everything live inside repo, not on my laptop. Canonical copies should not be outside repo. Those current questions are just test ones. Don't have any real quiz questions yet. 
 15. **Term-end archival gap.** `reset_test_data.sql` deletes every real student's term
     of work with no documented export-first step. ✅FIXED (documented) — OPERATIONS
     now orders archive (`export_grades --all`, `pull_responses --all --participation`,
@@ -129,19 +129,20 @@ the rest are logged here as the standing backlog.
 16. **`{error:true}` discards LLM error detail; no replay path.** Instructor is blind to
     why an eval failed (timeout vs 429 vs empty). *Fix:* store the error message +
     timestamp; add `scripts/replay_eval.py` and an admin "force re-evaluate" that clears
-    the item *and* its cache row. Effort S. P2. **Not in this batch.**
+    the item *and* its cache row. Effort S. P2. **Not in this batch.** VERDICT: Do it in a way that makes it easy to debug if students raise issue. If it doesn't get an AI response, we can retry. Open router has multiple providers. I won't manually debug these. 
 17. **Section move: silent, three unwarned side effects** (participation denominator
     resets, orphaned attempt, cross-org repo stranded). *Fix:* a confirm dialog listing
-    the effects; optionally store `moved_at` and floor the denominator. Effort M. P2.
+    the effects; optionally store `moved_at` and floor the denominator. Effort M. P2. VERDICT: Sounds good.
+
 18. **GitHub-typo repair trap:** fixing a valid-but-wrong username doesn't re-invite
     (the row is `invited`, forever skipped) — corrected student never gets access and a
     stranger may hold a pending invite. *Fix:* flip affected `cw_repos` rows to `error`
-    on username change; revoke old invite. Effort M. P2 (security-adjacent).
+    on username change; revoke old invite. Effort M. P2 (security-adjacent). VERDICT: Do this. Think about robustness to all kinds of student input failures in week 1. 
 19. **Shared client fetch hook + normalize the 4 bare-JSON routes.** `/api/auth/me` is
     re-fetched 6 ways; 11 components hand-roll loading/error/retry; response shape split
     (`{ok:true}` vs bare) already caused a client drift bug. A `useApiGet`/`useStudentAuth`
     pair deletes ~300 lines, makes the shape check uniform, and makes the client logic
-    testable. Effort M. **The one refactor that pays down several findings at once.** P2.
+    testable. Effort M. **The one refactor that pays down several findings at once.** P2. VERDICT: Do this, and all refactors that improve code. 
 20. **`provision_week.py` / `import_roster.py` missed preview exclusion + dead retry.**
     ✅FIXED — `preview_owner is null` filters added; `ensure_code` collision-retry
     rewritten as `ON CONFLICT DO NOTHING`.
@@ -152,7 +153,7 @@ the rest are logged here as the standing backlog.
     still worth ~a day. P2.
 22. **Real USC registrar fixture + `read_roster` tests.** The CSV header detection is
     guessed; the only fixture can't even pass `resolve_sections`. Get one real export,
-    `--dry-run` it, commit a sanitized fixture. Effort S. P2. Pairs with #5.
+    `--dry-run` it, commit a sanitized fixture. Effort S. P2. Pairs with #5. VERDICT: Put in documentation clearly what to do when locking down and make that system robust. Verify first before deleting or overwriting things, and can undo last action. 
 23. **Emailing 200 codes is undocumented.** ✅FIXED — OPERATIONS §6 now has the
     mail-merge recipe (Roster CSV, USC Outlook, delete after, Reveal fallback).
 
@@ -161,31 +162,35 @@ the rest are logged here as the standing backlog.
 ## P3 — polish / only-if-reusing
 
 - **Component file-splits** (QuizApp 1012, RosterTab 938, LiveClassTab 695) — multi-
-  component files already; mechanical split helps the next agent's merge surface. S–M.
+  component files already; mechanical split helps the next agent's merge surface. S–M. VERDICT: Do this and other architectural improvements.
 - **Term-config module** — three hardcoded `2026`s (`currentWeek.ts`, the `schedule.ts`
   code fallback, `quiz_schedule.csv`) misbehave *silently* in Fall 2027. Collapse into
   one `lib/core/term.ts`; delete the code-schedule fallback after week 1. S–M. **Put on
-  the next-term checklist** — worst failure mode is quiet.
+  the next-term checklist** — worst failure mode is quiet. VERDICT: Yes, make it robust for future terms. 
 - **Third-instructor readiness** — `'ps'|'ya'` hardcoded in 5 TS spots; DB is generic.
   One `instructors.ts` constant. M. P1 *the moment a third instructor is planned*
-  (a missed site fails silently: unknown scope → cookie rejected).
+  (a missed site fails silently: unknown scope → cookie rejected). VERDICT: Yes, make this more robust. 
 - **Dead `verdict` columns/types**, stale schema comments, `type` field ignored in
   mcqs JSON, per-module-only `source` ids ambiguous in logs (namespace new ones
   `Q14-MCQ-01`), stale "~235-token" caching comment (real prompts 1.3–4.7k tok — re-test
   provider prefix caching for free savings), rubric-fold ships interviewer probes
-  (~40% wasted tokens). All S, all P3.
+  (~40% wasted tokens). All S, all P3. VERDICT: Fix as appropriate. 
 - **Node version skew** (CI 20 / local 24 / no `engines`), gitignored `uv.lock`,
   duplicated `load_quiz_schedule`, unused imports, left-join sections in grade export,
   `export_responses` view lacks the preview filter (convention-only today). S each.
+  VERDICT: Fix. 
 - **Accessibility gaps in the quiz** (reveal + async AI feedback render with no
   `aria-live`/focus move — a blind student hears nothing on commit; no autosave
   indicator; radiogroup labeled "Answer options" not the prompt). /class is exemplary;
-  port its patterns to /quiz. S each. P2-ish for the affected student, listed P3 by breadth.
+  port its patterns to /quiz. S each. P2-ish for the affected student, listed P3 by breadth. VERDICT: fix and make more accessible to all students. 
 - **MCQ `.choice` rows lack a 44px min tap target** (the primary phone control). S.
+VERDICT: Fix. 
 - **New question type** fans out across ~9 files (closed `type` enums in DB/TS/UI).
   A per-type registry — only if a third type is actually planned. M.
+  VERDICT: Yes, make more robust. Could have more quiz question types later. 
 - **icw vs quiz MCQ primitives duplicated** (with drift: ≥2 vs exactly-4 choices).
   Extract shared `Choice`/`scoreMcq` opportunistically; do NOT unify the two models.
+  VERDICT: it's okay the two are different. MCQ in fact I probably would have some 5 choices, so exactly-4 choice is too constraining. 
 
 ---
 
@@ -207,7 +212,7 @@ the rest are logged here as the standing backlog.
   unpredictable; the targeted `eval_cache` purge + MCQ re-grade covers the real need.
 - **In-app homework autograding / CI on student repos** — GitHub-side territory; a
   lightweight `audit_repos.py` completion signal (repo exists / invite accepted / last
-  push / commit count) is the 80/20 if homework completion ever needs to be a grade column.
+  push / commit count) is the 80/20 if homework completion ever neeYods to be a grade column.
 - **Student-facing gradebook in the app** — grades live in Brightspace; duplicating
   creates reconciliation bugs.
 - **Embedding-similarity eval cache** — free-text answers rarely collide; the cache's
@@ -215,7 +220,7 @@ the rest are logged here as the standing backlog.
 - **Unifying the quiz and in-class question models** — genuinely different lifecycles;
   unification forces the richer field model onto the quiz eval pipeline for no user gain.
 - **mypy --strict across scripts** — M effort, modest payoff; a `ruff check` is the S
-  win that catches the real stuff.
+  win that catches the real stuff. VERDICT: Do the ruff check. 
 
 ---
 
