@@ -156,13 +156,21 @@ envelope; new client loads must use the hooks.
 point (conditional UPDATE — concurrent-safe; one `quiz_change_log` row per
 real change):
 
-- **Lazy self-heal (primary)** — opening the quiz (`GET /api/quiz/attempt`)
-  runs `healSectionQuiz` (`lib/quiz/advance.ts`) before the context load: a
-  behind-schedule section is advanced right there, forward-only (trigger
-  `'heal'`). Exists because Vercel Hobby cron precision is ±59 min, so a
-  class-aligned cron fire can land before class start and not again until
-  after class ends. Preview identities never heal; a heal failure never
-  breaks the quiz load.
+- **Lazy self-heal (primary)** — INVARIANT: *every student read that resolves
+  the active module/week runs `healSectionQuiz` (`lib/quiz/advance.ts`)
+  first*. That is exactly three routes — `GET /api/quiz/attempt`, `GET
+  /api/hw` (the homework week IS the section's current quiz), and `GET
+  /api/auth/me` (fetched on every page via `useStudentAuth`; drives the
+  top-bar quiz label and /me's week reminder) — so any week-referring surface
+  a student opens triggers the check, and because they all move the ONE
+  shared `sections.current_module_id` pointer, one trigger fixes every view.
+  (`/calendar` is date-computed and `/class` is session-driven — neither
+  reads the module pointer, so neither heals.) A behind-schedule section is
+  advanced right there, forward-only (trigger `'heal'`). Exists because
+  Vercel Hobby cron precision is ±59 min, so a class-aligned cron fire can
+  land before class start and not again until after class ends. Preview
+  identities never heal (their module is pinned by the Preview control); a
+  pinned module is never overridden; a heal failure never breaks the read.
 - **Cron (backstop)** — `GET /api/cron/advance-sections`, the ONLY cron
   (class-aligned daily fires in `web/vercel.json`), covers sections nobody
   opens. Fail-closed: requires `Authorization: Bearer $CRON_SECRET`; an unset

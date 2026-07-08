@@ -3,6 +3,7 @@ import { json, guard } from "@/lib/http";
 import { requireStudent } from "@/lib/auth/session";
 import { getSectionLabel } from "@/lib/core/sections";
 import { getModuleById } from "@/lib/quiz/attempt";
+import { healSectionQuiz } from "@/lib/quiz/advance";
 import { quizHeading } from "@/lib/quiz/quizzes";
 
 export const runtime = "nodejs";
@@ -16,7 +17,25 @@ export const dynamic = "force-dynamic";
 // on explicit click).
 export async function GET(req: NextRequest) {
   return guard(async () => {
-    const identity = await requireStudent(req);
+    let identity = await requireStudent(req);
+
+    // Same lazy self-heal as /api/quiz/attempt and /api/hw: /me's week
+    // reminder and the top-bar quiz label render from active_quiz, so the
+    // hottest identity read must not show a stale week just because the
+    // imprecise Hobby cron hasn't fired. Cheap when in-sync (two indexed
+    // point reads); forward-only; failure never breaks sign-in state.
+    if (!identity.is_preview) {
+      const healed = await healSectionQuiz(identity.section_id).catch((e) => {
+        console.error("[heal] auth/me self-heal failed:", e);
+        return null;
+      });
+      // Refresh only if the identity was FOLLOWING the section's (stale)
+      // module — a pinned module is left alone.
+      if (healed && identity.active_module_id === healed.from_module_id) {
+        identity = { ...identity, active_module_id: healed.to_module_id };
+      }
+    }
+
     // The label/heading lookups are COSMETIC — if they fail, degrade them to
     // null rather than 500 the whole identity (a 500 here makes every page
     // treat a signed-in student as signed out).

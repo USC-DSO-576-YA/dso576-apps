@@ -3,6 +3,7 @@ import { json, guard } from "@/lib/http";
 import { requireStudent } from "@/lib/auth/session";
 import { getHomeworkForStudent } from "@/lib/hw/homework";
 import { getLiveSession } from "@/lib/class/sessions";
+import { healSectionQuiz } from "@/lib/quiz/advance";
 import { getScheduleRows, type ScheduleBySection } from "@/lib/quiz/schedule-db";
 
 export const runtime = "nodejs";
@@ -28,8 +29,26 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   return guard(async () => {
     const identity = await requireStudent(req);
+
+    // Same lazy self-heal as /api/quiz/attempt: the ACTIVE homework week IS
+    // the section's current quiz, so a student who goes straight to /hw on
+    // quiz day must not read a stale pointer just because the imprecise
+    // Hobby cron hasn't fired yet. Forward-only; failure never breaks /hw.
+    let active = identity;
+    if (!identity.is_preview) {
+      const healed = await healSectionQuiz(identity.section_id).catch((e) => {
+        console.error("[heal] hw-load self-heal failed:", e);
+        return null;
+      });
+      // Refresh the resolved identity only if it was FOLLOWING the section's
+      // (stale) module — a pinned module is left alone.
+      if (healed && identity.active_module_id === healed.from_module_id) {
+        active = { ...identity, active_module_id: healed.to_module_id };
+      }
+    }
+
     const [hw, liveSession, schedule] = await Promise.all([
-      getHomeworkForStudent(identity),
+      getHomeworkForStudent(active),
       identity.section_id ? getLiveSession(Date.now(), identity.section_id) : null,
       identity.section_id
         ? getScheduleRows().catch((): ScheduleBySection => ({})) // best-effort

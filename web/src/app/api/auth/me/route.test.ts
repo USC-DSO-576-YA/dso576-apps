@@ -22,6 +22,11 @@ vi.mock("@/lib/quiz/attempt", () => ({
   getModuleById: (...a: unknown[]) => getModuleByIdMock(...a),
 }));
 
+const healMock = vi.fn();
+vi.mock("@/lib/quiz/advance", () => ({
+  healSectionQuiz: (...a: unknown[]) => healMock(...a),
+}));
+
 import { GET } from "./route";
 
 const IDENTITY = {
@@ -44,6 +49,7 @@ beforeEach(() => {
   getModuleByIdMock
     .mockReset()
     .mockResolvedValue({ id: "mod-3", quiz_number: 3, label: "Quiz 3 — Loops" });
+  healMock.mockReset().mockResolvedValue(null); // in sync by default
 });
 
 describe("GET /api/auth/me", () => {
@@ -61,6 +67,44 @@ describe("GET /api/auth/me", () => {
     expect(d.identity.is_preview).toBe(false);
     expect(d.section_label).toBe("Peng — Mon/Wed 12:30pm");
     expect(d.active_quiz).toEqual({ quiz_number: 3, heading: "Quiz 3 — Loops" });
+  });
+
+  it("self-heal: a behind-schedule section refreshes identity + active_quiz", async () => {
+    healMock.mockResolvedValue({ from_module_id: "mod-3", to_module_id: "mod-4" });
+    getModuleByIdMock.mockResolvedValue({
+      id: "mod-4",
+      quiz_number: 4,
+      label: "Quiz 4 — Functions",
+    });
+    const d = await (await GET(req())).json();
+    expect(healMock).toHaveBeenCalledWith("mon_wed");
+    expect(d.identity.active_module_id).toBe("mod-4");
+    expect(getModuleByIdMock).toHaveBeenCalledWith("mod-4");
+    expect(d.active_quiz.quiz_number).toBe(4);
+  });
+
+  it("self-heal: pinned module left alone; heal failure degrades to the stale view, never 500s", async () => {
+    // pinned: identity not following the section's stale module
+    requireStudentMock.mockResolvedValue({ ...IDENTITY, active_module_id: "mod-pinned" });
+    healMock.mockResolvedValue({ from_module_id: "mod-3", to_module_id: "mod-4" });
+    getModuleByIdMock.mockResolvedValue({ id: "mod-pinned", quiz_number: 9, label: "Quiz 9" });
+    let d = await (await GET(req())).json();
+    expect(d.identity.active_module_id).toBe("mod-pinned");
+
+    // failure: identity still served
+    requireStudentMock.mockResolvedValue(IDENTITY);
+    healMock.mockRejectedValue(new Error("db down"));
+    getModuleByIdMock.mockResolvedValue({ id: "mod-3", quiz_number: 3, label: "Quiz 3 — Loops" });
+    const r = await GET(req());
+    expect(r.status).toBe(200);
+    d = await r.json();
+    expect(d.identity).toEqual(IDENTITY);
+  });
+
+  it("self-heal: preview identities never trigger the heal", async () => {
+    requireStudentMock.mockResolvedValue({ ...IDENTITY, is_preview: true });
+    await GET(req());
+    expect(healMock).not.toHaveBeenCalled();
   });
 
   it("carries is_preview=true for a preview session (the banner's trigger)", async () => {

@@ -28,6 +28,11 @@ vi.mock("@/lib/quiz/schedule-db", () => ({
   getScheduleRows: (...a: unknown[]) => getScheduleRowsMock(...a),
 }));
 
+const healMock = vi.fn();
+vi.mock("@/lib/quiz/advance", () => ({
+  healSectionQuiz: (...a: unknown[]) => healMock(...a),
+}));
+
 import { GET } from "./route";
 
 const IDENTITY = {
@@ -36,6 +41,8 @@ const IDENTITY = {
   name: "Ada",
   email: "ada@usc.edu",
   section_id: "ya_a",
+  active_module_id: "mod-3",
+  is_preview: false,
 };
 
 const HW = {
@@ -74,6 +81,7 @@ beforeEach(() => {
   getHomeworkMock.mockReset().mockResolvedValue(HW);
   getLiveSessionMock.mockReset().mockResolvedValue(null);
   getScheduleRowsMock.mockReset().mockResolvedValue({});
+  healMock.mockReset().mockResolvedValue(null); // in sync by default
 });
 
 function get() {
@@ -142,6 +150,38 @@ describe("GET /api/hw", () => {
     const body = await r.json();
     expect(body.live_class).toEqual({ open: false });
     expect(getLiveSessionMock).not.toHaveBeenCalled();
+  });
+
+  it("self-heal: a behind-schedule section refreshes the module used for the hw load", async () => {
+    healMock.mockResolvedValue({ from_module_id: "mod-3", to_module_id: "mod-4" });
+    const r = await GET(get());
+    expect(r.status).toBe(200);
+    expect(healMock).toHaveBeenCalledWith("ya_a");
+    // getHomeworkForStudent received the REFRESHED identity, not the stale one.
+    expect(getHomeworkMock).toHaveBeenCalledWith(
+      expect.objectContaining({ active_module_id: "mod-4" })
+    );
+  });
+
+  it("self-heal: a PINNED module (identity not following the section) is left alone", async () => {
+    requireStudentMock.mockResolvedValue({ ...IDENTITY, active_module_id: "mod-pinned" });
+    healMock.mockResolvedValue({ from_module_id: "mod-3", to_module_id: "mod-4" });
+    await GET(get());
+    expect(getHomeworkMock).toHaveBeenCalledWith(
+      expect.objectContaining({ active_module_id: "mod-pinned" })
+    );
+  });
+
+  it("self-heal: preview identities never heal; heal failures never break /hw", async () => {
+    requireStudentMock.mockResolvedValue({ ...IDENTITY, is_preview: true });
+    await GET(get());
+    expect(healMock).not.toHaveBeenCalled();
+
+    requireStudentMock.mockResolvedValue(IDENTITY);
+    healMock.mockRejectedValue(new Error("db down"));
+    const r = await GET(get());
+    expect(r.status).toBe(200);
+    expect((await r.json()).hw).toBeTruthy();
   });
 
   it("STRIP: the banner carries NOTHING about the question — exact shape, no leak", async () => {
