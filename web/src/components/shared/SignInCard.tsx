@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useApiGet } from "./useApiGet";
+import { formatMeeting, type Instructor, type SectionInfo } from "@/content/site";
 
 // The ONE inline sign-in gate (plan §3). Two buttons:
 //   [I have an access code]        → code input → signed in.
@@ -13,14 +14,6 @@ import { useApiGet } from "./useApiGet";
 // server answers with the "Rosters are final…" guidance, surfaced verbatim.
 // Wrong input guides to /setup. Every gated page renders this same card; the
 // URL never changes.
-
-interface SectionOption {
-  id: string;
-  label: string;
-  instructor_id: string | null;
-  instructor_name: string | null;
-  enrollment_open: boolean;
-}
 
 interface Identity {
   name: string;
@@ -50,6 +43,7 @@ export default function SignInCard({
   // New-student form
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [professor, setProfessor] = useState(""); // instructor_id
   const [sectionId, setSectionId] = useState("");
   const [github, setGithub] = useState("");
 
@@ -70,9 +64,12 @@ export default function SignInCard({
   useEffect(() => {
     if (mode === "new") setWantSections(true);
   }, [mode]);
-  const sectionsQ = useApiGet<{ ok?: boolean; sections?: SectionOption[] }>(
-    wantSections ? "/api/sections" : null
-  );
+  const sectionsQ = useApiGet<{
+    ok?: boolean;
+    instructors?: Instructor[];
+    sections?: SectionInfo[];
+  }>(wantSections ? "/api/sections" : null);
+  const instructors = sectionsQ.data?.instructors ?? [];
   // Only instructor-owned (real) sections are self-enrollable. null = loading.
   const sections = useMemo(
     () =>
@@ -83,6 +80,21 @@ export default function SignInCard({
   );
   const sectionsError = sectionsQ.error !== null;
   const retrySections = () => void sectionsQ.retry();
+
+  // Same two-step structure as the setup pathway (AccountStep): pick the
+  // professor first, then only their sections — so a section option shows just
+  // its meeting time and never repeats the instructor name.
+  const forProfessor = useMemo(
+    () => (sections ?? []).filter((s) => !professor || s.instructor_id === professor),
+    [sections, professor]
+  );
+  const onProfessorChange = (id: string) => {
+    setProfessor(id);
+    if (sectionId) {
+      const s = (sections ?? []).find((x) => x.id === sectionId);
+      if (s && s.instructor_id !== id) setSectionId("");
+    }
+  };
 
   // The signup form only makes sense with a section to pick — while the list
   // is loading, failed, or empty the submit stays disabled (no dead-end on
@@ -414,40 +426,66 @@ export default function SignInCard({
                 required
               />
             </div>
-            <div>
-              <label htmlFor="signup-section">Section</label>
-              {sectionsError ? (
+            {sectionsError ? (
+              <div>
+                <label htmlFor="signup-section">Section</label>
                 <div className="field-hint" role="alert">
                   Couldn&rsquo;t load the class sections right now.{" "}
                   <button type="button" className="btn-link" onClick={retrySections}>
                     Try again
                   </button>
                 </div>
-              ) : sections !== null && sections.length === 0 ? (
+              </div>
+            ) : sections !== null && sections.length === 0 ? (
+              <div>
+                <label htmlFor="signup-section">Section</label>
                 <div className="field-hint">
                   No class sections are open for sign-up yet. Check back soon, or contact
                   your instructor.
                 </div>
-              ) : (
-                <select
-                  id="signup-section"
-                  value={sectionId}
-                  onChange={(e) => setSectionId(e.target.value)}
-                  required
-                >
-                  <option value="" disabled>
-                    {sections === null ? "Loading sections…" : "Choose your section"}
-                  </option>
-                  {(sections ?? []).map((s) => (
-                    <option key={s.id} value={s.id} disabled={!s.enrollment_open}>
-                      {s.label}
-                      {s.instructor_name ? ` — ${s.instructor_name}` : ""}
-                      {s.enrollment_open ? "" : " (closed)"}
+              </div>
+            ) : (
+              <>
+                <div>
+                  <label htmlFor="signup-professor">Professor</label>
+                  <select
+                    id="signup-professor"
+                    value={professor}
+                    onChange={(e) => onProfessorChange(e.target.value)}
+                    required
+                  >
+                    <option value="" disabled>
+                      {sections === null ? "Loading…" : "Choose your professor"}
                     </option>
-                  ))}
-                </select>
-              )}
-            </div>
+                    {instructors.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="signup-section">Section</label>
+                  <select
+                    id="signup-section"
+                    value={sectionId}
+                    onChange={(e) => setSectionId(e.target.value)}
+                    required
+                    disabled={!professor}
+                  >
+                    <option value="" disabled>
+                      {professor ? "Choose your class" : "Choose your professor first"}
+                    </option>
+                    {forProfessor.map((s) => (
+                      <option key={s.id} value={s.id} disabled={!s.enrollment_open}>
+                        {formatMeeting(s.meeting_days, s.meeting_time) || s.label}
+                        {s.enrollment_open ? "" : " (closed)"}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
             <div>
               <label htmlFor="signup-github">GitHub username</label>
               <input

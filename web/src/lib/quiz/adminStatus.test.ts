@@ -137,7 +137,7 @@ describe("buildQuizStatusRows", () => {
         id: "broken",
         label: "Mon/Wed ??",
         instructor_id: "ya",
-        instructor_name: "Yeganeh Ali Mohammadi",
+        instructor_name: "Yeganeh Alimohammadi",
         meeting_days: "mon_wed",
         meeting_time: null, // schedule-db skips it → no entries land in the map
       },

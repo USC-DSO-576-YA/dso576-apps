@@ -217,7 +217,7 @@ beforeEach(() => {
         meeting_days: "mon_wed",
         meeting_time: "11:00",
         enrollment_open: true,
-        instructors: { name: "Yeganeh Ali Mohammadi", github_org: "USC-DSO-576-YA" },
+        instructors: { name: "Yeganeh Alimohammadi", github_org: "USC-DSO-576-YA" },
       },
       {
         id: "ya_b",
@@ -227,7 +227,7 @@ beforeEach(() => {
         meeting_days: "mon_wed",
         meeting_time: "12:30",
         enrollment_open: true,
-        instructors: { name: "Yeganeh Ali Mohammadi", github_org: "USC-DSO-576-YA" },
+        instructors: { name: "Yeganeh Alimohammadi", github_org: "USC-DSO-576-YA" },
       },
       {
         id: "debug",
