@@ -9,6 +9,16 @@ Quiz content is file-owned: `data/quiz-NN.json` (module config + blueprint +
 short-answer sources) and `data/mcqs-quiz-NN.json` (the MCQ bank). The DB is
 just a projection of these files.
 
+**Quick path — add ONE question to an existing week**
+
+1. Edit the week's file: short-answer → `data/banks/quiz-NN/round1.md` or
+   `round2.md` (format spec: [`data/banks/README.md`](../data/banks/README.md));
+   MCQ → `data/mcqs-quiz-NN.json`. New question = new `source` id; revision =
+   same id (see the same-source rule below).
+2. `uv run seed_questions.py --dry-run --module quiz-NN` — validate, no DB.
+3. `uv run seed_questions.py --module quiz-NN` (for a new/changed MCQ, follow
+   with `enrich_mcq_explanations.py --module quiz-NN`).
+
 **Add a new quiz module**
 
 1. Copy `data/_module-template.json` → `data/quiz-NN.json`; fill `label`,
@@ -24,7 +34,8 @@ just a projection of these files.
    ids (`MCQ-01`, `R1-Q7`, …) remain valid — never rename an existing one
    (that's a new question; see the same-source rule below).
 3. Author the short-answer banks **per week**: `data/banks/quiz-NN/round1.md`
-   and `round2.md` (see `data/banks/quiz-02/README.md`; a README alone doesn't
+   and `round2.md` — the bank markdown format is specced in
+   [`data/banks/README.md`](../data/banks/README.md) (a README alone doesn't
    count as a bank). While a per-week file doesn't exist, seeding falls back
    to the shared **placeholder** banks (`general/general-sample.md`,
    `whiteboard-coding/whiteboard-coding-sample.md`) and warns loudly per quiz,
