@@ -3,7 +3,7 @@
 // quizAppUrl() are DELETED — one app, one origin (consolidation plan §3).
 
 export const COURSE = "DSO-576";
-export const COURSE_TITLE = "Algorithmic Thinking with Python";
+export const COURSE_TITLE = "Python and Agentic Coding for Business Analytics";
 
 // The public course repo students clone in Stage 5 (fallback until their
 // private repo is provisioned).

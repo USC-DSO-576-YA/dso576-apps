@@ -119,6 +119,60 @@
   font-size: var(--fs-3);
 }
 
+/* ---------- Always-on-screen "stuck?" help pill (setup pathway) ----------
+   Fixed so it stays visible while a student is deep inside a chapter — that's
+   where they actually get stuck. Cardinal fill keeps it obvious without ever
+   putting gold text on white. */
+.setup-area .stuck-help {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 16px 10px 11px;
+  border-radius: 999px;
+  background: var(--cardinal);
+  color: #fff;
+  text-decoration: none;
+  font-size: var(--fs-2);
+  font-weight: 600;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+.setup-area .stuck-help:hover,
+.setup-area .stuck-help:focus-visible {
+  background: var(--cardinal-dark);
+  color: #fff;
+}
+.setup-area .stuck-help b {
+  font-weight: 800;
+}
+.setup-area .stuck-help-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+  font-weight: 800;
+  flex: none;
+}
+/* On narrow screens keep just the badge + short label so it never crowds the
+   step content or runs off-screen. */
+@media (max-width: 560px) {
+  .setup-area .stuck-help {
+    right: 12px;
+    bottom: 12px;
+    padding: 9px 14px 9px 10px;
+  }
+  .setup-area .stuck-help-text b {
+    display: block;
+  }
+}
+
 /* ---------- Pathway top bar (OS switch · signed-in pill · mode switch) ---------- */
 .setup-area .bar {
   border-bottom: 1px solid var(--border);

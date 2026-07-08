@@ -7,7 +7,7 @@ export function generateMorePrompt(opts: {
   description: string | null;
 }): string {
   return [
-    `You are my study tutor for USC DSO 576 (Algorithmic Thinking with Python).`,
+    `You are my study tutor for USC DSO 576 (Python and Agentic Coding for Business Analytics).`,
     `I just finished all the practice questions for Quiz ${opts.quizNumber}: ${opts.label}.`,
     opts.description ? `That quiz covers: ${opts.description}` : "",
     ``,

@@ -7,6 +7,7 @@ import { CommandBlock } from "@/components/setup/CommandBlock";
 import { AccountStep } from "@/components/setup/AccountStep";
 import OnboardingComplete from "@/components/setup/OnboardingComplete";
 import { SetupFooter } from "@/components/setup/SetupFooter";
+import { StuckHelp } from "@/components/setup/StuckHelp";
 import { useStudentAuth } from "@/components/shared/useStudentAuth";
 import { getStages } from "@/content/stages";
 import type { Stage, Step } from "@/content/types";
@@ -295,6 +296,7 @@ export function Pathway({ os }: { os: OS }) {
         </div>
       )}
 
+      <StuckHelp />
       <SetupFooter />
     </>
   );
