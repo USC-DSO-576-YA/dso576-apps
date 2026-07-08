@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { generateMorePrompt, GENERATE_MORE_STEPS } from "@/lib/quiz/generate-more-prompt";
-import { fetchRetry } from "@/lib/quiz/clientFetch";
+import { fetchRetry } from "@/lib/clientFetch";
 import type { AttemptState } from "@/lib/quiz/types";
 import { ERROR_MESSAGES, type Notice } from "./messages";
 

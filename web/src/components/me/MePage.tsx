@@ -5,7 +5,8 @@ import PromptView from "@/components/shared/PromptView";
 import SignInCard from "@/components/shared/SignInCard";
 import { useApiGet } from "@/components/shared/useApiGet";
 import { useStudentAuth } from "@/components/shared/useStudentAuth";
-import { CHECKIN_MESSAGE_MAX, type CheckinStatus } from "@/lib/me/limits";
+import { formatWhen } from "@/components/shared/format";
+import { CHECKIN_LABELS, CHECKIN_MESSAGE_MAX, type CheckinStatus } from "@/lib/me/limits";
 import { quizHeading } from "@/lib/quiz/quizzes";
 import { upcomingSession, type SessionRef } from "@/lib/hw/currentWeek";
 
@@ -93,17 +94,9 @@ interface ClassItem {
   submitted_at: string | null;
 }
 
-export const CHECKIN_LABELS: Record<CheckinStatus, string> = {
-  going_well: "Going well",
-  getting_by: "Getting by",
-  struggling: "Struggling",
-};
-
-export function formatWhen(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
+// CHECKIN_LABELS lives in @/lib/me/limits; formatWhen in @/components/shared/format
+// (they were exported from here, which dragged admin/StudentDossier across the
+// components-layer boundary).
 
 export default function MePage() {
   const auth = useStudentAuth();

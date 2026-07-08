@@ -6,6 +6,7 @@ import remarkGfm from "remark-gfm";
 import { markdownComponents } from "@/components/shared/PromptView";
 import InputsBox from "@/components/shared/InputsBox";
 import { useApiGet } from "@/components/shared/useApiGet";
+import { fmtRemaining, useLiveCountdown, useServerClock } from "@/components/shared/useServerClock";
 
 // /admin/projector (Peng's "like Poll Everywhere, but simple" verdict): the
 // ANONYMOUS projected view of the live in-class question. Big type, high
@@ -51,13 +52,6 @@ interface ProjectorPayload {
 
 const POLL_MS = 3000;
 
-function fmtRemaining(ms: number): string {
-  const s = Math.max(0, Math.ceil(ms / 1000));
-  const m = Math.floor(s / 60);
-  const sec = s % 60;
-  return `${m}:${sec.toString().padStart(2, "0")}`;
-}
-
 /** A / B / C … choice letters (authored order). */
 function choiceLetter(i: number): string {
   return String.fromCharCode(65 + (i % 26));
@@ -67,8 +61,6 @@ export default function ProjectorView({ initialSection }: { initialSection: stri
   const [section, setSection] = useState<string | null>(initialSection);
   const [showResults, setShowResults] = useState(false);
   const [revealAnswer, setRevealAnswer] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
-  const clockOffset = useRef(0); // serverNow - clientNow (ms)
 
   const url = `/api/admin/class/projector${
     section ? `?section=${encodeURIComponent(section)}` : ""
@@ -82,14 +74,9 @@ export default function ProjectorView({ initialSection }: { initialSection: stri
     return () => clearInterval(id);
   }, [retry]);
 
-  // 1s countdown tick; the server clock is authoritative via the offset.
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, []);
-  useEffect(() => {
-    if (data?.server_now) clockOffset.current = Date.parse(data.server_now) - Date.now();
-  }, [data?.server_now]);
+  // Server-authoritative 1s countdown (shared hook; offset from server_now).
+  const clock = useServerClock(data?.server_now ?? null);
+  const remaining = useLiveCountdown(clock, data?.live?.closes_at ?? null) ?? 0;
 
   // Lock in the server's default section pick so the picker reflects it and
   // later polls don't hop sections if another section goes live.
@@ -159,9 +146,6 @@ export default function ProjectorView({ initialSection }: { initialSection: stri
   }
 
   const live = data.live;
-  const remaining = live
-    ? Date.parse(live.closes_at) - (now + clockOffset.current)
-    : 0;
 
   const picker = data.sections.length > 1 && (
     <label className="projector-picker">

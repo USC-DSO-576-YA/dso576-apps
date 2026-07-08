@@ -3,7 +3,7 @@
 import { useState } from "react";
 import PromptView from "@/components/shared/PromptView";
 import CodeAnswer from "./CodeAnswer";
-import { fetchRetry } from "@/lib/quiz/clientFetch";
+import { fetchRetry } from "@/lib/clientFetch";
 import type { ClientItem } from "@/lib/quiz/types";
 import { ERROR_MESSAGES } from "./messages";
 

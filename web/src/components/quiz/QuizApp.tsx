@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import SignInCard from "@/components/shared/SignInCard";
-import CheckinNudge from "@/components/me/CheckinNudge";
+import CheckinNudge from "@/components/shared/CheckinNudge";
+import { useAntiCopy } from "@/components/shared/useAntiCopy";
 import { homeworkJustCompleted } from "@/lib/me/nudge";
-import { fetchRetry } from "@/lib/quiz/clientFetch";
+import { fetchRetry } from "@/lib/clientFetch";
 import type { AttemptState } from "@/lib/quiz/types";
 import QuizRunner from "./QuizRunner";
 import { Toast } from "./extras";
-import { BLOCK_MESSAGES, ERROR_MESSAGES, type Notice } from "./messages";
+import { BLOCK_MESSAGES, ERROR_MESSAGES, QUIZ_ANTI_COPY_RULES, type Notice } from "./messages";
 
 // The practice-quiz client entry (ported from practice_quiz_demo StudentApp.tsx,
 // split into per-piece files: QuizRunner → QuestionCard → AnswerInput/Reveal,
@@ -52,45 +53,13 @@ export default function QuizApp() {
   const notify = useCallback((msg: string) => setToastState({ msg, kind: "notice" }), []);
   const clearToast = useCallback(() => setToastState(null), []);
 
-  // Anti-cheat keyboard deterrents (kept from the old app).
-  useEffect(() => {
-    const inAnswerField = () => {
-      const el = document.activeElement as HTMLElement | null;
-      return !!el && el.tagName === "TEXTAREA";
-    };
-    const inCodeEditor = () => {
-      const el = document.activeElement as HTMLElement | null;
-      return !!el && !!el.closest?.(".code-answer");
-    };
-    const selectionInInputs = () => {
-      const sel = window.getSelection();
-      let node = sel?.anchorNode as Node | null;
-      if (node && node.nodeType === 3) node = node.parentElement;
-      return !!(node && (node as Element).closest?.(".inputs-box"));
-    };
-    const onKey = (e: KeyboardEvent) => {
-      const k = e.key.toLowerCase();
-      const mod = e.ctrlKey || e.metaKey;
-      if (e.key === "F12" || (mod && e.shiftKey && ["i", "j", "c"].includes(k))) {
-        e.preventDefault();
-        notify(BLOCK_MESSAGES.devtools);
-        return;
-      }
-      if (phase === "signin") return;
-      if (mod && !e.shiftKey && !e.altKey) {
-        if (k === "c" || k === "x") {
-          if (inAnswerField() || selectionInInputs()) return;
-          e.preventDefault();
-          notify(k === "c" ? BLOCK_MESSAGES.copy : BLOCK_MESSAGES.cut);
-        } else if (k === "v") {
-          e.preventDefault();
-          notify(inCodeEditor() ? BLOCK_MESSAGES.pasteCode : BLOCK_MESSAGES.paste);
-        }
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [phase, notify]);
+  // Anti-cheat keyboard deterrents (shared hook; quiz rules in ./messages).
+  useAntiCopy({
+    enabled: phase !== "signin",
+    messages: BLOCK_MESSAGES,
+    rules: QUIZ_ANTI_COPY_RULES,
+    notify,
+  });
 
   const loadAttempt = useCallback(async (): Promise<void> => {
     const res = await fetchRetry("/api/quiz/attempt", { cache: "no-store" });

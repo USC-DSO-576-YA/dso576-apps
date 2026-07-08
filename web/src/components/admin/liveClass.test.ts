@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
 import {
-  fmtRemaining,
   defaultRunLabel,
   toPreviewField,
   buildSessionDigest,
@@ -9,19 +8,7 @@ import {
 import type { QuestionField } from "@/lib/class/types";
 
 // Pure Live-Class helpers, testable now that they live outside the component.
-
-describe("fmtRemaining", () => {
-  it("formats m:ss, rounding up to the next second", () => {
-    expect(fmtRemaining(61_000)).toBe("1:01");
-    expect(fmtRemaining(60_500)).toBe("1:01");
-    expect(fmtRemaining(5_000)).toBe("0:05");
-  });
-
-  it("clamps at 0:00 once expired", () => {
-    expect(fmtRemaining(0)).toBe("0:00");
-    expect(fmtRemaining(-3_000)).toBe("0:00");
-  });
-});
+// (fmtRemaining moved to @/components/shared/useServerClock with its tests.)
 
 describe("defaultRunLabel", () => {
   it("prefixes the slug with today's MM-DD", () => {

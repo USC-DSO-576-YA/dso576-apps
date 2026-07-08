@@ -1,12 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import McqTally from "./McqTally";
 import LaunchCard from "./LaunchCard";
 import SessionsCard from "./SessionsCard";
+import { fmtRemaining, useLiveCountdown, useServerClock } from "@/components/shared/useServerClock";
 import {
   defaultRunLabel,
-  fmtRemaining,
   type AdminState,
   type LaunchTarget,
   type Monitor,
@@ -37,8 +37,10 @@ export default function LiveClassTab({ scope }: { scope: string }) {
   const [launchTitle, setLaunchTitle] = useState<string>("In-class response");
   const [notice, setNotice] = useState<string | null>(null);
   const [loadErr, setLoadErr] = useState(false);
-  const [now, setNow] = useState(Date.now());
-  const clockOffset = useRef(0);
+  const live = state?.live ?? null;
+  // Server-authoritative countdown (shared hook; offset from state.server_now).
+  const clock = useServerClock(state?.server_now ?? null);
+  const remaining = useLiveCountdown(clock, live?.closes_at ?? null) ?? 0;
 
   const sectionLabelById = useMemo(() => {
     const m = new Map<string, string>();
@@ -64,7 +66,6 @@ export default function LiveClassTab({ scope }: { scope: string }) {
     }
     setLoadErr(false);
     const d = (await res.json()) as AdminState & { sections?: SectionItem[] };
-    clockOffset.current = Date.parse(d.server_now) - Date.now();
     setState(d);
     if (d.sections) {
       setSections(d.sections);
@@ -111,12 +112,6 @@ export default function LiveClassTab({ scope }: { scope: string }) {
     const id = setInterval(() => void loadMonitor(sid), 4000);
     return () => clearInterval(id);
   }, [state?.live?.session_id, loadMonitor]);
-
-  // 1s countdown tick.
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, []);
 
   const beginLaunch = (target: LaunchTarget) => {
     setNotice(null);
@@ -193,8 +188,6 @@ export default function LiveClassTab({ scope }: { scope: string }) {
     await loadSessions();
   };
 
-  const live = state?.live ?? null;
-  const remaining = live ? Date.parse(live.closes_at) - (now + clockOffset.current) : 0;
   const activeQuestions = (state?.questions ?? []).filter((q) => !q.archived);
 
   if (!state) {

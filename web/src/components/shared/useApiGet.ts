@@ -1,13 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { fetchRetry } from "@/lib/clientFetch";
 
 // The ONE way client components load a JSON GET endpoint. Every JSON API in
 // this app answers with the standard envelope — success bodies are
 // `{ ok: true, … }`, failures are `{ error: "code" }` with a non-2xx status
 // (docs/ARCHITECTURE.md §3) — so the ok-check lives HERE and nowhere else.
-// Mutations (POST/PATCH/DELETE) stay hand-written in their components; this
-// hook only owns the load path: data / loading / error / retry.
+// Requests go through fetchRetry, so cold-start/platform transients (5xx, 429,
+// non-JSON 400) are retried before an error ever surfaces; the app's own JSON
+// errors come back on the first try, unchanged. Mutations (POST/PATCH/DELETE)
+// stay hand-written in their components; this hook only owns the load path:
+// data / loading / error / retry.
 
 export class ApiGetError extends Error {
   constructor(
@@ -25,7 +29,7 @@ export class ApiGetError extends Error {
 export async function apiGet<T extends { ok?: boolean }>(url: string): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(url, { cache: "no-store" });
+    res = await fetchRetry(url, { cache: "no-store" });
   } catch {
     throw new ApiGetError(0, "network");
   }

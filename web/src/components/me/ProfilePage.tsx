@@ -4,7 +4,7 @@ import { useState } from "react";
 import SignInCard from "@/components/shared/SignInCard";
 import { useApiGet } from "@/components/shared/useApiGet";
 import { useStudentAuth } from "@/components/shared/useStudentAuth";
-import { formatWhen } from "@/components/me/MePage";
+import { formatWhen } from "@/components/shared/format";
 import { PROFILE_FIELD_MAX, PREFERRED_NAME_MAX } from "@/lib/me/limits";
 
 // /profile — the profile edit form, split out of /me (Peng, 2026-07-06 post-

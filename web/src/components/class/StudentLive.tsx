@@ -5,8 +5,15 @@ import PromptView from "@/components/shared/PromptView";
 import InputsBox from "@/components/shared/InputsBox";
 import SignInCard from "@/components/shared/SignInCard";
 import { useStudentAuth } from "@/components/shared/useStudentAuth";
-import QuestionField from "./QuestionField";
+import QuestionField from "@/components/shared/QuestionField";
 import SaveIndicator, { type SaveStatus, type SaveErrorKind } from "@/components/shared/SaveIndicator";
+import {
+  blockSurfaceHandlers,
+  useAntiCopy,
+  type AntiCopyMessages,
+  type AntiCopyRules,
+} from "@/components/shared/useAntiCopy";
+import { fmtRemaining, useLiveCountdown, useServerClock } from "@/components/shared/useServerClock";
 import type { ClientField } from "@/lib/class/types";
 
 // The live in-class question client (ported from in_class_work_app
@@ -31,7 +38,7 @@ type Notice = { msg: string; kind: "error" | "notice" };
 
 const POLL_MS = 4000;
 
-const BLOCK = {
+const BLOCK: AntiCopyMessages = {
   copy: "Copying the question is disabled — read it and type your own response.",
   cut: "Cutting is disabled here.",
   contextmenu: "Right-click is disabled on the question.",
@@ -40,21 +47,11 @@ const BLOCK = {
   devtools: "Developer tools are discouraged here.",
 };
 
-function blockHandlers(notify: (m: string) => void) {
-  return {
-    onContextMenu: (e: React.SyntheticEvent) => { e.preventDefault(); notify(BLOCK.contextmenu); },
-    onCopy: (e: React.SyntheticEvent) => { e.preventDefault(); notify(BLOCK.copy); },
-    onCut: (e: React.SyntheticEvent) => { e.preventDefault(); notify(BLOCK.cut); },
-    onDragStart: (e: React.SyntheticEvent) => { e.preventDefault(); notify(BLOCK.drag); },
-  };
-}
-
-function fmtRemaining(ms: number): string {
-  const s = Math.max(0, Math.ceil(ms / 1000));
-  const m = Math.floor(s / 60);
-  const sec = s % 60;
-  return `${m}:${sec.toString().padStart(2, "0")}`;
-}
+// Class keyboard rules: paste is blocked only INSIDE the answer textareas (so
+// students type their own responses) and allowed everywhere else; no quiz-style
+// inputs-box copy allowance; nothing is blocked while signed out (never fight
+// the sign-in form).
+const CLASS_ANTI_COPY_RULES: AntiCopyRules = { blockPaste: "textarea-only" };
 
 export default function StudentLive() {
   // On mount (and again after SignInCard succeeds): the session cookie is the
@@ -73,10 +70,10 @@ export default function StudentLive() {
   const [saveError, setSaveError] = useState<SaveErrorKind>("network");
   const [finalized, setFinalized] = useState(false);
   const [expired, setExpired] = useState(false);
-  const [remainingMs, setRemainingMs] = useState<number | null>(null);
   const [toast, setToast] = useState<Notice | null>(null);
 
-  const clockOffset = useRef(0); // serverNow - clientNow (ms)
+  const clock = useServerClock(); // synced imperatively from the poll below
+  const remainingMs = useLiveCountdown(clock, live?.closes_at ?? null);
   const answersRef = useRef(answers);
   const authedRef = useRef(false);
   const sessionRef = useRef<string | null>(null);
@@ -209,7 +206,7 @@ export default function StudentLive() {
       }
       const d = await res.json();
       setLastChecked(Date.now());
-      if (d.server_now) clockOffset.current = Date.parse(d.server_now) - Date.now();
+      clock.sync(d.server_now);
       if (d.live) {
         const q = d as LiveQuestion;
         if (sessionRef.current !== q.session_id) {
@@ -229,7 +226,7 @@ export default function StudentLive() {
       }
     } catch { /* keep last state */ }
     finally { setLoading(false); }
-  }, [repopulate, recheckAuth]);
+  }, [repopulate, recheckAuth, clock]);
 
   useEffect(() => {
     if (!authed) return;
@@ -238,52 +235,19 @@ export default function StudentLive() {
     return () => clearInterval(id);
   }, [authed, poll]);
 
-  // Countdown tick.
+  // Countdown expiry: the 1s tick lives in useLiveCountdown; this effect fires
+  // ONCE when it crosses zero — flush the latest draft within the server grace
+  // window. expiredHandled resets when the poll sees a new session.
   useEffect(() => {
-    if (!live) { setRemainingMs(null); return; }
-    const tick = () => {
-      const serverNow = Date.now() + clockOffset.current;
-      const rem = Date.parse(live.closes_at) - serverNow;
-      setRemainingMs(rem);
-      if (rem <= 0 && !expiredHandled.current) {
-        expiredHandled.current = true;
-        setExpired(true);
-        if (debounceTimer.current) { clearTimeout(debounceTimer.current); debounceTimer.current = null; }
-        void save(false); // flush latest draft within the server grace window
-      }
-    };
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [live, save]);
+    if (remainingMs === null || remainingMs > 0 || expiredHandled.current) return;
+    expiredHandled.current = true;
+    setExpired(true);
+    if (debounceTimer.current) { clearTimeout(debounceTimer.current); debounceTimer.current = null; }
+    void save(false); // flush latest draft within the server grace window
+  }, [remainingMs, save]);
 
-  // Anti-copy keyboard deterrents.
-  useEffect(() => {
-    if (!authed) return; // never fight the sign-in form
-    const inTextarea = () => {
-      const el = document.activeElement as HTMLElement | null;
-      return !!el && el.tagName === "TEXTAREA";
-    };
-    const onKey = (e: KeyboardEvent) => {
-      const k = e.key.toLowerCase();
-      const mod = e.ctrlKey || e.metaKey;
-      if (e.key === "F12" || (mod && e.shiftKey && ["i", "j", "c"].includes(k))) {
-        e.preventDefault(); notify(BLOCK.devtools); return;
-      }
-      if (mod && !e.shiftKey && !e.altKey) {
-        if (k === "c" || k === "x") {
-          if (inTextarea()) return;
-          e.preventDefault(); notify(k === "c" ? BLOCK.copy : BLOCK.cut);
-        } else if (k === "v") {
-          // Block paste only in the answer textareas (so students type their own
-          // responses); allow it everywhere else.
-          if (inTextarea()) { e.preventDefault(); notify(BLOCK.paste); }
-        }
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [authed, notify]);
+  // Anti-copy keyboard deterrents (shared hook; class rules above).
+  useAntiCopy({ enabled: authed, messages: BLOCK, rules: CLASS_ANTI_COPY_RULES, notify });
 
   if (authQ.loading) {
     return (
@@ -358,7 +322,7 @@ export default function StudentLive() {
           {expired ? "Time's up. Your response was submitted." : warn ? "One minute remaining." : ""}
         </span>
 
-        <div className="qcontent" {...blockHandlers(notify)}>
+        <div className="qcontent" {...blockSurfaceHandlers(BLOCK, notify)}>
           <PromptView text={live.prompt} />
         </div>
         {live.inputs && <InputsBox md={live.inputs} />}

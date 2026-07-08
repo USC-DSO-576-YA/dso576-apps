@@ -1,4 +1,6 @@
 // Client-side fetch with retry for transient cold-start / platform blips.
+// Foundation-level (root of src/lib — imports nothing), used by the quiz
+// mutation paths and by the shared useApiGet hook (ALL client GET loads).
 //
 // On a cold serverless function, the FIRST request can occasionally fail at the
 // platform layer with a plain-text "400 Bad Request" (or a 5xx) before our handler

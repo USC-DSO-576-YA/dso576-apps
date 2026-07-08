@@ -1,6 +1,14 @@
-// Shared user-facing strings + anti-cheat block handlers for the /quiz client
-// components (split out of QuizApp.tsx). The client-safe attempt types live in
-// @/lib/quiz/types — the components import those directly.
+// Shared user-facing strings + anti-cheat config for the /quiz client
+// components (split out of QuizApp.tsx). The mechanics live in the shared
+// @/components/shared/useAntiCopy — this file is the ONE source of the quiz's
+// messages and rules. The client-safe attempt types live in @/lib/quiz/types —
+// the components import those directly.
+
+import {
+  blockSurfaceHandlers,
+  type AntiCopyMessages,
+  type AntiCopyRules,
+} from "@/components/shared/useAntiCopy";
 
 export type Notice = { msg: string; kind: "error" | "notice" };
 
@@ -22,25 +30,19 @@ export const BLOCK_MESSAGES = {
   pasteCode:
     "Pasting is disabled — you can copy your draft OUT to test, but retype any fixes here so you understand every line.",
   devtools: "Developer tools are discouraged — this is a closed-book exercise.",
+} satisfies AntiCopyMessages;
+
+// Quiz keyboard rules: closed-book — paste is blocked EVERYWHERE (with the
+// code-editor variant explaining the copy-out/retype-in policy); copy/cut are
+// allowed from answer textareas and the provided .inputs-box (students run the
+// inputs locally); devtools combos stay blocked even on the sign-in phase.
+export const QUIZ_ANTI_COPY_RULES: AntiCopyRules = {
+  allowCopyCutInInputsBox: true,
+  blockPaste: "everywhere",
+  devtoolsWhenDisabled: true,
 };
 
+/** Pointer-surface deterrents with the quiz's messages. */
 export function blockHandlers(notify: (m: string) => void) {
-  return {
-    onContextMenu: (e: React.SyntheticEvent) => {
-      e.preventDefault();
-      notify(BLOCK_MESSAGES.contextmenu);
-    },
-    onCopy: (e: React.SyntheticEvent) => {
-      e.preventDefault();
-      notify(BLOCK_MESSAGES.copy);
-    },
-    onCut: (e: React.SyntheticEvent) => {
-      e.preventDefault();
-      notify(BLOCK_MESSAGES.cut);
-    },
-    onDragStart: (e: React.SyntheticEvent) => {
-      e.preventDefault();
-      notify(BLOCK_MESSAGES.drag);
-    },
-  };
+  return blockSurfaceHandlers(BLOCK_MESSAGES, notify);
 }

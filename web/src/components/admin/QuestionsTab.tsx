@@ -4,7 +4,7 @@ import { useState } from "react";
 import PromptView from "../shared/PromptView";
 import InputsBox from "../shared/InputsBox";
 import { useApiGet } from "../shared/useApiGet";
-import QuestionFieldView from "../class/QuestionField";
+import QuestionFieldView from "@/components/shared/QuestionField";
 import type { ClientField, QuestionField, QuestionRow } from "@/lib/class/types";
 
 // The Questions tab (plan §6): the in-class question bank — list, create/edit/

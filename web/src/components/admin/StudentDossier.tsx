@@ -3,8 +3,8 @@
 import { useState } from "react";
 import PromptView from "@/components/shared/PromptView";
 import { useApiGet } from "@/components/shared/useApiGet";
-import type { CheckinStatus } from "@/lib/me/limits";
-import { CHECKIN_LABELS, formatWhen } from "@/components/me/MePage";
+import { CHECKIN_LABELS, type CheckinStatus } from "@/lib/me/limits";
+import { formatWhen } from "@/components/shared/format";
 import { quizHeading } from "@/lib/quiz/quizzes";
 
 // The office-hours dossier (plan §6): one student's profile, check-in history

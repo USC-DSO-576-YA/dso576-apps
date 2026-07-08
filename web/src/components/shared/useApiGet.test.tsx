@@ -7,25 +7,44 @@ import { useStudentAuth } from "./useStudentAuth";
 
 // The client data layer's contract: apiGet enforces the { ok: true } envelope
 // (rejecting ok:false / envelope-less 2xx bodies — the drift that once broke a
-// client), and the hooks give every consumer the same loading/error/retry
-// behavior. No real network: fetch is stubbed per test.
+// client), requests run through fetchRetry (transient 5xx / network blips are
+// retried with backoff before an error surfaces), and the hooks give every
+// consumer the same loading/error/retry behavior. No real network: fetch is
+// stubbed per test; transient-path tests fake setTimeout to skip the backoff.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const fetchMock = vi.fn();
 vi.stubGlobal("fetch", fetchMock);
 
-function respond(status: number, body: unknown) {
-  fetchMock.mockResolvedValueOnce(
-    new Response(JSON.stringify(body), {
-      status,
-      headers: { "Content-Type": "application/json" },
-    })
-  );
+function jsonResponse(status: number, body: unknown) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
 }
+
+function respond(status: number, body: unknown) {
+  fetchMock.mockResolvedValueOnce(jsonResponse(status, body));
+}
+
+/** Every call answers `status` (a fresh Response each time — bodies are one-shot). */
+function respondEach(status: number, body: unknown) {
+  fetchMock.mockImplementation(async () => jsonResponse(status, body));
+}
+
+/** Fake ONLY setTimeout (fetchRetry's backoff) and burn through it. */
+function fakeBackoff() {
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+}
+const flushBackoff = () => vi.advanceTimersByTimeAsync(10_000);
 
 beforeEach(() => {
   fetchMock.mockReset();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 // ---- a minimal renderHook (node repo has no @testing-library) --------------
@@ -93,17 +112,39 @@ describe("apiGet", () => {
     expect(err.code).toBe("nope");
   });
 
-  it("maps a transport failure to status 0 / network", async () => {
-    fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
-    const err = await rejection(apiGet("/api/x"));
+  it("maps a persistent transport failure to status 0 / network (after retries)", async () => {
+    fakeBackoff();
+    fetchMock.mockRejectedValue(new TypeError("fetch failed"));
+    const p = rejection(apiGet("/api/x"));
+    await flushBackoff();
+    const err = await p;
     expect(err.status).toBe(0);
     expect(err.code).toBe("network");
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(1); // it DID retry
   });
 
-  it("maps a non-JSON failure body to http_<status>", async () => {
+  it("maps a persistent non-JSON failure body to http_<status> (after retries)", async () => {
+    fakeBackoff();
+    fetchMock.mockImplementation(async () => new Response("Bad Gateway", { status: 502 }));
+    const p = rejection(apiGet("/api/x"));
+    await flushBackoff();
+    expect((await p).code).toBe("http_502");
+  });
+
+  it("retries a transient cold-start 5xx and succeeds", async () => {
+    fakeBackoff();
     fetchMock.mockResolvedValueOnce(new Response("Bad Gateway", { status: 502 }));
-    const err = await rejection(apiGet("/api/x"));
-    expect(err.code).toBe("http_502");
+    respond(200, { ok: true, n: 42 });
+    const p = apiGet("/api/x");
+    await flushBackoff();
+    await expect(p).resolves.toEqual({ ok: true, n: 42 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does NOT retry the app's own JSON errors (single fetch)", async () => {
+    respond(401, { error: "unauthorized" });
+    await rejection(apiGet("/api/x"));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -132,13 +173,17 @@ describe("useApiGet", () => {
     expect(result.current.data).toEqual({ ok: true, n: 1 });
   });
 
-  it("failure sets error; retry clears it and loads", async () => {
-    respond(500, { error: "server_error" });
+  it("persistent failure sets error; retry clears it and loads", async () => {
+    fakeBackoff();
+    respondEach(500, { error: "server_error" });
     const { result } = renderHook((url: string | null) => useApiGet(url), "/api/x");
-    await settle();
+    await act(async () => {
+      await flushBackoff();
+    });
     expect(result.current.data).toBeNull();
     expect(result.current.error?.code).toBe("server_error");
 
+    fetchMock.mockReset();
     respond(200, { ok: true, n: 2 });
     await act(async () => {
       await result.current.retry();
@@ -147,14 +192,30 @@ describe("useApiGet", () => {
     expect(result.current.data).toEqual({ ok: true, n: 2 });
   });
 
-  it("a failed refetch keeps the last good data and reports the error", async () => {
+  it("a transient cold-start 5xx is retried away — the consumer never sees it", async () => {
+    fakeBackoff();
+    fetchMock.mockResolvedValueOnce(new Response("Bad Gateway", { status: 502 }));
+    respond(200, { ok: true, n: 42 });
+    const { result } = renderHook((url: string | null) => useApiGet(url), "/api/x");
+    await act(async () => {
+      await flushBackoff();
+    });
+    expect(result.current.error).toBeNull();
+    expect(result.current.data).toEqual({ ok: true, n: 42 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("a dead-network refetch keeps the last good data and reports the error", async () => {
     respond(200, { ok: true, n: 3 });
     const { result } = renderHook((url: string | null) => useApiGet(url), "/api/x");
     await settle();
 
-    fetchMock.mockRejectedValueOnce(new TypeError("offline"));
+    fakeBackoff();
+    fetchMock.mockRejectedValue(new TypeError("offline"));
     await act(async () => {
-      await result.current.retry();
+      const p = result.current.retry();
+      await flushBackoff();
+      await p;
     });
     expect(result.current.data).toEqual({ ok: true, n: 3 }); // stale kept
     expect(result.current.error?.code).toBe("network");
@@ -226,9 +287,13 @@ describe("useStudentAuth", () => {
     await settle();
     expect(result.current.identity).not.toBeNull();
 
-    respond(500, { error: "server_error" });
+    fakeBackoff();
+    fetchMock.mockReset();
+    respondEach(500, { error: "server_error" });
     await act(async () => {
-      await result.current.retry();
+      const p = result.current.retry();
+      await flushBackoff();
+      await p;
     });
     expect(result.current.error?.code).toBe("server_error");
     expect(result.current.signedOut).toBe(false);

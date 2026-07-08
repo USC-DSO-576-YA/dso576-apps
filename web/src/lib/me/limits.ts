@@ -11,6 +11,13 @@ export const CHECKIN_STATUSES: readonly CheckinStatus[] = [
   "struggling",
 ];
 
+/** UI labels for the statuses — used by /me, /profile, and the admin dossier. */
+export const CHECKIN_LABELS: Record<CheckinStatus, string> = {
+  going_well: "Going well",
+  getting_by: "Getting by",
+  struggling: "Struggling",
+};
+
 /** Free-text field caps (server-enforced; the UI mirrors them as maxLength). */
 export const PROFILE_FIELD_MAX = 2000;
 export const PREFERRED_NAME_MAX = 80;

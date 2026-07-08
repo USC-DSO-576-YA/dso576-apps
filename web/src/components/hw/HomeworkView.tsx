@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import SignInCard from "@/components/shared/SignInCard";
-import CheckinNudge from "@/components/me/CheckinNudge";
+import CheckinNudge from "@/components/shared/CheckinNudge";
 import { checkinStale } from "@/lib/me/nudge";
 
 // /hw client (plan §3): this week's checklist — the repo to clone (linked on

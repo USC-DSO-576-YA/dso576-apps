@@ -2,7 +2,7 @@
 
 import PromptView from "../shared/PromptView";
 import InputsBox from "../shared/InputsBox";
-import QuestionFieldView from "../class/QuestionField";
+import QuestionFieldView from "@/components/shared/QuestionField";
 import { PRESETS, toPreviewField, type LaunchTarget } from "./liveClass";
 
 // The pre-open preview + launch card (split out of LiveClassTab.tsx): exactly

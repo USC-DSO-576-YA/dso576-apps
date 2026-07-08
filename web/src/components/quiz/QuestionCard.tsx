@@ -5,7 +5,7 @@ import PromptView from "@/components/shared/PromptView";
 import SaveIndicator, { type SaveStatus, type SaveErrorKind } from "@/components/shared/SaveIndicator";
 import AnswerInput from "./AnswerInput";
 import Reveal from "./Reveal";
-import { fetchRetry } from "@/lib/quiz/clientFetch";
+import { fetchRetry } from "@/lib/clientFetch";
 import type { ClientItem, ItemReveal } from "@/lib/quiz/types";
 import { ERROR_MESSAGES, blockHandlers } from "./messages";
 

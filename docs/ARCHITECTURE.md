@@ -31,6 +31,20 @@ check-ins), `lib/quiz` (`listPastAttempts`), `lib/class` (`listStudentHistory`
 admin roster route does the same for the two participation columns
 (`web/src/app/api/admin/roster/assemble.ts`).
 
+### Components layer (`web/src/components/`)
+
+Same discipline, enforced by `web/src/components/layers.test.ts`: the feature
+dirs (`quiz/ class/ admin/ me/ hw/ setup/`) may import `shared/`, anything
+outside components (`src/lib`, `src/content`, packages), and their own dir —
+**never another feature dir**; `shared/` never imports a feature dir. UI used
+by more than one area moves to `shared/` (e.g. `CheckinNudge`, `QuestionField`,
+`format.ts`). The shared hooks inventory: `useApiGet` (all client GET loads,
+through `lib/clientFetch.fetchRetry` so cold-start transients retry),
+`useStudentAuth` (the one `/api/auth/me` read), `useServerClock` /
+`useLiveCountdown` + `fmtRemaining` (the server-authoritative countdown), and
+`useAntiCopy` / `blockSurfaceHandlers` (the anti-copy deterrent; per-area
+messages/rules stay in `quiz/messages.ts` and `StudentLive.tsx`).
+
 ## 2. Auth & session
 
 All in `web/src/lib/auth/` + `web/src/lib/core/identity.ts`.
@@ -106,7 +120,9 @@ success bodies are `{ ok: true, … }`; failures are `{ error: "code" }` (plus
 an optional human `message`) with a non-2xx status. Client components load GET
 endpoints only through the shared hooks in `web/src/components/shared/` —
 `useApiGet` (one implementation of loading/error/retry + the ok-check; a 2xx
-without `ok: true` is rejected as `bad_envelope`) and `useStudentAuth` (the one
+without `ok: true` is rejected as `bad_envelope`; requests go through
+`web/src/lib/clientFetch.ts` `fetchRetry`, so cold-start/platform transients
+are retried before an error surfaces) and `useStudentAuth` (the one
 reading of `GET /api/auth/me`; 401 = signed out, a state, not an error).
 Mutations stay hand-written in their components. New routes must return the
 envelope; new client loads must use the hooks.

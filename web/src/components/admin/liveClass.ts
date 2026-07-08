@@ -109,10 +109,7 @@ export function buildSessionDigest(
 
 export const PRESETS = [5, 10, 15, 30];
 
-export function fmtRemaining(ms: number): string {
-  const s = Math.max(0, Math.ceil(ms / 1000));
-  return `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, "0")}`;
-}
+// fmtRemaining lives in @/components/shared/useServerClock (the ONE copy).
 
 export function defaultRunLabel(slug: string): string {
   const d = new Date();
