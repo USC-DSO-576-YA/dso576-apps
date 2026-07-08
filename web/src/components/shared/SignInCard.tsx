@@ -259,7 +259,7 @@ export default function SignInCard({
       {mode === "choose" && (
         <>
           <h2>Sign in</h2>
-          <p className="sub">One account for quizzes, class work, and homework.</p>
+          <p className="sub">One account for homework, in-class work, and practice quizzes.</p>
           <div className="signin-choices">
             <button
               type="button"
