@@ -499,13 +499,35 @@ export async function commitItem(
 }
 
 /**
+ * Failure marker stored in attempt_items.ai_evaluation. `message` (trimmed
+ * provider/fetch error), `at`, and `attempts` (evaluation tries for this
+ * item-answer) are SERVER-ONLY diagnostics — buildReveal (strip.ts) maps any
+ * error marker to eval_status "failed" and never forwards the body. Rows
+ * written before 2026-07 are a bare {error:true} (attempts unknown).
+ */
+interface FailedEval {
+  error: true;
+  message?: string;
+  at?: string;
+  attempts?: number;
+}
+
+/** Max chars of the provider/fetch error kept in the failure marker. */
+const FAIL_MESSAGE_MAX = 300;
+
+/**
  * Run (or reuse a cached) short-answer evaluation for a committed item. Safe to
  * call repeatedly: a no-op once ai_evaluation is set. Never throws to the caller
- * — a failed grade is stored as {error:true} so the reveal shows "failed".
+ * — a failed grade is stored as a FailedEval marker so the reveal shows
+ * "failed". Failures are NEVER written to eval_cache (successes only), so a
+ * transient provider error can't poison the cross-student cache. `priorAttempts`
+ * (from the guarded clear that preceded a retry) keeps the attempts count
+ * cumulative across retries.
  */
 export async function evaluateItem(
   attemptId: string,
-  questionId: string
+  questionId: string,
+  opts?: { priorAttempts?: number }
 ): Promise<void> {
   const db = getServiceClient();
   const { data, error } = await db
@@ -562,10 +584,18 @@ export async function evaluateItem(
       model = graded.model;
     } catch (e) {
       console.error(`[eval] feedback failed for ${questionId}:`, e);
+      const failed: FailedEval = {
+        error: true,
+        message: (e instanceof Error ? e.message : String(e))
+          .trim()
+          .slice(0, FAIL_MESSAGE_MAX),
+        at: new Date().toISOString(),
+        attempts: (opts?.priorAttempts ?? 0) + 1,
+      };
       await db
         .from("attempt_items")
         .update({
-          ai_evaluation: { error: true },
+          ai_evaluation: failed,
           ai_evaluated_at: new Date().toISOString(),
         })
         .eq("attempt_id", attemptId)
@@ -592,26 +622,169 @@ export async function evaluateItem(
     .eq("question_id", questionId);
 }
 
-/** Clear a failed ({error:true}) evaluation so a manual re-eval can run again. */
-export async function clearFailedEvaluation(
+// Auto-retry policy (GET /api/quiz/evaluation poll): a failed eval is re-run
+// automatically while attempts < MAX and the failure is at least MIN_AGE old
+// (OpenRouter routes across providers, so transient failures usually self-heal).
+export const EVAL_AUTO_RETRY_MAX_ATTEMPTS = 3;
+export const EVAL_AUTO_RETRY_MIN_AGE_MS = 20_000;
+
+/** Read the item's stored failure marker; null when there is none (no eval yet,
+ *  or a successful one). Legacy bare {error:true} rows count as 1 attempt. */
+async function readFailedEval(
   attemptId: string,
   questionId: string
-): Promise<void> {
+): Promise<{ attempts: number; failedAt: string | null } | null> {
   const db = getServiceClient();
-  const { data } = await db
+  const { data, error } = await db
     .from("attempt_items")
-    .select("ai_evaluation")
+    .select("ai_evaluation, ai_evaluated_at")
     .eq("attempt_id", attemptId)
     .eq("question_id", questionId)
     .maybeSingle();
-  const ev = (data as { ai_evaluation: { error?: boolean } | null } | null)?.ai_evaluation;
-  if (ev && ev.error) {
-    await db
-      .from("attempt_items")
-      .update({ ai_evaluation: null, ai_evaluated_at: null })
-      .eq("attempt_id", attemptId)
-      .eq("question_id", questionId);
+  if (error) throw error;
+  const row = data as {
+    ai_evaluation: FailedEval | { feedback_markdown?: string } | null;
+    ai_evaluated_at: string | null;
+  } | null;
+  const ev = row?.ai_evaluation;
+  if (!ev || !("error" in ev) || !ev.error) return null;
+  return {
+    attempts: typeof ev.attempts === "number" ? ev.attempts : 1,
+    failedAt: ev.at ?? row?.ai_evaluated_at ?? null,
+  };
+}
+
+/**
+ * Guarded clear: null out ai_evaluation ONLY if it still holds a failure
+ * marker — one conditional UPDATE, so concurrent pollers race safely and
+ * exactly one caller "wins" (sees a cleared row). A success is never cleared.
+ */
+async function clearIfStillFailed(
+  attemptId: string,
+  questionId: string
+): Promise<boolean> {
+  const db = getServiceClient();
+  const { data, error } = await db
+    .from("attempt_items")
+    .update({ ai_evaluation: null, ai_evaluated_at: null })
+    .eq("attempt_id", attemptId)
+    .eq("question_id", questionId)
+    .eq("ai_evaluation->>error", "true")
+    .select("question_id");
+  if (error) throw error;
+  return (data ?? []).length > 0;
+}
+
+/**
+ * Clear a failed evaluation so a re-eval can run (student "Try again" POST).
+ * Returns whether THIS caller won the guarded clear plus the failure's attempt
+ * count, to be passed to evaluateItem as priorAttempts.
+ */
+export async function clearFailedEvaluation(
+  attemptId: string,
+  questionId: string
+): Promise<{ cleared: boolean; priorAttempts: number }> {
+  const failed = await readFailedEval(attemptId, questionId);
+  if (!failed) return { cleared: false, priorAttempts: 0 };
+  const cleared = await clearIfStillFailed(attemptId, questionId);
+  return { cleared, priorAttempts: failed.attempts };
+}
+
+/**
+ * Automatic retry for a failed evaluation (kicked from the GET poll via
+ * after(), like the still-pending self-heal). No-op unless the stored eval is
+ * a failure with attempts < EVAL_AUTO_RETRY_MAX_ATTEMPTS that is at least
+ * EVAL_AUTO_RETRY_MIN_AGE_MS old; the guarded clear ensures only one of many
+ * concurrent pollers actually re-runs the grade.
+ */
+export async function retryFailedEvaluation(
+  attemptId: string,
+  questionId: string
+): Promise<void> {
+  const failed = await readFailedEval(attemptId, questionId);
+  if (!failed) return;
+  if (failed.attempts >= EVAL_AUTO_RETRY_MAX_ATTEMPTS) return;
+  if (
+    failed.failedAt &&
+    Date.now() - Date.parse(failed.failedAt) < EVAL_AUTO_RETRY_MIN_AGE_MS
+  ) {
+    return; // too fresh — give the transient blip time to pass
   }
+  if (!(await clearIfStillFailed(attemptId, questionId))) return; // lost the race
+  await evaluateItem(attemptId, questionId, { priorAttempts: failed.attempts });
+}
+
+export type ForceReevalResult =
+  | { ok: true; eval_status: "done" | "failed"; feedback_markdown: string | null }
+  | { ok: false; error: "not_found" | "not_evaluable" };
+
+/**
+ * Admin FORCE re-evaluation of one student's short answer (dossier button).
+ * Unlike the student retry this also works on a SUCCESSFUL eval: it deletes
+ * the eval_cache row for (question, answer) so the re-run really hits the
+ * model, clears the item's stored eval, and re-grades synchronously. A
+ * question belongs to one module and attempts are unique(student, module), so
+ * (student, question) resolves to at most one attempt item.
+ */
+export async function forceReevaluate(
+  studentId: string,
+  questionId: string
+): Promise<ForceReevalResult> {
+  const db = getServiceClient();
+  const { data: q, error: qErr } = await db
+    .from("questions")
+    .select("module_id, type")
+    .eq("id", questionId)
+    .maybeSingle();
+  if (qErr) throw qErr;
+  const question = q as { module_id: string; type: string } | null;
+  if (!question) return { ok: false, error: "not_found" };
+  if (question.type !== "short_answer") return { ok: false, error: "not_evaluable" };
+
+  const attempt = await getAttempt(studentId, question.module_id);
+  if (!attempt) return { ok: false, error: "not_found" };
+
+  const { data: item, error: iErr } = await db
+    .from("attempt_items")
+    .select("answer_text, is_committed")
+    .eq("attempt_id", attempt.id)
+    .eq("question_id", questionId)
+    .maybeSingle();
+  if (iErr) throw iErr;
+  const row = item as { answer_text: string | null; is_committed: boolean } | null;
+  if (!row) return { ok: false, error: "not_found" };
+  const answer = (row.answer_text ?? "").trim();
+  if (!row.is_committed || !answer) return { ok: false, error: "not_evaluable" };
+
+  const { error: dErr } = await db
+    .from("eval_cache")
+    .delete()
+    .eq("question_id", questionId)
+    .eq("answer_hash", answerHash(answer));
+  if (dErr) throw dErr;
+
+  const { error: cErr } = await db
+    .from("attempt_items")
+    .update({ ai_evaluation: null, ai_model: null, ai_evaluated_at: null })
+    .eq("attempt_id", attempt.id)
+    .eq("question_id", questionId);
+  if (cErr) throw cErr;
+
+  await evaluateItem(attempt.id, questionId);
+
+  const { data: after, error: aErr } = await db
+    .from("attempt_items")
+    .select("ai_evaluation")
+    .eq("attempt_id", attempt.id)
+    .eq("question_id", questionId)
+    .maybeSingle();
+  if (aErr) throw aErr;
+  const ev = (after as { ai_evaluation: { feedback_markdown?: string; error?: boolean } | null } | null)
+    ?.ai_evaluation;
+  if (ev && !ev.error) {
+    return { ok: true, eval_status: "done", feedback_markdown: ev.feedback_markdown ?? null };
+  }
+  return { ok: true, eval_status: "failed", feedback_markdown: null };
 }
 
 /** Read just one item's reveal (GET /api/quiz/evaluation polling). */

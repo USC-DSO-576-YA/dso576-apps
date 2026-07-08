@@ -46,6 +46,9 @@ jobs:
 
       - uses: astral-sh/setup-uv@v5
 
+      - name: Lint (ruff)
+        run: uv run ruff check .
+
       - name: Test
         run: uv run pytest
 
@@ -58,9 +61,7 @@ jobs:
       - name: Smoke import_core --dry-run
         run: uv run python import_core.py --dry-run
 
-      # seed_questions.py --dry-run is deliberately NOT run here: every module
-      # sources its short-answer banks from the repo's SIBLING
-      # "../mock interviews/" folder (BANKS_DIR), which does not exist in a CI
-      # checkout, and an MCQ-only validation would fail the blueprint strata
-      # check (blueprints include short_answer slots). Run it locally instead:
-      #   uv run python seed_questions.py --dry-run --module quiz-NN
+      # Validates every module's blueprint against the short-answer banks
+      # (data/banks/, vendored into the repo 2026-07) + the MCQ files.
+      - name: Smoke seed_questions --dry-run --all
+        run: uv run python seed_questions.py --dry-run --all

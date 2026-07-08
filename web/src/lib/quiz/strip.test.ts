@@ -105,6 +105,39 @@ describe("strip boundary (v2): reveal exposes keys only after commit", () => {
     // The rubric must never appear even on a fully-revealed short answer.
     expect(JSON.stringify(done)).not.toContain("secret rubric");
   });
+
+  it("a detailed failure marker maps to 'failed' with NO body — message/at/attempts never leave the server", () => {
+    const failed = buildReveal(saRow, {
+      selected_choice: null,
+      is_correct: null,
+      ai_evaluation: {
+        error: true,
+        message: "OpenRouter HTTP 502 secret-provider-detail",
+        at: "2026-07-07T00:00:00.000Z",
+        attempts: 2,
+      },
+      ai_evaluated_at: "2026-07-07T00:00:00.000Z",
+    });
+    expect(failed.eval_status).toBe("failed");
+    expect(failed.ai_evaluation).toBeNull();
+    const s = JSON.stringify(failed);
+    expect(s).not.toContain("OpenRouter");
+    expect(s).not.toContain("secret-provider-detail");
+    expect(s).not.toContain("message");
+    expect(s).not.toContain("attempts");
+    expect(s).not.toContain("2026-07-07T00:00:00.000Z");
+  });
+
+  it("a legacy bare {error:true} row still reads as 'failed'", () => {
+    const legacy = buildReveal(saRow, {
+      selected_choice: null,
+      is_correct: null,
+      ai_evaluation: { error: true },
+      ai_evaluated_at: "2026-06-01T00:00:00Z",
+    });
+    expect(legacy.eval_status).toBe("failed");
+    expect(legacy.ai_evaluation).toBeNull();
+  });
 });
 
 describe("assertNoNeverClient", () => {

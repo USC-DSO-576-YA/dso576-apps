@@ -35,7 +35,9 @@ export async function GET(req: NextRequest) {
     const student = await getProvisionableStudent(identity.student_id);
     if (!student) return errorJson("unauthorized", 401);
 
-    const org = await resolveOrgForSection(student.section_id);
+    // Org resolution is STRICT (it throws rather than defaulting to an org) —
+    // for this status read an unresolvable org just means "no expected repo".
+    const org = await resolveOrgForSection(student.section_id).catch(() => null);
     const repo = await getRepo(student.id, ONBOARDING_KIND);
     return json({
       ok: true,
@@ -44,7 +46,7 @@ export async function GET(req: NextRequest) {
       github_username: student.github_username,
       org,
       repo: repo ? clientRepo(repo) : null,
-      expected: expectedRepo(ONBOARDING_KIND, student.email, org),
+      expected: org ? expectedRepo(ONBOARDING_KIND, student.email, org) : null,
     });
   });
 }
@@ -64,7 +66,7 @@ export async function POST(req: NextRequest) {
       repo_full_name: result.repo_full_name,
       org: result.org ?? null,
       // Clean machine codes only (not_configured | not_provisionable |
-      // no_github | github_error) — never raw GitHub responses.
+      // no_github | org_error | github_error) — never raw GitHub responses.
       error: result.error ?? null,
     });
   });

@@ -112,6 +112,26 @@ describe("normalization helpers", () => {
     expect(normalizeGithub("octocat")).toBe("octocat");
   });
 
+  it("normalizeGithub extracts the username from a pasted profile URL", () => {
+    expect(normalizeGithub("https://github.com/octocat")).toBe("octocat");
+    expect(normalizeGithub("https://github.com/OctoCat/")).toBe("OctoCat");
+    expect(normalizeGithub("https://github.com/octocat?tab=repositories")).toBe("octocat");
+    expect(normalizeGithub("https://github.com/octocat/my-repo")).toBe("octocat");
+    expect(normalizeGithub("http://www.github.com/octocat")).toBe("octocat");
+    expect(normalizeGithub("github.com/octocat")).toBe("octocat");
+    expect(normalizeGithub(" https://github.com/@octocat ")).toBe("octocat");
+  });
+
+  it("normalizeGithub leaves non-URL garbage for GH_RE to reject", () => {
+    // An email or a bare URL shell passes through and then FAILS validation —
+    // the student gets bad_github, never a mangled username.
+    expect(GH_RE.test(normalizeGithub("jtrojan@usc.edu"))).toBe(false);
+    expect(GH_RE.test(normalizeGithub("https://github.com/"))).toBe(false);
+    expect(GH_RE.test(normalizeGithub("https://gitlab.com/octocat"))).toBe(false);
+    // …while a clean paste stays valid.
+    expect(GH_RE.test(normalizeGithub("https://github.com/octocat"))).toBe(true);
+  });
+
   it("GH_RE enforces GitHub's username format", () => {
     for (const ok of ["octocat", "a", "a-b", "A1-B2-c3", "x".repeat(39)]) {
       expect(GH_RE.test(ok)).toBe(true);

@@ -1,13 +1,16 @@
-// Current-week matcher for the /calendar highlight (plan §3). PURE date logic,
-// no imports — safe for client components (calendar.ts owns the DB read).
+import { TERM_FALL_YEAR } from "../core/term";
+
+// Current-week matcher for the /calendar highlight (plan §3). PURE date logic —
+// its only import is the core/term constants, so it stays safe for client
+// components (calendar.ts owns the DB read).
 //
 // calendar_sessions.date_text is a year-less display string ("Mon 8/24",
-// "Wed 12/2", "Dec 9–16"). Year inference for the 2026–27 term: months >= 8
-// (Aug–Dec) are 2026, months < 8 (Jan–…) are 2027. Unparseable strings (the
-// finals range "Dec 9–16" has no M/D slash form) simply never highlight.
+// "Wed 12/2", "Dec 9–16"). Year inference: months >= 8 (Aug–Dec) belong to
+// TERM_FALL_YEAR (core/term.ts), months < 8 (Jan–…) to the next year.
+// Unparseable strings (the finals range "Dec 9–16" has no M/D slash form)
+// simply never highlight.
 
-/** The fall semester's calendar year; spring-side months roll into +1. */
-export const TERM_FALL_YEAR = 2026;
+export { TERM_FALL_YEAR };
 
 /** Year a bare month belongs to: Aug (8) and later → fall year, else next. */
 export function inferYear(month: number, fallYear: number = TERM_FALL_YEAR): number {

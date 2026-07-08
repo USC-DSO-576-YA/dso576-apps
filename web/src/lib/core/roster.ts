@@ -13,7 +13,7 @@ import {
   scopedSectionIds,
   type AdminScope,
 } from "./sections";
-import { ONBOARDING_KIND } from "./github";
+import { ONBOARDING_KIND, repairReposForUsernameChange } from "./github";
 
 // core/roster.ts (plan §4 core layer: "students, codes") — the admin Roster
 // tab's reads/writes on the CORE tables only: students, access_codes,
@@ -41,6 +41,7 @@ export interface RosterStudent {
   // Onboarding repo state (cw_repos, kind = "01-onboarding").
   repo_status: string | null; // pending | invited | error | null (no row)
   repo_url: string | null;
+  repo_error: string | null; // human message when status = error (⚠ tooltip)
 }
 
 // Loose email shape for ADMIN edits/imports (matches the old adminRoster +
@@ -111,11 +112,14 @@ export async function listRosterStudents(scope: AdminScope): Promise<RosterStude
     });
 
   const ids = inScope.map((s) => String((s as { id: unknown }).id));
-  const repoByStudent = new Map<string, { status: string | null; repo_url: string | null }>();
+  const repoByStudent = new Map<
+    string,
+    { status: string | null; repo_url: string | null; error: string | null }
+  >();
   if (ids.length > 0) {
     const { data: repos, error: rErr } = await db
       .from("cw_repos")
-      .select("student_id, status, repo_url")
+      .select("student_id, status, repo_url, error")
       .eq("kind", ONBOARDING_KIND)
       .in("student_id", ids);
     if (rErr) throw new Error(rErr.message);
@@ -123,6 +127,7 @@ export async function listRosterStudents(scope: AdminScope): Promise<RosterStude
       repoByStudent.set(String((r as { student_id: unknown }).student_id), {
         status: ((r as { status?: unknown }).status as string | null) ?? null,
         repo_url: ((r as { repo_url?: unknown }).repo_url as string | null) ?? null,
+        error: ((r as { error?: unknown }).error as string | null) ?? null,
       });
     }
   }
@@ -142,6 +147,7 @@ export async function listRosterStudents(scope: AdminScope): Promise<RosterStude
       has_code: embeddedCodeId(rec.access_codes) !== null,
       repo_status: repo?.status ?? null,
       repo_url: repo?.repo_url ?? null,
+      repo_error: repo?.status === "error" ? repo.error : null,
     };
   });
 }
@@ -290,7 +296,10 @@ export async function addStudent(
  * Correct a student's name / email / GitHub username / section. Scope-guarded:
  * the student must be in the caller's scope; a SECTION MOVE additionally
  * requires the 'all' scope (moving between instructors is a super-admin call)
- * and a real target section within reach. GitHub changes happen ONLY here.
+ * and a real target section within reach. GitHub changes happen ONLY here —
+ * and an ACTUAL username change flips the student's provisioned ('invited')
+ * cw_repos rows to 'error' ("… changed — re-provision") and best-effort
+ * revokes the stale account's repo access (core/github repair).
  */
 export async function updateStudent(
   scope: AdminScope,
@@ -308,8 +317,31 @@ export async function updateStudent(
   }
 
   const db = getServiceClient();
+
+  // Capture the pre-edit GitHub username so an actual change can trigger the
+  // repo repair below (GitHub logins are case-insensitive — a case-only fix
+  // is not a change).
+  let oldGithub: string | null = null;
+  if (patch.github_username !== undefined) {
+    const { data, error } = await db
+      .from("students")
+      .select("github_username")
+      .eq("id", studentId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    oldGithub = (data as { github_username: string | null } | null)?.github_username ?? null;
+  }
+
   const { error } = await db.from("students").update(patch).eq("id", studentId);
   if (error) throwOnUnique(error);
+
+  if (
+    patch.github_username !== undefined &&
+    oldGithub !== null &&
+    (patch.github_username ?? "").toLowerCase() !== oldGithub.toLowerCase()
+  ) {
+    await repairReposForUsernameChange(studentId, oldGithub);
+  }
 }
 
 // ---------------------------------------------------------------------------

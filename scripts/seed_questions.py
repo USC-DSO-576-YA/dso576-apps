@@ -53,16 +53,21 @@ from db import REPO
 from parsers import parse_round1, parse_round2
 
 DATA_DIR = REPO / "data"
-# Root for the short-answer interview banks. Override with BANKS_DIR if you move
-# the project; defaults to the repo's sibling "mock interviews/" folder
-# (development/mock interviews, next to dso576-apps/).
-BANKS_DIR = Path(os.environ.get("BANKS_DIR", REPO / ".." / "mock interviews"))
+# Root for the short-answer interview banks. The canonical copies live IN this
+# repo (data/banks/, vendored 2026-07 from the old sibling "mock interviews"
+# repo); override with the BANKS_DIR env var to seed from somewhere else.
+BANKS_DIR = Path(os.environ.get("BANKS_DIR", REPO / "data" / "banks"))
 
 DEFAULT_SOURCES = {
     "round1": "general/general-sample.md",
     "round2": "whiteboard-coding/whiteboard-coding-sample.md",
     # mcqs default is computed per-module ("mcqs-<slug>.json").
 }
+
+# Question types an mcqs-*.json bank entry may declare. The bank's "type" field
+# is respected (not hardcoded) so a future choice-question variant is a
+# validation change here, not a silent mislabel; anything unknown fails loudly.
+MCQ_BANK_TYPES = {"mcq"}
 
 
 def discover_data_slugs() -> list[str]:
@@ -131,17 +136,24 @@ def load_questions(slug: str, cfg: dict) -> list[dict]:
                           "choices", "correct_choice"):
                 if field not in m:
                     raise SystemExit(f"MCQ in {mcq_path.name} missing field '{field}': {m!r}")
+            if m["type"] not in MCQ_BANK_TYPES:
+                raise SystemExit(
+                    f"{m['id']} has unknown type {m['type']!r} "
+                    f"(allowed in an mcqs bank: {sorted(MCQ_BANK_TYPES)})"
+                )
             if not isinstance(m["choices"], list) or not m["choices"]:
                 raise SystemExit(f"{m['id']} choices must be a non-empty list")
-            if len(m["choices"]) != 4:
-                raise SystemExit(f"{m['id']} must have exactly 4 choices")
+            if not 2 <= len(m["choices"]) <= 6:
+                raise SystemExit(
+                    f"{m['id']} must have 2-6 choices (has {len(m['choices'])})"
+                )
             ids = {c["id"] for c in m["choices"]}
             if m["correct_choice"] not in ids:
                 raise SystemExit(f"{m['id']} correct_choice not among choice ids")
             rows.append(
                 {
                     "source": m["id"],
-                    "type": "mcq",
+                    "type": m["type"],
                     "prompt": m["prompt"],
                     "ideal_answer": None,
                     "rubric": None,

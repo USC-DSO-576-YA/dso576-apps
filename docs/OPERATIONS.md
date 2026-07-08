@@ -78,20 +78,69 @@ identically regardless of which path created them. Real runs need
 `GITHUB_PROVISION_TOKEN`; `--dry-run` needs neither GitHub nor a token.
 There is deliberately **no provisioning cron**.
 
+### GitHub provisioning troubleshooting
+
+- **Error rows** (the ⚠ next to a student's GitHub name on the Roster tab —
+  hover it for the exact message; the provision report shows a clean code):
+  the message says what to fix, then **re-provision** (re-click the week's
+  button, or have the student redo the `/setup` step for week 1). Common ones:
+  - *"could not resolve GitHub org for section …"* — the section has no
+    instructor, or the instructor row has no `github_org`. Provisioning
+    **never guesses an org**: fix the section/instructor config, then
+    re-provision. Nothing was created on GitHub.
+  - *"github username changed from X — re-provision"* — see the next bullet.
+  - Anything mentioning an HTTP status is a GitHub-side failure (transient
+    ones are already retried automatically) — re-provision.
+- **Student gave the wrong GitHub username**: Roster tab → Edit → fix the
+  username (paste-a-URL / `@name` inputs are cleaned up automatically). Saving
+  an actual change flips their provisioned repos to error rows
+  ("… changed — re-provision") and best-effort revokes the old account's
+  invitations/access; then **re-provision** so the new account gets invited.
+- **Pre-term smoke check**: before students arrive, validate each
+  instructor's org + token once per section by provisioning week 1 for ONE
+  student in each section (add a throwaway test student on the Roster tab if
+  the roster is still empty — the preview student can't be used here: preview
+  students are never provisioned, by design).
+- **Section move side effects** (super-admin, confirmed inline in the edit
+  row): participation is recomputed against the new section's sessions, the
+  student's current quiz follows the new section's schedule, and any
+  provisioned repo **stays in the old org** — re-provision after a move
+  between instructors.
+
 ## 4. Roster import / export
 
 - **Import** (per-section, re-runnable): Roster tab → CSV import card —
   matches by normalized email, adds new students (+ mints codes), flags
   absentees `on_roster=false` (never deletes), only fills GitHub usernames
-  that are blank. Bulk/offline alternative:
-  `uv run import_roster.py --roster path/to/usc_export.csv --dry-run` first,
-  then without.
+  that are blank.
+- **Bulk/offline import — the lock-down procedure** (the authoritative USC
+  export, typically once at phase 1 → 2):
+  1. `uv run import_roster.py --roster path/to/usc_export.csv --dry-run` —
+     parses the CSV and maps sections, no DB.
+  2. Run it without `--dry-run`: it prints the **change plan** — every
+     insert, every update with the exact fields changing (name / section /
+     on_roster), every student about to be flagged absent, and how many
+     access codes will be minted — then asks `Apply these changes? [y/N]`.
+     **Read the plan** (a wrong section column shows up here as mass section
+     moves — answer N and nothing has happened). `--yes` skips the prompt
+     for scripted runs.
+  3. On confirm it first writes an **undo backup** of the affected students'
+     current rows to `backups/roster-<timestamp>.json` (repo root,
+     gitignored — contains student data, never commit) and prints the
+     restore command, then applies everything in one transaction.
+  4. **Undo**: `uv run import_roster.py --restore ../backups/roster-<ts>.json`
+     re-applies the backed-up name/section/on_roster values (same confirm
+     prompt; students the import *inserted* stay — there are never deletes).
+  5. Finish the lock-down: lock each section in the admin **Enrollment
+     panel** (§5) and email the codes (§6).
 - **Export**: Roster tab → **Export CSV** — includes access codes and the two
   participation columns (this is the phase-2 "email the codes" artifact).
   Offline equivalent with quiz-progress columns:
   `uv run export_students.py` → `scripts/out/students.csv`.
 - **Everyday upkeep**: add a student (+code), inline-edit GitHub username
-  (**the only legal GitHub-change path**), move sections (super-admin only),
+  (**the only legal GitHub-change path** — an actual change marks their repos
+  "re-provision", §3 troubleshooting), move sections (super-admin only; the
+  edit row asks for an inline confirmation and lists the side effects),
   chips for Missing repo / Missing GitHub / Off-roster / No code / Low
   participation / Struggling.
 
@@ -127,6 +176,11 @@ tab → **Reveal** per student and send the code individually.
 - Click any student name → `/admin/student/[id]` — the dossier: profile,
   check-in history, latest quiz answers + AI feedback, in-class responses
   (including end-of-session reflections), repos, participation numbers.
+- Each short answer there has a **Re-evaluate** button: force a fresh AI
+  grade (works even on a successful one — e.g. after a bad/weird feedback
+  report). It bypasses the answer cache, so the model really re-runs. Failed
+  evals also self-heal on their own: the app auto-retries up to 3 times while
+  the student views the question.
 
 ## 8. Calendar edits
 
@@ -230,8 +284,9 @@ pg_dump "$DATABASE_URL" > backups/dso576-$(date +%F).sql
 ```
 
 Keep a few weeks of dumps somewhere private (they contain student data and
-access codes — never in git). Restore = create/clean a database, then
-`psql "$DATABASE_URL" -f backups/dso576-YYYY-MM-DD.sql`.
+access codes — never in git; the repo-root `backups/` dir is gitignored, and
+the roster-import undo backups (§4) land there too). Restore = create/clean a
+database, then `psql "$DATABASE_URL" -f backups/dso576-YYYY-MM-DD.sql`.
 
 ## 13. Secrets
 
@@ -251,3 +306,20 @@ it. "Vercel" = the `dso-576` project's env vars (template: `web/.env.example`);
 | `GITHUB_PROVISION_TOKEN` | Vercel + local `.env` | **YES — fine-grained PAT with an expiry date. Calendar the expiry** (GitHub also emails a warning). | Repo provisioning: `/setup` signup, the Homework tab's Provision button, and `provision_week.py` all error until a fresh token (admin on both instructor orgs) is set. |
 | `GITHUB_TEMPLATE_REPO` / `GITHUB_REPO_OWNER` | Vercel (+ local `.env` for the owner fallback) | none | Config, not secrets — wrong values mis-target provisioning but leak nothing. |
 | `DATABASE_URL` | local `.env` only (never Vercel) | none (rotates with the DB password) | Offline scripts only; the deployed app is unaffected. |
+
+## 14. Next term / new instructor
+
+Next term checklist (all four move together — a unit test fails if term.ts
+moves and the code fallback doesn't):
+
+1. `web/src/lib/core/term.ts` — bump `TERM_FALL_YEAR` + `TERM_START_ISO`.
+2. `data/quiz_schedule.csv` — new quiz dates, then `uv run seed_core.py`
+   (`--dry-run` first).
+3. `data/calendar.csv` — new session dates, then `uv run import_core.py`.
+4. `web/src/lib/quiz/schedule.ts` `SCHEDULE` (the empty-DB fallback) — the same
+   new dates.
+
+Adding an instructor: append the id to `INSTRUCTOR_IDS` in
+`web/src/lib/core/instructors.ts`, set `ADMIN_PASSWORD_<ID>` in Vercel, and add
+the `instructors` DB row (`data/instructors.json` → `seed_core.py`) — full
+walkthrough in [EXTENDING.md](EXTENDING.md) §2.

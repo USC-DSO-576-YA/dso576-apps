@@ -12,8 +12,11 @@ Audited 2026-07-06 (consolidation phase 1) — see
 
 ```bash
 cd scripts
-uv sync          # create the venv + install deps
+uv sync          # create the venv + install deps (uv.lock is checked in)
 ```
+
+Checks (both run in CI): `uv run pytest` + `uv run ruff check .`
+(lint config in `pyproject.toml`).
 
 `DATABASE_URL` is read from `scripts/.env` or the repo-root `.env` (use the
 Supabase **Session pooler** string; the direct connection is IPv6-only).
@@ -33,15 +36,16 @@ Supabase **Session pooler** string; the direct connection is IPv6-only).
 | `export_core.py` | Dump the core config to four editable files (`instructors.json`, `sections.json`, `quiz_schedule.csv`, `calendar.csv`) in `scripts/out/` (read-only; feed back via `import_core.py`). |
 | `seed_questions.py` | Seed a module's questions + blueprint from `data/<slug>.json` (`--module` or `--all`; validates strata; `--dry-run` validates only; auto-invalidates stale `choice_explanations` + `eval_cache` on revision). |
 | `enrich_mcq_explanations.py` | Fill `questions.choice_explanations` for MCQs via OpenRouter (resumable; needs `OPENROUTER_API_KEY`). |
-| `import_roster.py` | Import a USC roster CSV as authoritative enrollment: upsert students, mint codes, flag absentees (`--dry-run`). |
+| `import_roster.py` | Import a USC roster CSV as authoritative enrollment: prints a change plan + asks to confirm (`--yes` to skip), backs the affected rows up to `backups/` first, then upserts students, mints codes, flags absentees (`--dry-run`; undo via `--restore <backup.json>`). |
 | `provision_week.py` | Provision one homework week's per-student GitHub repos for a section (offline twin of the admin "Provision week NN" button; needs `GITHUB_PROVISION_TOKEN`; `--dry-run` needs neither token nor GitHub). |
 | `export_students.py` | One-row-per-student CSV: section, instructor, access code, repo status, quiz progress → `out/students.csv`. |
 | `export_grades.py` | Per-quiz CSVs from `export_responses`: `out/<slug>/responses.csv` + `summary.csv` (`--module` or `--all`). |
-| `pull_responses.py` | Per-student Markdown grading copies (answers + instructor-only keys/rubrics + AI verdicts) → `out/<slug>/`. |
+| `pull_responses.py` | Per-student Markdown grading copies (answers + instructor-only keys/rubrics + AI feedback) → `out/<slug>/`. |
 | `check_rls.py` | Guardrail: fail if any public base table has RLS disabled (read-only; `--dry-run` skips the DB). |
 | `answered.py` | Library: the single "answered" definition — **must stay in sync with the app's inline answer gate in `web/src/lib/quiz/attempt.ts` (commitItem)**. |
 | `parsers.py` | Library: parses the Round-1/Round-2 interview banks and converts coding inputs to runnable Python (`uv run python parsers.py <r1.md> <r2.md>` self-tests). |
 | `test_answered.py` | Parity tests for `answered.py` — `uv run pytest test_answered.py` (or `uv run python test_answered.py`). |
+| `test_seed_core.py` / `test_import_roster.py` / `test_parsers.py` | Pure-function tests (no DB): core-config validation + schedule CSV loader; roster CSV parsing + the import change plan; rubric folding / probe trimming. `uv run pytest` runs everything. |
 
 Support files: `roster.csv` is a **sample** roster (fake `example.edu`
 students — swap in a real USC export for `import_roster.py`); `scripts/out/`
@@ -50,8 +54,9 @@ gitignored because they carry access codes.
 
 ## Notes
 
-- **Banks location:** `seed_questions.py` reads the interview banks from the
-  repo's sibling `../mock interviews/` folder by default; override with the
+- **Banks location:** `seed_questions.py` reads the short-answer interview
+  banks from the repo's `data/banks/` folder (the canonical copies, vendored
+  2026-07 from the old sibling "mock interviews" repo); override with the
   `BANKS_DIR` env var or a module's `sources` block in `data/<slug>.json`.
 - **Keep `answered.py` ⇄ the commit gate in `web/src/lib/quiz/attempt.ts` in
   lockstep** (the `hasAnswer` check inside `commitItem`; there is no separate

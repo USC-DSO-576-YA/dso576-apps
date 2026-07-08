@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 interface QueryCall {
   table: string;
-  op: "select" | "insert";
+  op: "select" | "insert" | "update" | "delete" | "upsert";
   filters: Record<string, unknown>;
   inFilters: Record<string, unknown[]>;
   values?: unknown;
@@ -42,6 +42,21 @@ function makeBuilder(table: string) {
       call.values = values;
       return b;
     },
+    update(values: unknown) {
+      call.op = "update";
+      call.values = values;
+      return b;
+    },
+    upsert(values: unknown, opts?: Record<string, unknown>) {
+      call.op = "upsert";
+      call.values = values;
+      call.selectOpts = opts;
+      return b;
+    },
+    delete() {
+      call.op = "delete";
+      return b;
+    },
     eq(k: string, v: unknown) {
       call.filters[k] = v;
       return b;
@@ -66,12 +81,29 @@ vi.mock("../db", () => ({
   getServiceClient: () => ({ from: (table: string) => makeBuilder(table) }),
 }));
 
-import { loadQuizContext, listPastAttempts } from "./attempt";
+// Mock ONLY the OpenRouter call; answerHash and friends stay real so cache-key
+// assertions use the production hashing.
+const gradeMock = vi.fn();
+vi.mock("./llm", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./llm")>();
+  return { ...actual, gradeShortAnswer: (...a: unknown[]) => gradeMock(...a) };
+});
+
+import {
+  loadQuizContext,
+  listPastAttempts,
+  evaluateItem,
+  clearFailedEvaluation,
+  retryFailedEvaluation,
+  forceReevaluate,
+} from "./attempt";
+import { answerHash } from "./llm";
 import type { StudentIdentity } from "../core/identity";
 
 beforeEach(() => {
   calls.length = 0;
   resolver = () => ({ data: null });
+  gradeMock.mockReset();
 });
 
 const identity: StudentIdentity = {
@@ -338,5 +370,290 @@ describe("listPastAttempts", () => {
     expect(past[0].attempt_id).toBe("at1");
     expect(past[0].items).toEqual([]);
     expect(JSON.stringify(past)).not.toContain("rubric");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// evaluateItem failure detail + eval_cache hygiene, the guarded failed-eval
+// clear, the auto-retry policy, and the admin force re-eval.
+// ---------------------------------------------------------------------------
+
+// A committed short-answer item as evaluateItem selects it (with question join).
+const EVAL_ITEM_ROW = {
+  answer_text: "they share a reference",
+  is_committed: true,
+  ai_evaluation: null,
+  questions: {
+    type: "short_answer",
+    prompt: "Explain aliasing.",
+    ideal_answer: "Both names point at one object.",
+    rubric: "the secret rubric",
+    inputs: null,
+  },
+};
+
+/** Dispatch attempt_items reads by the columns each caller selects. */
+function isEvalItemSelect(call: QueryCall) {
+  return call.table === "attempt_items" && call.op === "select" && (call.columns ?? "").includes("questions(");
+}
+function isFailureRead(call: QueryCall) {
+  return (
+    call.table === "attempt_items" &&
+    call.op === "select" &&
+    (call.columns ?? "").includes("ai_evaluated_at") &&
+    !(call.columns ?? "").includes("questions(")
+  );
+}
+function isGuardedClear(call: QueryCall) {
+  return (
+    call.table === "attempt_items" &&
+    call.op === "update" &&
+    call.filters["ai_evaluation->>error"] === "true"
+  );
+}
+
+describe("evaluateItem: failure detail + eval_cache hygiene", () => {
+  it("stores {error, message<=300, at, attempts:1} on failure and NEVER writes eval_cache", async () => {
+    gradeMock.mockRejectedValue(new Error(`OpenRouter HTTP 502 ${"x".repeat(400)}`));
+    resolver = (call) => {
+      if (isEvalItemSelect(call)) return { data: EVAL_ITEM_ROW };
+      if (call.table === "eval_cache" && call.op === "select") return { data: null };
+      if (call.table === "attempt_items" && call.op === "update") return { data: [] };
+      throw new Error(`unexpected ${call.table} ${call.op}`);
+    };
+    await evaluateItem("at1", "q2");
+
+    const write = calls.find((c) => c.table === "attempt_items" && c.op === "update")!;
+    const ev = (write.values as { ai_evaluation: { error: boolean; message: string; at: string; attempts: number } })
+      .ai_evaluation;
+    expect(ev.error).toBe(true);
+    expect(ev.message).toContain("OpenRouter HTTP 502");
+    expect(ev.message.length).toBeLessThanOrEqual(300);
+    expect(Number.isNaN(Date.parse(ev.at))).toBe(false);
+    expect(ev.attempts).toBe(1);
+    // The failure must not poison the cross-student cache: reads only.
+    expect(calls.filter((c) => c.table === "eval_cache").every((c) => c.op === "select")).toBe(true);
+  });
+
+  it("carries priorAttempts into the failure marker (retry counting is cumulative)", async () => {
+    gradeMock.mockRejectedValue(new Error("boom"));
+    resolver = (call) => {
+      if (isEvalItemSelect(call)) return { data: EVAL_ITEM_ROW };
+      if (call.table === "eval_cache" && call.op === "select") return { data: null };
+      if (call.table === "attempt_items" && call.op === "update") return { data: [] };
+      throw new Error(`unexpected ${call.table} ${call.op}`);
+    };
+    await evaluateItem("at1", "q2", { priorAttempts: 2 });
+    const write = calls.find((c) => c.table === "attempt_items" && c.op === "update")!;
+    expect((write.values as { ai_evaluation: { attempts: number } }).ai_evaluation.attempts).toBe(3);
+  });
+
+  it("a successful grade IS cached (upsert) and stored on the item", async () => {
+    gradeMock.mockResolvedValue({ feedback_markdown: "nice work", model: "m1" });
+    resolver = (call) => {
+      if (isEvalItemSelect(call)) return { data: EVAL_ITEM_ROW };
+      if (call.table === "eval_cache") return { data: null };
+      if (call.table === "attempt_items" && call.op === "update") return { data: [] };
+      throw new Error(`unexpected ${call.table} ${call.op}`);
+    };
+    await evaluateItem("at1", "q2");
+    const upsert = calls.find((c) => c.table === "eval_cache" && c.op === "upsert")!;
+    expect(upsert.values).toMatchObject({
+      question_id: "q2",
+      answer_hash: answerHash("they share a reference"),
+      feedback_markdown: "nice work",
+      model: "m1",
+    });
+    const write = calls.find((c) => c.table === "attempt_items" && c.op === "update")!;
+    expect(write.values).toMatchObject({
+      ai_evaluation: { feedback_markdown: "nice work" },
+      ai_model: "m1",
+    });
+  });
+});
+
+describe("clearFailedEvaluation (guarded clear)", () => {
+  it("no-ops on a successful eval: nothing is cleared", async () => {
+    resolver = (call) => {
+      if (isFailureRead(call)) return { data: { ai_evaluation: { feedback_markdown: "good" }, ai_evaluated_at: "2026-07-01T00:00:00Z" } };
+      throw new Error(`unexpected ${call.table} ${call.op}`);
+    };
+    expect(await clearFailedEvaluation("at1", "q2")).toEqual({ cleared: false, priorAttempts: 0 });
+    expect(calls.some((c) => c.op === "update")).toBe(false);
+  });
+
+  it("clears via ONE conditional update (ai_evaluation->>error guard) and reports prior attempts", async () => {
+    resolver = (call) => {
+      if (isFailureRead(call)) {
+        return {
+          data: {
+            ai_evaluation: { error: true, message: "m", at: "2026-07-07T00:00:00Z", attempts: 2 },
+            ai_evaluated_at: "2026-07-07T00:00:00Z",
+          },
+        };
+      }
+      if (isGuardedClear(call)) return { data: [{ question_id: "q2" }] };
+      throw new Error(`unexpected ${call.table} ${call.op}`);
+    };
+    expect(await clearFailedEvaluation("at1", "q2")).toEqual({ cleared: true, priorAttempts: 2 });
+    const clear = calls.find(isGuardedClear)!;
+    expect(clear.values).toMatchObject({ ai_evaluation: null, ai_evaluated_at: null });
+  });
+
+  it("legacy bare {error:true} counts as 1 attempt; losing the clear race reports cleared:false", async () => {
+    resolver = (call) => {
+      if (isFailureRead(call)) return { data: { ai_evaluation: { error: true }, ai_evaluated_at: "2026-06-01T00:00:00Z" } };
+      if (isGuardedClear(call)) return { data: [] }; // another caller already cleared it
+      throw new Error(`unexpected ${call.table} ${call.op}`);
+    };
+    expect(await clearFailedEvaluation("at1", "q2")).toEqual({ cleared: false, priorAttempts: 1 });
+  });
+});
+
+describe("retryFailedEvaluation (auto-retry policy)", () => {
+  const OLD = new Date(Date.now() - 60_000).toISOString();
+
+  function failureRow(attempts: number | undefined, at: string) {
+    return {
+      ai_evaluation:
+        attempts === undefined ? { error: true } : { error: true, message: "m", at, attempts },
+      ai_evaluated_at: at,
+    };
+  }
+
+  it("does nothing when the eval succeeded", async () => {
+    resolver = (call) => {
+      if (isFailureRead(call)) return { data: { ai_evaluation: { feedback_markdown: "ok" }, ai_evaluated_at: OLD } };
+      throw new Error(`unexpected ${call.table} ${call.op}`);
+    };
+    await retryFailedEvaluation("at1", "q2");
+    expect(calls.some((c) => c.op === "update")).toBe(false);
+    expect(gradeMock).not.toHaveBeenCalled();
+  });
+
+  it("does nothing at the attempt cap (attempts >= 3)", async () => {
+    resolver = (call) => {
+      if (isFailureRead(call)) return { data: failureRow(3, OLD) };
+      throw new Error(`unexpected ${call.table} ${call.op}`);
+    };
+    await retryFailedEvaluation("at1", "q2");
+    expect(calls.some((c) => c.op === "update")).toBe(false);
+  });
+
+  it("does nothing while the failure is fresher than the min age", async () => {
+    resolver = (call) => {
+      if (isFailureRead(call)) return { data: failureRow(1, new Date().toISOString()) };
+      throw new Error(`unexpected ${call.table} ${call.op}`);
+    };
+    await retryFailedEvaluation("at1", "q2");
+    expect(calls.some((c) => c.op === "update")).toBe(false);
+  });
+
+  it("old failure under the cap: guarded clear wins, re-eval runs, attempts carries forward", async () => {
+    gradeMock.mockRejectedValue(new Error("still down"));
+    resolver = (call) => {
+      if (isFailureRead(call)) return { data: failureRow(1, OLD) };
+      if (isGuardedClear(call)) return { data: [{ question_id: "q2" }] };
+      if (isEvalItemSelect(call)) return { data: EVAL_ITEM_ROW };
+      if (call.table === "eval_cache" && call.op === "select") return { data: null };
+      if (call.table === "attempt_items" && call.op === "update") return { data: [] };
+      throw new Error(`unexpected ${call.table} ${call.op}`);
+    };
+    await retryFailedEvaluation("at1", "q2");
+    expect(gradeMock).toHaveBeenCalledTimes(1);
+    // The new failure marker records this as try #2 — retries stay bounded at 3.
+    const write = calls.find((c) => c.table === "attempt_items" && c.op === "update" && !isGuardedClear(c))!;
+    expect((write.values as { ai_evaluation: { attempts: number } }).ai_evaluation.attempts).toBe(2);
+  });
+
+  it("legacy bare {error:true} (attempts unknown) is retryable once old enough", async () => {
+    gradeMock.mockResolvedValue({ feedback_markdown: "healed", model: "m1" });
+    resolver = (call) => {
+      if (isFailureRead(call)) return { data: failureRow(undefined, OLD) };
+      if (isGuardedClear(call)) return { data: [{ question_id: "q2" }] };
+      if (isEvalItemSelect(call)) return { data: EVAL_ITEM_ROW };
+      if (call.table === "eval_cache") return { data: null };
+      if (call.table === "attempt_items" && call.op === "update") return { data: [] };
+      throw new Error(`unexpected ${call.table} ${call.op}`);
+    };
+    await retryFailedEvaluation("at1", "q2");
+    expect(gradeMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("losing the guarded clear race means NO re-eval (no stampede)", async () => {
+    resolver = (call) => {
+      if (isFailureRead(call)) return { data: failureRow(1, OLD) };
+      if (isGuardedClear(call)) return { data: [] }; // a concurrent poller won
+      throw new Error(`unexpected ${call.table} ${call.op}`);
+    };
+    await retryFailedEvaluation("at1", "q2");
+    expect(gradeMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("forceReevaluate (admin force re-eval)", () => {
+  it("deletes the eval_cache row, clears the item, re-grades, and reports the fresh state", async () => {
+    gradeMock.mockResolvedValue({ feedback_markdown: "fresh feedback", model: "m2" });
+    let itemSelects = 0;
+    resolver = (call) => {
+      if (call.table === "questions") return { data: { module_id: "m1", type: "short_answer" } };
+      if (call.table === "attempts") return { data: { id: "at1", student_id: "st1", module_id: "m1" } };
+      if (call.table === "attempt_items" && call.op === "select" && (call.columns ?? "").includes("is_committed") && !(call.columns ?? "").includes("questions(")) {
+        return { data: { answer_text: "they share a reference", is_committed: true } };
+      }
+      if (call.table === "eval_cache" && call.op === "delete") return { data: [] };
+      if (call.table === "eval_cache" && call.op === "upsert") return { data: [] };
+      if (call.table === "attempt_items" && call.op === "update") return { data: [] };
+      if (isEvalItemSelect(call)) return { data: EVAL_ITEM_ROW };
+      if (call.table === "eval_cache" && call.op === "select") return { data: null };
+      if (call.table === "attempt_items" && call.op === "select" && (call.columns ?? "").trim() === "ai_evaluation") {
+        itemSelects += 1;
+        return { data: { ai_evaluation: { feedback_markdown: "fresh feedback" } } };
+      }
+      throw new Error(`unexpected ${call.table} ${call.op} (${call.columns})`);
+    };
+
+    const r = await forceReevaluate("st1", "q2");
+    expect(r).toEqual({ ok: true, eval_status: "done", feedback_markdown: "fresh feedback" });
+    expect(itemSelects).toBe(1);
+
+    // The cache row for THIS (question, answer) was deleted before re-grading.
+    const del = calls.find((c) => c.table === "eval_cache" && c.op === "delete")!;
+    expect(del.filters).toEqual({
+      question_id: "q2",
+      answer_hash: answerHash("they share a reference"),
+    });
+    const deleteIdx = calls.indexOf(del);
+    const gradeCacheReadIdx = calls.findIndex((c) => c.table === "eval_cache" && c.op === "select");
+    expect(deleteIdx).toBeLessThan(gradeCacheReadIdx);
+
+    // The clear wipes eval + model + timestamp so evaluateItem re-runs.
+    const clear = calls.find((c) => c.table === "attempt_items" && c.op === "update")!;
+    expect(clear.values).toEqual({ ai_evaluation: null, ai_model: null, ai_evaluated_at: null });
+    expect(gradeMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("unknown question -> not_found; mcq -> not_evaluable; uncommitted -> not_evaluable", async () => {
+    resolver = (call) => {
+      if (call.table === "questions") return { data: null };
+      throw new Error(`unexpected ${call.table}`);
+    };
+    expect(await forceReevaluate("st1", "ghost")).toEqual({ ok: false, error: "not_found" });
+
+    resolver = (call) => {
+      if (call.table === "questions") return { data: { module_id: "m1", type: "mcq" } };
+      throw new Error(`unexpected ${call.table}`);
+    };
+    expect(await forceReevaluate("st1", "q1")).toEqual({ ok: false, error: "not_evaluable" });
+
+    resolver = (call) => {
+      if (call.table === "questions") return { data: { module_id: "m1", type: "short_answer" } };
+      if (call.table === "attempts") return { data: { id: "at1", student_id: "st1", module_id: "m1" } };
+      if (call.table === "attempt_items") return { data: { answer_text: "draft", is_committed: false } };
+      throw new Error(`unexpected ${call.table}`);
+    };
+    expect(await forceReevaluate("st1", "q2")).toEqual({ ok: false, error: "not_evaluable" });
+    expect(calls.some((c) => c.op === "delete")).toBe(false);
+    expect(gradeMock).not.toHaveBeenCalled();
   });
 });

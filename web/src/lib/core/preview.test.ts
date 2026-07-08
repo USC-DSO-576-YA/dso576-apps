@@ -62,7 +62,9 @@ import {
   configurePreview,
   resetPreviewAttempt,
   isPreviewOwner,
+  PREVIEW_OWNERS,
 } from "./preview";
+import { INSTRUCTOR_IDS } from "./instructors";
 
 const PS_ROW = {
   id: "stu-prev-ps",
@@ -85,6 +87,11 @@ describe("isPreviewOwner", () => {
     for (const bad of ["all", "", "PS", null, undefined, 1]) {
       expect(isPreviewOwner(bad)).toBe(false);
     }
+  });
+
+  it("preview owners are DERIVED from core/instructors (one preview row per id)", () => {
+    expect(PREVIEW_OWNERS).toEqual(INSTRUCTOR_IDS);
+    for (const id of INSTRUCTOR_IDS) expect(isPreviewOwner(id)).toBe(true);
   });
 });
 

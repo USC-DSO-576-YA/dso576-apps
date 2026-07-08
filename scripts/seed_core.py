@@ -43,7 +43,6 @@ from db import REPO
 DATA_DIR = REPO / "data"
 INSTRUCTORS_JSON = DATA_DIR / "instructors.json"
 SECTIONS_JSON = DATA_DIR / "sections.json"
-QUIZ_SCHEDULE_CSV = DATA_DIR / "quiz_schedule.csv"
 
 
 # ---------------------------------------------------------------------------
@@ -59,9 +58,11 @@ def load_sections() -> list[dict]:
         return json.load(f)
 
 
-def load_quiz_schedule() -> list[dict]:
+def load_quiz_schedule(base: Path = DATA_DIR) -> list[dict]:
+    """Parse <base>/quiz_schedule.csv. THE canonical loader — import_core.py
+    reuses it with an export dir; the default reads the checked-in data/."""
     rows: list[dict] = []
-    with QUIZ_SCHEDULE_CSV.open(newline="", encoding="utf-8") as f:
+    with (base / "quiz_schedule.csv").open(newline="", encoding="utf-8") as f:
         for r in csv.DictReader(f):
             rows.append(
                 {

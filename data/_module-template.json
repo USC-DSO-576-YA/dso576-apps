@@ -5,7 +5,7 @@
   "quiz_number": 0,
   "description": "One or two sentences naming the skills and question types this quiz covers. Shown on the student landing page.",
 
-  "_comment_sources": "OPTIONAL. Omit to use defaults: short-answer banks general/general-sample.md + whiteboard-coding/whiteboard-coding-sample.md, and mcqs-<slug>.json. round1/round2 are relative to BANKS_DIR; mcqs is relative to data/. Set any to null to disable (e.g. an all-MCQ module).",
+  "_comment_sources": "OPTIONAL. Omit to use defaults: short-answer banks general/general-sample.md + whiteboard-coding/whiteboard-coding-sample.md, and mcqs-<slug>.json. round1/round2 are relative to BANKS_DIR (default: the repo's data/banks/); mcqs is relative to data/. Set any to null to disable (e.g. an all-MCQ module).",
   "sources": {
     "round1": "general/general-sample.md",
     "round2": "whiteboard-coding/whiteboard-coding-sample.md",

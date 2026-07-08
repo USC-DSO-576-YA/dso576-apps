@@ -64,12 +64,15 @@ const STUDENT_ROW = {
 const fetchMock = vi.fn();
 
 function res(status: number, body: unknown = {}) {
-  return {
+  const r = {
     status,
     ok: status >= 200 && status < 300,
+    headers: new Headers(),
     text: async () => JSON.stringify(body),
     json: async () => body,
+    clone: () => r,
   };
+  return r;
 }
 
 function scriptHappyGithub() {
@@ -180,18 +183,32 @@ describe("POST (the /setup completion seam: signup → provision week 1)", () =>
   });
 
   it("GitHub failure → status error with the clean github_error code (raw text stays server-side)", async () => {
+    vi.useFakeTimers(); // the 500 is retried with backoff before it's recorded
     fetchMock.mockImplementation(async (url: string, init?: { method?: string }) => {
       const method = init?.method ?? "GET";
       if (method === "GET" && /\/repos\/[^/]+\/[^/]+$/.test(url)) return res(404);
       if (method === "POST" && url.includes("/generate")) return res(500, "secret internals");
       throw new Error(`unexpected fetch ${method} ${url}`);
     });
-    const r = await POST(req("POST"));
+    const p = POST(req("POST"));
+    await vi.runAllTimersAsync();
+    const r = await p;
+    vi.useRealTimers();
     const body = await r.json();
     expect(body).toMatchObject({ ok: true, status: "error", error: "github_error" });
     expect(JSON.stringify(body)).not.toContain("secret internals");
     // …but the row records it for the instructor.
     expect(String(state.upserts[0]?.error)).toContain("500");
+  });
+
+  it("unresolvable org (instructor without github_org) → clean org_error, GitHub untouched", async () => {
+    state.sectionRow = { id: "mon_wed", instructors: { id: "ps", github_org: null } };
+    const r = await POST(req("POST"));
+    const body = await r.json();
+    expect(body).toMatchObject({ ok: true, status: "error", error: "org_error", org: null });
+    // The human message lands in the cw_repos row (admin-facing), not here.
+    expect(String(state.upserts[0]?.error)).toContain("instructor ps has no github_org");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 
@@ -240,6 +257,15 @@ describe("GET (returning students see where they stand — no side effects)", ()
     const r = await GET(req("GET"));
     const body = await r.json();
     expect(body.provisionable).toBe(false);
+    expect(body.expected).toBeNull();
+  });
+
+  it("unresolvable org (sectionless student): 200 with org/expected null — never a 500", async () => {
+    state.studentRow = { ...STUDENT_ROW, section_id: null };
+    const r = await GET(req("GET"));
+    expect(r.status).toBe(200);
+    const body = await r.json();
+    expect(body.org).toBeNull();
     expect(body.expected).toBeNull();
   });
 });

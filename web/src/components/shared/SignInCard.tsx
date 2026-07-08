@@ -225,7 +225,7 @@ export default function SignInCard({
         bad_name: "Please enter your full name.",
         bad_email: "Please use your USC email address (…@usc.edu).",
         bad_github:
-          "That doesn't look like a GitHub username (letters, numbers, single hyphens).",
+          "Enter just your GitHub username, e.g. octocat — not an email or a URL (letters, numbers, single hyphens).",
         bad_section: "Please pick your section.",
         github_taken:
           "That GitHub username is already linked to another student — make sure you entered your own username.",

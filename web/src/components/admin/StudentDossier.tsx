@@ -54,6 +54,7 @@ interface Dossier {
           is_correct: boolean | null;
           correct_choice: string | null;
           ai_evaluation: { feedback_markdown?: string } | null;
+          eval_status: "none" | "pending" | "done" | "failed";
         } | null;
       }[];
     } | null;
@@ -175,6 +176,42 @@ export default function StudentDossier({ studentId }: { studentId: string }) {
   const d = state.d;
   const filledProfile = PROFILE_ROWS.filter((r) => d.profile[r.key]);
 
+  // Patch one item's eval state after a force re-eval so the card updates
+  // without a reload.
+  const patchEval = (
+    questionId: string,
+    evalStatus: "done" | "failed",
+    feedback: string | null
+  ) => {
+    setState((prev) => {
+      if (prev.s !== "ok" || !prev.d.quiz.latest) return prev;
+      return {
+        s: "ok",
+        d: {
+          ...prev.d,
+          quiz: {
+            ...prev.d.quiz,
+            latest: {
+              ...prev.d.quiz.latest,
+              items: prev.d.quiz.latest.items.map((it) =>
+                it.question.id === questionId && it.reveal
+                  ? {
+                      ...it,
+                      reveal: {
+                        ...it.reveal,
+                        eval_status: evalStatus,
+                        ai_evaluation: feedback ? { feedback_markdown: feedback } : null,
+                      },
+                    }
+                  : it
+              ),
+            },
+          },
+        },
+      };
+    });
+  };
+
   return (
     <>
       <div className="admin-head">
@@ -277,6 +314,21 @@ export default function StudentDossier({ studentId }: { studentId: string }) {
                   <span className={`me-verdict ${it.reveal.is_correct ? "good" : "bad"}`}>
                     {it.reveal.is_correct ? "Correct" : "Incorrect"}
                   </span>
+                )}
+                {it.question.type === "short_answer" && it.reveal && (
+                  <>
+                    {it.reveal.eval_status === "failed" && (
+                      <span className="me-verdict bad">AI feedback failed</span>
+                    )}
+                    {it.reveal.eval_status === "pending" && (
+                      <span className="me-verdict">AI feedback pending</span>
+                    )}
+                    <ReevaluateButton
+                      studentId={d.student.id}
+                      questionId={it.question.id}
+                      onDone={patchEval}
+                    />
+                  </>
                 )}
               </p>
               <details>
@@ -384,6 +436,65 @@ export default function StudentDossier({ studentId }: { studentId: string }) {
         </p>
         <p className="muted">{d.participation.note}</p>
       </section>
+    </>
+  );
+}
+
+/**
+ * Force re-run of one short answer's AI feedback (POST /api/admin/quiz/evaluate
+ * — deletes the eval_cache row and re-grades). Shows a spinner while grading
+ * and a done/failed chip after; onDone patches the dossier card in place.
+ */
+function ReevaluateButton({
+  studentId,
+  questionId,
+  onDone,
+}: {
+  studentId: string;
+  questionId: string;
+  onDone: (questionId: string, evalStatus: "done" | "failed", feedback: string | null) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<"done" | "failed" | null>(null);
+
+  const run = async () => {
+    setBusy(true);
+    setNote(null);
+    try {
+      const r = await fetch("/api/admin/quiz/evaluate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ student_id: studentId, question_id: questionId }),
+      });
+      const b = (await r.json().catch(() => ({}))) as {
+        eval_status?: "done" | "failed";
+        feedback_markdown?: string | null;
+      };
+      if (!r.ok || !b.eval_status) {
+        setNote("failed");
+      } else {
+        setNote(b.eval_status);
+        onDone(questionId, b.eval_status, b.feedback_markdown ?? null);
+      }
+    } catch {
+      setNote("failed");
+    }
+    setBusy(false);
+  };
+
+  return (
+    <>
+      <button type="button" className="btn btn-small" disabled={busy} onClick={run}>
+        {busy ? (
+          <>
+            <span className="spinner" aria-hidden="true" /> Re-evaluating…
+          </>
+        ) : (
+          "Re-evaluate"
+        )}
+      </button>
+      {note === "done" && <span className="me-verdict good">Re-evaluated</span>}
+      {note === "failed" && <span className="me-verdict bad">Eval failed</span>}
     </>
   );
 }

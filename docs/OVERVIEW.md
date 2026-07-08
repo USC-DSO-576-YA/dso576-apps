@@ -42,7 +42,7 @@ open) USC email + GitHub username, or the "I'm new" signup form.
 
 | Changing… | Edit code at | Tests | Doc |
 |---|---|---|---|
-| **Quiz content** (questions, blueprints, MCQs) | `data/quiz-NN.json`, `data/mcqs-quiz-NN.json` → `scripts/seed_questions.py` (+ `scripts/enrich_mcq_explanations.py` for MCQs) | `cd scripts && uv run pytest test_answered.py`; seed with `--dry-run` first | [EXTENDING.md](EXTENDING.md) §1 |
+| **Quiz content** (questions, blueprints, MCQs) | `data/quiz-NN.json`, `data/mcqs-quiz-NN.json`, short-answer banks `data/banks/` → `scripts/seed_questions.py` (+ `scripts/enrich_mcq_explanations.py` for MCQs) | `cd scripts && uv run pytest`; seed with `--dry-run` first | [EXTENDING.md](EXTENDING.md) §1 |
 | **Quiz behavior** (attempt engine, reveal, AI feedback, download) | `web/src/lib/quiz/` (`attempt.ts`, `selection.ts`, `strip.ts`, `llm.ts`, `llm-config.ts`), routes `web/src/app/api/quiz/*`, UI `web/src/components/quiz/` | `web/src/lib/quiz/*.test.ts` | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | **In-class question bank** | Admin UI (Questions tab) — code: `web/src/lib/class/questions.ts`, `web/src/components/admin/QuestionsTab.tsx`; starter bank `web/src/lib/class/questions.seed.json` | `web/src/lib/class/questions.test.ts` | [OPERATIONS.md](OPERATIONS.md) §1 |
 | **Live-class flow** (open/extend/close, submissions, monitor) | `web/src/lib/class/` (`sessions.ts`, `live.ts`), routes `web/src/app/api/class/*` + `api/admin/class/*`, UI `StudentLive.tsx` / `LiveClassTab.tsx` | `web/src/lib/class/*.test.ts`, `web/src/app/api/admin/class/route.test.ts` | [ARCHITECTURE.md](ARCHITECTURE.md), [OPERATIONS.md](OPERATIONS.md) §1 |
@@ -56,7 +56,7 @@ open) USC email + GitHub username, or the "I'm new" signup form.
 | **Preview mode** (instructor-as-student; exclusions) | `web/src/lib/core/preview.ts`, routes `web/src/app/api/admin/preview/*`, UI `web/src/components/admin/PreviewBar.tsx` + `shared/PreviewBanner.tsx`; exclusion filters live at each aggregation site (grep `preview_owner` / `is_preview`) | `web/src/lib/core/preview.test.ts`, `web/src/app/api/admin/preview/route.test.ts`, the `*.preview.test.ts` exclusion suites | [OPERATIONS.md](OPERATIONS.md) §11, [DATA_MODEL.md](DATA_MODEL.md) |
 | **Styles / design** | `web/src/styles/` — ordered: `tokens.css` → `base.css` → `chrome.css` → `components.css` → per-area (`quiz/class/hw/me/setup/admin.css`) | build + eyeball; keep gold-never-text-on-white | [ARCHITECTURE.md](ARCHITECTURE.md) §5 |
 | **DB schema** | `db/migrations/` (new file or append to the pending cumulative one) + update `db/schema.sql` | `cd scripts && uv run check_rls.py` after applying | [DATA_MODEL.md](DATA_MODEL.md) |
-| **Scripts** (offline pipeline) | `scripts/*.py` (uv-managed; see `scripts/README.md`) | `uv run pytest test_answered.py`; every CLI has `--dry-run`/`--help` | [OPERATIONS.md](OPERATIONS.md), [ANALYTICS.md](ANALYTICS.md) |
+| **Scripts** (offline pipeline) | `scripts/*.py` (uv-managed; see `scripts/README.md`) | `uv run pytest` + `uv run ruff check .`; every CLI has `--dry-run`/`--help` | [OPERATIONS.md](OPERATIONS.md), [ANALYTICS.md](ANALYTICS.md) |
 | **Crons** | `web/vercel.json` (the ONLY cron: `advance-sections`, every 15 min 16–23 UTC) + `web/src/app/api/cron/advance-sections/route.ts` | route test + `web/src/lib/quiz/schedule.test.ts` | [OPERATIONS.md](OPERATIONS.md) §2, §9 |
 | **Deploy / env** | Vercel project `dso-576` from `web/`; vars in `web/.env.example` | `cd web && npm test && npm run build`, then preview → prod | [OPERATIONS.md](OPERATIONS.md) §9 |
 

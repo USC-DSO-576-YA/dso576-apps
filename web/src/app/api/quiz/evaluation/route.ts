@@ -7,16 +7,21 @@ import {
   getItemReveal,
   evaluateItem,
   clearFailedEvaluation,
+  retryFailedEvaluation,
 } from "@/lib/quiz/attempt";
 import { assertNoNeverClient } from "@/lib/quiz/strip";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// Re-kicked grades run in after() with a 30s upstream timeout (llm-config.ts);
+// give the function headroom so the platform default can't kill them mid-grade.
+export const maxDuration = 60;
 
 // GET /api/quiz/evaluation?question_id=…  — poll a short-answer item's
-// reveal/grade. If the async grade somehow never ran (cold start lost the
-// after() task), a still-pending poll re-kicks it once, so grading is
-// self-healing.
+// reveal/grade. Self-healing: if the async grade somehow never ran (cold start
+// lost the after() task), a still-pending poll re-kicks it; a FAILED grade is
+// auto-retried the same way (retryFailedEvaluation enforces the attempts<3 +
+// min-age policy and a guarded clear so concurrent polls don't stampede).
 export async function GET(req: NextRequest) {
   return guard(async () => {
     const identity = await requireStudent(req);
@@ -36,6 +41,15 @@ export async function GET(req: NextRequest) {
           await evaluateItem(attemptId, questionId);
         } catch (e) {
           console.error("[evaluation] re-eval error:", e);
+        }
+      });
+    } else if (reveal.eval_status === "failed") {
+      const attemptId = ctx.attempt.id;
+      after(async () => {
+        try {
+          await retryFailedEvaluation(attemptId, questionId);
+        } catch (e) {
+          console.error("[evaluation] auto-retry error:", e);
         }
       });
     }
@@ -58,9 +72,10 @@ export async function POST(req: NextRequest) {
     if (!body || typeof body.question_id !== "string") return errorJson("bad_request", 400);
 
     // evaluateItem is a no-op once ai_evaluation is set to a real grade, but a
-    // failed marker ({error:true}) should be retryable — clear it first.
-    await clearFailedEvaluation(ctx.attempt.id, body.question_id);
-    await evaluateItem(ctx.attempt.id, body.question_id);
+    // failed marker should be retryable — clear it first (guarded, so a racing
+    // poll can't double-grade) and carry the attempts count forward.
+    const { priorAttempts } = await clearFailedEvaluation(ctx.attempt.id, body.question_id);
+    await evaluateItem(ctx.attempt.id, body.question_id, { priorAttempts });
 
     const reveal = await getItemReveal(ctx.attempt, body.question_id);
     const payload = { ok: true, reveal };

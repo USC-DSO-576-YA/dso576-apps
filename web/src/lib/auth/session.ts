@@ -2,6 +2,11 @@ import type { NextRequest, NextResponse } from "next/server";
 import { sign, verify, safeEqual } from "./cookies";
 import { HttpError } from "../http";
 import { resolveStudentById, type StudentIdentity } from "../core/identity";
+import {
+  isInstructorId,
+  adminPasswordEnvVar,
+  type InstructorId,
+} from "../core/instructors";
 
 // The ONE session layer (consolidation plan §3/§4). Students carry a signed
 // `dso_session` cookie ({ access_code_id }); instructors carry `dso_admin`
@@ -19,8 +24,11 @@ export interface StudentSession {
   access_code_id: string;
 }
 
+/** Admin scope: super-admin or one instructor (core/instructors.ts is the id list). */
+export type AdminScope = "all" | InstructorId;
+
 export interface AdminSession {
-  scope: "all" | "ps" | "ya";
+  scope: AdminScope;
 }
 
 const isProd = () => process.env.NODE_ENV === "production";
@@ -44,8 +52,9 @@ export function readAdminSession(req: NextRequest): AdminSession | null {
   );
   if (!p || typeof p.scope !== "string") return null;
   if ("kind" in p) return null;
-  if (p.scope !== "all" && p.scope !== "ps" && p.scope !== "ya") return null;
-  return { scope: p.scope };
+  const scope = p.scope;
+  if (scope !== "all" && !isInstructorId(scope)) return null;
+  return { scope };
 }
 
 /**
@@ -122,10 +131,9 @@ export type AdminCredentialResult =
 
 /**
  * Admin credential mapping (username → scope, deterministic; no password-only
- * trial match):
- *   'admin' or '' + ADMIN_PASSWORD    → scope 'all' (super-admin)
- *   'ps'          + ADMIN_PASSWORD_PS → scope 'ps'
- *   'ya'          + ADMIN_PASSWORD_YA → scope 'ya'
+ * trial match). Derived from core/instructors.ts:
+ *   'admin' or ''       + ADMIN_PASSWORD      → scope 'all' (super-admin)
+ *   each INSTRUCTOR_ID  + ADMIN_PASSWORD_<ID> → scope <id>
  */
 export function checkAdminCredentials(
   username: string,
@@ -133,13 +141,10 @@ export function checkAdminCredentials(
 ): AdminCredentialResult {
   const u = username.trim().toLowerCase();
   let expected: string | undefined;
-  let scope: AdminSession["scope"];
-  if (u === "ps") {
-    expected = process.env.ADMIN_PASSWORD_PS;
-    scope = "ps";
-  } else if (u === "ya") {
-    expected = process.env.ADMIN_PASSWORD_YA;
-    scope = "ya";
+  let scope: AdminScope;
+  if (isInstructorId(u)) {
+    expected = process.env[adminPasswordEnvVar(u)];
+    scope = u;
   } else if (u === "" || u === "admin") {
     expected = process.env.ADMIN_PASSWORD;
     scope = "all";

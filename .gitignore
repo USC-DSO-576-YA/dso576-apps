@@ -12,7 +12,9 @@ __pycache__/
 scripts/out/
 # Access-code exports — never commit (contain student login codes)
 **/scripts/codes*.csv
-scripts/uv.lock
+
+# Roster-import undo backups + pg_dump snapshots — student data, never commit
+backups/
 
 # Node / Next.js
 node_modules/

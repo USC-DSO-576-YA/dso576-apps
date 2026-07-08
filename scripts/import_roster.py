@@ -21,14 +21,26 @@ flagged.
 
 Idempotent: re-running reuses codes and re-applies the same section assignments.
 
+SAFETY (verify-before-overwrite + undo):
+  * before writing it prints a CHANGE PLAN (inserts, per-student changed fields,
+    flag-absent list) and asks for confirmation (skip the prompt with --yes);
+  * before mutating it dumps the affected students' current rows to a timestamped
+    JSON backup under the repo-root `backups/` dir (gitignored) and prints the
+    restore hint;
+  * `--restore <backup.json>` re-applies the dumped rows (name / section_id /
+    on_roster, keyed by student id) — the undo. Students the import INSERTED are
+    listed in the backup but NOT deleted by a restore (no deletes, ever).
+
 Column detection is flexible; override with --email-col / --name-col / --section-col
 (or --first-col + --last-col to build the name). The section column value is matched
 against `sections.section_number`.
 
 Usage:
-  uv run import_roster.py --roster roster_usc.csv
+  uv run import_roster.py --roster roster_usc.csv           # plan -> confirm -> apply
+  uv run import_roster.py --roster r.csv --yes              # no interactive prompt
   uv run import_roster.py --roster r.csv --email-col "USC Email" --section-col "Class Nbr"
-  uv run import_roster.py --roster r.csv --dry-run    # parse + map sections, NO DB
+  uv run import_roster.py --roster r.csv --dry-run          # parse + map sections, NO DB
+  uv run import_roster.py --restore ../backups/roster-....json   # undo the last import
 """
 
 from __future__ import annotations
@@ -37,6 +49,7 @@ import argparse
 import csv
 import json
 import secrets
+from datetime import datetime
 from pathlib import Path
 
 from sqlalchemy import text
@@ -44,6 +57,7 @@ from sqlalchemy import text
 from db import REPO, ROOT
 
 SECTIONS_JSON = REPO / "data" / "sections.json"
+BACKUPS_DIR = REPO / "backups"  # gitignored — backups carry student data
 
 # Access-code format — MUST stay in sync with web/src/lib/core/identity.ts.
 ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ"  # no 0/O/1/I/L/U
@@ -208,6 +222,212 @@ def resolve_sections(rows: list[dict], sec_map: dict[str, str]) -> set[str]:
     return covered
 
 
+# ---------------------------------------------------------------------------
+# Change plan (pure — no DB) + verify/backup/restore plumbing.
+# ---------------------------------------------------------------------------
+def compute_plan(rows: list[dict], existing: list[dict], covered: set[str]) -> dict:
+    """Compute the change plan. PURE — feed it mock rows in tests.
+
+    `rows` are roster rows with `section_id` resolved; `existing` are the
+    current student rows ({id, name, email, section_id, on_roster,
+    preview_owner, has_code}) for every student matched by email OR sitting in
+    a covered section. Duplicate file emails collapse to the LAST occurrence
+    (matching the upsert, which writes in file order so the last row wins).
+    """
+    by_email: dict[str, dict] = {}
+    for r in rows:
+        by_email[r["email"]] = r
+    db_by_email = {norm_email(s.get("email")): s for s in existing if s.get("email")}
+
+    inserts: list[dict] = []
+    updates: list[dict] = []
+    codes_to_mint: list[str] = []
+    unchanged = 0
+    for email, r in by_email.items():
+        s = db_by_email.get(email)
+        if s is None:
+            inserts.append(
+                {"email": email, "name": r["name"], "section_id": r["section_id"]}
+            )
+            codes_to_mint.append(email)
+            continue
+        if not s.get("has_code", True):
+            codes_to_mint.append(email)
+        changes: dict[str, tuple] = {}
+        if s.get("name") != r["name"]:
+            changes["name"] = (s.get("name"), r["name"])
+        if s.get("section_id") != r["section_id"]:
+            changes["section_id"] = (s.get("section_id"), r["section_id"])
+        if not s.get("on_roster"):
+            changes["on_roster"] = (bool(s.get("on_roster")), True)
+        if changes:
+            updates.append({"id": s.get("id"), "email": email, "changes": changes})
+        else:
+            unchanged += 1
+
+    flagged = [
+        {
+            "id": s.get("id"),
+            "email": norm_email(s.get("email")),
+            "name": s.get("name"),
+            "section_id": s.get("section_id"),
+        }
+        for s in existing
+        if s.get("section_id") in covered
+        and s.get("on_roster")
+        and s.get("preview_owner") is None
+        and norm_email(s.get("email")) not in by_email
+    ]
+    return {
+        "inserts": inserts,
+        "updates": updates,
+        "flagged": flagged,
+        "codes_to_mint": codes_to_mint,
+        "unchanged": unchanged,
+    }
+
+
+def print_plan(plan: dict, covered: set[str]) -> None:
+    print(f"change plan (covered sections: {sorted(covered)}):")
+    print(f"  {len(plan['inserts'])} insert(s):")
+    for i in plan["inserts"]:
+        print(f"    + {i['email']}  ({i['name']}, -> {i['section_id']})")
+    print(f"  {len(plan['updates'])} update(s):")
+    for u in plan["updates"]:
+        fields = ", ".join(
+            f"{k}: {old!r} -> {new!r}" for k, (old, new) in u["changes"].items()
+        )
+        print(f"    ~ {u['email']}  {fields}")
+    print(f"  {len(plan['flagged'])} flagged absent (on_roster=false):")
+    for f in plan["flagged"]:
+        print(f"    - {f['email'] or f['name']}  (section {f['section_id']})")
+    print(
+        f"  {len(plan['codes_to_mint'])} access code(s) to mint; "
+        f"{plan['unchanged']} student(s) unchanged."
+    )
+
+
+def plan_is_empty(plan: dict) -> bool:
+    return not (
+        plan["inserts"] or plan["updates"] or plan["flagged"] or plan["codes_to_mint"]
+    )
+
+
+def fetch_existing(conn, file_emails: list[str], covered: set[str]) -> list[dict]:
+    """Current rows for every student the import could touch: matched by email
+    (anywhere — an upsert may move them in) or sitting in a covered section."""
+    return [
+        dict(r)
+        for r in conn.execute(
+            text(
+                """
+                select st.id, st.name, st.email, st.section_id, st.on_roster,
+                       st.preview_owner,
+                       exists (select 1 from access_codes ac
+                               where ac.student_id = st.id) as has_code
+                from students st
+                where lower(trim(coalesce(st.email, ''))) = any(:emails)
+                   or st.section_id = any(:secs)
+                """
+            ),
+            {"emails": file_emails, "secs": list(covered)},
+        ).mappings()
+    ]
+
+
+def confirm_or_abort(assume_yes: bool) -> None:
+    if assume_yes:
+        return
+    try:
+        answer = input("Apply these changes? [y/N] ")
+    except EOFError:
+        raise SystemExit(
+            "aborted — stdin is not interactive (pass --yes to apply non-interactively)."
+        ) from None
+    if answer.strip().lower() not in ("y", "yes"):
+        raise SystemExit("aborted — no changes made.")
+
+
+def write_backup(plan: dict, existing: list[dict], roster_path: Path) -> Path:
+    """Dump the PRE-CHANGE rows of every student the import will mutate."""
+    mutated_ids = {u["id"] for u in plan["updates"]} | {f["id"] for f in plan["flagged"]}
+    rows = [
+        {
+            "id": str(s["id"]),
+            "name": s["name"],
+            "email": s["email"],
+            "section_id": s["section_id"],
+            "on_roster": bool(s["on_roster"]),
+        }
+        for s in existing
+        if s["id"] in mutated_ids
+    ]
+    BACKUPS_DIR.mkdir(exist_ok=True)
+    path = BACKUPS_DIR / f"roster-{datetime.now():%Y%m%d-%H%M%S}.json"
+    path.write_text(
+        json.dumps(
+            {
+                "created_at": datetime.now().isoformat(timespec="seconds"),
+                "roster_file": str(roster_path),
+                # informational — a restore never deletes these:
+                "inserted_emails": [i["email"] for i in plan["inserts"]],
+                "students": rows,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    print(f"backup: {path}")
+    print(f"  undo with: uv run import_roster.py --restore {path}")
+    return path
+
+
+def restore_backup(path: Path, assume_yes: bool) -> None:
+    """Re-apply the dumped rows (name / section_id / on_roster, by id)."""
+    if not path.exists():
+        raise SystemExit(f"backup file not found: {path}")
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    rows = doc.get("students", [])
+    print(
+        f"restore plan: re-apply {len(rows)} student row(s) from {path.name} "
+        f"(taken {doc.get('created_at')}, before importing {doc.get('roster_file')})."
+    )
+    for r in rows:
+        print(f"    ~ {r['email'] or r['name']}  -> section {r['section_id']}, "
+              f"on_roster={r['on_roster']}")
+    if doc.get("inserted_emails"):
+        print(
+            f"  note: that import also INSERTED {len(doc['inserted_emails'])} "
+            "student(s); restore does not delete them (no deletes, ever)."
+        )
+    if not rows:
+        print("nothing to restore.")
+        return
+    confirm_or_abort(assume_yes)
+
+    from db import get_engine
+
+    engine = get_engine()
+    restored, missing = 0, []
+    with engine.begin() as conn:
+        for r in rows:
+            result = conn.execute(
+                text(
+                    "update students set name = :n, section_id = :sec, "
+                    "on_roster = :onr where id = :id"
+                ),
+                {"n": r["name"], "sec": r["section_id"], "onr": r["on_roster"],
+                 "id": r["id"]},
+            )
+            if result.rowcount:
+                restored += 1
+            else:
+                missing.append(r["email"] or r["id"])
+    print(f"restored {restored} student row(s) from {path.name}.")
+    if missing:
+        print(f"  WARNING: {len(missing)} row(s) had no matching student id: {missing}")
+
+
 def upsert_roster_student(conn, name: str, email: str, section_id: str) -> str:
 
     row = conn.execute(
@@ -265,7 +485,25 @@ def main() -> None:
         action="store_true",
         help="Parse the CSV + map sections via data/sections.json; NO DB writes.",
     )
+    ap.add_argument(
+        "--yes",
+        action="store_true",
+        help="Apply without the interactive confirmation (non-interactive runs).",
+    )
+    ap.add_argument(
+        "--restore",
+        metavar="BACKUP_JSON",
+        help="UNDO mode: re-apply student rows (name/section_id/on_roster) from a "
+        "backup JSON written by a previous import. Ignores --roster.",
+    )
     args = ap.parse_args()
+
+    if args.restore:
+        restore_path = Path(args.restore)
+        if not restore_path.is_absolute() and not restore_path.exists():
+            restore_path = ROOT / args.restore
+        restore_backup(restore_path, assume_yes=args.yes)
+        return
 
     roster_path = Path(args.roster)
     if not roster_path.is_absolute():
@@ -287,10 +525,27 @@ def main() -> None:
     from db import get_engine
 
     engine = get_engine()
-    with engine.begin() as conn:
+
+    # 1. Read-only pass: resolve sections, fetch current rows, print the plan.
+    file_emails = sorted({r["email"] for r in rows})
+    with engine.connect() as conn:
         sec_map = section_map_from_db(conn)
         covered = resolve_sections(rows, sec_map)
+        existing = fetch_existing(conn, file_emails, covered)
+    plan = compute_plan(rows, existing, covered)
+    print_plan(plan, covered)
 
+    if plan_is_empty(plan):
+        print("nothing to do — the DB already matches the roster.")
+        return
+
+    # 2. Verify: explicit confirmation, then a restorable backup of the
+    #    pre-change rows, BEFORE anything is mutated.
+    confirm_or_abort(args.yes)
+    write_backup(plan, existing, roster_path)
+
+    # 3. Apply — all writes in ONE transaction, as before.
+    with engine.begin() as conn:
         new_codes = 0
         for r in rows:
             sid = upsert_roster_student(conn, r["name"], r["email"], r["section_id"])
@@ -302,7 +557,6 @@ def main() -> None:
             if not before:
                 new_codes += 1
 
-        file_emails = sorted({r["email"] for r in rows})
         flagged = flag_absent(conn, covered, file_emails)
 
     print(

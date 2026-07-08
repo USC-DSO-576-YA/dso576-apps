@@ -61,16 +61,25 @@ export function toClientQuestion(
 export interface CommittedItemFields {
   selected_choice: string | null;
   is_correct: boolean | null;
-  // ai_evaluation may carry {error:true} once the fallback list is exhausted.
-  ai_evaluation: { feedback_markdown?: string; error?: boolean } | null;
+  // A failed eval is stored as {error:true, message?, at?, attempts?} (older
+  // rows: bare {error:true}). The diagnostic fields are SERVER-ONLY — the
+  // reveal maps any error marker to eval_status "failed" and drops the body.
+  ai_evaluation: {
+    feedback_markdown?: string;
+    error?: boolean;
+    message?: string;
+    at?: string;
+    attempts?: number;
+  } | null;
   ai_evaluated_at: string | null;
 }
 
 /**
  * Build the reveal payload for a COMMITTED item. `rubric` is intentionally never
  * read here. Short-answer eval_status: no evaluation yet => "pending"; a stored
- * {error:true} => "failed" (the model fallback list was exhausted); otherwise
- * "done". A failed eval exposes no ai_evaluation body to the client.
+ * error marker => "failed" (the model fallback list was exhausted); otherwise
+ * "done". A failed eval exposes NO ai_evaluation body to the client — the
+ * stored message/at/attempts diagnostics never leave the server.
  */
 export function buildReveal(
   q: Pick<

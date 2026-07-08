@@ -34,6 +34,7 @@ interface RosterRow {
   has_code: boolean;
   repo_status: string | null;
   repo_url: string | null;
+  repo_error: string | null;
   checkin: { status: string; message: string | null; created_at: string } | null;
   in_class: { submitted: number; held: number; rate: number | null };
   quiz: { quiz_number: number | null; committed: number; required: number | null };
@@ -666,7 +667,7 @@ function ImportCard({
 function errorText(code: string): string {
   switch (code) {
     case "bad_github":
-      return "That GitHub username isn't valid (letters/digits/single hyphens).";
+      return "Enter just the GitHub username, e.g. octocat (letters/digits/single hyphens) — not an email or URL.";
     case "github_taken":
       return "That GitHub account is already linked to another student.";
     case "email_exists":
@@ -681,6 +682,13 @@ function errorText(code: string): string {
       return code;
   }
 }
+
+// Shown inline (NOT window.confirm) before a section move is saved — the move
+// has real side effects the admin must acknowledge. Exported for tests.
+export const SECTION_MOVE_WARNING =
+  "Moving sections: participation is recomputed against the new section's sessions; " +
+  "their current quiz follows the new section's schedule; any provisioned repo stays " +
+  "in the old org — re-provision if the sections belong to different instructors.";
 
 function StudentRow({
   row,
@@ -700,10 +708,18 @@ function StudentRow({
   const [section, setSection] = useState(row.section_id ?? "");
   const [busy, setBusy] = useState(false);
   const [rowErr, setRowErr] = useState<string | null>(null);
+  const [confirmingMove, setConfirmingMove] = useState(false);
 
   const canMoveSection = scope === "all";
+  const movingSection = canMoveSection && Boolean(section) && section !== row.section_id;
 
   const save = async () => {
+    // A section move needs an explicit inline confirmation first: the first
+    // Save click arms it (shows the side effects), the second one saves.
+    if (movingSection && !confirmingMove) {
+      setConfirmingMove(true);
+      return;
+    }
     setBusy(true);
     setRowErr(null);
     try {
@@ -713,7 +729,7 @@ function StudentRow({
         email: email.trim() || null,
         github_username: github.trim() || null,
       };
-      if (canMoveSection && section && section !== row.section_id) patch.section_id = section;
+      if (movingSection) patch.section_id = section;
       const res = await fetch("/api/admin/roster/student", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -722,6 +738,7 @@ function StudentRow({
       const body = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
       if (!res.ok || !body?.ok) throw new Error(body?.error ?? "save_failed");
       setEditing(false);
+      setConfirmingMove(false);
       await onChanged();
     } catch (e) {
       setRowErr(e instanceof Error ? e.message : "save_failed");
@@ -751,7 +768,10 @@ function StudentRow({
           {canMoveSection ? (
             <select
               value={section}
-              onChange={(e) => setSection(e.target.value)}
+              onChange={(e) => {
+                setSection(e.target.value);
+                setConfirmingMove(false); // a different target re-arms the confirm
+              }}
               aria-label="section"
             >
               {!row.section_id && <option value="">(none)</option>}
@@ -767,15 +787,23 @@ function StudentRow({
         </td>
         <td colSpan={4}>
           {rowErr && <span className="admin-error small">{errorText(rowErr)}</span>}
+          {confirmingMove && !rowErr && (
+            <span className="admin-error small" role="alert">
+              {SECTION_MOVE_WARNING}
+            </span>
+          )}
         </td>
         <td className="admin-actions">
           <button type="button" className="btn btn-primary btn-small" onClick={save} disabled={busy}>
-            {busy ? "…" : "Save"}
+            {busy ? "…" : confirmingMove ? "Confirm move & save" : "Save"}
           </button>
           <button
             type="button"
             className="btn btn-small"
-            onClick={() => setEditing(false)}
+            onClick={() => {
+              setEditing(false);
+              setConfirmingMove(false);
+            }}
             disabled={busy}
           >
             Cancel
@@ -819,7 +847,10 @@ function StudentRow({
             ⎇
           </a>
         ) : row.repo_status === "error" ? (
-          <span className="admin-repo-bad" title="repo provisioning error">
+          <span
+            className="admin-repo-bad"
+            title={`repo provisioning error: ${row.repo_error ?? "see the provision report"}`}
+          >
             {" "}
             ⚠
           </span>

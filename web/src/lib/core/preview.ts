@@ -1,5 +1,6 @@
 import { getServiceClient } from "../db";
 import { HttpError } from "../http";
+import { INSTRUCTOR_IDS, isInstructorId, type InstructorId } from "./instructors";
 
 // Instructor PREVIEW students (development/shared/PREVIEW_MODE_PLAN.md +
 // development/log/2026-07-07-preview-mode.md). Two persistent `students` rows
@@ -17,13 +18,13 @@ import { HttpError } from "../http";
 // either instructor may point their preview student at ANY existing section —
 // including the other instructor's — to see exactly what those students see.
 
-export type PreviewOwner = "ps" | "ya";
+// Preview owners ARE the instructors — one preview row per id in
+// core/instructors.ts INSTRUCTOR_IDS (the migration seeds a row per id).
+export type PreviewOwner = InstructorId;
 
-export const PREVIEW_OWNERS: readonly PreviewOwner[] = ["ps", "ya"] as const;
+export const PREVIEW_OWNERS: readonly PreviewOwner[] = INSTRUCTOR_IDS;
 
-export function isPreviewOwner(v: unknown): v is PreviewOwner {
-  return v === "ps" || v === "ya";
-}
+export const isPreviewOwner: (v: unknown) => v is PreviewOwner = isInstructorId;
 
 export interface PreviewStudent {
   student_id: string;

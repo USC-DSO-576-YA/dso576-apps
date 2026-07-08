@@ -79,15 +79,68 @@ def _difficulty_from(text: str) -> int:
     return DIFFICULTY_MAP[label]
 
 
+def _trim_probes(notes: str) -> str:
+    """Strip interviewer-only probe material from a grading-notes section.
+
+    The folded rubric is sent to the LLM on every short-answer eval, and the
+    banks' notes sections mix two things: guidance that helps GRADE the answer
+    on the page (keep) and follow-up questions an interviewer would ASK next
+    (useless for grading — drop, they were ~40% of rubric tokens). Two shapes
+    appear in the banks:
+
+      * R1: one prose paragraph of grading guidance that ends in a
+        "Follow-ups: (1) ..." run of probe questions — truncate at the marker;
+      * R2: a bullet list where a probe is a quoted question, plain (`- "..."`)
+        or tagged (`- *(tag)* "..."`) — drop those bullets (with their wrapped
+        continuation lines); any non-question bullet is grading guidance and
+        stays.
+
+    Returns "" when nothing grading-relevant remains (the section is omitted).
+    """
+    # "*End of set — ...*" is the bank's file trailer; it lands inside the LAST
+    # question's notes because nothing follows it — never grading content.
+    for marker in ("Follow-ups:", "Follow-up:", "*End of set"):
+        idx = notes.find(marker)
+        if idx != -1:
+            notes = notes[:idx]
+
+    # Rebuild the bullet list without probe-question items.
+    kept_lines: list[str] = []
+    dropping = False
+    for line in notes.splitlines():
+        stripped = line.lstrip()
+        if re.fullmatch(r"-{3,}", stripped):
+            continue  # markdown horizontal rule (the bank's section separator)
+        if stripped.startswith("- "):
+            item = stripped[2:].lstrip()
+            item = re.sub(r"^\*\(.*?\)\*\s*", "", item)  # strip a *(tag)* prefix
+            dropping = item.startswith('"')
+            if dropping:
+                continue
+        elif dropping and stripped and line[:1] in (" ", "\t"):
+            continue  # wrapped continuation of a dropped bullet
+        else:
+            dropping = False
+        kept_lines.append(line)
+    kept = "\n".join(kept_lines).strip()
+    return kept if re.search(r"\w", kept) else ""
+
+
 def _fold_rubric(parts: dict[str, str]) -> str:
-    """Concatenate rubric + likely-bad-answers + grading notes under headers."""
+    """Concatenate rubric + likely-bad-answers + (probe-trimmed) grading notes.
+
+    NOTE: this string lands in questions.rubric, so changing what it folds
+    revises every short-answer question on the next seed — the seeder then
+    purges those questions' eval_cache rows (expected; do it pre-term).
+    """
     chunks = []
     if parts.get("rubric"):
         chunks.append(parts["rubric"].strip())
     if parts.get("bad"):
         chunks.append("#### Likely bad answers\n\n" + parts["bad"].strip())
-    if parts.get("notes"):
-        chunks.append("#### Grading notes / follow-up probes\n\n" + parts["notes"].strip())
+    notes = _trim_probes(parts["notes"]) if parts.get("notes") else ""
+    if notes:
+        chunks.append("#### Grading notes\n\n" + notes)
     return "\n\n".join(chunks).strip()
 
 
@@ -325,8 +378,10 @@ if __name__ == "__main__":
         print(f"  {k}: {matrix[k]}")
 
     # spot-check a couple of prompts contain expected content
-    assert any("Sample input" in q.prompt or "Expected output" in q.prompt or "Input —" in q.prompt for q in r2), \
-        "R2 prompts should include sample I/O"
+    assert any(
+        "Sample input" in q.prompt or "Expected output" in q.prompt or "Input —" in q.prompt
+        for q in r2
+    ), "R2 prompts should include sample I/O"
     assert all(q.prompt for q in r1 + r2), "every question must have a prompt"
     assert all(q.ideal_answer for q in r1 + r2), "every question must have an ideal answer"
     print("self-test OK")

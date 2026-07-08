@@ -131,7 +131,9 @@ def fetch_section(conn, section_id: str) -> dict | None:
         ),
         {"id": section_id},
     ).first()
-    return None if row is None else {"id": row.id, "instructor_id": row.instructor_id, "github_org": row.github_org}
+    if row is None:
+        return None
+    return {"id": row.id, "instructor_id": row.instructor_id, "github_org": row.github_org}
 
 
 def fetch_prefix(conn, section_id: str, week: int) -> str | None:

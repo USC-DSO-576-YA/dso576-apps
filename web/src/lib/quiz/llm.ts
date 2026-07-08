@@ -7,10 +7,12 @@ import { LLM_CONFIG } from "./llm-config";
 // model's PLAIN-TEXT feedback (no JSON, no grade — see llm-config.ts).
 //
 // The rubric feeds the prompt here but is NEVER returned to the browser (callers
-// store only the feedback text). Provider prefix-caching did not fire on short
-// (~235-token) prompts in testing, so real cost control is the DB eval_cache + the
-// <=1-call-per-student rule; the stable-prefix layout is kept because it is free
-// and helps if prompts grow.
+// store only the feedback text). Real prompts run ~1.3k–4.7k tokens depending on
+// the question's rubric/inputs; the static system prompt is the only part every
+// call shares, i.e. the provider-prefix-cacheable piece. Real cost control is
+// still the DB eval_cache + the <=1-call-per-student rule; the stable-prefix
+// layout (per-question block before the per-student answer) is kept because it
+// is free and maximizes any provider prefix reuse across students.
 
 export interface GradeInput {
   prompt: string;

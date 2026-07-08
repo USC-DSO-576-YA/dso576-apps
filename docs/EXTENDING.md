@@ -19,10 +19,13 @@ just a projection of these files.
 2. Write `data/mcqs-quiz-NN.json`: array of
    `{id, type:"mcq", topic_group, difficulty, prompt, choices:[{id,text}],
    correct_choice, explanation}` — each item's `id` becomes the DB `source`
-   key; exactly 4 choices.
+   key; 2–6 choices (4 is the norm). Namespace NEW source ids per module
+   (e.g. `Q14-MCQ-01`) so ids stay unique and greppable; the old per-module
+   ids (`MCQ-01`, `R1-Q7`, …) remain valid — never rename an existing one
+   (that's a new question; see the same-source rule below).
 3. `uv run seed_questions.py --module quiz-NN` (validates blueprint strata,
    fails loudly on gaps; short-answer banks come from `BANKS_DIR`, default
-   `../mock interviews/`).
+   `data/banks/` in this repo).
 4. `uv run enrich_mcq_explanations.py --module quiz-NN` (needs
    `OPENROUTER_API_KEY`; fills per-choice rationales; resumable).
 5. Add the quiz's row(s) to `data/quiz_schedule.csv` if not already there →
@@ -71,13 +74,12 @@ Core config is file-owned in `data/`:
 5. Sync: `uv run seed_core.py --dry-run` → `uv run seed_core.py`, then
    `uv run import_core.py` for the calendar. (`seed_core.py` never touches
    `enrollment_open` or `current_module_id`.)
-6. **Admin password for a new instructor**: the scope mapping lives in
-   `web/src/lib/auth/session.ts` (`checkAdminCredentials`) and the
-   `AdminSession` scope union — today `all | ps | ya`, backed by
-   `ADMIN_PASSWORD[_PS|_YA]` env vars. A third instructor means: extend the
-   scope union + mapping + `core/sections.ts` scope predicates, add
-   `ADMIN_PASSWORD_<X>` in Vercel, and extend the tests
-   (`auth/cookies.test.ts` and roster/scope tests).
+6. **Admin password for a new instructor**: the scope union, login mapping,
+   and preview owners all derive from `web/src/lib/core/instructors.ts`
+   (`INSTRUCTOR_IDS`). A third instructor means: append the id to that array
+   and set `ADMIN_PASSWORD_<ID>` in Vercel — the tests
+   (`auth/session.test.ts`, `core/preview.test.ts`) loop the array, so they
+   cover the new id automatically.
 7. `hw_weeks` rows need nothing — they auto-create with defaults on first
    read/visit (`ensureDefaultWeeks`).
 

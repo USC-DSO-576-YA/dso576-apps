@@ -47,6 +47,7 @@ from pathlib import Path
 
 from db import REPO
 from seed_core import (
+    load_quiz_schedule,  # canonical CSV loader (directory-parameterized)
     upsert_instructors,
     upsert_quiz_schedule,
     upsert_sections,
@@ -67,21 +68,6 @@ def load_instructors(base: Path) -> list[dict]:
 def load_sections(base: Path) -> list[dict]:
     with (base / "sections.json").open(encoding="utf-8") as f:
         return json.load(f)
-
-
-def load_quiz_schedule(base: Path) -> list[dict]:
-    rows: list[dict] = []
-    with (base / "quiz_schedule.csv").open(newline="", encoding="utf-8") as f:
-        for r in csv.DictReader(f):
-            rows.append(
-                {
-                    "instructor_id": (r.get("instructor_id") or "").strip(),
-                    "meeting_days": (r.get("meeting_days") or "").strip(),
-                    "quiz_number": int((r.get("quiz_number") or "").strip()),
-                    "quiz_date": (r.get("quiz_date") or "").strip(),
-                }
-            )
-    return rows
 
 
 def load_calendar(base: Path) -> list[dict] | None:

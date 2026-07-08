@@ -58,7 +58,7 @@ def iter_student_grading(conn, slug: str):
 
     Shared by pull_responses (grading copies) and export_grades (CSVs). `items`
     include instructor-only ideal_answer / rubric / correct_choice and the stored
-    AI evaluation (verdict + feedback).
+    AI evaluation (feedback markdown + model).
     """
     md = conn.execute(
         text("select id, label, quiz_number, required_count from modules where slug = :s"),
@@ -75,7 +75,7 @@ def iter_student_grading(conn, slug: str):
                    er.order_index, er.is_homework, er.type, er.prompt, er.choices,
                    er.topic_group, er.difficulty,
                    er.correct_choice, er.explanation, er.ideal_answer, er.rubric,
-                   er.answer_text, er.selected_choice, er.is_correct, er.verdict,
+                   er.answer_text, er.selected_choice, er.is_correct,
                    er.ai_evaluation, er.ai_model, er.committed_at,
                    ac.code
             from export_responses er
@@ -130,7 +130,10 @@ def render_student(meta: dict, items: list[dict]) -> str:
     out.append(f"- Homework committed: {meta['committed_homework']} / {meta['required']}")
     out.append(f"- Total committed: {meta['committed']}")
     out.append("")
-    out.append("> Contains instructor-only ideal answers, rubrics, MCQ keys, and the stored AI evaluation.")
+    out.append(
+        "> Contains instructor-only ideal answers, rubrics, MCQ keys, "
+        "and the stored AI evaluation."
+    )
     out.append("")
     out.append("---")
     out.append("")
@@ -147,7 +150,8 @@ def render_student(meta: dict, items: list[dict]) -> str:
                 out.append(f"- ({c['id']}) {c['text']}{marker}")
             out.append("")
             out.append(f"**Student choice:** {it.get('selected_choice') or '(none)'}")
-            out.append(f"**Correct:** {it['correct_choice']}  ({'correct' if it.get('is_correct') else 'incorrect'})")
+            graded = "correct" if it.get("is_correct") else "incorrect"
+            out.append(f"**Correct:** {it['correct_choice']}  ({graded})")
             if it.get("explanation"):
                 out.append("")
                 out.append(f"**Explanation:** {it['explanation']}")
@@ -157,10 +161,12 @@ def render_student(meta: dict, items: list[dict]) -> str:
             out.append((it.get("answer_text") or "_(blank)_").strip())
             out.append("")
             ev = _as_obj(it.get("ai_evaluation"))
-            verdict = it.get("verdict") or (ev.get("verdict") if ev else None)
-            out.append(f"**AI verdict:** {verdict or '(not evaluated)'}  [{it.get('ai_model') or '—'}]")
             if ev and ev.get("feedback_markdown"):
-                out.append(f"**AI feedback:** {ev['feedback_markdown']}")
+                out.append(f"**AI feedback** [{it.get('ai_model') or '—'}]:")
+                out.append("")
+                out.append(ev["feedback_markdown"])
+            else:
+                out.append("**AI feedback:** (not evaluated)")
             out.append("")
             out.append("**Ideal answer:**")
             out.append("")

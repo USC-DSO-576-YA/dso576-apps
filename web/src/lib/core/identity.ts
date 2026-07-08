@@ -43,9 +43,18 @@ export function normalizeEmail(raw: string): string {
   return raw.trim().toLowerCase();
 }
 
-/** Trimmed, leading '@' stripped (people paste "@user"). Case preserved. */
+/**
+ * Normalize what week-1 students actually paste into a bare GitHub username:
+ * trim, pull the username out of a profile URL ("https://github.com/foo",
+ * with/without scheme/www, trailing slash/path/query), and strip a leading
+ * '@'. Case preserved. Validity stays GH_RE's call — an email or other
+ * garbage passes through unchanged and fails there (bad_github).
+ */
 export function normalizeGithub(raw: string): string {
-  return raw.trim().replace(/^@/, "");
+  let s = raw.trim();
+  const url = s.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/?#\s]+)/i);
+  if (url) s = url[1];
+  return s.replace(/^@/, "");
 }
 
 /**

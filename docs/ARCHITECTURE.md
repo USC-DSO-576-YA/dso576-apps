@@ -9,7 +9,8 @@ Postgres project reached exclusively through the service-role key (see
 
 ```
 db.ts, http.ts, auth/            ← foundations
-core/                            ← identity, sections, roster, github, maskCode, ratelimit
+core/                            ← identity, sections, roster, github, maskCode, ratelimit,
+                                   term (term-year config), instructors (instructor-id config)
 quiz/  class/  setup/  hw/  me/  ← feature areas: import core/foundations, NEVER each other
 src/app/** routes                ← thin; the ONLY place cross-area composition may happen
 ```
@@ -46,11 +47,15 @@ All in `web/src/lib/auth/` + `web/src/lib/core/identity.ts`.
   (the accepted CSRF posture). `requireStudent(req)` verifies the cookie
   **and resolves against the DB every time** (`resolveStudentById`), so a
   revoked/re-minted code stops working immediately.
-- `dso_admin` — instructor session, `{ scope: "all" | "ps" | "ya" }`, TTL 24h.
-  `requireAdmin(req)` verifies signature + scope enum; no DB hit.
+- `dso_admin` — instructor session, `{ scope: "all" | InstructorId }`, TTL 24h.
+  `requireAdmin(req)` verifies signature + scope enum; no DB hit. The scope
+  union and everything below derive from `core/instructors.ts`
+  (`INSTRUCTOR_IDS = ["ps", "ya"]`) — the ONE place instructor ids are
+  hardcoded in code.
 
 **Admin credential mapping** (`checkAdminCredentials`, deterministic — no
-password-only trial match):
+password-only trial match; instructor rows derived from `INSTRUCTOR_IDS` →
+`ADMIN_PASSWORD_<ID>`):
 
 | Username | Password env | Scope |
 |---|---|---|
@@ -155,6 +160,11 @@ on-demand (button/script, see [OPERATIONS.md](OPERATIONS.md) §3).
 - **`loadRealSections()` is real-only on purpose** — the cron auto-advance
   loops it, and the shared `debug` section (instructor_id NULL,
   `is_real=false`) must never be auto-advanced or provisioned.
+- **Instructor ids and term dates are configured ONCE** — `core/instructors.ts`
+  (`INSTRUCTOR_IDS`: scope union, login mapping, preview owners) and
+  `core/term.ts` (`TERM_FALL_YEAR`, `TERM_START_ISO`: calendar year inference).
+  Never hardcode `'ps'`/`'ya'` or a term year elsewhere; `core/term.test.ts`
+  fails if the quiz fallback `SCHEDULE` lags a term.ts bump.
 
 ## 5. Design system
 
@@ -177,4 +187,17 @@ timeout); the only secret is `OPENROUTER_API_KEY`. Output is plain-text
 feedback, no JSON, no grade. Every slug in the list is validated against
 OpenRouter's `/models` by a (key-gated, skipped-by-default) unit test. Served
 model recorded per item in `attempt_items.ai_model`; identical short answers
-dedupe through `eval_cache`.
+dedupe through `eval_cache` (successes only — a failure is never cached).
+
+Failure + retry story: a failed grade is stored in `ai_evaluation` as
+`{error:true, message, at, attempts}` — server-only diagnostics; the reveal
+maps any error marker to `eval_status:"failed"` and never forwards the body
+(strip.ts, tested). Retries are self-healing: the GET evaluation poll
+auto-retries a failure while `attempts < 3` and the failure is ≥20s old
+(OpenRouter routes across providers, so transient errors usually clear), using
+a guarded conditional UPDATE to clear the marker so only one concurrent poller
+re-runs the grade; the student "Try again" button retries unconditionally and
+carries the attempts count forward. Instructors can FORCE a re-grade of any
+committed short answer (even a successful one) from the dossier's
+"Re-evaluate" button → `POST /api/admin/quiz/evaluate`, which deletes the
+`eval_cache` row for that (question, answer) and re-runs the model.

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { QUIZZES } from "@/lib/quiz/quizzes";
+import { INSTRUCTOR_IDS, type InstructorId } from "@/lib/core/instructors";
 
 // The "Preview as student" bar (development/log/2026-07-07-preview-mode.md) —
 // rendered by AdminShell ABOVE the tabs so it is visible on every tab. Drives
@@ -31,7 +32,7 @@ interface PreviewState {
 const FOLLOW_SECTION = 0; // dropdown sentinel for "no override"
 
 export default function PreviewBar({ scope }: { scope: string }) {
-  const [as, setAs] = useState<"ps" | "ya">("ps");
+  const [as, setAs] = useState<InstructorId>(INSTRUCTOR_IDS[0]);
   const [sections, setSections] = useState<SectionOption[]>([]);
   const [state, setState] = useState<PreviewState | null>(null);
   const [sectionSel, setSectionSel] = useState<string>("");
@@ -158,9 +159,12 @@ export default function PreviewBar({ scope }: { scope: string }) {
       {scope === "all" && (
         <label>
           As
-          <select value={as} onChange={(e) => setAs(e.target.value as "ps" | "ya")}>
-            <option value="ps">ps</option>
-            <option value="ya">ya</option>
+          <select value={as} onChange={(e) => setAs(e.target.value as InstructorId)}>
+            {INSTRUCTOR_IDS.map((id) => (
+              <option key={id} value={id}>
+                {id}
+              </option>
+            ))}
           </select>
         </label>
       )}

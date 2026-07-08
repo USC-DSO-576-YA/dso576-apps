@@ -12,8 +12,10 @@ import { uscId } from "./identity";
 // - Repo name = `<prefix>-<uscId(email)>` — the USC email local part, made
 //   repo-safe (core/identity.uscId). Debug students (NULL email) therefore have
 //   no repo name and are NON-PROVISIONABLE: clean error result, never a throw.
-// - Org resolved PER STUDENT: student → section → instructors.github_org,
-//   falling back to GITHUB_REPO_OWNER (then the Peng org constant).
+// - Org resolved PER STUDENT: student → section → instructors.github_org.
+//   Resolution failures THROW (never a silent default org) — provisionRepo
+//   records them as cw_repos error rows so a repo is never created in the
+//   wrong instructor's org.
 // - All GitHub calls authenticate with GITHUB_PROVISION_TOKEN (fine-grained PAT
 //   scoped to both orgs: Administration + Contents read/write, Members write;
 //   or classic `repo` + `admin:org`).
@@ -36,6 +38,9 @@ export function githubConfigured(): boolean {
 /**
  * Org that owns a student's repos. Pass the per-instructor org resolved from
  * the student's section; falls back to GITHUB_REPO_OWNER, then the Peng org.
+ * NOTE: provisioning never uses the fallback anymore (resolveOrgForSection
+ * throws instead of defaulting) — it remains only as expectedRepo's deliberate
+ * default for pre-provision display.
  */
 export function repoOwner(org?: string | null): string {
   return org?.trim() || process.env.GITHUB_REPO_OWNER?.trim() || "USC-DSO-576-PS";
@@ -76,9 +81,81 @@ function headers(): HeadersInit {
   };
 }
 
+// Retry/backoff (serverless-safe): transient GitHub failures — 429, 5xx,
+// network errors, and 403 rate limits (Retry-After header or a
+// secondary-rate-limit body) — are retried up to MAX_RETRIES times with a
+// short jittered backoff. Retry-After is honored but capped so the worst case
+// (2 waits) stays well under a serverless function budget. Deterministic
+// statuses (401 bad token, 404, 422 validation) fail immediately.
+
+const MAX_RETRIES = 2; // total attempts = 3
+const RETRY_AFTER_CAP_MS = 6_000; // 2 capped waits ≈ 12s worst case
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function jitteredBackoffMs(): number {
+  return 1_000 + Math.random() * 2_000; // ~1–3s
+}
+
+function retryAfterMs(res: Response): number | null {
+  const raw = res.headers.get("retry-after");
+  const secs = raw === null ? NaN : Number(raw);
+  return Number.isFinite(secs) && secs >= 0
+    ? Math.min(secs * 1_000, RETRY_AFTER_CAP_MS)
+    : null;
+}
+
+/** null = don't retry this response; else ms to wait before the next try. */
+async function retryDelayMs(res: Response): Promise<number | null> {
+  if (res.status === 429 || res.status >= 500) {
+    return retryAfterMs(res) ?? jitteredBackoffMs();
+  }
+  if (res.status === 403) {
+    // 403 is ambiguous: rate limit (retryable) vs real permission denial (not).
+    const fromHeader = retryAfterMs(res);
+    if (fromHeader !== null) return fromHeader;
+    const peek = await res
+      .clone()
+      .text()
+      .catch(() => "");
+    if (/secondary rate limit|abuse detection|rate limit exceeded/i.test(peek)) {
+      return jitteredBackoffMs();
+    }
+  }
+  return null;
+}
+
+/**
+ * fetch against the GitHub API with auth headers + transient-failure retries.
+ * All GitHub calls in this module go through here. Returns the (last)
+ * response — status handling stays with each caller.
+ */
+async function githubFetch(path: string, init?: RequestInit): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    let res: Response;
+    try {
+      res = await fetch(`${API}${path}`, { ...init, headers: headers() });
+    } catch (e) {
+      if (attempt >= MAX_RETRIES) throw e; // network error, retries exhausted
+      await sleep(jitteredBackoffMs());
+      continue;
+    }
+    if (attempt < MAX_RETRIES) {
+      const delay = await retryDelayMs(res);
+      if (delay !== null) {
+        await sleep(delay);
+        continue;
+      }
+    }
+    return res;
+  }
+}
+
 /** GET /repos/{owner}/{repo} → true if it already exists. */
 export async function repoExists(c: RepoCoords): Promise<boolean> {
-  const res = await fetch(`${API}/repos/${c.owner}/${c.repo}`, { headers: headers() });
+  const res = await githubFetch(`/repos/${c.owner}/${c.repo}`);
   if (res.status === 200) return true;
   if (res.status === 404) return false;
   throw new Error(`repoExists ${res.status}: ${await res.text()}`);
@@ -93,9 +170,8 @@ export async function createFromTemplate(
   description: string,
   template: RepoCoords = templateRepo()
 ): Promise<void> {
-  const res = await fetch(`${API}/repos/${template.owner}/${template.repo}/generate`, {
+  const res = await githubFetch(`/repos/${template.owner}/${template.repo}/generate`, {
     method: "POST",
-    headers: headers(),
     body: JSON.stringify({
       owner: target.owner,
       name: target.repo,
@@ -112,9 +188,8 @@ export async function createFromTemplate(
 
 /** PUT /repos/{owner}/{repo}/collaborators/{username} — invite with push access. */
 export async function inviteCollaborator(c: RepoCoords, username: string): Promise<void> {
-  const res = await fetch(`${API}/repos/${c.owner}/${c.repo}/collaborators/${username}`, {
+  const res = await githubFetch(`/repos/${c.owner}/${c.repo}/collaborators/${username}`, {
     method: "PUT",
-    headers: headers(),
     body: JSON.stringify({ permission: "push" }),
   });
   // 201 = invitation created, 204 = already a collaborator. Both fine.
@@ -130,9 +205,8 @@ export async function inviteToOrg(
   org: string,
   username: string
 ): Promise<"active" | "pending"> {
-  const res = await fetch(`${API}/orgs/${org}/memberships/${username}`, {
+  const res = await githubFetch(`/orgs/${org}/memberships/${username}`, {
     method: "PUT",
-    headers: headers(),
     body: JSON.stringify({ role: "member" }),
   });
   if (res.status === 200 || res.status === 201) {
@@ -140,6 +214,41 @@ export async function inviteToOrg(
     return body.state === "active" ? "active" : "pending";
   }
   throw new Error(`inviteToOrg ${res.status}: ${await res.text()}`);
+}
+
+/**
+ * Best-effort revoke of `username`'s access to a repo: cancel any pending
+ * repo invitation for them, then remove them as a collaborator. Used when an
+ * admin corrects a mistyped GitHub username — the stale account must not keep
+ * (pending) access. NEVER throws: a failure here must not block the roster
+ * edit (the cw_repos error row already tells the admin to re-provision).
+ */
+export async function revokeRepoAccess(c: RepoCoords, username: string): Promise<void> {
+  const who = username.toLowerCase();
+  try {
+    const res = await githubFetch(`/repos/${c.owner}/${c.repo}/invitations`);
+    if (res.status === 200) {
+      const invites = (await res.json().catch(() => [])) as {
+        id: number;
+        invitee?: { login?: string } | null;
+      }[];
+      for (const inv of invites) {
+        if ((inv.invitee?.login ?? "").toLowerCase() !== who) continue;
+        await githubFetch(`/repos/${c.owner}/${c.repo}/invitations/${inv.id}`, {
+          method: "DELETE",
+        });
+      }
+    }
+    // 204 removed, 404 was never a collaborator — both fine, nothing to check.
+    await githubFetch(`/repos/${c.owner}/${c.repo}/collaborators/${username}`, {
+      method: "DELETE",
+    });
+  } catch (e) {
+    console.warn(
+      `[provision] revoke ${username} on ${c.owner}/${c.repo}:`,
+      e instanceof Error ? e.message : e
+    );
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -177,6 +286,45 @@ export async function upsertRepo(row: RepoRow): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
+/**
+ * After an admin CHANGES a student's GitHub username (core/roster.updateStudent
+ * calls this — the only legal change path): flip every 'invited' cw_repos row
+ * to 'error' ("github username changed — re-provision") so the admin re-runs
+ * provisioning for the new account, then best-effort revoke the OLD username's
+ * access on each repo (pending invitation + collaborator). The row flips are
+ * durable (DB errors throw); the GitHub revokes never block (revokeRepoAccess
+ * swallows failures — the error rows already say what to do).
+ */
+export async function repairReposForUsernameChange(
+  studentId: string,
+  oldUsername: string
+): Promise<void> {
+  const affected = (await listReposForStudent(studentId)).filter(
+    (r) => r.status === "invited"
+  );
+  if (affected.length === 0) return;
+
+  const db = getServiceClient();
+  for (const row of affected) {
+    const { error } = await db
+      .from("cw_repos")
+      .update({
+        status: "error",
+        error: `github username changed from ${oldUsername} — re-provision`,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("student_id", studentId)
+      .eq("kind", row.kind);
+    if (error) throw new Error(error.message);
+  }
+
+  if (!githubConfigured()) return; // rows flipped; nothing to revoke without a token
+  for (const row of affected) {
+    const [owner, repo] = row.repo_full_name.split("/");
+    if (owner && repo) await revokeRepoAccess({ owner, repo }, oldUsername);
+  }
+}
+
 /** Every provisioned repo for a student (feeds /me's Repos section, phase 6). */
 export async function listReposForStudent(studentId: string): Promise<RepoRow[]> {
   const db = getServiceClient();
@@ -190,33 +338,38 @@ export async function listReposForStudent(studentId: string): Promise<RepoRow[]>
 }
 
 // ---------------------------------------------------------------------------
-// Org resolution: student → section → instructors.github_org → fallback.
+// Org resolution: student → section → instructors.github_org. STRICT.
 // ---------------------------------------------------------------------------
 
 /**
  * The provisioning org for a section (instructors.github_org via the section's
- * instructor). Debug/shared sections (no instructor) and unknown sections fall
- * back to the configured default org so a lookup hiccup never aborts a batch.
+ * instructor). STRICT: there is no default org — a missing section, a failed
+ * lookup, or an instructor without github_org THROWS a descriptive error, so
+ * a student repo can never be silently created in the wrong org. provisionRepo
+ * records the message as a cw_repos error row.
  */
 export async function resolveOrgForSection(sectionId: string | null): Promise<string> {
-  if (!sectionId) return repoOwner();
-  try {
-    const db = getServiceClient();
-    const { data, error } = await db
-      .from("sections")
-      .select("id, instructors(github_org)")
-      .eq("id", sectionId)
-      .maybeSingle();
-    if (error) throw new Error(error.message);
-    const row = data as unknown as { instructors: { github_org: string | null } | null } | null;
-    if (row?.instructors?.github_org) return row.instructors.github_org;
-  } catch (e) {
-    console.warn(
-      `[provision] org resolve for section ${sectionId}:`,
-      e instanceof Error ? e.message : e
+  const fail = (reason: string): never => {
+    throw new Error(
+      `could not resolve GitHub org for section ${sectionId ?? "(none)"}: ${reason}`
     );
-  }
-  return repoOwner();
+  };
+  if (!sectionId) fail("student has no section");
+  const db = getServiceClient();
+  const { data, error } = await db
+    .from("sections")
+    .select("id, instructors(id, github_org)")
+    .eq("id", sectionId)
+    .maybeSingle();
+  if (error) fail(`section lookup failed (${error.message})`);
+  const row = data as unknown as {
+    instructors: { id: string; github_org: string | null } | null;
+  } | null;
+  if (!row) fail("unknown section");
+  if (!row!.instructors) fail("section has no instructor (debug/shared section)");
+  const { id: instructorId, github_org } = row!.instructors!;
+  if (!github_org) fail(`instructor ${instructorId} has no github_org`);
+  return github_org!;
 }
 
 // ---------------------------------------------------------------------------
@@ -240,7 +393,7 @@ export interface ProvisionResult {
   repo_url: string | null;
   repo_full_name: string | null;
   org?: string | null;
-  /** Machine code: not_configured | not_provisionable | no_github | github_error */
+  /** Machine code: not_configured | not_provisionable | no_github | org_error | github_error */
   error?: string;
 }
 
@@ -297,14 +450,6 @@ export async function provisionRepo(
     return { status: "error", repo_url: null, repo_full_name: null, error: "no_github" };
   }
 
-  // Per-instructor org, resolved from the student's section.
-  const org = await resolveOrgForSection(student.section_id);
-  const owner = repoOwner(org);
-  const repo = studentRepoName(kind, uscId(student.email));
-  const coords = { owner, repo };
-  const repo_full_name = `${owner}/${repo}`;
-  const repo_url = htmlUrl(coords);
-
   // Already done? Return the recorded row without touching GitHub again.
   const existing = await getRepo(student.id, kind);
   if (existing && existing.status === "invited") {
@@ -316,6 +461,35 @@ export async function provisionRepo(
       org: existing.org,
     };
   }
+
+  // Per-instructor org, resolved from the student's section. STRICT — a
+  // resolution failure is recorded as an error row (clear human message, e.g.
+  // "could not resolve GitHub org for section 16313: instructor ya has no
+  // github_org") instead of provisioning into a default org.
+  let org: string;
+  try {
+    org = await resolveOrgForSection(student.section_id);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error(`[provision] ${student.email}:`, msg);
+    await upsertRepo({
+      student_id: student.id,
+      kind,
+      repo_full_name: existing?.repo_full_name ?? "",
+      repo_url: existing?.repo_url ?? "",
+      org: null,
+      github_username: student.github_username,
+      status: "error",
+      error: msg.slice(0, 500),
+    });
+    return { status: "error", repo_url: null, repo_full_name: null, org: null, error: "org_error" };
+  }
+
+  const owner = repoOwner(org);
+  const repo = studentRepoName(kind, uscId(student.email));
+  const coords = { owner, repo };
+  const repo_full_name = `${owner}/${repo}`;
+  const repo_url = htmlUrl(coords);
 
   const base: Omit<RepoRow, "status" | "error"> = {
     student_id: student.id,

@@ -203,8 +203,7 @@ create table if not exists attempt_items (
   is_committed    boolean not null default false,
   committed_at    timestamptz,
   is_correct      boolean,                       -- MCQ: set at commit (null for SA / uncommitted)
-  verdict         text check (verdict in ('correct', 'partial', 'incorrect')),  -- SA grade
-  ai_evaluation   jsonb,                         -- SA: {verdict, feedback_markdown, ...} raw
+  ai_evaluation   jsonb,                         -- SA: {feedback_markdown} | {error,message,at,attempts}
   ai_model        text,                          -- SA: which OpenRouter model served the grade
   ai_evaluated_at timestamptz,
   unique (attempt_id, question_id)
@@ -222,8 +221,7 @@ create table if not exists eval_cache (
   id                uuid primary key default gen_random_uuid(),
   question_id       uuid not null references questions(id) on delete cascade,
   answer_hash       text not null,               -- sha256 of normalized answer text
-  verdict           text,
-  feedback_markdown text,
+  feedback_markdown text,                        -- successes only; failures are never cached
   model             text,
   created_at        timestamptz not null default now(),
   unique (question_id, answer_hash)
@@ -486,7 +484,6 @@ select
   ai.is_committed,
   ai.committed_at,
   ai.is_correct,
-  ai.verdict,
   ai.ai_evaluation,
   ai.ai_model,
   -- instructor-only (offline pipeline only; never selected by student routes):
@@ -499,7 +496,8 @@ from attempt_items ai
   join attempts  a  on a.id = ai.attempt_id
   join questions q  on q.id = ai.question_id
   join modules   m  on m.id = a.module_id
-  join students  st on st.id = a.student_id;
+  join students  st on st.id = a.student_id
+where st.preview_owner is null;  -- preview students never reach exports (202611)
 
 -- =============================================================================
 -- §7 ROW LEVEL SECURITY: enable on EVERY table, define NO policies => deny-all.

@@ -8,4 +8,3 @@ students*.csv
 __pycache__/
 *.pyc
 .pytest_cache/
-uv.lock

@@ -7,6 +7,9 @@ import { assertNoNeverClient } from "@/lib/quiz/strip";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// The LLM grade runs in after() with a 30s upstream timeout (llm-config.ts);
+// give the function headroom so the platform default can't kill it mid-grade.
+export const maxDuration = 60;
 
 // POST /api/quiz/commit  { question_id }
 // Idempotent commit -> reveal. MCQ grades synchronously. Short answer commits

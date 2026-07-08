@@ -68,6 +68,19 @@ describe("cleanStudentPatch — admin edit validation", () => {
     });
   });
 
+  it("normalizes a pasted GitHub profile URL to the bare username (week-1 reality)", () => {
+    expect(cleanStudentPatch({ github_username: "https://github.com/OctoCat/" })).toEqual({
+      github_username: "OctoCat",
+    });
+    expect(
+      cleanStudentPatch({ github_username: "github.com/octocat?tab=repositories" })
+    ).toEqual({ github_username: "octocat" });
+    // An email is NOT a username — clean bad_github, never a mangled value.
+    expect(code(() => cleanStudentPatch({ github_username: "ada@usc.edu" }))).toBe(
+      "bad_github"
+    );
+  });
+
   it("rejects bad names / emails / sections with field codes", () => {
     expect(code(() => cleanStudentPatch({ name: "A" }))).toBe("bad_name");
     expect(code(() => cleanStudentPatch({ name: 42 }))).toBe("bad_name");

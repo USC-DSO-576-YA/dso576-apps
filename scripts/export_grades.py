@@ -2,14 +2,14 @@
 """Export a quiz's COMMITTED responses to spreadsheet-ready CSVs (v2, records-only).
 
 v2: short answers are graded in-app by the AI; this just exports the stored
-verdicts/feedback. Writes two CSVs from the `export_responses` view:
+feedback. Writes two CSVs from the `export_responses` view:
 
   out/<slug>/responses.csv  — ONE ROW PER (student, committed question): prompt,
-      student answer, MCQ key + auto `mcq_correct`, and the stored AI verdict /
-      feedback / model for short answers, plus the instructor-only ideal/rubric.
+      student answer, MCQ key + auto `mcq_correct`, and the stored AI feedback /
+      model for short answers, plus the instructor-only ideal/rubric.
 
   out/<slug>/summary.csv    — ONE ROW PER student: committed_homework/required,
-      total committed, auto MCQ score, and short-answer verdict tallies.
+      total committed, and the auto MCQ score.
 
 Non-real sections (is_real=false) and the instructor PREVIEW students
 (students.preview_owner is not null) are excluded (via pull_responses.
@@ -25,21 +25,18 @@ from __future__ import annotations
 import argparse
 import csv
 
-from sqlalchemy import text
-
 from db import get_engine, ROOT, all_slugs
-from pull_responses import iter_student_grading, slugify, _as_obj
+from pull_responses import _as_obj, iter_student_grading
 
 RESP_COLS = [
     "module", "student_name", "email", "section", "order", "is_homework", "type",
     "topic_group", "difficulty", "prompt", "student_answer", "selected_choice",
-    "correct_choice", "mcq_correct", "ai_verdict", "ai_feedback", "ai_model",
+    "correct_choice", "mcq_correct", "ai_feedback", "ai_model",
     "ideal_answer", "rubric",
 ]
 SUMMARY_COLS = [
     "module", "student_name", "email", "section", "committed_homework", "required",
     "total_committed", "mcq_correct", "mcq_total", "mcq_pct",
-    "sa_correct", "sa_partial", "sa_incorrect",
 ]
 
 
@@ -62,16 +59,12 @@ def export_module(conn, slug: str) -> int:
 
     for meta, items in iter_student_grading(conn, slug):
         mcq_total = mcq_correct = 0
-        sa_counts = {"correct": 0, "partial": 0, "incorrect": 0}
         for it in items:
             ok = mcq_is_correct(it)
             if it["type"] == "mcq":
                 mcq_total += 1
                 mcq_correct += 1 if ok else 0
             ev = _as_obj(it.get("ai_evaluation"))
-            verdict = it.get("verdict") or (ev.get("verdict") if ev else None)
-            if it["type"] == "short_answer" and verdict in sa_counts:
-                sa_counts[verdict] += 1
             resp_rows.append(
                 {
                     "module": slug,
@@ -88,7 +81,6 @@ def export_module(conn, slug: str) -> int:
                     "selected_choice": it.get("selected_choice") or "",
                     "correct_choice": it.get("correct_choice") or "",
                     "mcq_correct": "" if ok is None else ok,
-                    "ai_verdict": verdict or "",
                     "ai_feedback": (ev.get("feedback_markdown") if ev else "") or "",
                     "ai_model": it.get("ai_model") or "",
                     "ideal_answer": (it.get("ideal_answer") or "").strip(),
@@ -107,9 +99,6 @@ def export_module(conn, slug: str) -> int:
                 "mcq_correct": mcq_correct,
                 "mcq_total": mcq_total,
                 "mcq_pct": round(100 * mcq_correct / mcq_total) if mcq_total else "",
-                "sa_correct": sa_counts["correct"],
-                "sa_partial": sa_counts["partial"],
-                "sa_incorrect": sa_counts["incorrect"],
             }
         )
 
