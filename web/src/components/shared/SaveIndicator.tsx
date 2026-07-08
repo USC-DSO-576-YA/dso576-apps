@@ -1,7 +1,8 @@
 "use client";
 
 // Small autosave status line: Saving… / Saved ✓ / Couldn't save — Retry.
-// aria-live so screen readers hear status changes.
+// aria-live so screen readers hear status changes. Shared by /class and /quiz
+// (styles: .work-area .saveind in components.css).
 // Ported from in_class_work_app/web/src/components/SaveIndicator.tsx.
 
 export type SaveStatus = "idle" | "saving" | "saved" | "error";

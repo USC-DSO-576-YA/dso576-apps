@@ -126,6 +126,7 @@ envelope; new client loads must use the hooks.
 **Admin** (scope-enforced, see §4) —
 `GET /api/admin/class/state` · `POST /api/admin/class/open|extend|close` ·
 `GET /api/admin/class/sessions|submissions|export` ·
+`GET /api/admin/class/projector` (anonymous tally for `/admin/projector`) ·
 `GET/POST/PATCH/DELETE /api/admin/class/questions` (+ `/import`) ·
 `GET /api/admin/quiz/status` · `POST /api/admin/quiz/set` ·
 `GET/PATCH /api/admin/hw` · `POST /api/admin/hw/copy|provision` ·

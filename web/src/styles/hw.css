@@ -18,6 +18,40 @@
   color: var(--bad);
 }
 
+/* Live-question banner: slim, gold surface (gold-ink text — the only legal
+   text color on gold), links to /class. Shown only while the student's
+   section has a question open. */
+.hw-area .hw-live-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--gold);
+  border-radius: var(--radius-sm);
+  background: var(--gold-soft);
+  color: var(--gold-ink);
+  text-decoration: none;
+  min-height: var(--tap-target);
+}
+
+.hw-area .hw-live-banner:hover strong {
+  text-decoration: underline;
+}
+
+.hw-area .hw-live-banner strong {
+  color: var(--cardinal);
+  white-space: nowrap;
+}
+
+.hw-area .hw-live-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--cardinal);
+}
+
 .hw-area .hw-empty h2 {
   margin-top: 0;
 }

@@ -14,11 +14,24 @@ Every script has `--help`, and the destructive-ish ones have `--dry-run`.
 3. Monitor live: countdown, "N of M responded", MCQ tally, per-field
    responses (auto-refresh), the non-submitter list. **+1/+2/+5 min** to
    extend, **Close now** to end early.
-4. Afterwards: the Sessions table has per-session CSV export (includes
+4. **Projected screen (optional):** click **Projector ↗** next to the admin
+   tabs (or open `/admin/projector` in the browser window on the projected
+   display — F11 for full screen). Big-type, anonymous view of the live
+   question: prompt, countdown, "N responded" — never a student name or any
+   open-ended answer text. Two toggles, both OFF until you click them:
+   **Show results** (per-choice tally bars for MCQs; "N answered" for text
+   fields) and **Reveal answer** (highlights the correct MCQ choice). Safe
+   to leave on-screen while students answer; it refreshes itself every few
+   seconds and needs your instructor sign-in (it's an admin page).
+5. Afterwards: the Sessions table has per-session CSV export (includes
    section + instructor columns).
 
 The legacy in-app quiz ZIP export is gone — bulk quiz-response pulls are
 `scripts/pull_responses.py` (see `docs/ANALYTICS.md`).
+
+While a question is open, students on `/hw` also see a slim "A live question
+is open in class → Go to Class" banner (just the flag — nothing about the
+question leaves `/class`).
 
 One live question per section at a time (opening a new one closes the old).
 Question content is snapshot at open time — editing the bank later never

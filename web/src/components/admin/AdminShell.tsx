@@ -158,7 +158,10 @@ export default function AdminShell() {
       <PreviewBar scope={auth.scope} />
 
       {/* ARIA tabs pattern: roving tabindex + Left/Right arrows move and
-          focus the neighbouring tab; each tab points at the shared panel. */}
+          focus the neighbouring tab; each tab points at the shared panel.
+          The projector link sits BESIDE the tablist (it's a page, not a tab —
+          and a link inside role=tablist would break the ARIA pattern). */}
+      <div className="admin-tabs-row">
       <div
         className="admin-tabs"
         role="tablist"
@@ -188,6 +191,16 @@ export default function AdminShell() {
             {t}
           </button>
         ))}
+      </div>
+      <a
+        className="admin-projector-link"
+        href="/admin/projector"
+        target="_blank"
+        rel="noreferrer"
+        title="Anonymous full-screen view of the live question, for the projected screen"
+      >
+        Projector ↗
+      </a>
       </div>
 
       <div role="tabpanel" id={PANEL_ID} aria-labelledby={tabDomId(tab)}>

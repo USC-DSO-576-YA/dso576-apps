@@ -37,6 +37,10 @@ function textOf(children: React.ReactNode): string {
 export default function HomeworkView() {
   const [auth, setAuth] = useState<AuthState>("loading");
   const [hw, setHw] = useState<HomeworkWeek | null>(null);
+  // Live-class banner flag (route-composed into /api/hw): true means a live
+  // question is open in the student's section RIGHT NOW — nothing more about
+  // the question ever reaches this page; /class serves it.
+  const [liveOpen, setLiveOpen] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Stale-check-in nudge (plan §5b): shown when the last check-in is > 7 days
@@ -51,9 +55,14 @@ export default function HomeworkView() {
         return;
       }
       if (!res.ok) throw new Error(`hw ${res.status}`);
-      const d = (await res.json()) as { ok?: boolean; hw?: HomeworkWeek | null };
+      const d = (await res.json()) as {
+        ok?: boolean;
+        hw?: HomeworkWeek | null;
+        live_class?: { open?: boolean };
+      };
       setAuth("authed");
       setHw(d.hw ?? null);
+      setLiveOpen(d.live_class?.open === true);
       setLoaded(true);
       // Lightweight follow-up read for the nudge condition (best-effort —
       // a failure just means no nudge).
@@ -112,6 +121,13 @@ export default function HomeworkView() {
       )}
 
       {error && <p className="hw-error">{error}</p>}
+
+      {liveOpen && (
+        <a className="hw-live-banner" href="/class">
+          <span className="hw-live-dot" aria-hidden="true" />
+          A live question is open in class — <strong>Go to Class &rarr;</strong>
+        </a>
+      )}
 
       {loaded && !error && !hw && (
         <div className="card hw-empty">

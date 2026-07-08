@@ -6,7 +6,7 @@ import InputsBox from "@/components/shared/InputsBox";
 import SignInCard from "@/components/shared/SignInCard";
 import { useStudentAuth } from "@/components/shared/useStudentAuth";
 import QuestionField from "./QuestionField";
-import SaveIndicator, { type SaveStatus, type SaveErrorKind } from "./SaveIndicator";
+import SaveIndicator, { type SaveStatus, type SaveErrorKind } from "@/components/shared/SaveIndicator";
 import type { ClientField } from "@/lib/class/types";
 
 // The live in-class question client (ported from in_class_work_app

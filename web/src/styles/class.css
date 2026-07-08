@@ -2,15 +2,14 @@
    Ported from in_class_work_app globals.css, re-based on tokens.css and scoped
    under .class-area (same convention as quiz.css). The generic controls
    (button/textarea/choice/toast/card/spread) are shared with /quiz and live in
-   components.css ("Work-area controls") — this file is ONLY the class-specific
-   widgets: field sizes, autosave line, countdown timer, waiting screen,
-   identity pill. .qcontent and .inputs-box are unscoped in quiz.css and render
+   components.css ("Work-area controls"), as is the autosave status line
+   (.saveind — shared with /quiz) — this file is ONLY the class-specific
+   widgets: field sizes, countdown timer, waiting screen, identity pill. .qcontent and .inputs-box are unscoped in quiz.css and render
    identically here. */
 
 .class-area textarea.qfield-short { min-height: 46px; }
 .class-area textarea.qfield-long { min-height: 220px; }
 
-.class-area button.small-btn { padding: 6px 12px; font-size: 0.85rem; }
 
 .class-area .stack > * + * { margin-top: 14px; }
 
@@ -21,10 +20,6 @@
   margin-bottom: 6px;
   font-weight: 600;
 }
-
-/* Autosave status line */
-.class-area .saveind { font-size: 0.8rem; color: var(--muted); min-height: 1.2em; }
-.class-area .retry-toast { display: inline-flex; gap: 10px; align-items: center; }
 
 /* Countdown timer */
 .class-area .timer {

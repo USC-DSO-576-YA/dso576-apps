@@ -254,6 +254,9 @@
 }
 
 .reveal { margin-top: 4px; }
+/* The reveal container takes programmatic focus on commit (tabIndex -1 +
+   aria-live in Reveal.tsx); it's not tabbable, so no focus ring needed. */
+.reveal:focus { outline: none; }
 .quiz-area .choice.correct {
   border-color: var(--good);
   background: rgba(26, 127, 55, 0.08);

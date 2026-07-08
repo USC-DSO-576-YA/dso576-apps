@@ -1,0 +1,45 @@
+// Shared user-facing strings + anti-cheat block handlers for the /quiz client
+// components (split out of QuizApp.tsx). The client-safe attempt types live in
+// @/lib/quiz/types — the components import those directly.
+
+export type Notice = { msg: string; kind: "error" | "notice" };
+
+export const ERROR_MESSAGES: Record<string, string> = {
+  no_active_quiz: "No quiz is open for you yet. Check back at class time.",
+  no_answer: "Answer the question before committing.",
+  locked: "This question is already committed — its answer is final.",
+  bad_request: "Something went wrong with that request. Please try again.",
+  server_error: "Something went wrong. Please try again.",
+};
+
+export const BLOCK_MESSAGES = {
+  copy: "Copying is disabled — treat this like an in-person interview. Read it and reason it out.",
+  cut: "Cutting is disabled — this is a closed-book exercise.",
+  contextmenu: "Right-click is disabled here — closed-book by design.",
+  drag: "Dragging text is disabled — closed-book by design.",
+  paste: "Pasting is disabled by design — type out your own response.",
+  pasteCode:
+    "Pasting is disabled — you can copy your draft OUT to test, but retype any fixes here so you understand every line.",
+  devtools: "Developer tools are discouraged — this is a closed-book exercise.",
+};
+
+export function blockHandlers(notify: (m: string) => void) {
+  return {
+    onContextMenu: (e: React.SyntheticEvent) => {
+      e.preventDefault();
+      notify(BLOCK_MESSAGES.contextmenu);
+    },
+    onCopy: (e: React.SyntheticEvent) => {
+      e.preventDefault();
+      notify(BLOCK_MESSAGES.copy);
+    },
+    onCut: (e: React.SyntheticEvent) => {
+      e.preventDefault();
+      notify(BLOCK_MESSAGES.cut);
+    },
+    onDragStart: (e: React.SyntheticEvent) => {
+      e.preventDefault();
+      notify(BLOCK_MESSAGES.drag);
+    },
+  };
+}

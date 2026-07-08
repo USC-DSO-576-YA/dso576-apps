@@ -71,9 +71,10 @@ edits. Adding a type touches:
    (+ `db/schema.sql`). The registry test hardcodes the constraint's value
    list, so it fails until both sides agree.
 3. **UI**: the answer input + reveal rendering switches in
-   `web/src/components/quiz/QuizApp.tsx` (and the history renderers
-   `me/MePage.tsx`, `admin/StudentDossier.tsx` if they show the type) — the UI
-   deliberately keeps explicit per-type switches.
+   `web/src/components/quiz/AnswerInput.tsx` and `Reveal.tsx` (entry point
+   `QuizApp.tsx`; and the history renderers `me/MePage.tsx`,
+   `admin/StudentDossier.tsx` if they show the type) — the UI deliberately
+   keeps explicit per-type switches.
 4. **Seeding**: `scripts/seed_questions.py` — extend the known-type validation
    and per-type field checks for the bank/blueprint files; blueprint slots in
    `data/quiz-NN.json` may then use the type.

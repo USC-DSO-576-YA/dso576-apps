@@ -1,147 +1,29 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import PromptView from "../shared/PromptView";
-import InputsBox from "../shared/InputsBox";
-import QuestionFieldView from "../class/QuestionField";
-import type { ClientField, QuestionField, QuestionRow } from "@/lib/class/types";
+import McqTally from "./McqTally";
+import LaunchCard from "./LaunchCard";
+import SessionsCard from "./SessionsCard";
+import {
+  defaultRunLabel,
+  fmtRemaining,
+  type AdminState,
+  type LaunchTarget,
+  type Monitor,
+  type SectionItem,
+  type SessionItem,
+} from "./liveClass";
 
 // The Live Class tab (plan §6, DEFAULT tab): section picker (scope-filtered
 // server-side) → question picker from the bank → preview → "Open N minutes";
 // live monitor (countdown, tally, per-field responses, non-submitters,
 // extend / close-now); Sessions table with per-session CSV download.
+// Types + pure helpers live in ./liveClass.ts; the tally, launch preview and
+// sessions table in ./McqTally.tsx, ./LaunchCard.tsx, ./SessionsCard.tsx.
 //
 // Ported from in_class_work_app AdminLive.tsx. The QR/join overlay DIED with
 // the multi-domain world (plan §3 — one domain now, students are signed in).
 // Login/tab chrome lives in AdminShell; this component is only the tab body.
-
-interface LiveInfo {
-  session_id: string;
-  section_id: string;
-  title: string;
-  slug: string | null;
-  label: string | null;
-  opened_at: string;
-  closes_at: string;
-}
-interface AdminState {
-  server_now: string;
-  questions: QuestionRow[];
-  live: LiveInfo | null;
-}
-interface SectionItem {
-  id: string;
-  label: string;
-  instructor_id: string | null;
-  instructor_name: string | null;
-}
-interface SessionItem {
-  id: string;
-  section_id: string;
-  title: string;
-  label: string | null;
-  opened_at: string;
-  closed_at: string | null;
-  live: boolean;
-  submission_count: number;
-}
-
-// A pending "launch": a question (or a blank box) being previewed before opening.
-type LaunchTarget = { mode: "question"; question: QuestionRow } | { mode: "blank" };
-
-interface MonitorField {
-  id: string;
-  label: string;
-  type: string;
-  choices: { id: string; text: string }[] | null;
-  correct_choice: string | null;
-}
-interface Monitor {
-  fields: MonitorField[];
-  section_id: string;
-  submissions: {
-    student_id: string;
-    student_name: string;
-    email: string | null;
-    is_preview: boolean; // shown with a "(preview)" pill; excluded from counts/tally
-    responses: Record<string, string>;
-    submitted: boolean;
-    updated_at: string;
-  }[];
-  submitted_count: number; // server-side: excludes preview submissions
-  non_submitters: { student_id: string; name: string; email: string | null }[];
-  roster_count: number; // server-side: excludes preview students
-}
-
-const PRESETS = [5, 10, 15, 30];
-
-function fmtRemaining(ms: number): string {
-  const s = Math.max(0, Math.ceil(ms / 1000));
-  return `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, "0")}`;
-}
-
-function defaultRunLabel(slug: string): string {
-  const d = new Date();
-  const mm = (d.getMonth() + 1).toString().padStart(2, "0");
-  const dd = d.getDate().toString().padStart(2, "0");
-  return `${mm}-${dd}-${slug}`;
-}
-
-function McqTally({
-  field,
-  submissions,
-}: {
-  field: MonitorField;
-  submissions: Monitor["submissions"];
-}) {
-  if (field.type !== "mcq" || !field.choices) return null;
-  const counts = new Map<string, number>();
-  let total = 0;
-  for (const s of submissions) {
-    const v = s.responses[field.id];
-    if (v) {
-      counts.set(v, (counts.get(v) ?? 0) + 1);
-      total += 1;
-    }
-  }
-  return (
-    <div className="admin-tally">
-      <div className="admin-tally-q">
-        {field.label} <span className="muted small">({total} answered)</span>
-      </div>
-      {field.choices.map((c) => {
-        const n = counts.get(c.id) ?? 0;
-        const pct = total ? Math.round((n / total) * 100) : 0;
-        const correct = field.correct_choice === c.id;
-        return (
-          <div key={c.id} className={`admin-tally-row${correct ? " correct" : ""}`}>
-            <span className="admin-tally-label">
-              {c.text}
-              {correct ? " ✓" : ""}
-            </span>
-            <div className="admin-tally-bar-wrap">
-              <div className="admin-tally-bar" style={{ width: `${pct}%` }} />
-            </div>
-            <span className="admin-tally-count">
-              {n} ({pct}%)
-            </span>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function toPreviewField(f: QuestionField): ClientField {
-  return {
-    id: f.id,
-    type: f.type,
-    label: f.label,
-    required: f.required === true,
-    size: f.type === "text" && (f.size === "short" || f.size === "long") ? f.size : null,
-    choices: f.type === "mcq" ? (f.choices ?? []).map((c) => ({ id: c.id, text: c.text })) : null,
-  };
-}
 
 export default function LiveClassTab({ scope }: { scope: string }) {
   const [sections, setSections] = useState<SectionItem[]>([]);
@@ -473,135 +355,19 @@ export default function LiveClassTab({ scope }: { scope: string }) {
 
       {/* Open a question — preview & launch */}
       {launch ? (
-        <div className="card admin-launch-card">
-          <div className="admin-spread">
-            <h2>
-              {launch.mode === "blank"
-                ? "Open a blank response box"
-                : `Preview: ${launch.question.title}`}
-            </h2>
-            <button type="button" className="btn-link" onClick={() => setLaunch(null)}>
-              ← Back
-            </button>
-          </div>
-          <p className="small muted">
-            Opening for <strong>{sectionLabelById.get(selectedSection) ?? selectedSection}</strong>.
-            This is exactly what students will see. Nothing opens until you click{" "}
-            <strong>Open for the class</strong>.
-          </p>
-
-          {/* Student-view preview: reuse the /class components + styles. */}
-          <div className="work-area class-area admin-preview">
-            {launch.mode === "blank" ? (
-              <>
-                <input
-                  type="text"
-                  value={launchTitle}
-                  onChange={(e) => setLaunchTitle(e.target.value)}
-                  placeholder="Heading students see (e.g. Discussion response)"
-                  aria-label="Heading shown to students"
-                  style={{ fontWeight: 700 }}
-                />
-                <p className="small muted">
-                  You pose the question aloud; students type their answer in the box below.
-                </p>
-                <div className="stack">
-                  <QuestionFieldView
-                    field={{
-                      id: "response",
-                      type: "text",
-                      label: "Your response",
-                      required: true,
-                      size: null,
-                      choices: null,
-                    }}
-                    value=""
-                    onChange={() => {}}
-                    disabled
-                  />
-                </div>
-              </>
-            ) : (
-              <>
-                {launch.question.prompt.trim() && (
-                  <div className="qcontent">
-                    <PromptView text={launch.question.prompt} />
-                  </div>
-                )}
-                {launch.question.inputs && <InputsBox md={launch.question.inputs} />}
-                <div className="stack">
-                  {launch.question.fields.map((f) => (
-                    <QuestionFieldView
-                      key={f.id}
-                      field={toPreviewField(f)}
-                      value=""
-                      onChange={() => {}}
-                      disabled
-                    />
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-
-          <label>
-            Run name (for your CSV &amp; records)
-            <input
-              type="text"
-              value={launchLabel}
-              onChange={(e) => setLaunchLabel(e.target.value)}
-              placeholder="06-25-end-of-class-reflection"
-            />
-          </label>
-          <p className="small muted">
-            Pre-filled from today&apos;s date — edit it so each run is distinct (the same question
-            can be used in different classes).
-          </p>
-
-          <label id="launch-time-limit">Time limit</label>
-          <div className="admin-row" role="group" aria-labelledby="launch-time-limit">
-            {PRESETS.map((p) => (
-              <button
-                key={p}
-                type="button"
-                className={launchMinutes === p ? "btn btn-primary btn-small" : "btn btn-small"}
-                onClick={() => setLaunchMinutes(p)}
-              >
-                {p}m
-              </button>
-            ))}
-            <span className="muted small">or custom:</span>
-            <input
-              type="number"
-              min={1}
-              max={180}
-              value={launchMinutes}
-              onChange={(e) => setLaunchMinutes(Number(e.target.value))}
-              style={{ width: 90 }}
-              aria-label="Custom minutes"
-            />
-            <span className="muted small">min</span>
-          </div>
-
-          <div className="admin-row">
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => void confirmOpen()}
-              disabled={
-                !selectedSection ||
-                !Number.isFinite(launchMinutes) ||
-                launchMinutes < 1 ||
-                launchMinutes > 180
-              }
-            >
-              Open for the class ({Number.isFinite(launchMinutes) ? launchMinutes : "?"}m)
-            </button>
-            <button type="button" className="btn" onClick={() => setLaunch(null)}>
-              Cancel
-            </button>
-          </div>
-        </div>
+        <LaunchCard
+          launch={launch}
+          sectionLabel={sectionLabelById.get(selectedSection) ?? selectedSection}
+          sectionSelected={Boolean(selectedSection)}
+          minutes={launchMinutes}
+          setMinutes={setLaunchMinutes}
+          label={launchLabel}
+          setLabel={setLaunchLabel}
+          title={launchTitle}
+          setTitle={setLaunchTitle}
+          onOpen={() => void confirmOpen()}
+          onCancel={() => setLaunch(null)}
+        />
       ) : (
         <div className="card">
           <h2>Open a question</h2>
@@ -647,49 +413,7 @@ export default function LiveClassTab({ scope }: { scope: string }) {
       )}
 
       {/* Past sessions / export */}
-      <div className="card">
-        <h2>Sessions &amp; export</h2>
-        {sessions.length === 0 && <p className="muted">No sessions yet.</p>}
-        {sessions.length > 0 && (
-          <div className="admin-table-wrap">
-            <table className="admin-table">
-              <thead>
-                <tr>
-                  <th>Opened</th>
-                  <th>Section</th>
-                  <th>Run name</th>
-                  <th>Question</th>
-                  <th>Responses</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {sessions.map((s) => (
-                  <tr key={s.id}>
-                    <td>
-                      {new Date(s.opened_at).toLocaleString()}
-                      {s.live && <span className="admin-pill live">live</span>}
-                    </td>
-                    <td>{sectionLabelById.get(s.section_id) ?? s.section_id}</td>
-                    <td>{s.label ? <code>{s.label}</code> : <span className="muted">—</span>}</td>
-                    <td>{s.title}</td>
-                    <td>{s.submission_count}</td>
-                    <td>
-                      <a
-                        className="btn btn-small"
-                        href={`/api/admin/class/export?session=${s.id}`}
-                        download
-                      >
-                        CSV
-                      </a>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      <SessionsCard sessions={sessions} sectionLabelById={sectionLabelById} />
     </>
   );
 }

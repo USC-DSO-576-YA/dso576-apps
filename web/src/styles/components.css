@@ -131,11 +131,14 @@
   flex-wrap: wrap;
 }
 
-/* MCQ choices (identical in both areas; reveal states are quiz-only). */
+/* MCQ choices (identical in both areas; reveal states are quiz-only).
+   min-height = the 44px touch target; align-items stays flex-start so the
+   radio still lines up with the first line of a multi-line choice. */
 .work-area .choice {
   display: flex;
   gap: 10px;
   align-items: flex-start;
+  min-height: var(--tap-target);
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -161,6 +164,11 @@
 .work-area .choice:focus-within {
   outline: 2px solid var(--cardinal);
 }
+
+/* Autosave status line (shared SaveIndicator — /class and /quiz). */
+.work-area .saveind { font-size: 0.8rem; color: var(--muted); min-height: 1.2em; }
+.work-area .retry-toast { display: inline-flex; gap: 10px; align-items: center; }
+.work-area button.small-btn { padding: 6px 12px; font-size: 0.85rem; }
 
 /* Toast — red error / amber heads-up notice. */
 .work-area .toast {

@@ -846,3 +846,280 @@
   border-color: var(--border-strong);
   color: var(--gold-ink);
 }
+
+/* ----- Admin tab bar row (tabs + the projector link beside them) ----- */
+
+.admin-tabs-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 2px solid var(--border-strong);
+  margin: 14px 0 18px;
+}
+
+.admin-tabs-row .admin-tabs {
+  flex: 1;
+  border-bottom: none;
+  margin: 0;
+}
+
+.admin-projector-link {
+  font-size: var(--fs-3);
+  white-space: nowrap;
+  padding: 8px 12px;
+  min-height: var(--tap-target);
+  display: inline-flex;
+  align-items: center;
+}
+
+/* ----- /admin/projector — the anonymous projected view -----
+   NOT under .admin-area (it's a full-bleed page of its own). High contrast,
+   big type, no student names ever. Sized for 1280×720 and up; everything wide
+   (code blocks/tables in the prompt) scrolls inside .qcontent, so the page
+   never scrolls horizontally. */
+
+body.projector-mode .topbar {
+  display: none; /* the projector wants the whole screen */
+}
+
+.projector {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 20px clamp(20px, 4vw, 56px) 48px;
+  font-size: clamp(18px, 1.8vw, 24px);
+  line-height: 1.5;
+}
+
+.projector-empty {
+  min-height: 70vh;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.projector-empty h1 {
+  font-family: var(--font-display);
+  font-size: clamp(32px, 4vw, 52px);
+  margin: 0;
+  color: var(--muted);
+}
+
+/* Top bar: picker + count · toggles · countdown. */
+.projector-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--border-strong);
+}
+
+.projector-meta {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.projector-picker select {
+  font-size: var(--fs-input-min);
+  padding: 6px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+}
+
+.projector-count {
+  font-size: clamp(20px, 2.2vw, 30px);
+  white-space: nowrap;
+}
+
+.projector-count strong {
+  color: var(--cardinal);
+  font-variant-numeric: tabular-nums;
+}
+
+.projector-toggles {
+  display: flex;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.projector-toggle {
+  font: inherit;
+  font-size: var(--fs-3);
+  padding: 8px 14px;
+  min-height: var(--tap-target);
+  border: 2px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.projector-toggle.on {
+  border-color: var(--cardinal);
+  background: var(--cardinal);
+  color: #fff;
+  font-weight: 700;
+}
+
+.projector-toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.projector-timer {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  font-size: clamp(24px, 2.6vw, 36px);
+  white-space: nowrap;
+}
+
+.projector-timer.warning {
+  color: var(--bad);
+}
+
+.projector-title {
+  font-family: var(--font-display);
+  font-size: clamp(30px, 3.6vw, 54px);
+  line-height: 1.15;
+  margin: 22px 0 12px;
+}
+
+.projector-prompt {
+  font-size: clamp(20px, 2.2vw, 30px);
+  line-height: 1.5;
+  max-width: 60ch;
+}
+
+.projector-fields {
+  display: grid;
+  gap: 22px;
+  margin-top: 26px;
+}
+
+.projector-field-label {
+  font-size: clamp(20px, 2.2vw, 30px);
+  margin: 0 0 10px;
+}
+
+/* MCQ choices: letter badge · text · (bar + count when results are shown). */
+.projector-choices {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+  max-width: 1100px;
+}
+
+.projector-choice {
+  display: grid;
+  grid-template-columns: auto 1fr minmax(220px, 38%);
+  gap: 14px;
+  align-items: center;
+  border: 2px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  padding: 12px 16px;
+  font-size: clamp(20px, 2.2vw, 30px);
+}
+
+/* Reveal answer: the correct row pops (green, bold, ✓). */
+.projector-choice.correct {
+  border-color: var(--good);
+  background: var(--good-bg);
+}
+
+.projector-choice.correct .projector-choice-text {
+  color: var(--good);
+  font-weight: 700;
+}
+
+.projector-correct-mark {
+  font-weight: 700;
+}
+
+.projector-choice-letter {
+  display: inline-grid;
+  place-content: center;
+  width: 1.7em;
+  height: 1.7em;
+  border-radius: 50%;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  font-weight: 700;
+  font-size: 0.8em;
+}
+
+.projector-choice.correct .projector-choice-letter {
+  background: var(--good);
+  border-color: var(--good);
+  color: #fff;
+}
+
+.projector-choice-tally {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.projector-bar-wrap {
+  background: var(--panel);
+  border-radius: 6px;
+  height: 0.9em;
+  overflow: hidden;
+}
+
+.projector-bar {
+  display: block;
+  background: var(--cardinal);
+  height: 100%;
+  min-width: 2px;
+  transition: width 0.4s ease;
+}
+
+.projector-choice.correct .projector-bar {
+  background: var(--good);
+}
+
+.projector-bar-count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  min-width: 1.6em;
+  text-align: right;
+}
+
+/* Open-ended fields: never the text, just (optionally) the answered count. */
+.projector-text-field {
+  margin: 0;
+  border: 2px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  padding: 14px 18px;
+  color: var(--muted);
+  font-size: clamp(18px, 2vw, 26px);
+}
+
+.projector-text-count strong {
+  color: var(--cardinal);
+  font-variant-numeric: tabular-nums;
+}
+
+/* On a narrow window the tally drops under the choice text. */
+@media (max-width: 900px) {
+  .projector-choice {
+    grid-template-columns: auto 1fr;
+  }
+  .projector-choice-tally {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .projector-bar {
+    transition: none;
+  }
+}
