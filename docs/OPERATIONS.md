@@ -352,37 +352,59 @@ it. "Vercel" = the `dso-576` project's env vars (template: `web/.env.example`);
 | `GITHUB_TEMPLATE_REPO` / `GITHUB_REPO_OWNER` | Vercel (+ local `.env` for the owner fallback) | none | Config, not secrets — wrong values mis-target provisioning but leak nothing. |
 | `DATABASE_URL` | local `.env` only (never Vercel) | none (rotates with the DB password) | Offline scripts only; the deployed app is unaffected. |
 
-## 14. Usage monitoring — when to upgrade Vercel / Supabase
+## 14. Plan tiers — the upgrade schedule (set 2026-07-08)
 
-Both platforms are on their **free tiers**. The 2026-07-08 capacity analysis
-(`development/log/2026-07-08-capacity-analysis.md`): free tiers are fine to
-roughly **~150 students**; at **350 + heavy quiz usage**, Vercel Hobby breaks
-first (function invocations; and exceeding Hobby = a **30-day hard pause**,
-not a bill), Supabase Free gets tight late-term (DB size, egress, Nano
-compute at class peaks). An adaptive-poll saving was built and then
-**deliberately reverted** — responsiveness beats invocation savings (see the
-2026-07-08 capacity + smart-poll logs) — so at ~350 students the plan is to
-**upgrade both platforms before the term** (~$45/mo) rather than throttle the
-classroom experience. Check these dashboards **weekly during weeks 1–3, then
-monthly**:
+Capacity analysis: `development/log/2026-07-08-capacity-analysis.md`. Free
+tiers hold to roughly **~150 students**; the term runs **up to 350 across 5
+sections**. An adaptive-poll saving was built and then **deliberately
+reverted** — responsiveness beats invocation savings (flat 4s /class poll is
+the product decision). The plan is to PAY for headroom:
 
-- **Vercel usage**: https://vercel.com/peng-shi-s-projects/~/usage —
-  watch *Function Invocations* (cap 1M/mo), *Active CPU* (cap 4 hr/mo),
-  *Provisioned Memory* (cap 360 GB-hr/mo), *Fast Data Transfer* (100 GB/mo).
-  Vercel also emails at 75%/100%. **Buy Pro ($20/mo) when any metric paces
-  past ~70% mid-month** — do NOT ride Hobby to 100%: overage = feature
-  paused ~30 days, i.e. the app goes dark mid-term.
-- **Supabase usage**: https://supabase.com/dashboard/org/_/usage (org
-  rollup) and per-project
+### Vercel → Pro ($20/mo): **upgrade NOW — before the first week of class**
+
+- Why now: Hobby's 1M invocations/mo is exceeded ~4× at 350 students, and
+  Hobby overage = the feature is **hard-paused for ~30 days** (the app goes
+  dark mid-term; there is no pay-as-you-go on Hobby). Break-even is only
+  ~90–100 students. Also settles Hobby's non-commercial-use ambiguity.
+- **Repo-side changes needed: NONE.** Same team/project/domain/env vars —
+  upgrade the `peng-shi-s-projects` team in the dashboard and you're done.
+- Optional nice-to-have after upgrading (NOT required): Pro crons are
+  accurate (per-minute), so the 8 daily entries in `web/vercel.json` could
+  collapse to one `*/15 16-23 * * *` line — the lazy self-heal makes this
+  cosmetic either way.
+
+### Supabase → Pro ($25/mo): **needed during the term, not necessarily now**
+
+Timeline at 350 students, heavy usage (start ~30 MB):
+- **DB size** (500 MB cap): ~+25–30 MB/wk → crosses the 400 MB warning line
+  around **week 11–12 (~mid-November)**. Size alone would let you wait.
+- **Egress** (5 GB/mo cap): projected ~3.5–4.5 GB/mo from the **first full
+  month** — this, plus Nano-compute sluggishness during class peaks, is what
+  can bite early, and it's why "wait until November" is not guaranteed safe.
+- Supabase over-limit is a **soft** grace period (emails, then throttling) —
+  not Vercel's cliff — so deferring under watch is a legitimate choice.
+
+**Decision rule: upgrade Supabase by end of week 2 of the term (~2026-09-04)
+unless the dashboards say otherwise sooner** — and immediately if any of:
+class-time queries feel slow · egress pacing past ~60% mid-month · DB past
+400 MB. Hard ceiling either way: **before November** (DB size).
+- **Repo-side changes needed: NONE.** The project upgrades in place — same
+  URL, same `DATABASE_URL`, same service-role key. One caveat: the included
+  Nano→Micro compute change **restarts the DB (~2 min)** — do it outside
+  class hours. Pro adds daily backups (our `db-backup.yml` workflow stays as
+  belt-and-suspenders) and removes inactivity pausing.
+
+### Dashboards (check weekly during weeks 1–3, then monthly)
+
+- **Vercel**: https://vercel.com/peng-shi-s-projects/~/usage — Function
+  Invocations (1M/mo on Hobby), Active CPU (4 hr), Provisioned Memory
+  (360 GB-hr), Fast Data Transfer (100 GB). Vercel emails at 75%/100%.
+- **Supabase**: https://supabase.com/dashboard/org/_/usage and
   https://supabase.com/dashboard/project/rnznybazgbrzdhxhwwbp/reports —
-  watch *Database size* (cap 500 MB; expect ~24 MB pre-term, ~+13 MB/wk at
-  350 students), *Egress* (cap 5 GB/mo), and Reports → Database for CPU/RAM
-  pressure during a class hour. Supabase over-limit is a soft grace period,
-  not a cliff. **Buy Pro ($25/mo) when DB passes ~400 MB, egress paces past
-  ~4 GB/mo, or class-time queries feel slow** (Nano → Micro compute is
-  included in Pro; Pro also adds daily backups + no inactivity pausing).
-- Free-tier gotcha: Supabase Free **pauses projects after ~1 week of
-  inactivity** (relevant over winter break — restore from the dashboard).
+  Database size, Egress, and Reports → Database (CPU/RAM during a class
+  hour).
+- Free-tier gotcha until upgraded: Supabase Free **pauses projects after ~1
+  week of inactivity** (winter break — restore from the dashboard).
 
 ## 15. Next term / new instructor
 
