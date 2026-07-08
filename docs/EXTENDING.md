@@ -23,12 +23,21 @@ just a projection of these files.
    (e.g. `Q14-MCQ-01`) so ids stay unique and greppable; the old per-module
    ids (`MCQ-01`, `R1-Q7`, …) remain valid — never rename an existing one
    (that's a new question; see the same-source rule below).
-3. `uv run seed_questions.py --module quiz-NN` (validates blueprint strata,
+3. Author the short-answer banks **per week**: `data/banks/quiz-NN/round1.md`
+   and `round2.md` (see `data/banks/quiz-02/README.md`; a README alone doesn't
+   count as a bank). While a per-week file doesn't exist, seeding falls back
+   to the shared **placeholder** banks (`general/general-sample.md`,
+   `whiteboard-coding/whiteboard-coding-sample.md`) and warns loudly per quiz,
+   plus an end-of-run count of quizzes still on placeholders — those shared
+   samples are slated for deletion once all weeks have real content. An
+   explicit `sources` entry in `data/quiz-NN.json` overrides both (a missing
+   explicit path is a hard error).
+4. `uv run seed_questions.py --module quiz-NN` (validates blueprint strata,
    fails loudly on gaps; short-answer banks come from `BANKS_DIR`, default
    `data/banks/` in this repo).
-4. `uv run enrich_mcq_explanations.py --module quiz-NN` (needs
+5. `uv run enrich_mcq_explanations.py --module quiz-NN` (needs
    `OPENROUTER_API_KEY`; fills per-choice rationales; resumable).
-5. Add the quiz's row(s) to `data/quiz_schedule.csv` if not already there →
+6. Add the quiz's row(s) to `data/quiz_schedule.csv` if not already there →
    `uv run seed_core.py`.
 
 **Revise questions — THE SAME-SOURCE RULE**

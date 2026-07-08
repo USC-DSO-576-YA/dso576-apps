@@ -315,10 +315,14 @@ with your own code if you were signed in as a real student for some reason.
 ## 12. Backups
 
 The database is the single point of loss (code is in git; Vercel redeploys
-from it). **Confirm the Supabase plan tier**: paid tiers include automated
-daily backups / PITR (check Database → Backups in the Supabase dashboard);
-the free tier does not. If there is no PITR on the current plan, take a
-weekly dump alongside the weekly grading pull:
+from it). The Supabase **free tier has no automated backups** (paid plans add
+daily backups / PITR — Database → Backups in the dashboard). The automated
+backup story is **`.github/workflows/db-backup.yml`**: a daily `pg_dump`
+uploaded as a GitHub Actions artifact (30-day rolling window, private repo).
+It needs the `DATABASE_URL` repo secret (Settings → Secrets → Actions) —
+until that is set, the run fails loudly on purpose. Restore: download the
+artifact → `gunzip` → `psql` into a fresh DB. Manual dump any time, e.g.
+alongside the weekly grading pull:
 
 ```bash
 pg_dump "$DATABASE_URL" > backups/dso576-$(date +%F).sql

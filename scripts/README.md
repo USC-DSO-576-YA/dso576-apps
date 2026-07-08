@@ -54,10 +54,17 @@ gitignored because they carry access codes.
 
 ## Notes
 
-- **Banks location:** `seed_questions.py` reads the short-answer interview
-  banks from the repo's `data/banks/` folder (the canonical copies, vendored
-  2026-07 from the old sibling "mock interviews" repo); override with the
-  `BANKS_DIR` env var or a module's `sources` block in `data/<slug>.json`.
+- **Banks are per week:** `seed_questions.py` reads a quiz's short-answer
+  banks from `data/banks/<slug>/round1.md` + `round2.md` (see
+  `data/banks/quiz-02/README.md` for the convention; a README alone doesn't
+  count — only the round files do). A missing per-week file falls back to the
+  shared PLACEHOLDER banks (`data/banks/general/general-sample.md`,
+  `data/banks/whiteboard-coding/whiteboard-coding-sample.md` — vendored
+  2026-07 from the old sibling "mock interviews" repo, slated for deletion
+  once every week has real content) with a loud per-quiz warning + an
+  end-of-run count of quizzes still on placeholders. An explicit `sources`
+  entry in `data/<slug>.json` beats both (a missing explicit path is a hard
+  error); the bank root is overridable with the `BANKS_DIR` env var.
 - **Keep `answered.py` ⇄ the commit gate in `web/src/lib/quiz/attempt.ts` in
   lockstep** (the `hasAnswer` check inside `commitItem`; there is no separate
   `answered.ts` anymore) — drift silently desynchronizes the app's submit

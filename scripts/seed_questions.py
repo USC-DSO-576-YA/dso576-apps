@@ -22,12 +22,17 @@ Each module's content comes from its data file (v2):
       "description": "...",           // skills + types, shown on the landing (optional)
       "blueprint": [ ... ],           // the graded "homework" set (required)
       "sources": {                    // optional content sources
-        "round1": "general/general-sample.md",            // rel. to BANKS_DIR
-        "round2": "whiteboard-coding/whiteboard-coding-sample.md",
+        "round1": "quiz-01/round1.md",                     // rel. to BANKS_DIR
+        "round2": "quiz-01/round2.md",
         "mcqs":   "mcqs-<slug>.json"                       // rel. to data/
       }
     }
-  * round1/round2 default to the standard banks; mcqs defaults to mcqs-<slug>.json.
+  * banks are PER WEEK: round1/round2 default to data/banks/<slug>/round1.md and
+    data/banks/<slug>/round2.md. If a per-week file doesn't exist yet, the seeder
+    falls back to the shared PLACEHOLDER bank for that round and prints a loud
+    per-quiz warning (plus an end-of-run summary), so placeholder state stays
+    visible on every seed until real content lands. An explicit `sources` entry
+    always wins over both; mcqs defaults to mcqs-<slug>.json.
   * set any source to null to disable it (e.g. an all-MCQ or all-short-answer module).
 
 Idempotent: upsert on (module_id, source). Fails loudly on blueprint/stratum gaps.
@@ -59,7 +64,10 @@ DATA_DIR = REPO / "data"
 # repo); override with the BANKS_DIR env var to seed from somewhere else.
 BANKS_DIR = Path(os.environ.get("BANKS_DIR", REPO / "data" / "banks"))
 
-DEFAULT_SOURCES = {
+# Shared PLACEHOLDER banks — the fallback when a module has no per-week bank
+# yet (data/banks/<slug>/<round>.md). Slated for deletion once every week has
+# real content; every fallback use prints a loud warning + end-of-run summary.
+SHARED_PLACEHOLDER_BANKS = {
     "round1": "general/general-sample.md",
     "round2": "whiteboard-coding/whiteboard-coding-sample.md",
     # mcqs default is computed per-module ("mcqs-<slug>.json").
@@ -120,11 +128,77 @@ def _resolve_bank(value: str) -> Path:
     return p if p.is_absolute() else (BANKS_DIR / p)
 
 
-def load_questions(slug: str, cfg: dict) -> list[dict]:
-    """Build the question rows for a module from its declared (or default) sources."""
-    sources = {**DEFAULT_SOURCES, "mcqs": f"mcqs-{slug}.json"}
-    sources.update(cfg.get("sources", {}))  # per-module overrides (incl. explicit null)
+def _display(p: Path) -> str:
+    """Repo-relative path for messages (falls back to absolute outside the repo)."""
+    try:
+        return str(p.relative_to(REPO))
+    except ValueError:
+        return str(p)
 
+
+def resolve_sources(slug: str, cfg: dict) -> tuple[dict, list[str]]:
+    """Resolve a module's content sources. Returns (sources, placeholder_rounds).
+
+    Per round (round1/round2), in priority order:
+      1. an explicit `sources` entry in data/<slug>.json always wins (null =
+         disabled); a path that doesn't exist is a hard error;
+      2. the per-week bank data/banks/<slug>/<round>.md, if it exists;
+      3. the shared PLACEHOLDER bank for that round, with a LOUD warning —
+         `placeholder_rounds` lists the rounds that fell back, so callers can
+         summarize which modules still lack real per-week content.
+
+    A per-week directory that only holds a README does NOT count as a bank —
+    only the round files do. mcqs defaults to mcqs-<slug>.json (existence is
+    checked at load time). No DB.
+    """
+    explicit = cfg.get("sources", {})
+    sources: dict = {"mcqs": explicit.get("mcqs", f"mcqs-{slug}.json")}
+    placeholder_rounds: list[str] = []
+
+    for rnd, shared in SHARED_PLACEHOLDER_BANKS.items():
+        if rnd in explicit:  # explicit wins (incl. null = disabled)
+            value = explicit[rnd]
+            if value is not None and not _resolve_bank(value).exists():
+                raise SystemExit(
+                    f"{slug} {rnd}: explicit bank {value!r} not found "
+                    f"({_display(_resolve_bank(value))})"
+                )
+            sources[rnd] = value
+            continue
+        per_week = f"{slug}/{rnd}.md"
+        if _resolve_bank(per_week).exists():
+            sources[rnd] = per_week
+            continue
+        shared_path = _resolve_bank(shared)
+        if not shared_path.exists():
+            raise SystemExit(
+                f"{slug} {rnd}: neither the per-week bank "
+                f"({_display(_resolve_bank(per_week))}) nor the shared "
+                f"placeholder ({_display(shared_path)}) exists."
+            )
+        sources[rnd] = shared
+        placeholder_rounds.append(rnd)
+        print(
+            f"  WARNING: {slug} {rnd}: no per-week bank "
+            f"({_display(_resolve_bank(per_week))}) — using shared "
+            f"PLACEHOLDER {shared}"
+        )
+    return sources, placeholder_rounds
+
+
+def placeholder_summary(on_placeholder: list[str], total: int) -> str:
+    """One-line end-of-run summary of modules still on shared placeholder banks."""
+    if not on_placeholder:
+        return f"placeholder check: all {total} module(s) use per-week banks."
+    return (
+        f"PLACEHOLDER CONTENT: {len(on_placeholder)}/{total} module(s) still on "
+        f"shared placeholder banks: {', '.join(on_placeholder)} — add "
+        "data/banks/<slug>/round1.md + round2.md when real content lands."
+    )
+
+
+def load_questions(slug: str, cfg: dict, sources: dict) -> list[dict]:
+    """Build the question rows for a module from its resolved sources."""
     rows: list[dict] = []
 
     if sources.get("round1"):
@@ -315,15 +389,20 @@ def upsert_questions(conn, module_id: str, questions: list[dict]) -> None:
         )
 
 
-def load_and_validate(slug: str) -> tuple[dict, list[dict]]:
-    """Parse + validate one module from its data files. NO DB — used by --dry-run."""
+def load_and_validate(slug: str) -> tuple[dict, list[dict], list[str]]:
+    """Parse + validate one module from its data files. NO DB — used by --dry-run.
+
+    The third element lists the rounds still served by a shared PLACEHOLDER
+    bank (empty once the module has real per-week banks / explicit sources).
+    """
     cfg = load_module_config(slug)
-    questions = load_questions(slug, cfg)
+    sources, placeholder_rounds = resolve_sources(slug, cfg)
+    questions = load_questions(slug, cfg, sources)
     print(f"[{slug}] parsed {len(questions)} questions.")
 
     validate_blueprint(cfg["blueprint"], questions)
     print(f"[{slug}] blueprint OK (every slot's stratum is satisfied)")
-    return cfg, questions
+    return cfg, questions, placeholder_rounds
 
 
 def _existing_eval_fields(conn, module_id: str) -> dict[str, tuple]:
@@ -369,8 +448,8 @@ def invalidate_eval_cache(conn, module_id: str, changed_sources: list[str]) -> i
     return result.rowcount or 0
 
 
-def seed_one(conn, slug: str) -> None:
-    cfg, questions = load_and_validate(slug)
+def seed_one(conn, slug: str) -> list[str]:
+    cfg, questions, placeholder_rounds = load_and_validate(slug)
 
     module_id = upsert_module(conn, slug, cfg)
 
@@ -391,6 +470,7 @@ def seed_one(conn, slug: str) -> None:
         )
 
     print(f"[{slug}] seeded (id={module_id}) with {len(questions)} questions.")
+    return placeholder_rounds
 
 
 def main() -> None:
@@ -419,8 +499,8 @@ def main() -> None:
         print(f"{'Validating' if args.dry_run else 'Seeding'} modules: {slugs}")
 
     if args.dry_run:
-        for slug in slugs:
-            load_and_validate(slug)
+        on_placeholder = [slug for slug in slugs if load_and_validate(slug)[2]]
+        print(placeholder_summary(on_placeholder, len(slugs)))
         print("dry-run: validation OK — no DB writes.")
         return
 
@@ -428,8 +508,8 @@ def main() -> None:
 
     engine = get_engine()
     with engine.begin() as conn:
-        for slug in slugs:
-            seed_one(conn, slug)
+        on_placeholder = [slug for slug in slugs if seed_one(conn, slug)]
+    print(placeholder_summary(on_placeholder, len(slugs)))
 
 
 if __name__ == "__main__":

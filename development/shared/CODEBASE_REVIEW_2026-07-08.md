@@ -114,20 +114,24 @@ ruff clean, build + tsc clean, RLS check green, working tree clean on `main`.
   toward the rejected composite score).
 - Everything on review #1's SKIP list stands.
 
-## 3. Decisions that are Peng's to make
+## 3. Decisions — all four resolved the next morning (2026-07-08)
 
-1. **Setup-site duplication** — the syllabus points students at
-   `dso576-setup.vercel.app`; the app owns `/setup` at `dso576.vercel.app`.
-   Pick the canonical one and update the syllabus (it says the setup link is
-   the single source of truth — right now there are two).
-2. **`OPENROUTER_API_KEY` GitHub secret** — add it once so the weekly
-   model-slug drift check actually runs (a delisted primary slug 400s *every*
-   eval, and CI can't see it without the key).
-3. **Per-week question banks** — all 13 quizzes currently draw from the same
-   two placeholder banks. Before authoring real content, decide: per-week
-   banks vs cross-attempt exclusion (the blueprint format currently can't say
-   "this bank belongs to this week").
-4. **Supabase backup tier** — still flagged from review #1 (OPERATIONS §12).
+1. **Setup-site duplication** — ✅ RESOLVED: the syllabus (course_contents
+   repo, pulled 07-08) now points at https://dso576.vercel.app as the single
+   source of truth; the old `dso576-setup.vercel.app` reference is gone.
+2. **`OPENROUTER_API_KEY` GitHub secret** — Peng to run one command (or say
+   the word): the weekly `llm-slug-check` workflow needs its own copy of the
+   key on GitHub — Actions can't read `.env` (gitignored) or Vercel's env.
+   `gh secret set OPENROUTER_API_KEY -R pengshi-usc/dso576-apps` (paste value).
+3. **Per-week question banks** — ✅ DECIDED per-week (aligns with the quiz-
+   design v4 draft: quizzes designed per week, hundreds of questions each).
+   Implemented: `data/banks/<slug>/` convention, per-week resolution first,
+   loud placeholder warnings until real weekly content lands.
+4. **Supabase backups** — ✅ RESOLVED: free tier has no automated backups, so
+   `.github/workflows/db-backup.yml` now takes a daily `pg_dump` → private
+   GitHub artifact (30-day rolling window). Needs the `DATABASE_URL` repo
+   secret set once (same note as #2):
+   `gh secret set DATABASE_URL -R pengshi-usc/dso576-apps`.
 
 ## 4. Session verification trail
 
