@@ -136,12 +136,26 @@ envelope; new client loads must use the hooks.
 `POST /api/admin/enrollment` (the roster lock toggle) ·
 `GET /api/admin/overview` · `GET /api/admin/student/[id]` (dossier).
 
-**Cron** — `GET /api/cron/advance-sections`, the ONLY cron (every 15 min,
-16–23 UTC, in `web/vercel.json`). Fail-closed: requires `Authorization: Bearer $CRON_SECRET`;
-an unset secret in production rejects rather than opening the endpoint.
-Forward-only and idempotent (extra fires are harmless); records a heartbeat in
-`cron_health`. Weekly repo provisioning is deliberately NOT a cron — it's
-on-demand (button/script, see [OPERATIONS.md](OPERATIONS.md) §3).
+**Quiz advance** happens two ways, both through the `setSectionQuiz` choke
+point (conditional UPDATE — concurrent-safe; one `quiz_change_log` row per
+real change):
+
+- **Lazy self-heal (primary)** — opening the quiz (`GET /api/quiz/attempt`)
+  runs `healSectionQuiz` (`lib/quiz/advance.ts`) before the context load: a
+  behind-schedule section is advanced right there, forward-only (trigger
+  `'heal'`). Exists because Vercel Hobby cron precision is ±59 min, so a
+  class-aligned cron fire can land before class start and not again until
+  after class ends. Preview identities never heal; a heal failure never
+  breaks the quiz load.
+- **Cron (backstop)** — `GET /api/cron/advance-sections`, the ONLY cron
+  (class-aligned daily fires in `web/vercel.json`), covers sections nobody
+  opens. Fail-closed: requires `Authorization: Bearer $CRON_SECRET`; an unset
+  secret in production rejects rather than opening the endpoint. Forward-only
+  and idempotent (extra fires are harmless); records a `cron_health`
+  heartbeat — `"ok"` on success, `"error"` + message on a failed run.
+
+Weekly repo provisioning is deliberately NOT a cron — it's on-demand
+(button/script, see [OPERATIONS.md](OPERATIONS.md) §3).
 
 ## 4. Invariants (do not break these)
 

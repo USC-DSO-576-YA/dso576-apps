@@ -50,8 +50,12 @@ export interface CommittedItemFields {
   // A failed eval is stored as {error:true, message?, at?, attempts?} (older
   // rows: bare {error:true}). The diagnostic fields are SERVER-ONLY — the
   // reveal maps any error marker to eval_status "failed" and drops the body.
+  // prompt_version (grading-prompt provenance, see llm.ts promptVersion) is
+  // stored on successes AND failures and is likewise SERVER-ONLY: the reveal
+  // rebuilds the payload with feedback_markdown alone.
   ai_evaluation: {
     feedback_markdown?: string;
+    prompt_version?: string;
     error?: boolean;
     message?: string;
     at?: string;

@@ -10,8 +10,10 @@ to `questions.choice_explanations` (jsonb) as a flat object:
 
 The script is **resumable**: it only selects rows where `choice_explanations IS
 NULL`, so re-running picks up where it left off and skips anything already done.
-A question that fails (network error, unparseable JSON, missing keys) is simply
-skipped and left NULL for a future run.
+Each question tries the MODEL_FALLBACKS chain in order; one that fails on every
+model (network error, unparseable JSON, missing keys) is skipped and left NULL
+for a future run. A run where EVERY pending row failed exits non-zero — a
+100%-skip is an error (bad key, dead models), not a quiet success.
 
 Environment:
   OPENROUTER_API_KEY   required — your OpenRouter API key.
@@ -20,6 +22,7 @@ Usage:
   uv run enrich_mcq_explanations.py
   uv run enrich_mcq_explanations.py --module quiz-01
   uv run enrich_mcq_explanations.py --limit 25
+  uv run enrich_mcq_explanations.py --model qwen/qwen3.7-plus   # single model, no chain
 """
 
 from __future__ import annotations
@@ -34,7 +37,15 @@ from sqlalchemy import text
 from db import get_engine
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
-DEFAULT_MODEL = "deepseek/deepseek-v4-flash"
+# Ordered fallback chain, tried per question until one succeeds: the cheap
+# historical default first, then the app's validated eval chain
+# (web/src/lib/quiz/llm-config.ts — keep the tail in sync with it).
+MODEL_FALLBACKS = [
+    "deepseek/deepseek-v4-flash",
+    "qwen/qwen3.7-plus",
+    "z-ai/glm-5.2",
+    "google/gemini-3.1-flash-lite",
+]
 REQUEST_TIMEOUT = 60
 
 
@@ -92,6 +103,34 @@ def call_model(api_key: str, model: str, user_prompt: str) -> dict:
     return extract_json(content)
 
 
+def call_with_fallback(api_key: str, models: list[str], user_prompt: str) -> tuple[dict, str]:
+    """Try each model in order; return (parsed mapping, model that served)."""
+    last: Exception | None = None
+    for model in models:
+        try:
+            return call_model(api_key, model, user_prompt), model
+        except Exception as e:  # noqa: BLE001 — any failure means try the next model
+            last = e
+            print(f"    model {model} failed: {e}")
+    raise RuntimeError(f"all {len(models)} model(s) failed (last: {last})")
+
+
+def summarize_run(pending: int, done: int, failed: int) -> tuple[str, int]:
+    """End-of-run summary line + exit code. PURE.
+
+    A run where EVERY pending row failed is an ERROR (exit 1) — previously a
+    100%-skip printed the same quiet 'Done.' as a full success.
+    """
+    msg = f"Done. enriched={done} skipped={failed}"
+    if pending > 0 and done == 0:
+        msg += (
+            f"\nERROR: all {pending} pending MCQ(s) failed — NOTHING was enriched. "
+            "Check OPENROUTER_API_KEY and the model list."
+        )
+        return msg, 1
+    return msg, 0
+
+
 def fetch_pending(conn, module_slug: str | None, limit: int | None) -> list[dict]:
     sql = """
         select q.id, q.prompt, q.choices, q.correct_choice
@@ -132,8 +171,13 @@ def main() -> None:
     )
     ap.add_argument("--module", help="Limit to one module slug (e.g. quiz-01).")
     ap.add_argument("--limit", type=int, default=None, help="Max questions to process.")
-    ap.add_argument("--model", default=DEFAULT_MODEL, help="OpenRouter model id.")
+    ap.add_argument(
+        "--model",
+        default=None,
+        help="Use ONLY this OpenRouter model id (default: the MODEL_FALLBACKS chain).",
+    )
     args = ap.parse_args()
+    models = [args.model] if args.model else MODEL_FALLBACKS
 
     api_key = os.environ.get("OPENROUTER_API_KEY")
     if not api_key:
@@ -147,7 +191,7 @@ def main() -> None:
         print("Nothing to do — all MCQs already have choice_explanations.")
         return
 
-    print(f"Enriching {len(pending)} MCQ question(s) with model {args.model}...")
+    print(f"Enriching {len(pending)} MCQ question(s) with model(s) {models}...")
     done = 0
     failed = 0
     for q in pending:
@@ -155,7 +199,7 @@ def main() -> None:
         choice_ids = {c["id"] for c in choices}
         try:
             user_prompt = build_prompt(q["prompt"], choices, q["correct_choice"])
-            mapping = call_model(api_key, args.model, user_prompt)
+            mapping, served_by = call_with_fallback(api_key, models, user_prompt)
             # Keep only known choice ids; require at least one to be present.
             mapping = {k: str(v) for k, v in mapping.items() if k in choice_ids}
             if not mapping:
@@ -163,12 +207,15 @@ def main() -> None:
             with engine.begin() as conn:
                 store_explanations(conn, q["id"], mapping)
             done += 1
-            print(f"  ok   {q['id']}")
+            print(f"  ok   {q['id']}  [{served_by}]")
         except Exception as e:  # resumable: skip and leave NULL for next run
             failed += 1
             print(f"  skip {q['id']}: {e}")
 
-    print(f"Done. enriched={done} skipped={failed}")
+    msg, code = summarize_run(len(pending), done, failed)
+    print(msg)
+    if code:
+        raise SystemExit(code)
 
 
 if __name__ == "__main__":

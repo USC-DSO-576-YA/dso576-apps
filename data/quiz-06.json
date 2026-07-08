@@ -2,9 +2,6 @@
   "label": "Quiz 6 — Errors, Exceptions & Debugging",
   "quiz_number": 6,
   "description": "Reading tracebacks and reasoning about failures: KeyError, TypeError, and other common exceptions, plus the defensive habits that catch silent bugs before they spread. Mixes predict-the-output and find-the-bug multiple-choice on core Python with short-answer coding and an agentic AI-orchestration reasoning prompt.",
-  "sources": {
-    "mcqs": "mcqs-quiz-06.json"
-  },
   "blueprint": [
     { "slot": 1,  "type": "mcq",          "topic_group": "mcq-predict-output", "difficulty": 2 },
     { "slot": 2,  "type": "mcq",          "topic_group": "mcq-predict-output", "difficulty": 3 },

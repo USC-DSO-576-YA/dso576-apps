@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from import_roster import (  # noqa: E402
     compute_plan,
     norm_email,
+    partition_insert_deletions,
     plan_is_empty,
     read_roster,
     resolve_sections,
@@ -146,3 +147,37 @@ def test_plan_empty_when_db_matches() -> None:
     plan = compute_plan(rows, [_student(has_code=False)], covered={"mon_wed"})
     assert plan["codes_to_mint"] == ["ada@usc.edu"]
     assert not plan_is_empty(plan)
+
+
+def _candidate(**overrides) -> dict:
+    base = {"id": "s1", "email": "new@usc.edu",
+            "has_committed": False, "has_icw": False}
+    base.update(overrides)
+    return base
+
+
+def test_delete_inserts_guard_partition() -> None:
+    # --restore --delete-inserts: only students with NO committed attempt_items
+    # and NO icw_submissions are deletable; everyone else is skipped with a
+    # reason. Emails absent from the DB are reported, not errors.
+    candidates = [
+        _candidate(),  # clean -> deletable
+        _candidate(id="s2", email="quiz@usc.edu", has_committed=True),
+        _candidate(id="s3", email="icw@usc.edu", has_icw=True),
+        _candidate(id="s4", email="both@usc.edu", has_committed=True, has_icw=True),
+    ]
+    emails = ["new@usc.edu", "quiz@usc.edu", "icw@usc.edu", "both@usc.edu",
+              "gone@usc.edu"]
+    deletable, skipped = partition_insert_deletions(candidates, emails)
+
+    assert [c["email"] for c in deletable] == ["new@usc.edu"]
+    assert dict(skipped) == {
+        "quiz@usc.edu": "has committed attempt_items",
+        "icw@usc.edu": "has icw_submissions",
+        "both@usc.edu": "has committed attempt_items",  # first reason wins
+        "gone@usc.edu": "not found in the DB (already deleted?)",
+    }
+
+
+def test_delete_inserts_nothing_listed() -> None:
+    assert partition_insert_deletions([], []) == ([], [])

@@ -13,6 +13,9 @@ import {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// One student, but provisioning still does ~4 GitHub calls with retry backoff
+// (up to ~12s each) — the default 10s/15s window can cut it off mid-provision.
+export const maxDuration = 60;
 
 // The week-1 provisioning seam (plan §3): the /setup completion step calls
 // POST /api/auth/signup (THE one signup fn) and then POST here. Both verbs are

@@ -18,6 +18,7 @@ iter_student_grading — the shared reader).
 Usage:
   uv run export_grades.py --module quiz-01
   uv run export_grades.py --all
+  uv run export_grades.py --module quiz-01 --dry-run   # print the plan, NO DB
 """
 
 from __future__ import annotations
@@ -125,7 +126,26 @@ def main() -> None:
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--module", help="Slug of the module to export.")
     g.add_argument("--all", action="store_true", help="Export every seeded module.")
+    ap.add_argument(
+        "--dry-run",
+        "--dry",
+        dest="dry_run",
+        action="store_true",
+        help="Print the resolved export plan only; do not connect to the DB.",
+    )
     args = ap.parse_args()
+
+    if args.dry_run:
+        scope = (
+            "every seeded module (slugs resolved from the DB at run time)"
+            if args.all
+            else f"module '{args.module}'"
+        )
+        print(
+            f"export_grades: dry run — would export {scope} to "
+            f"{ROOT / 'out'}/<slug>/responses.csv + summary.csv. No DB connection."
+        )
+        return
 
     engine = get_engine()
     with engine.connect() as conn:

@@ -35,17 +35,17 @@ Supabase **Session pooler** string; the direct connection is IPv6-only).
 | `import_core.py` | Round-trip import of the same four files (incl. `calendar.csv`) from `data/` or an edited export dir (`--from`, optional `--prune`). |
 | `export_core.py` | Dump the core config to four editable files (`instructors.json`, `sections.json`, `quiz_schedule.csv`, `calendar.csv`) in `scripts/out/` (read-only; feed back via `import_core.py`). |
 | `seed_questions.py` | Seed a module's questions + blueprint from `data/<slug>.json` (`--module` or `--all`; validates strata; `--dry-run` validates only; auto-invalidates stale `choice_explanations` + `eval_cache` on revision). |
-| `enrich_mcq_explanations.py` | Fill `questions.choice_explanations` for MCQs via OpenRouter (resumable; needs `OPENROUTER_API_KEY`). |
-| `import_roster.py` | Import a USC roster CSV as authoritative enrollment: prints a change plan + asks to confirm (`--yes` to skip), backs the affected rows up to `backups/` first, then upserts students, mints codes, flags absentees (`--dry-run`; undo via `--restore <backup.json>`). |
+| `enrich_mcq_explanations.py` | Fill `questions.choice_explanations` for MCQs via OpenRouter (resumable; needs `OPENROUTER_API_KEY`; tries a model fallback chain per question; exits non-zero if EVERY pending row failed). |
+| `import_roster.py` | Import a USC roster CSV as authoritative enrollment: prints a change plan + asks to confirm (`--yes` to skip), backs the affected rows up to `backups/` first, then upserts students, mints codes, flags absentees (`--dry-run`; undo via `--restore <backup.json>`, add `--delete-inserts` to also delete inserted students that have no committed work). |
 | `provision_week.py` | Provision one homework week's per-student GitHub repos for a section (offline twin of the admin "Provision week NN" button; needs `GITHUB_PROVISION_TOKEN`; `--dry-run` needs neither token nor GitHub). |
 | `export_students.py` | One-row-per-student CSV: section, instructor, access code, repo status, quiz progress → `out/students.csv`. |
-| `export_grades.py` | Per-quiz CSVs from `export_responses`: `out/<slug>/responses.csv` + `summary.csv` (`--module` or `--all`). |
-| `pull_responses.py` | Per-student Markdown grading copies (answers + instructor-only keys/rubrics + AI feedback) → `out/<slug>/`. |
+| `export_grades.py` | Per-quiz CSVs from `export_responses`: `out/<slug>/responses.csv` + `summary.csv` (`--module` or `--all`; `--dry-run` prints the plan, no DB). |
+| `pull_responses.py` | Per-student Markdown grading copies (answers + instructor-only keys/rubrics + AI feedback) → `out/<slug>/` (`--dry-run` prints the plan, no DB). |
 | `check_rls.py` | Guardrail: fail if any public base table has RLS disabled (read-only; `--dry-run` skips the DB). |
 | `answered.py` | Library: the single "answered" definition — **must stay in sync with the app's inline answer gate in `web/src/lib/quiz/attempt.ts` (commitItem)**. |
 | `parsers.py` | Library: parses the Round-1/Round-2 interview banks and converts coding inputs to runnable Python (`uv run python parsers.py <r1.md> <r2.md>` self-tests). |
 | `test_answered.py` | Parity tests for `answered.py` — `uv run pytest test_answered.py` (or `uv run python test_answered.py`). |
-| `test_seed_core.py` / `test_import_roster.py` / `test_parsers.py` | Pure-function tests (no DB): core-config validation + schedule CSV loader; roster CSV parsing + the import change plan; rubric folding / probe trimming. `uv run pytest` runs everything. |
+| `test_seed_core.py` / `test_seed_questions.py` / `test_import_roster.py` / `test_enrich_mcq_explanations.py` / `test_parsers.py` | Pure-function tests (no DB): core-config validation + schedule CSV loader; module/MCQ validation + eval-cache revision detection; roster CSV parsing + the import change plan + the delete-inserts guard; the enrich fallback chain + run summary; rubric folding / probe trimming. `uv run pytest` runs everything. |
 
 Support files: `roster.csv` is a **sample** roster (fake `example.edu`
 students — swap in a real USC export for `import_roster.py`); `scripts/out/`

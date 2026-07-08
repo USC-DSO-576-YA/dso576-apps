@@ -29,7 +29,12 @@ SAFETY (verify-before-overwrite + undo):
     restore hint;
   * `--restore <backup.json>` re-applies the dumped rows (name / section_id /
     on_roster, keyed by student id) — the undo. Students the import INSERTED are
-    listed in the backup but NOT deleted by a restore (no deletes, ever).
+    listed in the backup but NOT deleted by a plain restore;
+  * `--restore <backup.json> --delete-inserts` ALSO deletes those inserted
+    students (+ their access codes, via cascade) — but ONLY where the student
+    has no committed attempt_items and no icw_submissions (the guard is
+    re-checked in the DELETE's SQL). Anyone with real work is skipped and
+    reported, never deleted.
 
 Column detection is flexible; override with --email-col / --name-col / --section-col
 (or --first-col + --last-col to build the name). The section column value is matched
@@ -41,6 +46,7 @@ Usage:
   uv run import_roster.py --roster r.csv --email-col "USC Email" --section-col "Class Nbr"
   uv run import_roster.py --roster r.csv --dry-run          # parse + map sections, NO DB
   uv run import_roster.py --restore ../backups/roster-....json   # undo the last import
+  uv run import_roster.py --restore ../backups/roster-....json --delete-inserts
 """
 
 from __future__ import annotations
@@ -369,7 +375,8 @@ def write_backup(plan: dict, existing: list[dict], roster_path: Path) -> Path:
             {
                 "created_at": datetime.now().isoformat(timespec="seconds"),
                 "roster_file": str(roster_path),
-                # informational — a restore never deletes these:
+                # a plain --restore never deletes these; --restore
+                # --delete-inserts removes the ones with no committed work:
                 "inserted_emails": [i["email"] for i in plan["inserts"]],
                 "students": rows,
             },
@@ -382,12 +389,98 @@ def write_backup(plan: dict, existing: list[dict], roster_path: Path) -> Path:
     return path
 
 
-def restore_backup(path: Path, assume_yes: bool) -> None:
-    """Re-apply the dumped rows (name / section_id / on_roster, by id)."""
+def partition_insert_deletions(
+    candidates: list[dict], emails: list[str]
+) -> tuple[list[dict], list[tuple[str, str]]]:
+    """Split the backup's inserted students into (deletable, skipped+reason).
+
+    PURE — feed it mock rows in tests. The guard: a student may be deleted
+    ONLY with no committed attempt_items AND no icw_submissions. `candidates`
+    are the current DB rows ({id, email, has_committed, has_icw}); emails
+    absent from the DB are reported, not errors (already deleted / renamed).
+    """
+    by_email = {c["email"]: c for c in candidates}
+    deletable: list[dict] = []
+    skipped: list[tuple[str, str]] = []
+    for email in emails:
+        c = by_email.get(email)
+        if c is None:
+            skipped.append((email, "not found in the DB (already deleted?)"))
+        elif c["has_committed"]:
+            skipped.append((email, "has committed attempt_items"))
+        elif c["has_icw"]:
+            skipped.append((email, "has icw_submissions"))
+        else:
+            deletable.append(c)
+    return deletable, skipped
+
+
+def fetch_insert_candidates(conn, emails: list[str]) -> list[dict]:
+    """Current state of the backup's inserted students: id + the guard facts."""
+    return [
+        dict(r)
+        for r in conn.execute(
+            text(
+                """
+                select st.id, lower(trim(st.email)) as email,
+                       exists (select 1 from attempt_items ai
+                               join attempts a on a.id = ai.attempt_id
+                               where a.student_id = st.id
+                                 and ai.is_committed) as has_committed,
+                       exists (select 1 from icw_submissions sub
+                               where sub.student_id = st.id) as has_icw
+                from students st
+                where lower(trim(coalesce(st.email, ''))) = any(:emails)
+                """
+            ),
+            {"emails": emails},
+        ).mappings()
+    ]
+
+
+def delete_inserted_students(
+    conn, emails: list[str]
+) -> tuple[list[str], list[tuple[str, str]]]:
+    """Delete the import's inserted students that have NO committed work.
+
+    Access codes (and any draft attempts) go via ON DELETE CASCADE. The
+    no-committed-work guard is re-checked INSIDE the DELETE's SQL, so a commit
+    that lands between the plan and the delete still blocks the delete.
+    """
+    candidates = fetch_insert_candidates(conn, emails)
+    deletable, skipped = partition_insert_deletions(candidates, emails)
+    deleted: list[str] = []
+    for c in deletable:
+        result = conn.execute(
+            text(
+                """
+                delete from students st
+                 where st.id = :id
+                   and not exists (select 1 from attempt_items ai
+                                   join attempts a on a.id = ai.attempt_id
+                                   where a.student_id = st.id
+                                     and ai.is_committed)
+                   and not exists (select 1 from icw_submissions sub
+                                   where sub.student_id = st.id)
+                """
+            ),
+            {"id": c["id"]},
+        )
+        if result.rowcount:
+            deleted.append(c["email"])
+        else:
+            skipped.append((c["email"], "guard re-check failed at delete time"))
+    return deleted, skipped
+
+
+def restore_backup(path: Path, assume_yes: bool, delete_inserts: bool = False) -> None:
+    """Re-apply the dumped rows (name / section_id / on_roster, by id); with
+    delete_inserts, also undo the import's inserts (guarded — see above)."""
     if not path.exists():
         raise SystemExit(f"backup file not found: {path}")
     doc = json.loads(path.read_text(encoding="utf-8"))
     rows = doc.get("students", [])
+    inserted = [norm_email(e) for e in doc.get("inserted_emails", []) if norm_email(e)]
     print(
         f"restore plan: re-apply {len(rows)} student row(s) from {path.name} "
         f"(taken {doc.get('created_at')}, before importing {doc.get('roster_file')})."
@@ -395,12 +488,20 @@ def restore_backup(path: Path, assume_yes: bool) -> None:
     for r in rows:
         print(f"    ~ {r['email'] or r['name']}  -> section {r['section_id']}, "
               f"on_roster={r['on_roster']}")
-    if doc.get("inserted_emails"):
+    if inserted and delete_inserts:
         print(
-            f"  note: that import also INSERTED {len(doc['inserted_emails'])} "
-            "student(s); restore does not delete them (no deletes, ever)."
+            f"  ...and DELETE up to {len(inserted)} student(s) that import "
+            "INSERTED (skipping any with committed attempt_items or "
+            "icw_submissions):"
         )
-    if not rows:
+        for e in inserted:
+            print(f"    - {e}")
+    elif inserted:
+        print(
+            f"  note: that import also INSERTED {len(inserted)} student(s); "
+            "pass --delete-inserts to delete the ones with no committed work."
+        )
+    if not rows and not (delete_inserts and inserted):
         print("nothing to restore.")
         return
     confirm_or_abort(assume_yes)
@@ -423,6 +524,16 @@ def restore_backup(path: Path, assume_yes: bool) -> None:
                 restored += 1
             else:
                 missing.append(r["email"] or r["id"])
+        if delete_inserts and inserted:
+            deleted, skipped = delete_inserted_students(conn, inserted)
+            print(
+                f"deleted {len(deleted)} inserted student(s) "
+                "(+ their access codes via cascade):"
+            )
+            for e in deleted:
+                print(f"    - {e}")
+            for e, why in skipped:
+                print(f"  skipped {e}: {why}")
     print(f"restored {restored} student row(s) from {path.name}.")
     if missing:
         print(f"  WARNING: {len(missing)} row(s) had no matching student id: {missing}")
@@ -496,13 +607,25 @@ def main() -> None:
         help="UNDO mode: re-apply student rows (name/section_id/on_roster) from a "
         "backup JSON written by a previous import. Ignores --roster.",
     )
+    ap.add_argument(
+        "--delete-inserts",
+        action="store_true",
+        help="With --restore: also DELETE the students that import INSERTED "
+        "(the backup's inserted_emails) — ONLY those with no committed "
+        "attempt_items and no icw_submissions; the rest are skipped and "
+        "reported.",
+    )
     args = ap.parse_args()
+
+    if args.delete_inserts and not args.restore:
+        raise SystemExit("--delete-inserts only makes sense with --restore <backup>.")
 
     if args.restore:
         restore_path = Path(args.restore)
         if not restore_path.is_absolute() and not restore_path.exists():
             restore_path = ROOT / args.restore
-        restore_backup(restore_path, assume_yes=args.yes)
+        restore_backup(restore_path, assume_yes=args.yes,
+                       delete_inserts=args.delete_inserts)
         return
 
     roster_path = Path(args.roster)

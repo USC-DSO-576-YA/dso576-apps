@@ -10,6 +10,7 @@ const SECTIONS = [
   {
     id: "mon_wed",
     label: "Mon/Wed 12:30",
+    instructor_id: "ps",
     instructor_name: "Peng Shi",
     meeting_days: "mon_wed",
     meeting_time: "12:30",
@@ -17,6 +18,7 @@ const SECTIONS = [
   {
     id: "tue_thu",
     label: "Tue/Thu 9:30",
+    instructor_id: "ps",
     instructor_name: "Peng Shi",
     meeting_days: "tue_thu",
     meeting_time: "09:30",
@@ -24,6 +26,7 @@ const SECTIONS = [
   {
     id: "debug",
     label: "Debug",
+    instructor_id: null,
     instructor_name: null,
     meeting_days: null,
     meeting_time: null,
@@ -117,6 +120,38 @@ describe("buildQuizStatusRows", () => {
       current: 4,
       scheduled: null,
       diverges: false,
+    });
+  });
+
+  it("shared/debug (no instructor) with no schedule is NOT flagged unresolvable", () => {
+    const rows = buildQuizStatusRows(SECTIONS, new Map(), schedule(), "2026-09-02T00:00");
+    expect(rows.find((r) => r.section_id === "debug")).toMatchObject({
+      scheduled: null,
+      schedule_unresolvable: false,
+    });
+  });
+
+  it("a REAL section whose schedule can't resolve (e.g. no meeting_time → schedule-db skipped it) is flagged unresolvable", () => {
+    const sections = [
+      {
+        id: "broken",
+        label: "Mon/Wed ??",
+        instructor_id: "ya",
+        instructor_name: "Yeganeh Ali Mohammadi",
+        meeting_days: "mon_wed",
+        meeting_time: null, // schedule-db skips it → no entries land in the map
+      },
+      ...SECTIONS,
+    ];
+    const rows = buildQuizStatusRows(sections, new Map([["broken", 2]]), schedule(), "2026-09-02T00:00");
+    expect(rows.find((r) => r.section_id === "broken")).toMatchObject({
+      scheduled: null,
+      diverges: false, // nothing to diverge from…
+      schedule_unresolvable: true, // …but LOUD: it will never auto-advance
+    });
+    // Sections with a resolvable schedule are never flagged.
+    expect(rows.find((r) => r.section_id === "mon_wed")).toMatchObject({
+      schedule_unresolvable: false,
     });
   });
 

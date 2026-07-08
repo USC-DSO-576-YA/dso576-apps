@@ -40,14 +40,23 @@ with live preview, JSON import/export, "Import starter bank").
 
 ## 2. Advance / verify quizzes (weekly sanity check)
 
-Normally automatic: the `advance-sections` cron (every 15 min, 16–23 UTC —
-`web/vercel.json`) advances each real section to the quiz its schedule says,
-at `quiz_date @ section meeting time` (Pacific). Forward-only, idempotent;
-every change lands in `quiz_change_log`; heartbeat in `cron_health`.
+Normally automatic, two layers: the advance **self-heals when a student opens
+the quiz** — a behind-schedule section is advanced on the spot — and the
+`advance-sections` cron (class-aligned daily fires — `web/vercel.json`) is the
+backstop for sections nobody opens (Hobby cron timing is ±59 min, so it can
+miss a class start on its own). Both move each real section to the quiz its
+schedule says, at `quiz_date @ section meeting time` (Pacific). Forward-only,
+idempotent; every change lands in `quiz_change_log`; heartbeat in
+`cron_health` (an "error" status there means the cron itself is failing —
+check the Vercel logs).
 
 To verify: `/admin` → **Quizzes** → each section shows *Current* vs *Schedule
-says* with a ⚠ on divergence. **Set to scheduled** fixes a lagging section;
-the manual override picker sets any quiz explicitly. The homework week follows
+says* with a ⚠ on divergence. A "⚠ no meeting time — never auto-advances" row
+means that section's schedule can't be resolved (missing/invalid
+`meeting_time`, or an unseeded track) — neither the self-heal nor the cron
+will ever move it; fix the section's meeting time (or re-seed
+`data/quiz_schedule.csv`) or advance it manually. **Set to scheduled** fixes a
+lagging section; the manual override picker sets any quiz explicitly. The homework week follows
 the quiz automatically (same `current_module_id`) — advancing the quiz IS
 advancing the homework week.
 
@@ -68,7 +77,10 @@ Schedule changes: edit `data/quiz_schedule.csv` → `uv run seed_core.py`
    repository").
 2. Click **Provision week NN**. Per student it creates
    `<prefix>-<usc-id>` from the template in your instructor org and invites
-   the student as a push collaborator.
+   the student as a push collaborator. Big sections are provisioned in
+   chunks of 15 — the button shows a "N/M students processed…" progress line
+   and keeps going by itself until the whole section is done; leave the tab
+   open.
 3. Read the per-student report: `invited` (done) · `skipped` (already had the
    repo — idempotent) · `error` (fix the cause — usually a missing/invalid
    GitHub username on the Roster tab — and **re-click**: errors are retried,
@@ -143,7 +155,11 @@ There is deliberately **no provisioning cron**.
      restore command, then applies everything in one transaction.
   4. **Undo**: `uv run import_roster.py --restore ../backups/roster-<ts>.json`
      re-applies the backed-up name/section/on_roster values (same confirm
-     prompt; students the import *inserted* stay — there are never deletes).
+     prompt; students the import *inserted* stay). To also remove the
+     inserted students, add `--delete-inserts`: it deletes them (and their
+     access codes) **only** if they have no committed quiz items and no
+     in-class submissions — anyone with real work is skipped and listed with
+     the reason.
   5. Finish the lock-down: lock each section in the admin **Enrollment
      panel** (§5) and email the codes (§6).
 - **Export**: Roster tab → **Export CSV** — includes access codes and the two
@@ -233,10 +249,11 @@ vercel --prod                 # ship
   `INTERNAL_API_SECRET` / `QUIZ_APP_URL` / `GITHUB_REPO_PREFIX` / `GITHUB_PAT`
   are dead — do not re-add.)
 - **Crons**: `web/vercel.json` declares the ONLY cron — `advance-sections`,
-  7× daily (16:00–22:00 UTC). Check the per-project cron quota at deploy on
-  the current Vercel plan; if the quota is tighter, collapse to 2–3 daily
-  slots — the route is idempotent and date-driven, so fewer fires still
-  converge the same day.
+  8 class-aligned daily fires. Hobby-tier cron precision is ±59 min, so the
+  cron is only the BACKSTOP — the advance self-heals when a student opens the
+  quiz (§2). Check the per-project cron quota at deploy on the current Vercel
+  plan; if the quota is tighter, collapse to 2–3 daily slots — the route is
+  idempotent and date-driven, so fewer fires still converge the same day.
 - **Schema state**: nothing is pending — every piece of
   `db/migrations/202610_consolidation.sql` is applied to live (each piece
   header carries an `-- APPLIED to live YYYY-MM-DD` marker; check those
@@ -314,7 +331,7 @@ it. "Vercel" = the `dso-576` project's env vars (template: `web/.env.example`);
 | `SUPABASE_SERVICE_ROLE_KEY` | Vercel | none (until rotated in Supabase) | ALL server-side data access — rotate in Supabase, update Vercel, redeploy; the app is down against the DB in between. |
 | `SESSION_SECRET` | Vercel | none | **Signs out everyone at once** — every student and admin cookie is invalidated the moment the new value deploys. Rotate outside class hours. |
 | `ADMIN_PASSWORD` / `ADMIN_PASSWORD_PS` / `ADMIN_PASSWORD_YA` | Vercel | none | Only that admin login; existing admin cookies stay valid until expiry. |
-| `OPENROUTER_API_KEY` | Vercel + local `.env` | none | Short-answer LLM grading + `enrich_mcq_explanations.py` fail until updated (quiz taking itself keeps working). |
+| `OPENROUTER_API_KEY` | Vercel + local `.env` | none | Short-answer LLM grading + `enrich_mcq_explanations.py` fail until updated (quiz taking itself keeps working). Also add it as a **GitHub Actions repo secret**: the weekly `llm-slug-check` workflow validates the configured model slugs against OpenRouter and fails loudly if the secret is missing. |
 | `CRON_SECRET` | Vercel | none | Must match what Vercel Cron sends — a mismatch silently stops `advance-sections` (watch `cron_health`). |
 | `GITHUB_PROVISION_TOKEN` | Vercel + local `.env` | **YES — fine-grained PAT with an expiry date. Calendar the expiry** (GitHub also emails a warning). | Repo provisioning: `/setup` signup, the Homework tab's Provision button, and `provision_week.py` all error until a fresh token (admin on both instructor orgs) is set. |
 | `GITHUB_TEMPLATE_REPO` / `GITHUB_REPO_OWNER` | Vercel (+ local `.env` for the owner fallback) | none | Config, not secrets — wrong values mis-target provisioning but leak nothing. |

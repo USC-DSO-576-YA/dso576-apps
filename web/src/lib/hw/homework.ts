@@ -331,6 +331,10 @@ export interface BatchResult {
   /** Batch-level note (e.g. debug section skipped — no instructor → no org). */
   note: string | null;
   results: StudentProvisionReport[];
+  /** False when a per-call `limit` left unprovisioned students unattempted. */
+  done: boolean;
+  /** Unprovisioned students NOT attempted this call (0 when done). */
+  remaining: number;
 }
 
 interface SectionOrgRow {
@@ -345,12 +349,20 @@ function parseTemplate(full: string): RepoCoords | null {
 }
 
 /**
- * Provision the week's repo for EVERY student in the section, per student via
+ * Provision the week's repo for students in the section, per student via
  * core/github.provisionRepo — the SAME writer the /setup week-1 path and the
  * offline provision_week.py power path use, so cw_repos rows are identical
  * regardless of who created them. Idempotent: a student whose repo is already
  * provisioned reports "skipped" (GitHub untouched); error rows are retried on
  * re-click (§6a "re-click covers stragglers").
+ *
+ * CHUNKED: `opts.limit` caps how many UNPROVISIONED students get a GitHub
+ * round-trip in one call (each can cost ~4 API calls + backoff — a whole
+ * section in one serverless invocation would 504 with partial work).
+ * Already-invited students are detected from cw_repos in ONE read, report
+ * "skipped", and never consume the limit. `done`/`remaining` let the admin
+ * client loop until the section is fully provisioned. No limit = process all
+ * (offline-script parity).
  *
  * Debug/shared sections (no instructor → no org) are skipped CLEANLY (plan
  * §5d): every student reports "skipped", nothing touches GitHub.
@@ -360,7 +372,8 @@ function parseTemplate(full: string): RepoCoords | null {
 export async function provisionSectionWeek(
   scope: AdminScope,
   sectionId: string,
-  quizNumber: number
+  quizNumber: number,
+  opts: { limit?: number } = {}
 ): Promise<BatchResult> {
   await assertScope(scope, sectionId);
   assertQuizNumber(quizNumber);
@@ -405,7 +418,10 @@ export async function provisionSectionWeek(
     preview_owner?: string | null;
   })[]).filter((s) => (s.preview_owner ?? null) === null);
 
-  const base: Omit<BatchResult, "results" | "total" | "invited" | "skipped" | "errors" | "note"> =
+  const base: Omit<
+    BatchResult,
+    "results" | "total" | "invited" | "skipped" | "errors" | "note" | "done" | "remaining"
+  > =
     {
       section_id: sectionId,
       quiz_number: quizNumber,
@@ -432,11 +448,48 @@ export async function provisionSectionWeek(
       errors: 0,
       note: "Debug section — no instructor, no GitHub org; nothing provisioned.",
       results,
+      done: true,
+      remaining: 0,
     };
   }
 
+  // Already-invited rows for this week in ONE read: they report "skipped"
+  // without a per-student provisionRepo round-trip and never eat the limit.
+  const { data: repoData, error: rpErr } = await db
+    .from("cw_repos")
+    .select("student_id, repo_full_name, repo_url")
+    .eq("kind", week.repo_prefix)
+    .eq("status", "invited");
+  if (rpErr) throw new Error(rpErr.message);
+  const invitedRows = new Map(
+    ((repoData ?? []) as { student_id: string; repo_full_name: string | null; repo_url: string | null }[]).map(
+      (r) => [String(r.student_id), r]
+    )
+  );
+
+  const limit = opts.limit ?? Infinity;
+  let attempted = 0;
+  let remaining = 0;
   const results: StudentProvisionReport[] = [];
   for (const student of students) {
+    const prior = invitedRows.get(student.id);
+    if (prior) {
+      results.push({
+        student_id: student.id,
+        name: student.name,
+        email: student.email,
+        status: "skipped",
+        repo_full_name: prior.repo_full_name,
+        repo_url: prior.repo_url,
+        error: null,
+      });
+      continue;
+    }
+    if (attempted >= limit) {
+      remaining++; // unprovisioned but out of budget — the next call's work
+      continue;
+    }
+    attempted++;
     const r = await provisionRepo(student, week.repo_prefix, template);
     results.push({
       student_id: student.id,
@@ -457,5 +510,7 @@ export async function provisionSectionWeek(
     errors: results.filter((r) => r.status === "error").length,
     note: null,
     results,
+    done: remaining === 0,
+    remaining,
   };
 }

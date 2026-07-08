@@ -1,0 +1,50 @@
+# Weekly guard against OpenRouter model-slug drift.
+#
+# One retired/renamed slug in web/src/lib/quiz/llm-config.ts 400s EVERY
+# feedback request (OpenRouter rejects the whole `models` array, and failover
+# only covers runtime errors). The unit test that validates each slug against
+# the live /models endpoint (llm-config.test.ts) self-skips without a key, so
+# regular CI never runs it — this workflow is where it actually runs.
+#
+# SETUP (one-time): add the OPENROUTER_API_KEY repository secret on GitHub —
+#   repo Settings → Secrets and variables → Actions → New repository secret.
+# Without the secret this job FAILS LOUDLY (by design, first step below)
+# instead of letting the test silently self-skip and report green.
+
+name: llm-slug-check
+
+on:
+  schedule:
+    - cron: "0 14 * * 1" # weekly, Mondays 14:00 UTC (07:00 Los Angeles)
+  workflow_dispatch:
+
+jobs:
+  slug-check:
+    name: OpenRouter model slugs still valid
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    env:
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Require the OPENROUTER_API_KEY secret
+        run: |
+          if [ -z "$OPENROUTER_API_KEY" ]; then
+            echo "::error::The OPENROUTER_API_KEY repository secret is not set — without it the slug test self-skips and this check is meaningless. Add it under Settings → Secrets and variables → Actions."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Validate model slugs against OpenRouter /models
+        run: npx vitest run llm-config

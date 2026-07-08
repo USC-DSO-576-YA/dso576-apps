@@ -2,7 +2,7 @@ import { getServiceClient } from "../db";
 import { buildPoolOrder } from "./selection";
 import { toClientQuestion, buildReveal, type CommittedItemFields } from "./strip";
 import { QUESTION_TYPES, questionTypeSpec } from "./questionTypes";
-import { answerHash, gradeShortAnswer } from "./llm";
+import { answerHash, gradeShortAnswer, promptVersion } from "./llm";
 import type { StudentIdentity } from "../core/identity";
 import type {
   AttemptState,
@@ -493,12 +493,15 @@ export async function commitItem(
  * item-answer) are SERVER-ONLY diagnostics — buildReveal (strip.ts) maps any
  * error marker to eval_status "failed" and never forwards the body. Rows
  * written before 2026-07 are a bare {error:true} (attempts unknown).
+ * `prompt_version` (see promptVersion in llm.ts) records which grading prompt
+ * the failed try used, same as on a success.
  */
 interface FailedEval {
   error: true;
   message?: string;
   at?: string;
   attempts?: number;
+  prompt_version?: string;
 }
 
 /** Max chars of the provider/fetch error kept in the failure marker. */
@@ -547,6 +550,13 @@ export async function evaluateItem(
   if (!answer) return;
 
   const hash = answerHash(answer);
+  // Provenance: fingerprint of the grading prompt (system prompt + rubric +
+  // ideal answer) in force at grade time — stored server-only inside
+  // ai_evaluation so feedback is reconstructable after a rubric revision.
+  const promptVer = promptVersion({
+    rubric: row.questions.rubric,
+    idealAnswer: row.questions.ideal_answer,
+  });
   // eval_cache first (cross-student dedup).
   const { data: cached } = await db
     .from("eval_cache")
@@ -580,6 +590,7 @@ export async function evaluateItem(
           .slice(0, FAIL_MESSAGE_MAX),
         at: new Date().toISOString(),
         attempts: (opts?.priorAttempts ?? 0) + 1,
+        prompt_version: promptVer,
       };
       await db
         .from("attempt_items")
@@ -603,7 +614,7 @@ export async function evaluateItem(
   await db
     .from("attempt_items")
     .update({
-      ai_evaluation: { feedback_markdown: feedback },
+      ai_evaluation: { feedback_markdown: feedback, prompt_version: promptVer },
       ai_model: model,
       ai_evaluated_at: new Date().toISOString(),
     })

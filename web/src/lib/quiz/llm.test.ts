@@ -3,6 +3,7 @@ import {
   buildMessages,
   normalizeAnswer,
   answerHash,
+  promptVersion,
   sanitizeStudentAnswer,
   containsRubricLeak,
   gradeShortAnswer,
@@ -157,6 +158,32 @@ describe("gradeShortAnswer failure paths (mocked fetch — never hits the networ
     const out = await gradeShortAnswer({ ...base, rubric: rubric40 });
     expect(out.feedback_markdown).toContain("Correct");
     expect(out.model).toBe("test/model");
+  });
+});
+
+describe("promptVersion (grading-prompt provenance)", () => {
+  const q = { rubric: "award if shared reference", idealAnswer: "one object" };
+
+  it("is a short stable hex fingerprint", () => {
+    expect(promptVersion(q)).toMatch(/^[0-9a-f]{12}$/);
+    expect(promptVersion(q)).toBe(promptVersion({ ...q }));
+  });
+
+  it("changes when the rubric or ideal answer is revised", () => {
+    expect(promptVersion({ ...q, rubric: "stricter rubric" })).not.toBe(
+      promptVersion(q)
+    );
+    expect(promptVersion({ ...q, idealAnswer: "two names, one object" })).not.toBe(
+      promptVersion(q)
+    );
+  });
+
+  it("handles null rubric/ideal answer without collapsing them together", () => {
+    const nulls = promptVersion({ rubric: null, idealAnswer: null });
+    expect(nulls).toMatch(/^[0-9a-f]{12}$/);
+    expect(promptVersion({ rubric: "x", idealAnswer: null })).not.toBe(
+      promptVersion({ rubric: null, idealAnswer: "x" })
+    );
   });
 });
 

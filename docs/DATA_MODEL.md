@@ -62,11 +62,11 @@ Three ownership classes:
 | `modules` | One quiz (1..13) | `slug` unique (`quiz-NN` = data file prefix), `blueprint` jsonb, `required_count` (the homework target), `quiz_number` unique | `seed_questions.py` |
 | `questions` | Question bank | FK `module_id` cascade; `source` (**upsert key is `(module_id, source)`** — see the revision rule below); instructor-only tiers: `rubric` (never client), `correct_choice`/`explanation`/`ideal_answer`/`choice_explanations` (reveal-only) | `seed_questions.py`, `enrich_mcq_explanations.py` |
 | `attempts` | Exactly one per (student, module) — `unique(student_id, module_id)`, never deleted, so /me history survives quiz advances | FKs cascade | app (`ensureAttempt`) |
-| `attempt_items` | Persisted question set + drafts + reveal/AI state | FK `attempt_id`/`question_id` cascade (**a deleted question cascades here — hence: never prune questions**), `is_committed`, `ai_evaluation` jsonb — success `{feedback_markdown}`, failure `{error:true, message, at, attempts}` (server-only diagnostics; students only ever see status "failed"; pre-2026-07 rows are a bare `{error:true}`), `ai_model` | app (autosave/commit/evaluate) |
+| `attempt_items` | Persisted question set + drafts + reveal/AI state | FK `attempt_id`/`question_id` cascade (**a deleted question cascades here — hence: never prune questions**), `is_committed`, `ai_evaluation` jsonb — success `{feedback_markdown, prompt_version}`, failure `{error:true, message, at, attempts, prompt_version}` (`prompt_version` = 12-hex sha256 of system prompt + rubric + ideal answer at grade time, for provenance across rubric revisions; diagnostics and `prompt_version` are server-only — students only ever see `feedback_markdown` / status "failed"; older rows are a bare `{error:true}` or lack `prompt_version`), `ai_model` | app (autosave/commit/evaluate) |
 | `eval_cache` | Cross-student short-answer grade dedup — **successes only, failures are never cached** | `unique(question_id, answer_hash)` | app (evaluate); admin force re-eval deletes the row so the re-run hits the model |
 | `quiz_schedule` | Advance schedule, keyed `(instructor_id, meeting_days, quiz_number)`, DATE-only — switch time is computed at read time as `quiz_date @ section.meeting_time` (Pacific wall-clock; `advance_at` is derived, never stored) | 3 tracks × 13 rows = 39 | `seed_core.py` from `data/quiz_schedule.csv` |
 | `cron_health` | Heartbeat, one row per cron name | `last_success_at`, `last_status`, `detail` | cron route |
-| `quiz_change_log` | Durable paper trail: one row per real quiz advance (cron + manual + sync) written at the single `setSectionQuiz` choke point | `"trigger"` ('cron'\|'manual'\|'sync'), `actor` | app |
+| `quiz_change_log` | Durable paper trail: one row per real quiz advance (cron + manual + sync + lazy self-heal on quiz load) written at the single `setSectionQuiz` choke point | `"trigger"` ('cron'\|'manual'\|'sync'\|'heal'), `actor` | app |
 
 ### In-class (`icw_` prefix)
 
@@ -157,6 +157,6 @@ history. Stale-content invalidation is **automatic** in the seeder's upsert
 transaction: an MCQ whose choices/correct answer changed gets
 `choice_explanations` NULLed (re-run `scripts/enrich_mcq_explanations.py` to
 refill — it fills NULL rows, and picks up *new* MCQs automatically), and a
-question whose prompt/ideal_answer/rubric changed has its `eval_cache` rows
-deleted so no stale LLM grade is served.
+question whose prompt/ideal_answer/rubric/inputs changed has its `eval_cache`
+rows deleted so no stale LLM grade is served.
 Full walkthrough: [EXTENDING.md](EXTENDING.md) §1.

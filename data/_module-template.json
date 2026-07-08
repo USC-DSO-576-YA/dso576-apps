@@ -2,17 +2,14 @@
   "_README": "A module is one quiz, identified by its slug = this file's prefix (quiz-01 .. quiz-13). Copy this to quiz-NN.json, add an mcqs-quiz-NN.json if you use MCQs, then run `uv run seed_questions.py --module quiz-NN` (or `--all`). v2: there is no ?module= URL and no open/due timing — which quiz a student sees comes from their section's current_module_id (or a debug pin). Delete the _README and _comment_* keys before seeding (leading-underscore keys are ignored by seeding).",
 
   "label": "Quiz N — <topic>",
+  "_comment_quiz_number": "Required integer 1..13 (seed_questions.py rejects anything else).",
   "quiz_number": 0,
   "description": "One or two sentences naming the skills and question types this quiz covers. Shown on the student landing page.",
 
-  "_comment_sources": "OPTIONAL. Omit to use defaults: short-answer banks general/general-sample.md + whiteboard-coding/whiteboard-coding-sample.md, and mcqs-<slug>.json. round1/round2 are relative to BANKS_DIR (default: the repo's data/banks/); mcqs is relative to data/. Set any to null to disable (e.g. an all-MCQ module).",
-  "sources": {
-    "round1": "general/general-sample.md",
-    "round2": "whiteboard-coding/whiteboard-coding-sample.md",
-    "mcqs": "mcqs-quiz-NN.json"
-  },
+  "_comment_sources": "OPTIONAL — omitted means the defaults, and the checked-in quizzes all omit it: short-answer banks general/general-sample.md + whiteboard-coding/whiteboard-coding-sample.md, and mcqs-<slug>.json. Only add a sources block to OVERRIDE a default. round1/round2 are relative to BANKS_DIR (default: the repo's data/banks/); mcqs is relative to data/. Set any to null to disable (e.g. an all-MCQ module).",
+  "_comment_sources_example": { "round1": null, "round2": null, "mcqs": "mcqs-custom.json" },
 
-  "_comment_blueprint": "The graded 'homework' set: one slot per question; required_count = blueprint length. The whole bank beyond these slots becomes optional practice. Every (type, topic_group, difficulty) must have enough matching questions in the sources above, or seeding fails loudly. topic_group values: mcq-predict-output, mcq-debug (MCQs); python-coding, python-core, agentic, data-eng, cross-cutting (short-answer). difficulty: 1=easy 2=medium 3=medium-hard 4=hard.",
+  "_comment_blueprint": "The graded 'homework' set: one slot per question; required_count = blueprint length. The whole bank beyond these slots becomes optional practice. Every (type, topic_group, difficulty) must have enough matching questions in the sources above, or seeding fails loudly. topic_group values: mcq-predict-output, mcq-debug (MCQs); python-coding, python-core, agentic, data-eng, cross-cutting (short-answer). difficulty: integer 1..4 (1=easy 2=medium 3=medium-hard 4=hard — enforced by seed_questions.py, on the banks too). Every MCQ choice needs a unique non-empty id and non-empty text.",
   "blueprint": [
     { "slot": 1, "type": "mcq",          "topic_group": "mcq-predict-output", "difficulty": 2 },
     { "slot": 2, "type": "mcq",          "topic_group": "mcq-debug",          "difficulty": 3 },

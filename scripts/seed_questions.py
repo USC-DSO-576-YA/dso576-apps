@@ -35,8 +35,9 @@ Idempotent: upsert on (module_id, source). Fails loudly on blueprint/stratum gap
 Revision invalidation is AUTOMATIC (same transaction as the upsert):
   * an MCQ whose choices or correct_choice changed gets choice_explanations
     NULLed (re-run enrich_mcq_explanations.py to refill it);
-  * a question whose prompt/ideal_answer/rubric changed gets its eval_cache
-    rows deleted, so no student is served a stale cached LLM grade.
+  * a question whose prompt/ideal_answer/rubric/inputs changed (everything the
+    grader's buildMessages puts in the graded prompt) gets its eval_cache rows
+    deleted, so no student is served a stale cached LLM grade.
 """
 
 from __future__ import annotations
@@ -63,6 +64,11 @@ DEFAULT_SOURCES = {
     "round2": "whiteboard-coding/whiteboard-coding-sample.md",
     # mcqs default is computed per-module ("mcqs-<slug>.json").
 }
+
+# Validation limits — the SINGLE place these live (data/_module-template.json
+# documents them for authors).
+DIFFICULTY_MIN, DIFFICULTY_MAX = 1, 4
+QUIZ_NUMBER_MIN, QUIZ_NUMBER_MAX = 1, 13
 
 # Question types an mcqs-*.json bank entry may declare. The bank's "type" field
 # is respected (not hardcoded) so a future choice-question variant is a
@@ -100,6 +106,12 @@ def load_module_config(slug: str) -> dict:
         raise SystemExit(f"{path.name} has slug={cfg['slug']!r} (expected {slug!r})")
     if "label" not in cfg or "blueprint" not in cfg:
         raise SystemExit(f"{path.name} must have 'label' and 'blueprint'.")
+    qn = cfg.get("quiz_number")
+    if not isinstance(qn, int) or not QUIZ_NUMBER_MIN <= qn <= QUIZ_NUMBER_MAX:
+        raise SystemExit(
+            f"{path.name} quiz_number must be an integer "
+            f"{QUIZ_NUMBER_MIN}..{QUIZ_NUMBER_MAX} (got {qn!r})"
+        )
     return cfg
 
 
@@ -147,7 +159,16 @@ def load_questions(slug: str, cfg: dict) -> list[dict]:
                 raise SystemExit(
                     f"{m['id']} must have 2-6 choices (has {len(m['choices'])})"
                 )
-            ids = {c["id"] for c in m["choices"]}
+            ids: list[str] = []
+            for c in m["choices"]:
+                cid = c.get("id")
+                if not isinstance(cid, str) or not cid.strip():
+                    raise SystemExit(f"{m['id']} has a choice with a missing/empty id")
+                if not isinstance(c.get("text"), str) or not c["text"].strip():
+                    raise SystemExit(f"{m['id']} choice {cid!r} has missing/empty text")
+                ids.append(cid)
+            if len(set(ids)) != len(ids):
+                raise SystemExit(f"{m['id']} has duplicate choice id(s): {ids}")
             if m["correct_choice"] not in ids:
                 raise SystemExit(f"{m['id']} correct_choice not among choice ids")
             rows.append(
@@ -159,7 +180,7 @@ def load_questions(slug: str, cfg: dict) -> list[dict]:
                     "rubric": None,
                     "topic": m["topic_group"],
                     "topic_group": m["topic_group"],
-                    "difficulty": int(m["difficulty"]),
+                    "difficulty": m["difficulty"],  # int-ness checked below
                     "choices": m["choices"],
                     "correct_choice": m["correct_choice"],
                     "explanation": m.get("explanation"),
@@ -170,6 +191,13 @@ def load_questions(slug: str, cfg: dict) -> list[dict]:
     dupes = [s for s, n in Counter(r["source"] for r in rows).items() if n > 1]
     if dupes:
         raise SystemExit(f"duplicate source id(s) within module '{slug}': {dupes}")
+    for r in rows:  # every source (bank or MCQ) must stay within the scale
+        d = r["difficulty"]
+        if not isinstance(d, int) or not DIFFICULTY_MIN <= d <= DIFFICULTY_MAX:
+            raise SystemExit(
+                f"{r['source']}: difficulty must be an integer "
+                f"{DIFFICULTY_MIN}..{DIFFICULTY_MAX} (got {d!r})"
+            )
     return rows
 
 
@@ -201,8 +229,7 @@ def upsert_module(conn, slug: str, cfg: dict) -> str:
     required = len(blueprint)
     if cfg.get("required_count") not in (None, required):
         raise SystemExit("required_count in config does not match len(blueprint)")
-    if cfg.get("quiz_number") is None:
-        raise SystemExit(f"[{slug}] data file is missing quiz_number (1..13)")
+    # quiz_number presence/range is enforced by load_module_config.
     # v2 schema: module timing/routing columns (app_link/next_slug/open_at/due_at)
     # were dropped — a quiz is owned by its section's current_module_id.
     row = conn.execute(
@@ -300,17 +327,33 @@ def load_and_validate(slug: str) -> tuple[dict, list[dict]]:
 
 
 def _existing_eval_fields(conn, module_id: str) -> dict[str, tuple]:
-    """source -> (prompt, ideal_answer, rubric) for the module's current rows."""
+    """source -> (prompt, ideal_answer, rubric, inputs) for the module's rows —
+    every question field the grader's buildMessages puts in the graded prompt."""
     return {
-        r.source: (r.prompt, r.ideal_answer, r.rubric)
+        r.source: (r.prompt, r.ideal_answer, r.rubric, r.inputs)
         for r in conn.execute(
             text(
-                "select source, prompt, ideal_answer, rubric "
+                "select source, prompt, ideal_answer, rubric, inputs "
                 "from questions where module_id = :m"
             ),
             {"m": module_id},
         )
     }
+
+
+def revised_sources(before: dict[str, tuple], questions: list[dict]) -> list[str]:
+    """Sources whose grading-relevant fields changed vs the DB snapshot. PURE.
+
+    Compares (prompt, ideal_answer, rubric, inputs) — inputs feed the graded
+    prompt's [INPUTS] block, so an inputs revision also invalidates the cache.
+    """
+    return sorted(
+        q["source"]
+        for q in questions
+        if q["source"] in before
+        and before[q["source"]]
+        != (q["prompt"], q["ideal_answer"], q["rubric"], q.get("inputs"))
+    )
 
 
 def invalidate_eval_cache(conn, module_id: str, changed_sources: list[str]) -> int:
@@ -332,23 +375,18 @@ def seed_one(conn, slug: str) -> None:
     module_id = upsert_module(conn, slug, cfg)
 
     # Snapshot the grading-relevant columns BEFORE the upsert so we can detect
-    # which existing questions were revised (prompt/ideal_answer/rubric) and
-    # kill their cached LLM grades — otherwise students keep getting feedback
-    # graded against the pre-revision question.
+    # which existing questions were revised (prompt/ideal_answer/rubric/inputs)
+    # and kill their cached LLM grades — otherwise students keep getting
+    # feedback graded against the pre-revision question.
     before = _existing_eval_fields(conn, module_id)
 
     upsert_questions(conn, module_id, questions)
 
-    changed = sorted(
-        q["source"]
-        for q in questions
-        if q["source"] in before
-        and before[q["source"]] != (q["prompt"], q["ideal_answer"], q["rubric"])
-    )
+    changed = revised_sources(before, questions)
     if changed:
         n = invalidate_eval_cache(conn, module_id, changed)
         print(
-            f"[{slug}] revised prompt/ideal_answer/rubric on {len(changed)} "
+            f"[{slug}] revised prompt/ideal_answer/rubric/inputs on {len(changed)} "
             f"question(s) {changed} — deleted {n} stale eval_cache row(s)."
         )
 

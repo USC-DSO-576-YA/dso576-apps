@@ -259,15 +259,16 @@ create table if not exists cron_health (
 -- -----------------------------------------------------------------------------
 -- quiz_change_log  (durable, exportable paper trail — NOT email)
 --   One row per real quiz advance, written at the single setSectionQuiz choke
---   point on EVERY change (cron + manual + sync). Catches an erroneous cron
---   fire after the fact. `trigger` is quoted because TRIGGER is a reserved word.
+--   point on EVERY change (cron + manual + sync + lazy self-heal on quiz load).
+--   Catches an erroneous cron fire after the fact. `trigger` is quoted because
+--   TRIGGER is a reserved word.
 -- -----------------------------------------------------------------------------
 create table if not exists quiz_change_log (
   id          uuid primary key default gen_random_uuid(),
   section_id  text,
   from_quiz   int,
   to_quiz     int,
-  "trigger"   text,                          -- 'cron' | 'manual' | 'sync'
+  "trigger"   text,                          -- 'cron' | 'manual' | 'sync' | 'heal'
   actor       text,                          -- cron name or admin scope ('all'|'ya'|'ps')
   created_at  timestamptz default now()
 );

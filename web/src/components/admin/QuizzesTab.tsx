@@ -22,6 +22,9 @@ interface StatusRow {
   current: number | null;
   scheduled: number | null;
   diverges: boolean;
+  /** Real section whose schedule can't resolve (missing/malformed
+   *  meeting_time or unseeded track) — it will NEVER auto-advance. */
+  schedule_unresolvable: boolean;
 }
 
 interface ScheduleEntry {
@@ -144,12 +147,25 @@ export default function QuizzesTab({ scope }: { scope: string }) {
                   </td>
                   <td className="muted small">{meetingLabel(r)}</td>
                   <td>{r.current != null ? `Quiz ${r.current}` : "—"}</td>
-                  <td className={r.diverges ? "admin-diverge" : "muted small"}>
+                  <td
+                    className={
+                      r.diverges || r.schedule_unresolvable ? "admin-diverge" : "muted small"
+                    }
+                  >
                     {r.scheduled != null ? `Quiz ${r.scheduled}` : "—"}
                     {r.diverges && (
                       <span title="Current differs from the schedule" aria-label="diverges">
                         {" "}
                         ⚠
+                      </span>
+                    )}
+                    {r.schedule_unresolvable && (
+                      <span
+                        title="This section's schedule can't be resolved (missing/invalid meeting time, or an unseeded track). Fix meeting_time / seed data/quiz_schedule.csv — until then, advance it manually here."
+                        aria-label="schedule unresolvable"
+                      >
+                        {" "}
+                        ⚠ no meeting time — never auto-advances
                       </span>
                     )}
                   </td>

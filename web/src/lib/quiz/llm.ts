@@ -43,6 +43,26 @@ export function answerHash(text: string): string {
 }
 
 /**
+ * Short stable fingerprint of the instructor-side grading prompt: the system
+ * prompt + the question's (folded) rubric + ideal answer. Stored inside the
+ * ai_evaluation jsonb (server-only — the reveal never forwards it) so stored
+ * feedback stays reconstructable after a rubric/prompt revision. First 12 hex
+ * chars of sha256 — plenty for provenance, short enough to eyeball.
+ */
+export function promptVersion(q: {
+  rubric: string | null;
+  idealAnswer: string | null;
+}): string {
+  return crypto
+    .createHash("sha256")
+    .update(
+      [LLM_CONFIG.systemPrompt, q.rubric ?? "", q.idealAnswer ?? ""].join("\u0000")
+    )
+    .digest("hex")
+    .slice(0, 12);
+}
+
+/**
  * Neutralize forged section headers inside the student's answer so a student
  * cannot fake a "[RUBRIC]" / "[STUDENT ANSWER]" block and smuggle instructions
  * into the stable prefix. Header-shaped line starts are rewritten to an inert,

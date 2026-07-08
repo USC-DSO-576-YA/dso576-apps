@@ -2,11 +2,6 @@
   "label": "Quiz 1 — Python & AI Orchestration Foundations",
   "quiz_number": 1,
   "description": "Covers core Python semantics (mutability, slicing, scope, default arguments) and the foundations of AI orchestration. Mixes predict-the-output and debugging multiple-choice questions with short-answer coding and conceptual prompts.",
-  "sources": {
-    "round1": "general/general-sample.md",
-    "round2": "whiteboard-coding/whiteboard-coding-sample.md",
-    "mcqs": "mcqs-quiz-01.json"
-  },
   "blueprint": [
     { "slot": 1,  "type": "mcq",          "topic_group": "mcq-predict-output", "difficulty": 2 },
     { "slot": 2,  "type": "mcq",          "topic_group": "mcq-predict-output", "difficulty": 3 },

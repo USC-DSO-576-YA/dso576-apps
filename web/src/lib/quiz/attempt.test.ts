@@ -97,7 +97,7 @@ import {
   retryFailedEvaluation,
   forceReevaluate,
 } from "./attempt";
-import { answerHash } from "./llm";
+import { answerHash, promptVersion } from "./llm";
 import type { StudentIdentity } from "../core/identity";
 
 beforeEach(() => {
@@ -424,13 +424,20 @@ describe("evaluateItem: failure detail + eval_cache hygiene", () => {
     await evaluateItem("at1", "q2");
 
     const write = calls.find((c) => c.table === "attempt_items" && c.op === "update")!;
-    const ev = (write.values as { ai_evaluation: { error: boolean; message: string; at: string; attempts: number } })
+    const ev = (write.values as { ai_evaluation: { error: boolean; message: string; at: string; attempts: number; prompt_version: string } })
       .ai_evaluation;
     expect(ev.error).toBe(true);
     expect(ev.message).toContain("OpenRouter HTTP 502");
     expect(ev.message.length).toBeLessThanOrEqual(300);
     expect(Number.isNaN(Date.parse(ev.at))).toBe(false);
     expect(ev.attempts).toBe(1);
+    // Provenance: the failure records which grading prompt was in force too.
+    expect(ev.prompt_version).toBe(
+      promptVersion({
+        rubric: EVAL_ITEM_ROW.questions.rubric,
+        idealAnswer: EVAL_ITEM_ROW.questions.ideal_answer,
+      })
+    );
     // The failure must not poison the cross-student cache: reads only.
     expect(calls.filter((c) => c.table === "eval_cache").every((c) => c.op === "select")).toBe(true);
   });
@@ -466,9 +473,20 @@ describe("evaluateItem: failure detail + eval_cache hygiene", () => {
     });
     const write = calls.find((c) => c.table === "attempt_items" && c.op === "update")!;
     expect(write.values).toMatchObject({
-      ai_evaluation: { feedback_markdown: "nice work" },
+      // prompt_version rides inside ai_evaluation (server-only provenance)…
+      ai_evaluation: {
+        feedback_markdown: "nice work",
+        prompt_version: promptVersion({
+          rubric: EVAL_ITEM_ROW.questions.rubric,
+          idealAnswer: EVAL_ITEM_ROW.questions.ideal_answer,
+        }),
+      },
       ai_model: "m1",
     });
+    // …but never in the cross-student eval_cache row (feedback + model only).
+    expect(Object.keys(upsert.values as object).sort()).toEqual(
+      ["answer_hash", "feedback_markdown", "model", "question_id"]
+    );
   });
 });
 

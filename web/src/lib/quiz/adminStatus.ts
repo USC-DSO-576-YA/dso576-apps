@@ -23,17 +23,24 @@ export interface QuizStatusRow {
   current: number | null; // section's current quiz (null = not set)
   scheduled: number | null; // what the schedule says it should be (null = no schedule)
   diverges: boolean; // scheduled != null && scheduled !== current
+  /** A REAL (instructor-owned) section whose schedule can't resolve — e.g.
+   *  null/malformed meeting_time or an unseeded track with no code fallback.
+   *  schedule-db silently skips these, so the cron AND the lazy self-heal
+   *  will NEVER auto-advance it. Surfaced loudly in the Quizzes tab. */
+  schedule_unresolvable: boolean;
 }
 
 /**
  * Pure divergence computation: one row per section, Current vs Schedule-says.
- * A section without schedule entries (shared/debug, or a track with no rows)
- * gets scheduled=null and never "diverges" — there is nothing to diverge from.
+ * A section without schedule entries gets scheduled=null and never "diverges"
+ * — there is nothing to diverge from. For the shared/debug bucket that is
+ * normal; for an instructor-owned REAL section it means the schedule is
+ * unresolvable (never auto-advances), flagged via schedule_unresolvable.
  */
 export function buildQuizStatusRows(
   sections: Pick<
     RealSection,
-    "id" | "label" | "instructor_name" | "meeting_days" | "meeting_time"
+    "id" | "label" | "instructor_id" | "instructor_name" | "meeting_days" | "meeting_time"
   >[],
   current: Map<string, number | null>,
   schedule: ScheduleBySection,
@@ -55,6 +62,7 @@ export function buildQuizStatusRows(
       current: cur,
       scheduled,
       diverges: scheduled !== null && scheduled !== cur,
+      schedule_unresolvable: scheduled === null && s.instructor_id !== null,
     };
   });
 }

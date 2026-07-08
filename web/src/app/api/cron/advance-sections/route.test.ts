@@ -77,6 +77,18 @@ describe("GET /api/cron/advance-sections auth", () => {
     expect(healthMock).toHaveBeenCalledWith("advance-sections", "ok", "changed=1");
   });
 
+  it("a FAILED advance records an 'error' heartbeat (last_status must never stay 'ok') and 500s", async () => {
+    process.env.CRON_SECRET = "the-real-secret";
+    advanceMock.mockRejectedValue(new Error("schedule read blew up"));
+    const r = await GET(req("Bearer the-real-secret"));
+    expect(r.status).toBe(500);
+    expect(healthMock).toHaveBeenCalledWith(
+      "advance-sections",
+      "error",
+      "schedule read blew up"
+    );
+  });
+
   it("unset secret OUTSIDE production still runs (local dev convenience)", async () => {
     const r = await GET(req());
     expect(r.status).toBe(200);

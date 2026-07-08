@@ -611,6 +611,67 @@ describe("provisionSectionWeek (§6a button — per-student report)", () => {
     expect(String(generateCall![0])).toContain("01-onboarding-template/generate");
   });
 
+  it("chunking: limit caps GITHUB attempts; already-invited never eat the limit", async () => {
+    scriptHappyGithub();
+    tables.students.push({
+      id: "stu-4",
+      name: "Dee Fresh",
+      email: "dfresh@usc.edu",
+      section_id: "mon_wed",
+      github_username: "dee-fresh",
+    });
+    await setTemplate("mon_wed", 2);
+
+    // 4 students: Amy already invited (skipped, free), Bob + Dee fresh,
+    // Cal no-github. limit 1 → exactly ONE provision attempt this call.
+    const first = await provisionSectionWeek("ps", "mon_wed", 2, { limit: 1 });
+    expect(first.done).toBe(false);
+    expect(first.remaining).toBe(2); // Cal + Dee not attempted yet
+    expect(first.total).toBe(2); // Amy (skipped) + Bob (invited)
+    expect(first.invited).toBe(1);
+    expect(first.skipped).toBe(1);
+    const generates = () =>
+      fetchMock.mock.calls.filter(([u]) => String(u).includes("/generate")).length;
+    expect(generates()).toBe(1); // only Bob hit GitHub
+
+    // Second call: Bob now counts as already-invited (free); Cal errors
+    // (no_github) + Dee invited both consume the limit → done.
+    const second = await provisionSectionWeek("ps", "mon_wed", 2, { limit: 2 });
+    expect(second.done).toBe(true);
+    expect(second.remaining).toBe(0);
+    expect(second.total).toBe(4);
+    expect(second.skipped).toBe(2); // Amy + Bob
+    expect(second.invited).toBe(1); // Dee
+    expect(second.errors).toBe(1); // Cal
+    expect(generates()).toBe(2); // Bob (call 1) + Dee (call 2) — never Amy again
+  });
+
+  it("chunking: a fully-provisioned re-run is all skipped, done, GitHub untouched", async () => {
+    scriptHappyGithub();
+    await setTemplate("mon_wed", 2);
+    await provisionSectionWeek("ps", "mon_wed", 2); // no limit: everyone processed
+    fetchMock.mockClear();
+
+    const rerun = await provisionSectionWeek("ps", "mon_wed", 2, { limit: 15 });
+    expect(rerun.done).toBe(true);
+    expect(rerun.remaining).toBe(0);
+    expect(rerun.skipped).toBe(2); // Amy + Bob hold invited rows
+    expect(rerun.errors).toBe(1); // Cal is retried (still no GitHub username)
+    const githubWrites = fetchMock.mock.calls.filter(([u]) =>
+      String(u).includes("/generate")
+    );
+    expect(githubWrites).toHaveLength(0);
+  });
+
+  it("no limit (offline parity) processes every student in one call", async () => {
+    scriptHappyGithub();
+    await setTemplate("mon_wed", 2);
+    const result = await provisionSectionWeek("ps", "mon_wed", 2);
+    expect(result.done).toBe(true);
+    expect(result.remaining).toBe(0);
+    expect(result.total).toBe(3);
+  });
+
   it("listWeeks returns the 13-week grid in order (admin tab feed)", async () => {
     const weeks = await listWeeks("mon_wed");
     expect(weeks.map((w) => w.quiz_number)).toEqual(

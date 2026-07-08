@@ -25,7 +25,9 @@ function tokenEqual(a: string, b: string): boolean {
 // quiz_schedule), forward-only. Idempotent: a no-op when nothing is behind.
 // Every-day fires are harmless (forward-only + DST-safe wall-clock compare).
 // Guarded by CRON_SECRET (Vercel sends `Authorization: Bearer $CRON_SECRET`).
-// Records a cron_health heartbeat at the end of a successful run.
+// Records a cron_health heartbeat: "ok" after a successful run, "error" (with
+// the message) when the advance throws — so last_status never reads a stale
+// "ok" through a string of failing runs.
 export async function GET(req: NextRequest) {
   return guard(async () => {
     // Fail closed. Vercel Cron sends `Authorization: Bearer $CRON_SECRET`, so a
@@ -41,8 +43,14 @@ export async function GET(req: NextRequest) {
     } else if (isProd) {
       return errorJson("unauthorized", 401);
     }
-    const changed = await advanceSectionsBySchedule();
-    await recordCronHealth("advance-sections", "ok", `changed=${changed.length}`);
-    return json({ ok: true, changed });
+    try {
+      const changed = await advanceSectionsBySchedule();
+      await recordCronHealth("advance-sections", "ok", `changed=${changed.length}`);
+      return json({ ok: true, changed });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      await recordCronHealth("advance-sections", "error", msg.slice(0, 500));
+      throw e; // guard() → 500 (Vercel Cron logs the failed invocation)
+    }
   });
 }

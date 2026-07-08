@@ -97,13 +97,18 @@ describe("strip boundary (v2): reveal exposes keys only after commit", () => {
     const done = buildReveal(saRow, {
       selected_choice: null,
       is_correct: null,
-      ai_evaluation: { feedback_markdown: "close!" },
+      ai_evaluation: { feedback_markdown: "close!", prompt_version: "abc123def456" },
       ai_evaluated_at: "2026-09-01T00:00:00Z",
     });
     expect(done.ai_evaluation?.feedback_markdown).toBe("close!");
     expect(done.eval_status).toBe("done");
     // The rubric must never appear even on a fully-revealed short answer.
     expect(JSON.stringify(done)).not.toContain("secret rubric");
+    // prompt_version is server-only provenance — the reveal payload carries
+    // ONLY feedback_markdown.
+    expect(JSON.stringify(done)).not.toContain("prompt_version");
+    expect(JSON.stringify(done)).not.toContain("abc123def456");
+    expect(done.ai_evaluation).toEqual({ feedback_markdown: "close!" });
   });
 
   it("a detailed failure marker maps to 'failed' with NO body — message/at/attempts never leave the server", () => {
@@ -115,6 +120,7 @@ describe("strip boundary (v2): reveal exposes keys only after commit", () => {
         message: "OpenRouter HTTP 502 secret-provider-detail",
         at: "2026-07-07T00:00:00.000Z",
         attempts: 2,
+        prompt_version: "abc123def456",
       },
       ai_evaluated_at: "2026-07-07T00:00:00.000Z",
     });
@@ -126,6 +132,8 @@ describe("strip boundary (v2): reveal exposes keys only after commit", () => {
     expect(s).not.toContain("message");
     expect(s).not.toContain("attempts");
     expect(s).not.toContain("2026-07-07T00:00:00.000Z");
+    expect(s).not.toContain("prompt_version");
+    expect(s).not.toContain("abc123def456");
   });
 
   it("a legacy bare {error:true} row still reads as 'failed'", () => {

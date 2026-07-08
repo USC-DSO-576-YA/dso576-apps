@@ -26,6 +26,16 @@ interface WeekRow {
   due_items: string[];
 }
 
+interface ProvisionRow {
+  student_id: string;
+  name: string;
+  email: string | null;
+  status: string;
+  repo_full_name: string | null;
+  repo_url: string | null;
+  error: string | null;
+}
+
 interface ProvisionReport {
   repo_prefix: string;
   total: number;
@@ -33,15 +43,10 @@ interface ProvisionReport {
   skipped: number;
   errors: number;
   note: string | null;
-  results: {
-    student_id: string;
-    name: string;
-    email: string | null;
-    status: string;
-    repo_full_name: string | null;
-    repo_url: string | null;
-    error: string | null;
-  }[];
+  results: ProvisionRow[];
+  /** Chunked API: false while unprovisioned students remain (keep calling). */
+  done: boolean;
+  remaining: number;
 }
 
 interface WeekDraft {
@@ -195,25 +200,57 @@ export default function AdminHomework({ scope }: { scope: string }) {
     setNotice(null);
     setReport(null);
     try {
-      const res = await fetch("/api/admin/hw/provision", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ section_id: sectionId, quiz_number: n }),
-      });
-      const d = (await res.json().catch(() => null)) as
-        | (ProvisionReport & { ok?: boolean; error?: string })
-        | null;
-      if (!res.ok || !d?.ok) {
-        if (d?.error === "no_template") {
-          setNotice(
-            `Week ${n} has no template repo — set one in the grid first (or use the offline script for manual weeks).`
-          );
-        } else {
-          setNotice(`Provisioning week ${n} failed (${d?.error ?? res.status}).`);
+      // The API is CHUNKED (≤15 unprovisioned students per call, so a big
+      // section can't outlast one serverless invocation) — loop until done,
+      // accumulating per-student rows. A student invited in an earlier chunk
+      // reports "skipped" in later ones; keep the invited row (that's what
+      // THIS click did).
+      const merged = new Map<string, ProvisionRow>();
+      let last: ProvisionReport | null = null;
+      for (;;) {
+        const res = await fetch("/api/admin/hw/provision", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ section_id: sectionId, quiz_number: n }),
+        });
+        const d = (await res.json().catch(() => null)) as
+          | (ProvisionReport & { ok?: boolean; error?: string })
+          | null;
+        if (!res.ok || !d?.ok) {
+          if (d?.error === "no_template") {
+            setNotice(
+              `Week ${n} has no template repo — set one in the grid first (or use the offline script for manual weeks).`
+            );
+          } else {
+            setNotice(`Provisioning week ${n} failed (${d?.error ?? res.status}).`);
+          }
+          return;
         }
-        return;
+        for (const r of d.results) {
+          const prev = merged.get(r.student_id);
+          if (!prev || prev.status !== "invited") merged.set(r.student_id, r);
+        }
+        last = d;
+        if (d.done) break;
+        setNotice(
+          `Provisioning week ${n}: ${merged.size}/${merged.size + d.remaining} students processed…`
+        );
       }
-      setReport({ week: n, data: d });
+      const results = [...merged.values()].sort((a, b) => a.name.localeCompare(b.name));
+      setNotice(null);
+      setReport({
+        week: n,
+        data: {
+          ...last!,
+          total: results.length,
+          invited: results.filter((r) => r.status === "invited").length,
+          skipped: results.filter((r) => r.status === "skipped").length,
+          errors: results.filter((r) => r.status === "error").length,
+          results,
+          done: true,
+          remaining: 0,
+        },
+      });
     } catch {
       setNotice(`Provisioning week ${n} failed — network problem.`);
     } finally {

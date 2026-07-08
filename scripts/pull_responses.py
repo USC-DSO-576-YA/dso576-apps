@@ -22,6 +22,7 @@ Usage:
   uv run pull_responses.py --module quiz-01
   uv run pull_responses.py --all
   uv run pull_responses.py --participation
+  uv run pull_responses.py --module quiz-01 --dry-run   # print the plan, NO DB
 """
 
 from __future__ import annotations
@@ -323,7 +324,27 @@ def main() -> None:
             "sessions held for their section + committed quiz items per module."
         ),
     )
+    ap.add_argument(
+        "--dry-run",
+        "--dry",
+        dest="dry_run",
+        action="store_true",
+        help="Print the resolved plan only; do not connect to the DB.",
+    )
     args = ap.parse_args()
+
+    if args.dry_run:
+        if args.participation:
+            plan = f"would write {ROOT / 'out' / 'participation.csv'}"
+        elif args.all:
+            plan = (
+                "would write grading copies for every seeded module (slugs "
+                f"resolved from the DB at run time) to {ROOT / 'out'}/<slug>/"
+            )
+        else:
+            plan = f"would write grading copies to {ROOT / 'out' / args.module}/"
+        print(f"pull_responses: dry run — {plan}. No DB connection.")
+        return
 
     engine = get_engine()
     with engine.connect() as conn:

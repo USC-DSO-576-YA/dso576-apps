@@ -146,7 +146,7 @@ describe("POST /api/admin/hw/copy + /provision", () => {
     expect(copyMock).toHaveBeenCalledWith("ya", "ya_a", ["ya_b", "ya_c"], 5);
   });
 
-  it("provision forwards scope and returns the per-student report", async () => {
+  it("provision forwards scope + the 15-student chunk limit and returns the report", async () => {
     provisionMock.mockResolvedValue({
       section_id: "ya_a",
       quiz_number: 2,
@@ -156,15 +156,20 @@ describe("POST /api/admin/hw/copy + /provision", () => {
       errors: 0,
       note: null,
       results: [{ name: "A", status: "invited" }, { name: "B", status: "skipped" }],
+      done: false,
+      remaining: 3,
     });
     const r = await PROVISION(
       jsonReq("/api/admin/hw/provision", "POST", { section_id: "ya_a", quiz_number: 2 })
     );
     expect(r.status).toBe(200);
     const body = await r.json();
-    expect(provisionMock).toHaveBeenCalledWith("ya", "ya_a", 2);
+    expect(provisionMock).toHaveBeenCalledWith("ya", "ya_a", 2, { limit: 15 });
     expect(body.results).toHaveLength(2);
     expect(body.skipped).toBe(1);
+    // done/remaining pass through so the admin client can keep looping.
+    expect(body.done).toBe(false);
+    expect(body.remaining).toBe(3);
   });
 
   it("provision scope rejection from the lib → 403", async () => {
