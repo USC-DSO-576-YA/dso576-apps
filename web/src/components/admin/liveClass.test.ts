@@ -3,7 +3,9 @@ import {
   defaultRunLabel,
   toPreviewField,
   buildSessionDigest,
+  mergeMonitor,
   type Monitor,
+  type MonitorPayload,
 } from "./liveClass";
 import type { QuestionField } from "@/lib/class/types";
 
@@ -113,5 +115,86 @@ describe("toPreviewField", () => {
       choices: [{ id: "a", text: "Yes", correct: true }],
     } as unknown as QuestionField;
     expect(toPreviewField(f).choices).toEqual([{ id: "a", text: "Yes" }]);
+  });
+});
+
+describe("mergeMonitor (the incremental submissions-poll merge)", () => {
+  function sub(
+    id: string,
+    updated: string,
+    over: Partial<Monitor["submissions"][number]> = {}
+  ): Monitor["submissions"][number] {
+    return {
+      student_id: id,
+      student_name: id,
+      email: null,
+      is_preview: false,
+      responses: { response: `${id}@${updated}` },
+      submitted: false,
+      updated_at: updated,
+      ...over,
+    };
+  }
+  function payload(over: Partial<MonitorPayload> = {}): MonitorPayload {
+    return {
+      fields: [{ id: "response", type: "text", label: "Your response", choices: null, correct_choice: null }],
+      section_id: "mon_wed",
+      submissions: [],
+      submitted_count: 0,
+      non_submitters: [],
+      roster_count: 10,
+      incremental: false,
+      cursor: null,
+      total: 0,
+      ...over,
+    };
+  }
+
+  it("a full payload replaces outright", () => {
+    const full = payload({ submissions: [sub("ada", "T1")], total: 1, cursor: "T1" });
+    const prev = payload({ submissions: [sub("old", "T0")], total: 1 });
+    expect(mergeMonitor(prev, full)).toEqual({ monitor: full, needsFull: false });
+    expect(mergeMonitor(null, full).needsFull).toBe(false);
+  });
+
+  it("an incremental payload upserts changed rows by student_id, ordered by updated_at asc", () => {
+    const prev = payload({
+      submissions: [sub("ada", "2026-07-08T10:01:00Z"), sub("bea", "2026-07-08T10:02:00Z")],
+      total: 2,
+    });
+    const inc = payload({
+      incremental: true,
+      cursor: "2026-07-08T10:03:00Z",
+      total: 3,
+      submitted_count: 3,
+      // ada edited (newer row) + cid is brand new; bea unchanged (not re-sent).
+      submissions: [sub("cid", "2026-07-08T10:03:00Z"), sub("ada", "2026-07-08T10:02:30Z")],
+    });
+    const { monitor, needsFull } = mergeMonitor(prev, inc);
+    expect(needsFull).toBe(false);
+    expect(monitor.submissions.map((s) => s.student_id)).toEqual(["bea", "ada", "cid"]);
+    expect(monitor.submissions[1].responses.response).toBe("ada@2026-07-08T10:02:30Z");
+    // Counts/non-submitters come from the payload (server-authoritative).
+    expect(monitor.submitted_count).toBe(3);
+  });
+
+  it("re-sent boundary rows merge idempotently (GTE cursor)", () => {
+    const prev = payload({ submissions: [sub("ada", "T1")], total: 1 });
+    const inc = payload({ incremental: true, cursor: "T1", total: 1, submissions: [sub("ada", "T1")] });
+    const { monitor, needsFull } = mergeMonitor(prev, inc);
+    expect(needsFull).toBe(false);
+    expect(monitor.submissions).toHaveLength(1);
+  });
+
+  it("flags needsFull when the merged size drifts from the server total (reset)", () => {
+    const prev = payload({ submissions: [sub("ada", "T1"), sub("bea", "T2")], total: 2 });
+    // Server now has only 1 row total (e.g. data reset) and nothing changed.
+    const inc = payload({ incremental: true, cursor: "T2", total: 1, submissions: [sub("bea", "T2")] });
+    expect(mergeMonitor(prev, inc).needsFull).toBe(true);
+  });
+
+  it("flags needsFull when incremental arrives with nothing to merge into", () => {
+    const inc = payload({ incremental: true, cursor: "T1", total: 1, submissions: [] });
+    expect(mergeMonitor(null, inc).needsFull).toBe(true);
   });
 });

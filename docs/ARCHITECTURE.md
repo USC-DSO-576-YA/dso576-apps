@@ -152,6 +152,25 @@ envelope; new client loads must use the hooks.
 `POST /api/admin/enrollment` (the roster lock toggle) ·
 `GET /api/admin/overview` · `GET /api/admin/student/[id]` (dossier).
 
+**Live-class polling (the adaptive poll contract).** Every live-class surface
+polls on an adaptive cadence via the shared
+`web/src/components/shared/useAdaptivePoll.ts` (pure decision:
+`nextPollDelay`): **fast only while a live question/session is open, slow
+otherwise, never while the tab is hidden** (an immediate catch-up poll fires
+on visible). Cadences: student `/class` 5s live / 25s idle; admin Live Class
+tab (state + sessions) 5s live / 15s idle; monitor 5s (live-only); projector
+5s live / 15s idle. The idle poll is how a client discovers a question opened
+— it must keep running, just slowly. The monitor's submissions poll is
+**incremental**: after the first full fetch, `GET
+/api/admin/class/submissions?since=<cursor>` returns only rows with
+`updated_at` at/after the cursor (GTE — boundary re-sent, merge idempotent)
+plus a server-authoritative `cursor`/`total`/counts from a lean ids-only
+index; the client merges (`mergeMonitor` in
+`web/src/components/admin/liveClass.ts`) and falls back to a full fetch on a
+total mismatch. Rationale: at 350 students the old flat 4s student poll was
+~88% of all function invocations (~3.6M/mo vs Vercel Hobby's 1M cap), and the
+monitor's full re-pull was ~300MB/wk of Supabase egress.
+
 **Quiz advance** happens two ways, both through the `setSectionQuiz` choke
 point (conditional UPDATE — concurrent-safe; one `quiz_change_log` row per
 real change):

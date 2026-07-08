@@ -25,7 +25,7 @@ let upsertPayloads: Record<string, unknown>[] = [];
 // submission-count read to the returned sessions' ids — never a full drain).
 let inCalls: [string, unknown[]][] = [];
 
-type Filter = { kind: "eq" | "is" | "in"; col: string; val: unknown };
+type Filter = { kind: "eq" | "is" | "in" | "gte"; col: string; val: unknown };
 
 class FakeBuilder {
   private op: "select" | "update" | "insert" | "upsert" = "select";
@@ -47,6 +47,7 @@ class FakeBuilder {
     return this;
   }
   eq(col: string, val: unknown) { this.filters.push({ kind: "eq", col, val }); return this; }
+  gte(col: string, val: unknown) { this.filters.push({ kind: "gte", col, val }); return this; }
   is(col: string, val: unknown) { this.filters.push({ kind: "is", col, val }); return this; }
   in(col: string, vals: unknown[]) {
     this.filters.push({ kind: "in", col, val: vals });
@@ -64,6 +65,7 @@ class FakeBuilder {
     return this.filters.every((f) => {
       if (f.kind === "is") return f.val === null ? r[f.col] == null : r[f.col] === f.val;
       if (f.kind === "in") return (f.val as unknown[]).includes(r[f.col]);
+      if (f.kind === "gte") return String(r[f.col]) >= String(f.val); // ISO timestamps compare lexically
       return r[f.col] === f.val;
     });
   }
@@ -124,6 +126,7 @@ import {
   listSessions,
   listSectionStudents,
   listSubmissionsWithStudents,
+  listSubmissionIndex,
   exportSessionCsv,
 } from "./sessions";
 
@@ -350,6 +353,32 @@ describe("preview students in the class area", () => {
     expect(real.student_name).toBe("Ada Lovelace");
     expect(prev.is_preview).toBe(true); // shown in the monitor, marked
     expect(prev.student_name).toBe("Peng (preview)");
+  });
+
+  it("listSubmissionsWithStudents with `since` returns only rows at/after the cursor (GTE — boundary re-sent)", async () => {
+    // sub-real @10:05, sub-prev @10:06. Cursor = 10:05 (the max the client saw
+    // when only sub-real existed): GTE re-sends the boundary row AND picks up
+    // the newer one — a strict GT could miss a same-millisecond commit.
+    const subs = await listSubmissionsWithStudents("A1", "2026-09-01T10:05:00.000Z");
+    expect(subs.map((s) => s.student_id).sort()).toEqual(["stu-prev", "stu-real"]);
+    const later = await listSubmissionsWithStudents("A1", "2026-09-01T10:05:30.000Z");
+    expect(later.map((s) => s.student_id)).toEqual(["stu-prev"]);
+    // A cursor past everything → empty (nothing changed).
+    expect(await listSubmissionsWithStudents("A1", "2026-09-01T10:07:00.000Z")).toEqual([]);
+  });
+
+  it("listSubmissionIndex returns the lean rows (ids + updated_at + is_preview, NO responses)", async () => {
+    const index = await listSubmissionIndex("A1");
+    expect(index).toHaveLength(2);
+    const real = index.find((i) => i.student_id === "stu-real")!;
+    const prev = index.find((i) => i.student_id === "stu-prev")!;
+    expect(real).toEqual({
+      student_id: "stu-real",
+      updated_at: "2026-09-01T10:05:00.000Z",
+      is_preview: false,
+    });
+    expect(prev.is_preview).toBe(true);
+    expect(Object.keys(real)).not.toContain("responses");
   });
 
   it("exportSessionCsv EXCLUDES preview rows (grading artifact — counted nowhere)", async () => {

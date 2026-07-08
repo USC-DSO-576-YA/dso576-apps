@@ -14,6 +14,7 @@ import {
   type AntiCopyRules,
 } from "@/components/shared/useAntiCopy";
 import { fmtRemaining, useLiveCountdown, useServerClock } from "@/components/shared/useServerClock";
+import { useAdaptivePoll } from "@/components/shared/useAdaptivePoll";
 import type { ClientField } from "@/lib/class/types";
 
 // The live in-class question client (ported from in_class_work_app
@@ -36,7 +37,12 @@ interface LiveQuestion {
 
 type Notice = { msg: string; kind: "error" | "notice" };
 
-const POLL_MS = 4000;
+// Adaptive cadence (docs/ARCHITECTURE.md §3 "Live-class polling"): 5s while a
+// question is live for the student's section, 25s idle (the slow poll is how a
+// student discovers a question opened), nothing while the tab is hidden. At
+// 350 students the old flat 4s poll was ~88% of ALL function invocations.
+const POLL_LIVE_MS = 5000;
+const POLL_IDLE_MS = 25_000;
 
 const BLOCK: AntiCopyMessages = {
   copy: "Copying the question is disabled — read it and type your own response.",
@@ -228,12 +234,16 @@ export default function StudentLive() {
     finally { setLoading(false); }
   }, [repopulate, recheckAuth, clock]);
 
-  useEffect(() => {
-    if (!authed) return;
-    void poll();
-    const id = setInterval(() => void poll(), POLL_MS);
-    return () => clearInterval(id);
-  }, [authed, poll]);
+  // Adaptive cadence: 5s while this section's question is live, 25s idle,
+  // paused while hidden (with an immediate catch-up poll on visible — separate
+  // from the beacon-flush visibilitychange handler above, which still fires on
+  // hide). The idle→live transition poll resumes the 5s cadence immediately.
+  useAdaptivePoll(poll, {
+    enabled: authed,
+    live: live !== null,
+    liveMs: POLL_LIVE_MS,
+    idleMs: POLL_IDLE_MS,
+  });
 
   // Countdown expiry: the 1s tick lives in useLiveCountdown; this effect fires
   // ONCE when it crosses zero — flush the latest draft within the server grace

@@ -352,7 +352,36 @@ it. "Vercel" = the `dso-576` project's env vars (template: `web/.env.example`);
 | `GITHUB_TEMPLATE_REPO` / `GITHUB_REPO_OWNER` | Vercel (+ local `.env` for the owner fallback) | none | Config, not secrets — wrong values mis-target provisioning but leak nothing. |
 | `DATABASE_URL` | local `.env` only (never Vercel) | none (rotates with the DB password) | Offline scripts only; the deployed app is unaffected. |
 
-## 14. Next term / new instructor
+## 14. Usage monitoring — when to upgrade Vercel / Supabase
+
+Both platforms are on their **free tiers**. The 2026-07-08 capacity analysis
+(`development/log/2026-07-08-capacity-analysis.md`): free tiers are fine to
+roughly **~150 students**; at **350 + heavy quiz usage**, Vercel Hobby breaks
+first (function invocations; and exceeding Hobby = a **30-day hard pause**,
+not a bill), Supabase Free gets tight late-term (DB size, egress, Nano
+compute at class peaks). The adaptive /class poll (5s live / 25s idle)
+stretches Vercel headroom ~4×. Check these dashboards **weekly during weeks
+1–3, then monthly**:
+
+- **Vercel usage**: https://vercel.com/peng-shi-s-projects/~/usage —
+  watch *Function Invocations* (cap 1M/mo), *Active CPU* (cap 4 hr/mo),
+  *Provisioned Memory* (cap 360 GB-hr/mo), *Fast Data Transfer* (100 GB/mo).
+  Vercel also emails at 75%/100%. **Buy Pro ($20/mo) when any metric paces
+  past ~70% mid-month** — do NOT ride Hobby to 100%: overage = feature
+  paused ~30 days, i.e. the app goes dark mid-term.
+- **Supabase usage**: https://supabase.com/dashboard/org/_/usage (org
+  rollup) and per-project
+  https://supabase.com/dashboard/project/rnznybazgbrzdhxhwwbp/reports —
+  watch *Database size* (cap 500 MB; expect ~24 MB pre-term, ~+13 MB/wk at
+  350 students), *Egress* (cap 5 GB/mo), and Reports → Database for CPU/RAM
+  pressure during a class hour. Supabase over-limit is a soft grace period,
+  not a cliff. **Buy Pro ($25/mo) when DB passes ~400 MB, egress paces past
+  ~4 GB/mo, or class-time queries feel slow** (Nano → Micro compute is
+  included in Pro; Pro also adds daily backups + no inactivity pausing).
+- Free-tier gotcha: Supabase Free **pauses projects after ~1 week of
+  inactivity** (relevant over winter break — restore from the dashboard).
+
+## 15. Next term / new instructor
 
 Next term checklist (all four move together — a unit test fails if term.ts
 moves and the code fallback doesn't):
