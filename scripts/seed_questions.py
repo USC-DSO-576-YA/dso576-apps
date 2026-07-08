@@ -27,13 +27,19 @@ Each module's content comes from its data file (v2):
         "mcqs":   "mcqs-<slug>.json"                       // rel. to data/
       }
     }
-  * banks are PER WEEK: round1/round2 default to data/banks/<slug>/round1.md and
-    data/banks/<slug>/round2.md. If a per-week file doesn't exist yet, the seeder
-    falls back to the shared PLACEHOLDER bank for that round and prints a loud
-    per-quiz warning (plus an end-of-run summary), so placeholder state stays
-    visible on every seed until real content lands. An explicit `sources` entry
-    always wins over both; mcqs defaults to mcqs-<slug>.json.
-  * set any source to null to disable it (e.g. an all-MCQ or all-short-answer module).
+  * banks are PER WEEK and NEED-DRIVEN: a module only requires the banks its
+    blueprint actually draws from (mcq slots → mcqs-<slug>.json; short-answer
+    slots → data/banks/<slug>/round1.md or round2.md, split by topic_group).
+    An MCQ-only week needs no round files; a short-answer-only week needs no
+    mcqs file — nothing to disable, nothing to create.
+  * if a NEEDED per-week round file doesn't exist yet, the seeder falls back to
+    the shared PLACEHOLDER bank for that round and prints a loud per-quiz
+    warning (plus an end-of-run summary), so placeholder state stays visible on
+    every seed until real content lands. A needed-but-missing mcqs bank is a
+    hard error (there is no MCQ placeholder). An unneeded default file that
+    EXISTS is still seeded — extra pool content is optional practice.
+  * an explicit `sources` entry always wins over all of the above; set one to
+    null to force a source off.
 
 Idempotent: upsert on (module_id, source). Fails loudly on blueprint/stratum gaps.
 
@@ -82,6 +88,30 @@ QUIZ_NUMBER_MIN, QUIZ_NUMBER_MAX = 1, 13
 # is respected (not hardcoded) so a future choice-question variant is a
 # validation change here, not a silent mislabel; anything unknown fails loudly.
 MCQ_BANK_TYPES = {"mcq"}
+
+# Short-answer blueprint slots split across the two round banks by topic_group:
+# `python-coding` renders the code editor and parses out of round2 (whiteboard
+# coding); every other short-answer group parses out of round1 (the prefix map
+# in parsers.py / data/banks/README.md).
+ROUND2_TOPIC_GROUPS = {"python-coding"}
+
+
+def source_for_slot(slot: dict) -> str | None:
+    """Which content source a blueprint slot draws from ("mcqs" / "round1" /
+    "round2"). None = a type no source supplies yet — that is not an error
+    here; validate_blueprint fails loudly on the empty stratum instead."""
+    if slot["type"] in MCQ_BANK_TYPES:
+        return "mcqs"
+    if slot["type"] == "short_answer":
+        return "round2" if slot["topic_group"] in ROUND2_TOPIC_GROUPS else "round1"
+    return None
+
+
+def needed_sources(blueprint: list[dict]) -> set[str]:
+    """The sources a module's blueprint actually draws from. Only these are
+    REQUIRED — per-week type mixes are free (MCQ-only, short-answer-only,
+    mixed), so a week needs only the banks its slots reference."""
+    return {src for slot in blueprint if (src := source_for_slot(slot))}
 
 
 def discover_data_slugs() -> list[str]:
@@ -137,23 +167,47 @@ def _display(p: Path) -> str:
 
 
 def resolve_sources(slug: str, cfg: dict) -> tuple[dict, list[str]]:
-    """Resolve a module's content sources. Returns (sources, placeholder_rounds).
+    """Resolve a module's content sources, NEED-DRIVEN by its blueprint.
+    Returns (sources, placeholder_rounds).
 
-    Per round (round1/round2), in priority order:
+    Per source (mcqs/round1/round2), in priority order:
       1. an explicit `sources` entry in data/<slug>.json always wins (null =
-         disabled); a path that doesn't exist is a hard error;
-      2. the per-week bank data/banks/<slug>/<round>.md, if it exists;
-      3. the shared PLACEHOLDER bank for that round, with a LOUD warning —
-         `placeholder_rounds` lists the rounds that fell back, so callers can
-         summarize which modules still lack real per-week content.
+         disabled); an explicit round path that doesn't exist is a hard error
+         (an explicit mcqs path is existence-checked at load time);
+      2. the per-module default, if the file exists — data/banks/<slug>/<round>.md
+         or data/mcqs-<slug>.json. An existing default is used even when no
+         blueprint slot draws from it (extra pool content = optional practice);
+      3. if the blueprint NEEDS the source (some slot draws from it — see
+         needed_sources): a round falls back to the shared PLACEHOLDER bank
+         with a LOUD warning — `placeholder_rounds` lists the rounds that fell
+         back, so callers can summarize which modules still lack real per-week
+         content; a missing mcqs default is a hard error (no MCQ placeholder);
+      4. if the blueprint does NOT need it: the source is simply absent (None)
+         — no placeholder, no warning, no error. MCQ-only and
+         short-answer-only weeks are both fine.
 
     A per-week directory that only holds a README does NOT count as a bank —
-    only the round files do. mcqs defaults to mcqs-<slug>.json (existence is
-    checked at load time). No DB.
+    only the round files do. No DB.
     """
-    explicit = cfg.get("sources", {})
-    sources: dict = {"mcqs": explicit.get("mcqs", f"mcqs-{slug}.json")}
+    needed = needed_sources(cfg.get("blueprint") or [])
+    explicit = cfg.get("sources") or {}
     placeholder_rounds: list[str] = []
+
+    if "mcqs" in explicit:
+        mcqs = explicit["mcqs"]
+    else:
+        default = f"mcqs-{slug}.json"
+        if (DATA_DIR / default).exists():
+            mcqs = default
+        elif "mcqs" in needed:
+            n = sum(1 for s in cfg["blueprint"] if source_for_slot(s) == "mcqs")
+            raise SystemExit(
+                f"{slug}: blueprint has {n} mcq slot(s) but data/{default} "
+                f"does not exist — create it or set an explicit sources.mcqs."
+            )
+        else:
+            mcqs = None  # no mcq slots, no bank file: nothing to load
+    sources: dict = {"mcqs": mcqs}
 
     for rnd, shared in SHARED_PLACEHOLDER_BANKS.items():
         if rnd in explicit:  # explicit wins (incl. null = disabled)
@@ -168,6 +222,9 @@ def resolve_sources(slug: str, cfg: dict) -> tuple[dict, list[str]]:
         per_week = f"{slug}/{rnd}.md"
         if _resolve_bank(per_week).exists():
             sources[rnd] = per_week
+            continue
+        if rnd not in needed:  # no slot draws from this round — nothing required
+            sources[rnd] = None
             continue
         shared_path = _resolve_bank(shared)
         if not shared_path.exists():
@@ -192,8 +249,8 @@ def placeholder_summary(on_placeholder: list[str], total: int) -> str:
         return f"placeholder check: all {total} module(s) use per-week banks."
     return (
         f"PLACEHOLDER CONTENT: {len(on_placeholder)}/{total} module(s) still on "
-        f"shared placeholder banks: {', '.join(on_placeholder)} — add "
-        "data/banks/<slug>/round1.md + round2.md when real content lands."
+        f"shared placeholder banks: {', '.join(on_placeholder)} — add the "
+        "missing data/banks/<slug>/<round>.md file(s) when real content lands."
     )
 
 

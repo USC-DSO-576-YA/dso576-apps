@@ -9,6 +9,16 @@ Quiz content is file-owned: `data/quiz-NN.json` (module config + blueprint +
 short-answer sources) and `data/mcqs-quiz-NN.json` (the MCQ bank). The DB is
 just a projection of these files.
 
+**The flexibility contract.** Per-week question-type mixes are free — a week
+may be MCQ-only, short-answer-only, or any mix, and the mix may change while
+the quizzes are being designed. A week needs only the banks its blueprint
+actually draws from (mcq slots → `data/mcqs-quiz-NN.json`; short-answer
+`python-coding` slots → `data/banks/quiz-NN/round2.md`; every other
+short-answer slot → `round1.md`) — missing unneeded banks are not an error
+and produce no placeholder warnings. New question TYPES (a third kind beyond
+`mcq`/`short_answer`) follow the registry fanout at the end of this section,
+after which blueprint slots may use the new type unchanged.
+
 **Quick path — add ONE question to an existing week**
 
 1. Edit the week's file: short-answer → `data/banks/quiz-NN/round1.md` or
@@ -26,18 +36,21 @@ just a projection of these files.
    `_README`/`_comment_*` keys). Blueprint slots are
    `{slot, type, topic_group, difficulty}`; `required_count` = blueprint
    length = the homework target.
-2. Write `data/mcqs-quiz-NN.json`: array of
+2. If the blueprint has mcq slots, write `data/mcqs-quiz-NN.json`: array of
    `{id, type:"mcq", topic_group, difficulty, prompt, choices:[{id,text}],
    correct_choice, explanation}` — each item's `id` becomes the DB `source`
    key; 2–6 choices (4 is the norm). Namespace NEW source ids per module
    (e.g. `Q14-MCQ-01`) so ids stay unique and greppable; the old per-module
    ids (`MCQ-01`, `R1-Q7`, …) remain valid — never rename an existing one
-   (that's a new question; see the same-source rule below).
-3. Author the short-answer banks **per week**: `data/banks/quiz-NN/round1.md`
-   and `round2.md` — the bank markdown format is specced in
-   [`data/banks/README.md`](../data/banks/README.md) (a README alone doesn't
-   count as a bank). While a per-week file doesn't exist, seeding falls back
-   to the shared **placeholder** banks (`general/general-sample.md`,
+   (that's a new question; see the same-source rule below). A blueprint with
+   no mcq slots needs no mcqs file; mcq slots with no file fail loudly.
+3. If the blueprint has short-answer slots, author those banks **per week**:
+   `data/banks/quiz-NN/round1.md` and/or `round2.md` — the bank markdown
+   format is specced in [`data/banks/README.md`](../data/banks/README.md)
+   (a README alone doesn't count as a bank), and only the round(s) the
+   blueprint draws from are required. While a NEEDED per-week file doesn't
+   exist, seeding falls back to the shared **placeholder** bank for that
+   round (`general/general-sample.md`,
    `whiteboard-coding/whiteboard-coding-sample.md`) and warns loudly per quiz,
    plus an end-of-run count of quizzes still on placeholders — those shared
    samples are slated for deletion once all weeks have real content. An

@@ -54,17 +54,21 @@ gitignored because they carry access codes.
 
 ## Notes
 
-- **Banks are per week:** `seed_questions.py` reads a quiz's short-answer
-  banks from `data/banks/<slug>/round1.md` + `round2.md` (see
-  `data/banks/quiz-02/README.md` for the convention; a README alone doesn't
-  count — only the round files do). A missing per-week file falls back to the
-  shared PLACEHOLDER banks (`data/banks/general/general-sample.md`,
+- **Banks are per week and need-driven:** `seed_questions.py` reads a quiz's
+  short-answer banks from `data/banks/<slug>/round1.md` + `round2.md` (see
+  `data/banks/README.md` — the canonical entry point — for the convention; a
+  README alone doesn't count, only the round files do), but a module only
+  REQUIRES the banks its blueprint draws from: an MCQ-only week needs no
+  round files, a short-answer-only week needs no `mcqs-<slug>.json`. A
+  missing NEEDED round file falls back to the shared PLACEHOLDER banks
+  (`data/banks/general/general-sample.md`,
   `data/banks/whiteboard-coding/whiteboard-coding-sample.md` — vendored
   2026-07 from the old sibling "mock interviews" repo, slated for deletion
   once every week has real content) with a loud per-quiz warning + an
-  end-of-run count of quizzes still on placeholders. An explicit `sources`
-  entry in `data/<slug>.json` beats both (a missing explicit path is a hard
-  error); the bank root is overridable with the `BANKS_DIR` env var.
+  end-of-run count of quizzes still on placeholders; a missing needed mcqs
+  file is a hard error. An explicit `sources` entry in `data/<slug>.json`
+  beats everything (a missing explicit path is a hard error); the bank root
+  is overridable with the `BANKS_DIR` env var.
 - **Keep `answered.py` ⇄ the commit gate in `web/src/lib/quiz/attempt.ts` in
   lockstep** (the `hasAnswer` check inside `commitItem`; there is no separate
   `answered.ts` anymore) — drift silently desynchronizes the app's submit

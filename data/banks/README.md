@@ -1,15 +1,31 @@
-# Short-answer bank format — the authoring spec
+# Question banks — start here
 
-This is the canonical spec for the per-week short-answer banks
-`data/banks/<slug>/round1.md` and `data/banks/<slug>/round2.md`
-(e.g. `data/banks/quiz-03/round1.md`). They are parsed by
-`scripts/parsers.py` and seeded into the `questions` table by
-`scripts/seed_questions.py`. MCQs are a different file with their own format —
-see `docs/EXTENDING.md` §1 for `data/mcqs-quiz-NN.json`.
+This directory holds the per-week **short-answer** banks: one directory per
+quiz, `data/banks/<slug>/round1.md` (conversational short-answer) and
+`round2.md` (whiteboard coding), where slug = `quiz-NN` matches the blueprint
+file `data/quiz-NN.json`. MCQ banks are NOT in here — they live at
+`data/mcqs-<slug>.json` (format: `docs/EXTENDING.md` §1).
 
-The two minimal examples below are kept **verbatim** as fixtures in
-`scripts/test_parsers.py`, so if the parser ever changes, this doc fails a test
-instead of silently rotting.
+**A week needs only the banks its blueprint draws from.** Question-type mixes
+are per week and still in flux while the 13 quizzes are being designed: an
+MCQ-only week needs no `data/banks/<slug>/` directory at all, a
+short-answer-only week needs no `mcqs-<slug>.json`, and a week whose blueprint
+has no `python-coding` slot needs no `round2.md`. `scripts/seed_questions.py`
+works out what each blueprint requires; a NEEDED round file that doesn't exist
+yet falls back to the shared placeholder banks (`general/`,
+`whiteboard-coding/`) with a loud warning until real content lands.
+
+**To add or change questions:** edit the week's round file (format below) or
+its MCQ json, validate with
+`cd scripts && uv run seed_questions.py --dry-run --module quiz-NN` (no DB),
+then seed for real. The full recipe — blueprints, new weeks, new question
+types, the same-source revision rule — is `docs/EXTENDING.md` §1.
+
+The rest of this file is the canonical **authoring spec** for the
+round1/round2 markdown formats, parsed by `scripts/parsers.py` and seeded into
+the `questions` table by `scripts/seed_questions.py`. The two minimal examples
+below are kept **verbatim** as fixtures in `scripts/test_parsers.py`, so if
+the parser ever changes, this doc fails a test instead of silently rotting.
 
 ## The two formats at a glance
 
@@ -260,13 +276,16 @@ Every crash in 3–4 aborts the whole seed before any DB write; the silent ones
 
 ## Workflow
 
-1. Files go in `data/banks/<slug>/` as `round1.md` + `round2.md` (slug =
-   `quiz-NN`, matching `data/quiz-NN.json`). A README in the directory does
-   NOT count as a bank. Until both round files exist, seeding falls back to
-   the shared **placeholder** banks (`general/general-sample.md`,
-   `whiteboard-coding/whiteboard-coding-sample.md`) and prints a loud per-quiz
-   warning plus an end-of-run placeholder count — those two samples are also
-   the reference corpus for the formats above.
+1. Files go in `data/banks/<slug>/` as `round1.md` and/or `round2.md` (slug =
+   `quiz-NN`, matching `data/quiz-NN.json`) — only the rounds the week's
+   blueprint draws from are required (`round2` supplies the `python-coding`
+   slots; `round1` supplies every other short-answer group). A README in the
+   directory does NOT count as a bank. While a NEEDED round file is missing,
+   seeding falls back to the shared **placeholder** bank for that round
+   (`general/general-sample.md`, `whiteboard-coding/whiteboard-coding-sample.md`)
+   and prints a loud per-quiz warning plus an end-of-run placeholder count —
+   those two samples are also the reference corpus for the formats above.
+   Unneeded rounds are simply skipped, no warning.
 2. Validate without touching the DB:
    `cd scripts && uv run seed_questions.py --dry-run --module quiz-NN`
    (checks parsing, duplicate sources, difficulty range, and that every
