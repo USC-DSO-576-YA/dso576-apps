@@ -60,46 +60,6 @@ export interface Monitor {
   roster_count: number; // server-side: excludes preview students
 }
 
-// --- Incremental monitor poll (2026-07 load reduction) -----------------------
-// GET …/submissions?since=<cursor> returns only the submissions that changed
-// at/after the cursor; counts, non-submitters, `cursor` and `total` stay
-// server-authoritative every poll. The client merges changed rows into what it
-// already holds — pure, so it unit-tests without fetch.
-
-export interface MonitorPayload extends Monitor {
-  /** True when the server answered an incremental (?since=) request. */
-  incremental: boolean;
-  /** Max updated_at across ALL of the session's submissions (next `since`). */
-  cursor: string | null;
-  /** Total submission rows server-side — a merged-map mismatch means reset. */
-  total: number;
-}
-
-/**
- * Merge a monitor poll payload into the previously held monitor. Full payloads
- * replace outright; incremental ones upsert the changed submissions by
- * student_id (idempotent — the cursor boundary row is re-sent) and keep the
- * full list ordered by updated_at ascending, exactly like a full fetch.
- * `needsFull: true` = the merge can't be trusted (row count drifted from the
- * server's total, or there is nothing to merge into) — refetch without a cursor.
- */
-export function mergeMonitor(
-  prev: Monitor | null,
-  incoming: MonitorPayload
-): { monitor: Monitor; needsFull: boolean } {
-  if (!incoming.incremental) return { monitor: incoming, needsFull: false };
-  if (prev === null) return { monitor: incoming, needsFull: true };
-  const byId = new Map(prev.submissions.map((s) => [s.student_id, s]));
-  for (const s of incoming.submissions) byId.set(s.student_id, s);
-  const submissions = [...byId.values()].sort((a, b) =>
-    a.updated_at.localeCompare(b.updated_at)
-  );
-  return {
-    monitor: { ...incoming, submissions },
-    needsFull: byId.size !== incoming.total,
-  };
-}
-
 // --- Session digest (SessionsCard's expandable "Responses" view) -------------
 // Pure reshaping of the monitor payload so it unit-tests without fetch: one
 // entry per TEXT field with its non-blank answers, NEWEST FIRST. Preview

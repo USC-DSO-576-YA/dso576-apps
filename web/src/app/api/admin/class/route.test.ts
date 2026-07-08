@@ -30,7 +30,6 @@ const closeOpenSessionMock = vi.fn();
 const getSessionMock = vi.fn();
 const listSessionsMock = vi.fn();
 const listSubsWithStudentsMock = vi.fn();
-const listSubmissionIndexMock = vi.fn();
 const listSectionStudentsMock = vi.fn();
 const exportSessionCsvMock = vi.fn();
 vi.mock("@/lib/class/sessions", () => ({
@@ -41,7 +40,6 @@ vi.mock("@/lib/class/sessions", () => ({
   getSession: (...a: unknown[]) => getSessionMock(...a),
   listSessions: (...a: unknown[]) => listSessionsMock(...a),
   listSubmissionsWithStudents: (...a: unknown[]) => listSubsWithStudentsMock(...a),
-  listSubmissionIndex: (...a: unknown[]) => listSubmissionIndexMock(...a),
   listSectionStudents: (...a: unknown[]) => listSectionStudentsMock(...a),
   exportSessionCsv: (...a: unknown[]) => exportSessionCsvMock(...a),
 }));
@@ -116,7 +114,6 @@ beforeEach(() => {
   getSessionMock.mockReset().mockResolvedValue(sessionRow());
   listSessionsMock.mockReset().mockResolvedValue([]);
   listSubsWithStudentsMock.mockReset().mockResolvedValue([]);
-  listSubmissionIndexMock.mockReset().mockResolvedValue([]);
   listSectionStudentsMock.mockReset().mockResolvedValue([]);
   exportSessionCsvMock.mockReset().mockResolvedValue("student_name\r\n");
   listQuestionsMock.mockReset().mockResolvedValue([QUESTION]);
@@ -354,9 +351,6 @@ describe("GET /api/admin/class/submissions (live monitor)", () => {
         updated_at: "2026-07-06T17:01:00.000Z",
       },
     ]);
-    listSubmissionIndexMock.mockResolvedValue([
-      { student_id: "stu1", updated_at: "2026-07-06T17:01:00.000Z", is_preview: false },
-    ]);
     listSectionStudentsMock.mockResolvedValue([
       { id: "stu1", name: "Ada", email: "ada@usc.edu" },
       { id: "stu2", name: "Grace", email: "grace@usc.edu" },
@@ -373,77 +367,6 @@ describe("GET /api/admin/class/submissions (live monitor)", () => {
     expect(body.non_submitters).toEqual([
       { student_id: "stu2", name: "Grace", email: "grace@usc.edu" },
     ]);
-    // Full fetch (no ?since): the whole list travels, cursor/total ride along.
-    expect(listSubsWithStudentsMock).toHaveBeenCalledWith("s1", undefined);
-    expect(body.incremental).toBe(false);
-    expect(body.cursor).toBe("2026-07-06T17:01:00.000Z");
-    expect(body.total).toBe(1);
-  });
-
-  it("?since=<cursor> is incremental: only changed rows travel, counts/cursor/total stay authoritative", async () => {
-    getSessionMock.mockResolvedValue(sessionRow({}));
-    // Grace changed after the cursor; Ada didn't (she's only in the lean index).
-    listSubsWithStudentsMock.mockResolvedValue([
-      {
-        id: "sub2",
-        session_id: "s1",
-        student_id: "stu2",
-        student_name: "Grace",
-        email: "grace@usc.edu",
-        is_preview: false,
-        responses: { response: "updated answer" },
-        submitted_at: null,
-        updated_at: "2026-07-06T17:03:00.000Z",
-      },
-    ]);
-    listSubmissionIndexMock.mockResolvedValue([
-      { student_id: "stu1", updated_at: "2026-07-06T17:01:00.000Z", is_preview: false },
-      { student_id: "stu2", updated_at: "2026-07-06T17:03:00.000Z", is_preview: false },
-    ]);
-    listSectionStudentsMock.mockResolvedValue([
-      { id: "stu1", name: "Ada", email: "ada@usc.edu" },
-      { id: "stu2", name: "Grace", email: "grace@usc.edu" },
-      { id: "stu3", name: "Edsger", email: "edsger@usc.edu" },
-    ]);
-
-    const since = "2026-07-06T17:01:00.000Z";
-    const r = await SUBMISSIONS(
-      get(`/api/admin/class/submissions?session=s1&since=${encodeURIComponent(since)}`)
-    );
-    expect(r.status).toBe(200);
-    const body = await r.json();
-    // The cursor reached the lib filter…
-    expect(listSubsWithStudentsMock).toHaveBeenCalledWith("s1", since);
-    // …only the changed row travels…
-    expect(body.incremental).toBe(true);
-    expect(body.submissions).toHaveLength(1);
-    expect(body.submissions[0]).toMatchObject({ student_id: "stu2", student_name: "Grace" });
-    // …while counts/non-submitters/cursor/total come from the full lean index.
-    expect(body.submitted_count).toBe(2);
-    expect(body.cursor).toBe("2026-07-06T17:03:00.000Z");
-    expect(body.total).toBe(2);
-    expect(body.non_submitters).toEqual([
-      { student_id: "stu3", name: "Edsger", email: "edsger@usc.edu" },
-    ]);
-  });
-
-  it("an unparseable ?since falls back to the full fetch (never a 4xx)", async () => {
-    getSessionMock.mockResolvedValue(sessionRow({}));
-    const r = await SUBMISSIONS(get("/api/admin/class/submissions?session=s1&since=garbage"));
-    expect(r.status).toBe(200);
-    expect(listSubsWithStudentsMock).toHaveBeenCalledWith("s1", undefined);
-    expect((await r.json()).incremental).toBe(false);
-  });
-
-  it("the incremental path enforces the same session-section scope (403 before any read)", async () => {
-    requireAdminMock.mockReturnValue({ scope: "ps" });
-    canActMock.mockResolvedValue(false);
-    const r = await SUBMISSIONS(
-      get("/api/admin/class/submissions?session=s1&since=2026-07-06T17:01:00.000Z")
-    );
-    expect(r.status).toBe(403);
-    expect(listSubsWithStudentsMock).not.toHaveBeenCalled();
-    expect(listSubmissionIndexMock).not.toHaveBeenCalled();
   });
 
   it("unknown session → 404", async () => {
@@ -477,10 +400,6 @@ describe("GET /api/admin/class/submissions (live monitor)", () => {
         submitted_at: "2026-07-06T17:02:00.000Z",
         updated_at: "2026-07-06T17:02:00.000Z",
       },
-    ]);
-    listSubmissionIndexMock.mockResolvedValue([
-      { student_id: "stu1", updated_at: "2026-07-06T17:01:00.000Z", is_preview: false },
-      { student_id: "stu-prev", updated_at: "2026-07-06T17:02:00.000Z", is_preview: true },
     ]);
     // listSectionStudents itself already excludes preview students (covered in
     // lib/class/sessions.test.ts) — the roster here is real students only.

@@ -38,15 +38,21 @@ Pro also buys accurate crons, daily DB backups, Micro compute, no pausing).
 Upgrade only-when-needed thresholds: Vercel any metric pacing past ~70%
 mid-month; Supabase DB >400 MB or egress pacing >4 GB/mo.
 
-## Load reductions implemented same-day
+## Load reductions: built, then REVERTED same day (Peng's call)
 
-- Adaptive /class poll: 5s only while the student's section has a live
-  question, ~25s idle, paused when the tab is hidden (was 4s always).
-- Admin monitor/projector: 5s live / 15s idle + incremental `since`-cursor on
-  /api/admin/class/submissions (only changed rows re-sent).
-- NOT built (documented lever if ever needed on free tier): lazy
-  attempt_items pool (insert rows only when touched; ~½ of projected DB
-  growth) — invasive to the hottest path, unnecessary once on Supabase Pro.
+An adaptive poll (fast-while-live / slow-idle / hidden-tab pause) + an
+incremental monitor cursor were implemented and then **git-reverted in
+full**: every saving trades against responsiveness, and the product value is
+"it just works, instantly" — students watching /class must see a question
+within the flat cadence with zero instructions. Final posture: **flat 4s
+student poll (5s admin state / 4s monitor / 3s projector), and PAY for
+headroom instead of throttling the classroom experience.**
+
+Decision: **upgrade Vercel Pro + Supabase Pro before the term** (~$45/mo).
+Break-even on Hobby stays ~90–100 students — far below 350, so the upgrade
+is not optional at this scale. Documented levers if costs ever matter more
+than they do now: the reverted adaptive poll (commit 30ad4bd, reverted next
+commit) and the lazy attempt_items pool (never built).
 
 ## LLM note (Peng's OpenRouter account, unaffected by hosting tiers)
 

@@ -359,9 +359,12 @@ Both platforms are on their **free tiers**. The 2026-07-08 capacity analysis
 roughly **~150 students**; at **350 + heavy quiz usage**, Vercel Hobby breaks
 first (function invocations; and exceeding Hobby = a **30-day hard pause**,
 not a bill), Supabase Free gets tight late-term (DB size, egress, Nano
-compute at class peaks). The adaptive /class poll (5s live / 25s idle)
-stretches Vercel headroom ~4×. Check these dashboards **weekly during weeks
-1–3, then monthly**:
+compute at class peaks). An adaptive-poll saving was built and then
+**deliberately reverted** — responsiveness beats invocation savings (see the
+2026-07-08 capacity + smart-poll logs) — so at ~350 students the plan is to
+**upgrade both platforms before the term** (~$45/mo) rather than throttle the
+classroom experience. Check these dashboards **weekly during weeks 1–3, then
+monthly**:
 
 - **Vercel usage**: https://vercel.com/peng-shi-s-projects/~/usage —
   watch *Function Invocations* (cap 1M/mo), *Active CPU* (cap 4 hr/mo),

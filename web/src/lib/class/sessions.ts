@@ -261,24 +261,14 @@ export interface SubmissionWithStudent extends SubmissionRow {
  * flag). Submissions carry only student_id now; grading views and the CSV
  * export join here. A dangling student (shouldn't happen — FK cascade) falls
  * back to the id.
- *
- * `sinceIso` (optional) narrows to rows with `updated_at >= sinceIso` — the
- * live monitor's incremental poll (GET …/submissions?since=…). GTE, not GT, on
- * purpose: two writes can share a millisecond and commit either side of a
- * read, so the boundary row is re-sent (the client merge is idempotent) rather
- * than risk a silently missed update.
  */
-export async function listSubmissionsWithStudents(
-  sessionId: string,
-  sinceIso?: string
-): Promise<SubmissionWithStudent[]> {
+export async function listSubmissionsWithStudents(sessionId: string): Promise<SubmissionWithStudent[]> {
   const db = getServiceClient();
-  let q = db
+  const { data, error } = await db
     .from("icw_submissions")
     .select("*, students(name, email, preview_owner)")
-    .eq("session_id", sessionId);
-  if (sinceIso) q = q.gte("updated_at", sinceIso);
-  const { data, error } = await q.order("updated_at", { ascending: true });
+    .eq("session_id", sessionId)
+    .order("updated_at", { ascending: true });
   if (error) throw new Error(error.message);
   return (data ?? []).map((r) => {
     const rec = r as Record<string, unknown>;
@@ -289,39 +279,6 @@ export async function listSubmissionsWithStudents(
       ...rowToSubmission(rec),
       student_name: typeof student?.name === "string" ? student.name : String(rec.student_id),
       email: typeof student?.email === "string" ? student.email : null,
-      is_preview: (student?.preview_owner ?? null) !== null,
-    };
-  });
-}
-
-/** One lean index row per submission — ids + timestamps only, no responses. */
-export interface SubmissionIndexRow {
-  student_id: string;
-  updated_at: string;
-  is_preview: boolean;
-}
-
-/**
- * The lean submission index for a session: student_id + updated_at + the
- * preview flag, NO responses jsonb. The incremental monitor poll uses this to
- * compute the cursor (max updated_at), the total (reset detection), the
- * submitted count and the submitter set every poll for a few bytes per row —
- * the full rows travel only when they actually changed (the Supabase-egress
- * fix: the old monitor re-pulled every student's responses every 4s).
- */
-export async function listSubmissionIndex(sessionId: string): Promise<SubmissionIndexRow[]> {
-  const db = getServiceClient();
-  const { data, error } = await db
-    .from("icw_submissions")
-    .select("student_id, updated_at, students(preview_owner)")
-    .eq("session_id", sessionId);
-  if (error) throw new Error(error.message);
-  return (data ?? []).map((r) => {
-    const rec = r as Record<string, unknown>;
-    const student = rec.students as { preview_owner?: unknown } | null;
-    return {
-      student_id: String(rec.student_id),
-      updated_at: String(rec.updated_at),
       is_preview: (student?.preview_owner ?? null) !== null,
     };
   });

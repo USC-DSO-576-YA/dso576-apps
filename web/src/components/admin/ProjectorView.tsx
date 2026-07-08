@@ -6,7 +6,6 @@ import remarkGfm from "remark-gfm";
 import { markdownComponents } from "@/components/shared/PromptView";
 import InputsBox from "@/components/shared/InputsBox";
 import { useApiGet } from "@/components/shared/useApiGet";
-import { useAdaptivePoll } from "@/components/shared/useAdaptivePoll";
 import { fmtRemaining, useLiveCountdown, useServerClock } from "@/components/shared/useServerClock";
 
 // /admin/projector (Peng's "like Poll Everywhere, but simple" verdict): the
@@ -15,7 +14,7 @@ import { fmtRemaining, useLiveCountdown, useServerClock } from "@/components/sha
 // default toggles — the per-choice tally bars ("Show results") and the correct
 // choice highlight ("Reveal answer"). NEVER a student name or response text:
 // open-ended fields show only an answered count. Data comes from the admin-
-// only GET /api/admin/class/projector (adaptive poll, the Live Class tab's
+// only GET /api/admin/class/projector (plain 3s poll, the Live Class tab's
 // idiom — no websockets).
 
 interface ChoiceTally {
@@ -51,10 +50,7 @@ interface ProjectorPayload {
   } | null;
 }
 
-// Adaptive cadence (docs/ARCHITECTURE.md §3 "Live-class polling"): 5s while a
-// question is live, 15s while there's nothing to project, hidden-tab pause.
-const POLL_LIVE_MS = 5000;
-const POLL_IDLE_MS = 15_000;
+const POLL_MS = 3000;
 
 /** A / B / C … choice letters (authored order). */
 function choiceLetter(i: number): string {
@@ -72,15 +68,11 @@ export default function ProjectorView({ initialSection }: { initialSection: stri
   const q = useApiGet<ProjectorPayload>(url);
   const { data, error, retry } = q;
 
-  // Adaptive poll: useApiGet already loads on mount and on section change, so
-  // the loop owns only the repeats (immediate: false). retry() is stable.
-  useAdaptivePoll(() => void retry(), {
-    enabled: true,
-    live: Boolean(data?.live),
-    liveMs: POLL_LIVE_MS,
-    idleMs: POLL_IDLE_MS,
-    immediate: false,
-  });
+  // Plain 3s poll (the Live Class tab's idiom). retry() is stable.
+  useEffect(() => {
+    const id = setInterval(() => void retry(), POLL_MS);
+    return () => clearInterval(id);
+  }, [retry]);
 
   // Server-authoritative 1s countdown (shared hook; offset from server_now).
   const clock = useServerClock(data?.server_now ?? null);

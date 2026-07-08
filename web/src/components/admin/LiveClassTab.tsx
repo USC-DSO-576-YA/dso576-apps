@@ -1,18 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import McqTally from "./McqTally";
 import LaunchCard from "./LaunchCard";
 import SessionsCard from "./SessionsCard";
 import { fmtRemaining, useLiveCountdown, useServerClock } from "@/components/shared/useServerClock";
-import { useAdaptivePoll } from "@/components/shared/useAdaptivePoll";
 import {
   defaultRunLabel,
-  mergeMonitor,
   type AdminState,
   type LaunchTarget,
   type Monitor,
-  type MonitorPayload,
   type SectionItem,
   type SessionItem,
 } from "./liveClass";
@@ -85,76 +82,36 @@ export default function LiveClassTab({ scope }: { scope: string }) {
     if (res.ok) setSessions(((await res.json()) as { sessions?: SessionItem[] }).sessions ?? []);
   }, []);
 
-  // Incremental monitor poll (2026-07 load reduction): after the first full
-  // fetch, each poll sends ?since=<cursor> and merges only the changed rows —
-  // the old monitor re-pulled every student's full responses every 4s. The
-  // cursor + the held monitor live in refs (keyed to the session) so a merge
-  // never races state; a server total mismatch drops the cursor and refetches.
-  const monitorRef = useRef<{ sid: string; cursor: string | null; monitor: Monitor } | null>(null);
-  const resetMonitor = useCallback(() => {
-    monitorRef.current = null;
-    setMonitor(null);
-  }, []);
-  const loadMonitor = useCallback(async (sessionId: string, forceFull = false) => {
-    const held = monitorRef.current;
-    const since =
-      !forceFull && held && held.sid === sessionId ? held.cursor : null;
+  const loadMonitor = useCallback(async (sessionId: string) => {
     const res = await fetch(
-      `/api/admin/class/submissions?session=${encodeURIComponent(sessionId)}` +
-        (since ? `&since=${encodeURIComponent(since)}` : ""),
+      `/api/admin/class/submissions?session=${encodeURIComponent(sessionId)}`,
       { cache: "no-store" }
     );
-    if (!res.ok) return;
-    const payload = (await res.json()) as MonitorPayload;
-    const prev = since && monitorRef.current?.sid === sessionId
-      ? monitorRef.current.monitor
-      : null;
-    const { monitor: merged, needsFull } = mergeMonitor(prev, payload);
-    if (needsFull) {
-      monitorRef.current = null;
-      void loadMonitor(sessionId, true);
-      return;
-    }
-    monitorRef.current = { sid: sessionId, cursor: payload.cursor, monitor: merged };
-    setMonitor(merged);
+    if (res.ok) setMonitor((await res.json()) as Monitor);
   }, []);
 
-  // Session changed (or ended): drop the held monitor + cursor BEFORE the
-  // poll below fires its immediate full fetch for the new session.
-  const liveSessionId = state?.live?.session_id ?? null;
+  // Poll state + sessions, keyed on the selected section.
   useEffect(() => {
-    resetMonitor();
-  }, [liveSessionId, resetMonitor]);
-
-  // Adaptive cadence (docs/ARCHITECTURE.md §3 "Live-class polling"): state +
-  // sessions at 5s while this section has a live question, 15s idle; the
-  // monitor at 5s (it only runs while live); everything pauses while the tab
-  // is hidden and catch-up-polls on visible.
-  useAdaptivePoll(
-    () => {
+    void loadState(selectedSection);
+    void loadSessions();
+    const id = setInterval(() => {
       void loadState(selectedSection);
       void loadSessions();
-    },
-    {
-      enabled: true,
-      live: Boolean(state?.live),
-      liveMs: 5000,
-      idleMs: 15_000,
-      resetKey: selectedSection,
+    }, 5000);
+    return () => clearInterval(id);
+  }, [selectedSection, loadState, loadSessions]);
+
+  // Poll the monitor while a session is live for the selected section.
+  useEffect(() => {
+    const sid = state?.live?.session_id;
+    if (!sid) {
+      setMonitor(null);
+      return;
     }
-  );
-  useAdaptivePoll(
-    () => {
-      if (liveSessionId) void loadMonitor(liveSessionId);
-    },
-    {
-      enabled: liveSessionId !== null,
-      live: true,
-      liveMs: 5000,
-      idleMs: 5000,
-      resetKey: liveSessionId,
-    }
-  );
+    void loadMonitor(sid);
+    const id = setInterval(() => void loadMonitor(sid), 4000);
+    return () => clearInterval(id);
+  }, [state?.live?.session_id, loadMonitor]);
 
   const beginLaunch = (target: LaunchTarget) => {
     setNotice(null);
@@ -262,7 +219,7 @@ export default function LiveClassTab({ scope }: { scope: string }) {
             value={selectedSection}
             onChange={(e) => {
               setSelectedSection(e.target.value);
-              resetMonitor();
+              setMonitor(null);
             }}
           >
             {sections.length === 0 && <option value="">(no sections)</option>}

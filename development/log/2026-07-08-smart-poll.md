@@ -75,3 +75,14 @@ browser still to do before deploy.
 
 Out of scope tonight (explicit): quiz pool persistence restructuring — the
 big DB lever if ever needed.
+
+---
+
+**REVERTED same day (Pengs call):** any polling saving trades against
+responsiveness, and responsiveness wins — students watching /class must never
+wait longer than the flat cadence, with zero "refresh your tab" instructions.
+This commit was git-reverted in full (hook, cadences, hidden-tab pause, and
+the incremental monitor cursor); only the capacity analysis + OPERATIONS §14
+monitoring runbook survive. The capacity plan is therefore: **upgrade the
+platforms rather than throttle the product** (see
+2026-07-08-capacity-analysis.md).
