@@ -138,6 +138,17 @@ export default function MePage() {
     () => upcomingSession(calRows ?? [], new Date()),
     [calRows]
   );
+  // The week's-practice-done echo (same line as /quiz) — computed from data
+  // already on this page (active quiz from /api/auth/me + the quiz history),
+  // never an extra fetch. Best-effort like the rest of the reminder line.
+  const activeQuizNumber = auth.activeQuiz?.quiz_number ?? null;
+  const currentAttempt =
+    activeQuizNumber === null
+      ? null
+      : (quizzes ?? []).find((a) => a.module.quiz_number === activeQuizNumber) ?? null;
+  const practiceDone =
+    currentAttempt !== null &&
+    currentAttempt.homework_committed >= currentAttempt.module.required_count;
   const error = auth.error
     ? "Couldn't load your page — check your connection and reload."
     : null;
@@ -195,7 +206,11 @@ export default function MePage() {
         }
       />
 
-      <WeekLine quizNumber={auth.activeQuiz?.quiz_number ?? null} session={session} />
+      <WeekLine
+        quizNumber={auth.activeQuiz?.quiz_number ?? null}
+        session={session}
+        practiceDone={practiceDone}
+      />
 
       {quizQ.error ? (
         <SectionLoadError what="your quiz history" onRetry={() => void quizQ.retry()} />
@@ -239,9 +254,11 @@ function SectionLoadError({ what, onRetry }: { what: string; onRetry: () => void
 function WeekLine({
   quizNumber,
   session,
+  practiceDone = false,
 }: {
   quizNumber: number | null;
   session: SessionRef | null;
+  practiceDone?: boolean;
 }) {
   if (quizNumber === null && session === null) return null;
   return (
@@ -252,6 +269,12 @@ function WeekLine({
         {session && (
           <>
             Session {session.session_label} — {session.date_text}
+          </>
+        )}
+        {practiceDone && (
+          <>
+            {" · "}
+            <span className="good">Week&rsquo;s practice complete ✓ — recorded for participation</span>
           </>
         )}
       </span>
@@ -384,7 +407,7 @@ function QuizHistory({ attempts }: { attempts: QuizAttempt[] | null }) {
                   (the seed labels do) — never hand-compose this heading. */}
               <strong>{quizHeading(a.module.quiz_number, a.module.label)}</strong>
               <span className="me-history-meta">
-                {a.homework_committed}/{a.module.required_count} homework ·{" "}
+                {a.homework_committed}/{a.module.required_count} required practice ·{" "}
                 {a.pool_committed} committed
                 {a.last_committed_at ? <> · {formatWhen(a.last_committed_at)}</> : null}
               </span>

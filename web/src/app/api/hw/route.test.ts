@@ -23,6 +23,11 @@ vi.mock("@/lib/class/sessions", () => ({
   getLiveSession: (...a: unknown[]) => getLiveSessionMock(...a),
 }));
 
+const getScheduleRowsMock = vi.fn();
+vi.mock("@/lib/quiz/schedule-db", () => ({
+  getScheduleRows: (...a: unknown[]) => getScheduleRowsMock(...a),
+}));
+
 import { GET } from "./route";
 
 const IDENTITY = {
@@ -68,6 +73,7 @@ beforeEach(() => {
   requireStudentMock.mockReset().mockResolvedValue(IDENTITY);
   getHomeworkMock.mockReset().mockResolvedValue(HW);
   getLiveSessionMock.mockReset().mockResolvedValue(null);
+  getScheduleRowsMock.mockReset().mockResolvedValue({});
 });
 
 function get() {
@@ -99,6 +105,35 @@ describe("GET /api/hw", () => {
     const r = await GET(get());
     const body = await r.json();
     expect(body.live_class).toEqual({ open: true });
+  });
+
+  it("hw_due_before = the NEXT quiz's advance_at (route composition of the schedule)", async () => {
+    getScheduleRowsMock.mockResolvedValue({
+      ya_a: [
+        { quiz_number: 3, advance_at: "2026-09-15T09:30" },
+        { quiz_number: 4, advance_at: "2026-09-22T09:30" },
+      ],
+    });
+    const r = await GET(get());
+    const body = await r.json();
+    // HW is quiz 3 → due before quiz 4 opens.
+    expect(body.hw_due_before).toBe("2026-09-22T09:30");
+  });
+
+  it("hw_due_before is null when the schedule has no next quiz (last week / no rows / read failure)", async () => {
+    // No entry for quiz 4 → null.
+    getScheduleRowsMock.mockResolvedValue({
+      ya_a: [{ quiz_number: 3, advance_at: "2026-09-15T09:30" }],
+    });
+    let body = await (await GET(get())).json();
+    expect(body.hw_due_before).toBeNull();
+    // A schedule read failure degrades to null, never a 500 (best-effort).
+    getScheduleRowsMock.mockRejectedValue(new Error("db down"));
+    const r = await GET(get());
+    expect(r.status).toBe(200);
+    body = await r.json();
+    expect(body.hw_due_before).toBeNull();
+    expect(body.hw).toMatchObject({ quiz_number: 3 });
   });
 
   it("no section on the identity → open false, lib/class never queried", async () => {

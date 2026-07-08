@@ -114,3 +114,52 @@ describe("QuestionCard a11y", () => {
     expect(document.activeElement).toBe(reveal);
   });
 });
+
+describe("QuestionCard commit failure", () => {
+  const clickCommit = async () => {
+    const commit = [...host!.querySelectorAll("button")].find((b) =>
+      b.textContent!.includes("Commit answer")
+    )!;
+    await act(async () => {
+      commit.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await settle();
+  };
+
+  it("shows a persistent inline error that survives until a retry succeeds", async () => {
+    // App-level JSON error (fetchRetry hands 4xx JSON straight back — no backoff).
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: "bad_request" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+    await act(async () => root!.render(<Host item0={mcqItem()} />));
+    await clickCommit();
+
+    // Persistent inline error next to the Commit button, with a Retry action —
+    // the question must NOT sit there looking committable after a failure.
+    const err = host!.querySelector('p.error[role="alert"]')!;
+    expect(err).not.toBeNull();
+    expect(err.textContent).toContain("Commit didn’t go through");
+    const retry = [...err.querySelectorAll("button")].find((b) =>
+      b.textContent!.includes("Retry")
+    )!;
+    expect(retry).toBeTruthy();
+    expect(host!.querySelector(".reveal")).toBeNull();
+
+    // Retry succeeds → the error clears and the reveal renders.
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ reveal: REVEAL }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+    await act(async () => {
+      retry.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await settle();
+    expect(host!.querySelector('p.error[role="alert"]')).toBeNull();
+    expect(host!.querySelector(".reveal")).not.toBeNull();
+  });
+});

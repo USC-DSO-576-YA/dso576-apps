@@ -153,6 +153,71 @@ export async function recordCronHealth(
   if (error) console.error("[cron_health] upsert failed:", error);
 }
 
+/** One cron's heartbeat row (admin Overview ops-health card), or null if the
+ *  cron has never reported. */
+export interface CronHealthRow {
+  name: string;
+  last_success_at: string | null;
+  last_status: string | null;
+  detail: string | null;
+}
+
+export async function getCronHealth(name: string): Promise<CronHealthRow | null> {
+  const db = getServiceClient();
+  const { data, error } = await db.from("cron_health").select("*").eq("name", name).maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  const r = data as Record<string, unknown>;
+  return {
+    name: String(r.name),
+    last_success_at: r.last_success_at ? String(r.last_success_at) : null,
+    last_status: r.last_status ? String(r.last_status) : null,
+    detail: r.detail ? String(r.detail) : null,
+  };
+}
+
+/** One quiz_change_log row (the paper trail every setSectionQuiz writes). */
+export interface QuizChangeRow {
+  section_id: string | null;
+  from_quiz: number | null;
+  to_quiz: number | null;
+  trigger: string | null;
+  actor: string | null;
+  created_at: string;
+}
+
+/**
+ * Newest quiz_change_log rows for the ops-health card, scope-filtered by
+ * section ids (null = super-admin / all sections; empty array = nothing —
+ * same convention as listSessions).
+ */
+export async function listQuizChanges(
+  sectionIds: string[] | null,
+  limit = 5
+): Promise<QuizChangeRow[]> {
+  const db = getServiceClient();
+  if (sectionIds !== null && sectionIds.length === 0) return [];
+  let q = db
+    .from("quiz_change_log")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (sectionIds !== null) q = q.in("section_id", sectionIds);
+  const { data, error } = await q;
+  if (error) throw error;
+  return (data ?? []).map((row) => {
+    const r = row as Record<string, unknown>;
+    return {
+      section_id: r.section_id ? String(r.section_id) : null,
+      from_quiz: typeof r.from_quiz === "number" ? r.from_quiz : null,
+      to_quiz: typeof r.to_quiz === "number" ? r.to_quiz : null,
+      trigger: r.trigger ? String(r.trigger) : null,
+      actor: r.actor ? String(r.actor) : null,
+      created_at: String(r.created_at),
+    };
+  });
+}
+
 /** Each section's current quiz number (via its current_module_id join).
  *  Exported for the admin Quizzes tab (Current vs Schedule-says). */
 export async function currentQuizBySection(): Promise<Map<string, number | null>> {

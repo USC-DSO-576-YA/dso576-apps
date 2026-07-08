@@ -34,6 +34,10 @@ export default function QuestionCard({
   const [selectedChoice, setSelectedChoice] = useState(item.selected_choice ?? "");
   const [confirming, setConfirming] = useState(false);
   const [committing, setCommitting] = useState(false);
+  // A failed commit stays visible (inline, next to the button) until a retry
+  // succeeds — a 5s toast alone left the question looking committable with no
+  // trace of the failure.
+  const [commitFailed, setCommitFailed] = useState(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const [saveError, setSaveError] = useState<SaveErrorKind>("network");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -121,6 +125,7 @@ export default function QuestionCard({
   const doCommit = async () => {
     setConfirming(false);
     setCommitting(true);
+    setCommitFailed(false);
     if (timer.current) {
       clearTimeout(timer.current);
       void save({ answer_text: answerText, selected_choice: selectedChoice });
@@ -134,6 +139,7 @@ export default function QuestionCard({
       if (!res.ok) {
         const b = (await res.json().catch(() => ({}))) as { error?: string };
         setToast(ERROR_MESSAGES[b.error ?? ""] ?? ERROR_MESSAGES.server_error);
+        setCommitFailed(true);
         setCommitting(false);
         return;
       }
@@ -148,6 +154,7 @@ export default function QuestionCard({
       if (body.reveal.eval_status === "pending") void pollEvaluation();
     } catch {
       setToast(ERROR_MESSAGES.server_error);
+      setCommitFailed(true);
     } finally {
       setCommitting(false);
     }
@@ -199,6 +206,14 @@ export default function QuestionCard({
               <button disabled={!answered || committing} onClick={onCommitClick}>
                 {committing ? "Committing…" : "Commit answer"}
               </button>
+              {commitFailed && !committing && (
+                <p className="error" role="alert" style={{ marginTop: 6 }}>
+                  Commit didn&rsquo;t go through — your answer is still saved.{" "}
+                  <button className="secondary" onClick={() => void doCommit()}>
+                    Retry
+                  </button>
+                </p>
+              )}
               {!answered && (
                 <p className="small muted" style={{ marginTop: 6 }}>
                   {tooShort

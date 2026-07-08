@@ -25,6 +25,31 @@ interface HomeworkWeek {
 
 type AuthState = "loading" | "signin" | "authed";
 
+/**
+ * Format the route-composed `hw_due_before` Pacific wall-clock string
+ * ("YYYY-MM-DDTHH:MM" — when the section's NEXT quiz opens) as
+ * "Wed Sep 9, 12:30 pm". String-parsed on purpose: it's already the section's
+ * local (Pacific) wall clock, so no timezone math may touch it. Null on any
+ * surprise — the caller falls back to static copy.
+ */
+export function formatDueBefore(wallClock: string | null): string | null {
+  if (!wallClock) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(wallClock);
+  if (!m) return null;
+  const [, y, mo, d, h, min] = m;
+  const date = new Date(Number(y), Number(mo) - 1, Number(d));
+  if (Number.isNaN(date.getTime())) return null;
+  const dayText = date.toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+  const hour24 = Number(h);
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  const ampm = hour24 < 12 ? "am" : "pm";
+  return `${dayText}, ${hour12}:${min} ${ampm}`;
+}
+
 /** Plain text inside a react-markdown node's children (for the empty-code check). */
 function textOf(children: React.ReactNode): string {
   if (children == null) return "";
@@ -41,6 +66,9 @@ export default function HomeworkView() {
   // question is open in the student's section RIGHT NOW — nothing more about
   // the question ever reaches this page; /class serves it.
   const [liveOpen, setLiveOpen] = useState(false);
+  // When the next quiz opens (Pacific wall clock, route-composed) — the real
+  // deadline for the week's work. Null → static fallback copy.
+  const [dueBefore, setDueBefore] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Stale-check-in nudge (plan §5b): shown when the last check-in is > 7 days
@@ -58,10 +86,12 @@ export default function HomeworkView() {
       const d = (await res.json()) as {
         ok?: boolean;
         hw?: HomeworkWeek | null;
+        hw_due_before?: string | null;
         live_class?: { open?: boolean };
       };
       setAuth("authed");
       setHw(d.hw ?? null);
+      setDueBefore(d.hw_due_before ?? null);
       setLiveOpen(d.live_class?.open === true);
       setLoaded(true);
       // Lightweight follow-up read for the nudge condition (best-effort —
@@ -93,6 +123,8 @@ export default function HomeworkView() {
       </p>
     );
   }
+
+  const dueText = formatDueBefore(dueBefore);
 
   if (auth === "signin") {
     return (
@@ -209,6 +241,11 @@ export default function HomeworkView() {
 
           <li className="card hw-step">
             <h2>3 · Due this week</h2>
+            <p className="hw-note">
+              {dueText
+                ? `Due before your quiz on ${dueText} (start of class).`
+                : "Due before your next quiz (start of class)."}
+            </p>
             {hw.due_items.length > 0 ? (
               <ul className="hw-due">
                 {hw.due_items.map((item, i) => (

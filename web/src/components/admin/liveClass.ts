@@ -60,6 +60,53 @@ export interface Monitor {
   roster_count: number; // server-side: excludes preview students
 }
 
+// --- Session digest (SessionsCard's expandable "Responses" view) -------------
+// Pure reshaping of the monitor payload so it unit-tests without fetch: one
+// entry per TEXT field with its non-blank answers, NEWEST FIRST. Preview
+// answers are SHOWN with the same "(preview)" pill as the live monitor but
+// excluded from the count (instructor test runs never inflate a class read).
+
+export interface DigestAnswer {
+  student_id: string;
+  student_name: string;
+  is_preview: boolean;
+  text: string;
+  updated_at: string;
+}
+export interface DigestField {
+  id: string;
+  label: string;
+  answers: DigestAnswer[]; // newest first; blanks dropped
+  count: number; // non-preview answers only
+}
+
+export function buildSessionDigest(
+  monitor: Pick<Monitor, "fields" | "submissions">
+): DigestField[] {
+  const subs = [...monitor.submissions].sort((a, b) =>
+    b.updated_at.localeCompare(a.updated_at)
+  );
+  return monitor.fields
+    .filter((f) => f.type === "text")
+    .map((f) => {
+      const answers = subs
+        .map((s) => ({
+          student_id: s.student_id,
+          student_name: s.student_name,
+          is_preview: s.is_preview,
+          text: (s.responses[f.id] ?? "").trim(),
+          updated_at: s.updated_at,
+        }))
+        .filter((a) => a.text !== "");
+      return {
+        id: f.id,
+        label: f.label,
+        answers,
+        count: answers.filter((a) => !a.is_preview).length,
+      };
+    });
+}
+
 export const PRESETS = [5, 10, 15, 30];
 
 export function fmtRemaining(ms: number): string {

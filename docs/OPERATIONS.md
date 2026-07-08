@@ -23,8 +23,12 @@ Every script has `--help`, and the destructive-ish ones have `--dry-run`.
    fields) and **Reveal answer** (highlights the correct MCQ choice). Safe
    to leave on-screen while students answer; it refreshes itself every few
    seconds and needs your instructor sign-in (it's an admin page).
-5. Afterwards: the Sessions table has per-session CSV export (includes
-   section + instructor columns).
+5. Afterwards: in the Sessions table, **Responses** expands any past session
+   in-place — each text field's answers, newest first, capped at the 30
+   newest per field. This is how you read the end-of-session reflection
+   ("most interesting / most confusing") before planning the next class;
+   preview answers are marked and never counted. Per-session **CSV** export
+   (includes section + instructor columns) has the full set.
 
 The legacy in-app quiz ZIP export is gone — bulk quiz-response pulls are
 `scripts/pull_responses.py` (see `docs/ANALYTICS.md`).
@@ -48,7 +52,11 @@ miss a class start on its own). Both move each real section to the quiz its
 schedule says, at `quiz_date @ section meeting time` (Pacific). Forward-only,
 idempotent; every change lands in `quiz_change_log`; heartbeat in
 `cron_health` (an "error" status there means the cron itself is failing —
-check the Vercel logs).
+check the Vercel logs). The **Overview** tab's *Ops health* card surfaces all
+of this at a glance: the cron heartbeat (red when errored or stale >36 h —
+remember quizzes also self-heal on quiz load), the last five quiz changes
+(when / section / quiz / trigger), and a warning for any section whose
+schedule can't resolve (it would otherwise never auto-advance).
 
 To verify: `/admin` → **Quizzes** → each section shows *Current* vs *Schedule
 says* with a ⚠ on divergence. A "⚠ no meeting time — never auto-advances" row
@@ -171,7 +179,10 @@ There is deliberately **no provisioning cron**.
   "re-provision", §3 troubleshooting), move sections (super-admin only; the
   edit row asks for an inline confirmation and lists the side effects),
   chips for Missing repo / Missing GitHub / Off-roster / No code / Low
-  participation / Struggling.
+  participation / Struggling, plus an **At risk** filter for week-1 triage:
+  it shows students matching ANY concerning signal (the union of those
+  chips, minus off-roster), sorted most-signals-first — the row's own chips
+  and columns show why each student matched. No composite score by design.
 
 ## 5. Lock enrollment (phase 1 → 2)
 

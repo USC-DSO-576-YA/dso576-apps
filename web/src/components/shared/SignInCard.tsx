@@ -170,11 +170,15 @@ export default function SignInCard({
         setError({ text: RATE_LIMITED_MESSAGE });
         return;
       }
-      setError({
-        text: d.message ?? "Something went wrong — please try again.",
-        // "No account found" → guide to setup; "Rosters are final…" → don't.
-        setupLink: d.error === "not_found",
-      });
+      if (d.error === "not_found") {
+        // NO setup link here: a lost-code student already has an account —
+        // sending them to signup just bounces them back (email_exists loop).
+        setError({
+          text: "No account matches that email + GitHub username. Double-check both — or email your instructor to recover your code.",
+        });
+        return;
+      }
+      setError({ text: d.message ?? "Something went wrong — please try again." });
     } catch {
       setError({ text: "Something went wrong — please try again." });
     } finally {
@@ -224,7 +228,7 @@ export default function SignInCard({
           "Enter just your GitHub username, e.g. octocat — not an email or a URL (letters, numbers, single hyphens).",
         bad_section: "Please pick your section.",
         github_taken:
-          "That GitHub username is already linked to another student — make sure you entered your own username.",
+          "That GitHub username is already linked to another student. Double-check for a typo — or email your instructor if someone may have entered yours.",
         rate_limited: RATE_LIMITED_MESSAGE,
       };
       setError({
@@ -355,8 +359,7 @@ export default function SignInCard({
             </div>
             {error && (
               <div className="error" role="alert">
-                {error.text}{" "}
-                {error.setupLink && <a href="/setup">Get set up</a>}
+                {error.text}
               </div>
             )}
             <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
@@ -519,6 +522,10 @@ export default function SignInCard({
           >
             {copied ? "Copied ✓" : "Copy code"}
           </button>
+          <p className="small" style={{ marginTop: 12 }}>
+            Next: set up your laptop &amp; get your class repo &rarr;{" "}
+            <a href="/setup">Setup</a>
+          </p>
           <button
             type="button"
             className="btn btn-primary"

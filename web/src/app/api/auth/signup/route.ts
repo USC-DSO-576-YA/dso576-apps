@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { json, errorJson, guard } from "@/lib/http";
 import { setStudentSessionCookie } from "@/lib/auth/session";
 import { signupStudent } from "@/lib/core/identity";
-import { allow, clientIp } from "@/lib/core/ratelimit";
+import { allowAuth, clientIp } from "@/lib/core/ratelimit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,7 +15,9 @@ export const dynamic = "force-dynamic";
 // nothing more).
 export async function POST(req: NextRequest) {
   return guard(async () => {
-    if (!allow(clientIp(req.headers))) return errorJson("rate_limited", 429);
+    // The looser AUTH limiter (120/10s/IP): a first-class rush behind one
+    // campus NAT must not 429 legitimate students.
+    if (!allowAuth(clientIp(req.headers))) return errorJson("rate_limited", 429);
 
     const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
     if (!body) return errorJson("bad_body", 400);
@@ -27,7 +29,7 @@ export async function POST(req: NextRequest) {
           {
             error: "email_exists",
             message:
-              "That email already has an account — sign in with your access code, or email + GitHub username.",
+              "That email already has an account — sign in with your access code, or use 'Lost your code?' with your email + GitHub username. Still stuck? Email your instructor.",
           },
           409
         );

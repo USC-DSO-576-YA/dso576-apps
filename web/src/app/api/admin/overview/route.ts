@@ -4,6 +4,8 @@ import { requireAdmin } from "@/lib/auth/session";
 import { scopedSections, scopedSectionIds } from "@/lib/core/sections";
 import { listRosterStudents } from "@/lib/core/roster";
 import { currentModuleBySection } from "@/lib/quiz/participation";
+import { getCronHealth, listQuizChanges } from "@/lib/quiz/advance";
+import { loadQuizStatus } from "@/lib/quiz/adminStatus";
 import { listSessions } from "@/lib/class/sessions";
 import { latestCheckins } from "@/lib/me/profile";
 
@@ -16,6 +18,9 @@ export const dynamic = "force-dynamic";
 //   - the CHECK-INS FEED: latest check-in per student (who/status/message/
 //     when), newest first, scope-filtered (lib/me.latestCheckins), struggling
 //     highlighted client-side
+//   - OPS HEALTH: the advance-sections cron heartbeat (cron_health), the last
+//     5 quiz_change_log rows (scope-filtered), and any section flagged
+//     schedule_unresolvable (reuses lib/quiz/adminStatus — never duplicated)
 //
 // Cross-area composition lives HERE in the route layer (dossier pattern):
 // core (sections/students) + lib/quiz (current quiz) + lib/class (sessions)
@@ -34,12 +39,16 @@ export async function GET(req: NextRequest) {
       scopedSections(admin.scope),
       scopedSectionIds(admin.scope),
     ]);
-    const [students, currentModule, sessions, checkins] = await Promise.all([
-      listRosterStudents(admin.scope),
-      currentModuleBySection(),
-      listSessions(sectionIds),
-      latestCheckins(admin.scope),
-    ]);
+    const [students, currentModule, sessions, checkins, cron, changes, quizStatus] =
+      await Promise.all([
+        listRosterStudents(admin.scope),
+        currentModuleBySection(),
+        listSessions(sectionIds),
+        latestCheckins(admin.scope),
+        getCronHealth("advance-sections"),
+        listQuizChanges(sectionIds, 5),
+        loadQuizStatus(admin.scope),
+      ]);
 
     const countBySection = new Map<string, number>();
     for (const s of students) {
@@ -49,6 +58,8 @@ export async function GET(req: NextRequest) {
 
     const today = pacificDay(new Date());
     const sessionsToday = sessions.filter((s) => pacificDay(s.opened_at) === today);
+
+    const labelById = new Map(sections.map((s) => [s.id, s.label]));
 
     return json({
       ok: true,
@@ -65,6 +76,17 @@ export async function GET(req: NextRequest) {
         student_count: countBySection.get(s.id) ?? 0,
       })),
       checkins,
+      ops: {
+        cron, // advance-sections heartbeat (null = never reported)
+        changes: changes.map((c) => ({
+          ...c,
+          section_label: c.section_id ? (labelById.get(c.section_id) ?? c.section_id) : null,
+        })),
+        // Sections whose schedule can't resolve NEVER auto-advance (cron or heal).
+        unresolvable: quizStatus.rows
+          .filter((r) => r.schedule_unresolvable)
+          .map((r) => r.label),
+      },
     });
   });
 }

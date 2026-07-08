@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { allow, clientIp } from "./ratelimit";
+import { allow, allowAuth, clientIp } from "./ratelimit";
 
 // The limiter keeps module-level state; every test uses its own unique IP key
 // so tests stay independent.
@@ -32,6 +32,25 @@ describe("ratelimit.allow", () => {
     const now = 4_000_000;
     for (let i = 0; i < 20; i++) allow("", now);
     expect(allow("unknown", now)).toBe(false);
+  });
+});
+
+describe("ratelimit.allowAuth", () => {
+  it("allows up to 120 hits per IP within the 10s window, then blocks (classroom NAT)", () => {
+    const now = 5_000_000;
+    for (let i = 0; i < 120; i++) {
+      expect(allowAuth("ip-class", now + i)).toBe(true);
+    }
+    expect(allowAuth("ip-class", now + 200)).toBe(false);
+    // 10s later the window frees up.
+    expect(allowAuth("ip-class", now + 10_200)).toBe(true);
+  });
+
+  it("uses its own bucket — exhausting the default limiter leaves auth open, and vice versa", () => {
+    const now = 6_000_000;
+    for (let i = 0; i < 20; i++) allow("ip-mixed", now);
+    expect(allow("ip-mixed", now)).toBe(false);
+    expect(allowAuth("ip-mixed", now)).toBe(true);
   });
 });
 

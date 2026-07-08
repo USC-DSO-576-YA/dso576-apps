@@ -20,6 +20,29 @@ export const CHIP_DEFS: { id: string; label: string; test: (r: RosterRow) => boo
   { id: "struggling", label: "Struggling", test: (r) => r.checkin?.status === "struggling" },
 ];
 
+// "At risk" = the UNION of the concerning chips above — any one signal
+// qualifies. off_roster is excluded on purpose: it's administrative
+// bookkeeping (absent from the imported roster), not a falling-behind signal.
+// Deliberately NOT a composite numeric score — the row's existing chips and
+// columns explain WHY a student matched.
+const AT_RISK_CHIP_IDS = new Set([
+  "missing_repo",
+  "missing_github",
+  "no_code",
+  "low_participation",
+  "struggling",
+]);
+
+/** Labels of the concerning signals this student matches (empty = not at risk). */
+export function atRiskSignals(r: RosterRow): string[] {
+  return CHIP_DEFS.filter((c) => AT_RISK_CHIP_IDS.has(c.id) && c.test(r)).map((c) => c.label);
+}
+
+/** ANY concerning signal → at risk (drives the Roster "At risk" filter). */
+export function isAtRisk(r: RosterRow): boolean {
+  return atRiskSignals(r).length > 0;
+}
+
 export function checkinRank(r: RosterRow): number {
   switch (r.checkin?.status) {
     case "struggling":

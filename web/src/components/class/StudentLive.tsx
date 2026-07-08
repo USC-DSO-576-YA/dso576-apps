@@ -386,6 +386,13 @@ export default function StudentLive() {
           )}
         </div>
 
+        {/* Drafts count: the tally includes saved-but-unsubmitted answers and
+            close auto-finalizes them (lib/class tally.ts + sessions.ts). */}
+        {!finalized && !expired && (
+          <p className="small muted" style={{ marginTop: 8 }}>
+            Saved answers are recorded even if you don&apos;t tap Submit.
+          </p>
+        )}
         {finalized && !expired && (
           <p className="small good" style={{ marginTop: 8 }}>
             Submitted ✓ — you can keep editing and it saves automatically until time runs out.

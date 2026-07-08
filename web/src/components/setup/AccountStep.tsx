@@ -552,7 +552,7 @@ function messageFor(code: string | undefined | null): string {
     case "bad_github":
       return "Enter just your GitHub username, e.g. octocat — not an email or a URL (letters, numbers, single hyphens).";
     case "github_taken":
-      return "That GitHub username is already linked to another student — make sure you entered your own username.";
+      return "That GitHub username is already linked to another student. Double-check for a typo — or email your instructor if someone may have entered yours.";
     case "enrollment_closed":
       return "Enrollment is closed for that section — contact your instructor.";
     case "rate_limited":

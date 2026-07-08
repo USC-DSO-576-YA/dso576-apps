@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { fmtRemaining, defaultRunLabel, toPreviewField } from "./liveClass";
+import {
+  fmtRemaining,
+  defaultRunLabel,
+  toPreviewField,
+  buildSessionDigest,
+  type Monitor,
+} from "./liveClass";
 import type { QuestionField } from "@/lib/class/types";
 
 // Pure Live-Class helpers, testable now that they live outside the component.
@@ -23,6 +29,77 @@ describe("defaultRunLabel", () => {
     const mm = String(d.getMonth() + 1).padStart(2, "0");
     const dd = String(d.getDate()).padStart(2, "0");
     expect(defaultRunLabel("reflection")).toBe(`${mm}-${dd}-reflection`);
+  });
+});
+
+describe("buildSessionDigest (the Sessions-table reflection digest)", () => {
+  function sub(
+    over: Partial<Monitor["submissions"][number]> = {}
+  ): Monitor["submissions"][number] {
+    return {
+      student_id: "s1",
+      student_name: "Ada",
+      email: null,
+      is_preview: false,
+      responses: {},
+      submitted: true,
+      updated_at: "2026-07-07T17:00:00.000Z",
+      ...over,
+    };
+  }
+  const FIELDS: Monitor["fields"] = [
+    { id: "interesting", type: "text", label: "Most interesting", choices: null, correct_choice: null },
+    { id: "confusing", type: "text", label: "Most confusing", choices: null, correct_choice: null },
+    {
+      id: "pick",
+      type: "mcq",
+      label: "Pick one",
+      choices: [{ id: "a", text: "Yes" }],
+      correct_choice: "a",
+    },
+  ];
+
+  it("keeps only TEXT fields, sorts answers newest first, and drops blanks", () => {
+    const digest = buildSessionDigest({
+      fields: FIELDS,
+      submissions: [
+        sub({
+          student_id: "s1",
+          student_name: "Ada",
+          responses: { interesting: "pandas joins", confusing: "  " },
+          updated_at: "2026-07-07T17:00:00.000Z",
+        }),
+        sub({
+          student_id: "s2",
+          student_name: "Grace",
+          responses: { interesting: "list comprehensions", pick: "a" },
+          updated_at: "2026-07-07T17:05:00.000Z",
+        }),
+      ],
+    });
+    expect(digest.map((f) => f.id)).toEqual(["interesting", "confusing"]); // no MCQ
+    expect(digest[0].answers.map((a) => a.student_name)).toEqual(["Grace", "Ada"]); // newest first
+    expect(digest[1].answers).toEqual([]); // whitespace-only answer dropped
+    expect(digest[1].count).toBe(0);
+  });
+
+  it("marks preview answers (shown, monitor treatment) but EXCLUDES them from the count", () => {
+    const digest = buildSessionDigest({
+      fields: [FIELDS[0]],
+      submissions: [
+        sub({ student_id: "s1", responses: { interesting: "real answer" } }),
+        sub({
+          student_id: "s-prev",
+          student_name: "Peng (preview)",
+          is_preview: true,
+          responses: { interesting: "instructor testing" },
+          updated_at: "2026-07-07T18:00:00.000Z",
+        }),
+      ],
+    });
+    expect(digest[0].answers).toHaveLength(2); // preview is shown…
+    expect(digest[0].answers[0].is_preview).toBe(true);
+    expect(digest[0].count).toBe(1); // …but never counted
   });
 });
 

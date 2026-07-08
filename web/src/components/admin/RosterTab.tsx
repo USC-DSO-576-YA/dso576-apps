@@ -5,7 +5,7 @@ import EnrollmentPanel from "./roster/EnrollmentPanel";
 import AddStudentCard from "./roster/AddStudentCard";
 import ImportCard from "./roster/ImportCard";
 import StudentRow from "./roster/StudentRow";
-import { CHIP_DEFS, checkinRank } from "./roster/helpers";
+import { CHIP_DEFS, atRiskSignals, checkinRank, isAtRisk } from "./roster/helpers";
 import type { RosterRow, SectionInfo } from "./roster/types";
 
 // Re-exported so the professor-facing contract test (RosterTab.test.ts) keeps
@@ -23,7 +23,9 @@ export { SECTION_MOVE_WARNING } from "./roster/StudentRow";
 // Row names link to the office-hours dossier (/admin/student/[id]).
 // The pieces live in ./roster/ (panels, row, code cell, helpers, types).
 
-type SortKey = "name" | "checkin" | "inclass" | "quiz";
+// "signals" = most at-risk signals first; not a column header — it's the
+// default sort while the At-risk filter is active (a column click overrides).
+type SortKey = "name" | "checkin" | "inclass" | "quiz" | "signals";
 
 export default function RosterTab({ scope }: { scope: string }) {
   const [rows, setRows] = useState<RosterRow[]>([]);
@@ -34,6 +36,7 @@ export default function RosterTab({ scope }: { scope: string }) {
 
   const [sectionFilter, setSectionFilter] = useState("all");
   const [chips, setChips] = useState<Set<string>>(new Set());
+  const [atRisk, setAtRisk] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>("name");
   const [sortAsc, setSortAsc] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
@@ -72,6 +75,21 @@ export default function RosterTab({ scope }: { scope: string }) {
       return next;
     });
 
+  // Turning At-risk ON defaults the sort to most-signals-first (triage order);
+  // turning it OFF restores the name sort unless the user picked a column.
+  const toggleAtRisk = () =>
+    setAtRisk((v) => {
+      const next = !v;
+      if (next) {
+        setSortKey("signals");
+        setSortAsc(true);
+      } else if (sortKey === "signals") {
+        setSortKey("name");
+        setSortAsc(true);
+      }
+      return next;
+    });
+
   const clickSort = (key: SortKey) => {
     if (sortKey === key) setSortAsc((a) => !a);
     else {
@@ -86,10 +104,17 @@ export default function RosterTab({ scope }: { scope: string }) {
     for (const chip of CHIP_DEFS) {
       if (chips.has(chip.id)) out = out.filter(chip.test);
     }
+    if (atRisk) out = out.filter(isAtRisk);
     const dir = sortAsc ? 1 : -1;
     const sorted = [...out];
     sorted.sort((a, b) => {
       switch (sortKey) {
+        case "signals": {
+          // Most concerning signals first; ties alphabetical.
+          const d = atRiskSignals(b).length - atRiskSignals(a).length;
+          if (d !== 0) return d * dir;
+          return a.name.localeCompare(b.name);
+        }
         case "checkin": {
           const d = checkinRank(a) - checkinRank(b);
           if (d !== 0) return d * dir;
@@ -111,7 +136,7 @@ export default function RosterTab({ scope }: { scope: string }) {
       }
     });
     return sorted;
-  }, [rows, sectionFilter, chips, sortKey, sortAsc]);
+  }, [rows, sectionFilter, chips, atRisk, sortKey, sortAsc]);
 
   const arrow = (key: SortKey) => (sortKey === key ? (sortAsc ? " ▲" : " ▼") : "");
 
@@ -197,6 +222,15 @@ export default function RosterTab({ scope }: { scope: string }) {
       )}
 
       <div className="admin-chips" role="group" aria-label="Roster filters">
+        <button
+          type="button"
+          className={atRisk ? "admin-chip active" : "admin-chip"}
+          aria-pressed={atRisk}
+          onClick={toggleAtRisk}
+          title="Any concerning signal — struggling check-in, low participation, missing repo / GitHub / code. Sorted most signals first; the row's chips and columns show why."
+        >
+          At risk <span className="admin-chip-count">{rows.filter(isAtRisk).length}</span>
+        </button>
         {CHIP_DEFS.map((chip) => {
           const n = rows.filter(chip.test).length;
           return (
@@ -272,7 +306,7 @@ export default function RosterTab({ scope }: { scope: string }) {
             {visible.length === 0 && (
               <tr>
                 <td colSpan={9} className="muted">
-                  No students match{chips.size > 0 ? " the active filters" : ""}.
+                  No students match{chips.size > 0 || atRisk ? " the active filters" : ""}.
                 </td>
               </tr>
             )}

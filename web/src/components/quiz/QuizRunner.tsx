@@ -105,9 +105,19 @@ export default function QuizRunner({
     );
   }
 
+  const practiceDone = state.homework_committed >= required;
+
   return (
     <>
       {titleCard}
+
+      {/* Persistent "you're done" state AT the question position too — the
+          title-card meter alone was easy to scroll past. */}
+      {practiceDone && (
+        <p className="small good" style={{ margin: "0 0 8px" }}>
+          {PRACTICE_DONE_MESSAGE}
+        </p>
+      )}
 
       <QuestionCard
         key={item.question.id}
@@ -137,6 +147,13 @@ export default function QuizRunner({
   );
 }
 
+// Terminology (2026-07 student-experience pass): the weekly quiz obligation is
+// "required practice" everywhere on /quiz and /me — "Homework" is reserved for
+// the /hw repo work. UI copy only; ids/fields (homework_committed, is_homework)
+// keep their names.
+export const PRACTICE_DONE_MESSAGE =
+  "Week's practice complete ✓ — recorded for participation. Extra questions are optional practice.";
+
 function ProgressMeters({
   homework,
   required,
@@ -152,7 +169,7 @@ function ProgressMeters({
         <div
           className="progressbar"
           role="progressbar"
-          aria-label="Homework progress"
+          aria-label="Required practice progress"
           aria-valuenow={done}
           aria-valuemin={0}
           aria-valuemax={required}
@@ -160,12 +177,12 @@ function ProgressMeters({
           <span style={{ width: `${(done / Math.max(1, required)) * 100}%` }} />
         </div>
         <span className="small muted">
-          {hwDone ? "Homework complete ✓" : `Homework: ${done}/${required}`}
+          {hwDone ? "Required practice complete ✓" : `Required practice: ${done}/${required}`}
         </span>
       </div>
       {hwDone && (
-        <p className="small muted" style={{ margin: "6px 0 0" }}>
-          Nice work — keep practicing as long as you like.
+        <p className="small good" style={{ margin: "6px 0 0" }}>
+          {PRACTICE_DONE_MESSAGE}
         </p>
       )}
     </div>

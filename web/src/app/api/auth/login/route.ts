@@ -8,7 +8,7 @@ import {
   resolveStudentByCode,
   resolveStudentByEmailGithub,
 } from "@/lib/core/identity";
-import { allow, clientIp } from "@/lib/core/ratelimit";
+import { allowAuth, clientIp } from "@/lib/core/ratelimit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,7 +23,9 @@ const ROSTER_LOCKED_MESSAGE =
 // half was wrong); a locked roster gets the distinct phase-2 message.
 export async function POST(req: NextRequest) {
   return guard(async () => {
-    if (!allow(clientIp(req.headers))) return errorJson("rate_limited", 429);
+    // The looser AUTH limiter (120/10s/IP): a first-class rush behind one
+    // campus NAT must not 429 legitimate students.
+    if (!allowAuth(clientIp(req.headers))) return errorJson("rate_limited", 429);
 
     const body = (await req.json().catch(() => null)) as
       | { code?: unknown; email?: unknown; github_username?: unknown }

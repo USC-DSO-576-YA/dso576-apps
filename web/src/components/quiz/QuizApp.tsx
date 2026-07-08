@@ -161,7 +161,7 @@ export default function QuizApp() {
       {toast && <Toast notice={toast} onClose={clearToast} />}
       {nudge && (
         <CheckinNudge
-          message="Homework set complete — nice work. Got 30 seconds? Tell your instructor how it's going."
+          message="Week's practice complete — nice work. Got 30 seconds? Tell your instructor how it's going."
           onDismiss={() => setNudge(false)}
         />
       )}
@@ -179,8 +179,9 @@ export default function QuizApp() {
         <div className="card">
           <h1>No quiz open yet</h1>
           <p className="muted">
-            You&apos;re signed in, but your section doesn&apos;t have a quiz open right now.
-            It opens at class time.
+            You&apos;re signed in, but your section doesn&apos;t have a quiz open yet —
+            your first quiz opens at class time. Once a quiz opens, it stays open
+            all week for practice.
           </p>
         </div>
       )}

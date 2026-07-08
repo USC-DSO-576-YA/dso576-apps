@@ -18,10 +18,11 @@ const API_DIR = path.join(__dirname, "..", "app", "api");
 // which the scan accepts as their sanctioned guard.)
 const NO_GUARD_ALLOWLIST = new Set(["sections/route.ts", "auth/admin/logout/route.ts"]);
 
-// Sanctioned guard calls. `allow(` is the ratelimit gate on the credential
-// endpoints; CRON_SECRET is the cron bearer check.
+// Sanctioned guard calls. `allow(` / `allowAuth(` are the ratelimit gates on
+// the credential endpoints (allowAuth = the looser classroom-NAT budget for
+// student login/signup); CRON_SECRET is the cron bearer check.
 const GUARD_RE =
-  /\b(?:requireStudent|requireAdmin|readStudentSession)\s*\(|\ballow\s*\(|CRON_SECRET/;
+  /\b(?:requireStudent|requireAdmin|readStudentSession)\s*\(|\ballow(?:Auth)?\s*\(|CRON_SECRET/;
 
 // Direct db access from a route source (most routes delegate to lib).
 const DB_RE = /\.from\(|getServiceClient\s*\(/;

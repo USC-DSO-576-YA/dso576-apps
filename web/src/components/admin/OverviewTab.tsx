@@ -5,7 +5,9 @@ import { useApiGet } from "@/components/shared/useApiGet";
 // The admin Overview tab (plan §6): headline counts (students · sections with
 // their enrollment lock state + current quiz · sessions today), the
 // CHECK-INS FEED (latest check-in per student, newest first, scope-filtered,
-// struggling highlighted), and pointer cards into the working tabs.
+// struggling highlighted), the OPS-HEALTH card (advance-sections heartbeat,
+// last quiz changes, schedule-unresolvable warning — a dead cron or missed
+// advance was invisible before), and pointer cards into the working tabs.
 
 interface OverviewSection {
   id: string;
@@ -26,6 +28,29 @@ interface FeedRow {
   created_at: string;
 }
 
+interface OpsCron {
+  name: string;
+  last_success_at: string | null;
+  last_status: string | null;
+  detail: string | null;
+}
+
+interface OpsChange {
+  section_id: string | null;
+  section_label: string | null;
+  from_quiz: number | null;
+  to_quiz: number | null;
+  trigger: string | null;
+  actor: string | null;
+  created_at: string;
+}
+
+interface Ops {
+  cron: OpsCron | null;
+  changes: OpsChange[];
+  unresolvable: string[];
+}
+
 interface Overview {
   ok?: boolean;
   students_total: number;
@@ -33,6 +58,16 @@ interface Overview {
   live_now: number;
   sections: OverviewSection[];
   checkins: FeedRow[];
+  ops: Ops;
+}
+
+// Red when the backstop cron has errored, never reported, or missed >36h
+// (class-aligned daily fires — anything past a day-and-a-half is dead).
+const CRON_STALE_MS = 36 * 3_600_000;
+
+function cronUnhealthy(cron: OpsCron | null): boolean {
+  if (!cron || cron.last_status === "error" || !cron.last_success_at) return true;
+  return Date.now() - Date.parse(cron.last_success_at) > CRON_STALE_MS;
 }
 
 function fmtWhen(iso: string): string {
@@ -140,6 +175,67 @@ export default function OverviewTab({
           </tbody>
         </table>
       </div>
+
+      {data.ops && (
+      <div className="card">
+        <h2>Ops health</h2>
+        {data.ops.unresolvable.length > 0 && (
+          <p className="admin-error small" role="alert">
+            ⚠ Never auto-advances (schedule unresolvable):{" "}
+            {data.ops.unresolvable.join(", ")} — fix the meeting time or schedule in the
+            Quizzes tab.
+          </p>
+        )}
+        <p className={cronUnhealthy(data.ops.cron) ? "admin-error small" : "small"}>
+          advance-sections cron:{" "}
+          {data.ops.cron ? (
+            <>
+              {data.ops.cron.last_status ?? "?"} — last success{" "}
+              {data.ops.cron.last_success_at ? fmtWhen(data.ops.cron.last_success_at) : "never"}
+              {data.ops.cron.detail ? ` (${data.ops.cron.detail})` : ""}
+            </>
+          ) : (
+            "no heartbeat yet"
+          )}
+          {cronUnhealthy(data.ops.cron) && " — check the Vercel logs"}
+        </p>
+        <p className="muted small">
+          The cron is only the backstop — a behind-schedule section also self-heals when a
+          student opens the quiz.
+        </p>
+        {data.ops.changes.length === 0 ? (
+          <p className="muted small">No quiz changes logged yet.</p>
+        ) : (
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>Section</th>
+                  <th>Quiz</th>
+                  <th>Trigger</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.ops.changes.map((c, i) => (
+                  <tr key={`${c.created_at}-${i}`}>
+                    <td className="small">{fmtWhen(c.created_at)}</td>
+                    <td className="small">{c.section_label ?? "—"}</td>
+                    <td className="small">
+                      {c.from_quiz ?? "—"} → {c.to_quiz ?? "—"}
+                    </td>
+                    <td className="small">
+                      {c.trigger ?? "—"}
+                      {c.actor ? <span className="muted"> · {c.actor}</span> : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+      )}
 
       <div className="card">
         <h2>Check-ins</h2>
