@@ -16,10 +16,10 @@ import { useStudentAuth } from "./useStudentAuth";
 // clicks Show/Copy, and lives only in transient component state.
 
 const TABS: { label: string; href: string }[] = [
-  { label: "Quiz", href: "/quiz" },
-  { label: "Class", href: "/class" },
-  { label: "HW", href: "/hw" },
   { label: "Setup", href: "/setup" },
+  { label: "HW", href: "/hw" },
+  { label: "Class", href: "/class" },
+  { label: "Quiz", href: "/quiz" },
   { label: "Me", href: "/me" },
 ];
 
