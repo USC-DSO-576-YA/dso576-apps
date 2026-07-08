@@ -22,15 +22,33 @@ jobs:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
     steps:
       - name: pg_dump
+        # shell: bash => -eo pipefail, so a failing pg_dump can't hide behind
+        # the gzip pipe (the default Actions shell has NO pipefail — the very
+        # first run shipped a 170-byte empty "backup" exactly that way).
+        shell: bash
         run: |
           if [ -z "$DATABASE_URL" ]; then
             echo "::error::DATABASE_URL secret is not set — no backup was taken."
             exit 1
           fi
-          sudo apt-get -qq update && sudo apt-get -qq install -y postgresql-client
-          pg_dump "$DATABASE_URL" --no-owner --no-privileges \
-            | gzip > "dso576-$(date -u +%Y%m%d).sql.gz"
-          ls -lh dso576-*.sql.gz
+          # The server is Postgres 17 (Supabase); ubuntu-latest ships client 16,
+          # and pg_dump refuses version skew — install the matching client.
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y postgresql-common >/dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get -qq install -y postgresql-client-17 >/dev/null
+          OUT="dso576-$(date -u +%Y%m%d).sql.gz"
+          /usr/lib/postgresql/17/bin/pg_dump "$DATABASE_URL" \
+            --no-owner --no-privileges | gzip > "$OUT"
+          # Sanity gates: a "successful" run must actually contain the schema.
+          gzip -t "$OUT"
+          TABLES=$(zcat "$OUT" | grep -c "^CREATE TABLE" || true)
+          SIZE=$(stat -c%s "$OUT")
+          echo "dump: $SIZE bytes, $TABLES tables"
+          if [ "$TABLES" -lt 20 ]; then
+            echo "::error::dump has only $TABLES CREATE TABLE statements (expected >=20) — refusing to call this a backup."
+            exit 1
+          fi
       - name: Upload artifact (30-day retention)
         uses: actions/upload-artifact@v4
         with:
