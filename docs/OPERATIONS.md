@@ -243,7 +243,7 @@ not), so a calendar sync never silently re-opens a locked section.
 
 ## 9. Deploy
 
-From `web/` (the Vercel project `dso-576` is linked there):
+From `web/` (the Vercel project `dso576` — no hyphen — is linked there):
 
 ```bash
 cd web
@@ -336,7 +336,7 @@ database, then `psql "$DATABASE_URL" -f backups/dso576-YYYY-MM-DD.sql`.
 ## 13. Secrets
 
 Where every secret lives, whether it expires, and what breaks when you rotate
-it. "Vercel" = the `dso-576` project's env vars (template: `web/.env.example`);
+it. "Vercel" = the `dso576` project's env vars (template: `web/.env.example`);
 "local `.env`" = the gitignored repo-root `.env` the scripts read (template:
 `.env.example`).
 

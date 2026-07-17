@@ -5,8 +5,8 @@ code exists only in git history. Do not resurrect old paths, envs, or SSO.
 
 ## Repo map
 
-- `web/` — THE app (Next.js 15.5.x, Vercel project `dso-576`,
-  https://dso-576.vercel.app). Tests: `cd web && npm test`.
+- `web/` — THE app (Next.js 15.5.x, Vercel project `dso576` — no hyphen,
+  https://dso576.vercel.app). Tests: `cd web && npm test`.
 - `db/` — canonical `schema.sql` (reflects the live 20-table state) +
   `migrations/` (`202610_consolidation.sql` = 4 new tables + icw rebuild +
   preview piece, **applied to live in full, 2026-07-06/07** — see its

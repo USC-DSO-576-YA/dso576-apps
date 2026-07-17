@@ -159,18 +159,13 @@ export function getStages(os: OS): Stage[] {
           {
             code:
               'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"',
-            caption: "OpenAI Codex (you have this via your ChatGPT EDU account)",
+            caption: "OpenAI Codex (you have this via your USC ChatGPT Edu account)",
           },
-          { code: "winget install --id GitHub.Copilot -e", caption: "GitHub Copilot CLI (free via GitHub Education)" },
         ]
       : [
           {
             code: "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
-            caption: "OpenAI Codex (you have this via your ChatGPT EDU account)",
-          },
-          {
-            code: "curl -fsSL https://gh.io/copilot-install | bash",
-            caption: "GitHub Copilot CLI (free via GitHub Education)",
+            caption: "OpenAI Codex (you have this via your USC ChatGPT Edu account)",
           },
         ];
 
@@ -285,18 +280,19 @@ export function getStages(os: OS): Stage[] {
     {
       id: "github-education",
       num: 3,
-      title: "Start GitHub Education",
-      intro: "This makes GitHub Copilot free for you. Start it now — it can approve in the background.",
+      title: "Claim your free student AI benefits",
+      intro:
+        "Two free student offers: GitHub Education (free Copilot completions) and $100 of OpenAI Codex credits. Claim both now — they can approve in the background.",
       steps: [
         {
           id: "why",
           title: "Why this matters",
           body:
-            "GitHub Education (the Student Developer Pack) is what makes the GitHub Copilot AI assistant free for you. Start the application now.",
+            "The course's main coding agent is OpenAI Codex, which you already have through USC's ChatGPT Edu account. These two student offers round that out: GitHub Education makes Copilot's in-editor code completions free, and OpenAI gives students $100 of Codex credits — your backup for when the Edu account's limits run out.",
         },
         {
           id: "apply",
-          title: "Open the application and click \"Start an application\"",
+          title: "GitHub Education: open the application and click \"Start an application\"",
           link: {
             href: "https://github.com/settings/education/benefits",
             text: "Open GitHub Education benefits",
@@ -311,10 +307,26 @@ export function getStages(os: OS): Stage[] {
             "Upload a document showing your name, USC, and a recent date (within ~6 months): a photo of your student ID, your class schedule, your transcript, or an enrollment letter. A person reviews it.",
         },
         {
+          id: "chatgpt-personal",
+          title: "Create a personal ChatGPT account (non-USC email)",
+          link: { href: "https://chatgpt.com/", text: "Open chatgpt.com and sign up" },
+          body:
+            "Your USC email belongs to the school's ChatGPT Edu workspace, so the student credits need a separate personal account. Sign up with a personal email (Gmail etc.) — the free plan is fine.",
+        },
+        {
+          id: "codex-credits",
+          title: "Claim your $100 of Codex student credits",
+          link: { href: "https://chatgpt.com/codex/students/", text: "Open the Codex student offer" },
+          body:
+            "Signed in to your personal account, claim the offer; it verifies your student status with your USC email. 2,500 credits ($100 of Codex use) land on the account and last 12 months.",
+          note:
+            "Claim now even though you won't use it yet — the offer may not last all semester. Use your Edu account first; switch to this one only when its limits run out.",
+        },
+        {
           id: "dont-wait",
           title: "Don't wait — keep going",
           body:
-            "Approval can take a while. That's fine. Click Submit, then continue to Stage 4 and keep installing. Come back when you get the approval email.",
+            "Approval can take a while. That's fine. Submit both applications, then continue to Stage 4 and keep installing. Come back when the approval emails arrive.",
           note: "You do NOT need to wait for approval to finish the rest of setup.",
         },
       ],
@@ -375,11 +387,11 @@ export function getStages(os: OS): Stage[] {
         },
         {
           id: "ai-clis",
-          title: "Install the AI command-line tools",
-          body: "These are free for you. Paste each one:",
+          title: "Install the Codex command-line tool",
+          body: "Codex is the coding agent we use in class. Paste this:",
           commands: aiTools,
           explain:
-            "Claude Code is optional and is not included in the course — it needs your own paid Claude plan. You can add it later from the Extras page. Skip it for now.",
+            "Claude Code is optional and is not included in the course — it needs its own paid plan. You can add it later from the Extras chapter. Skip it for now.",
         },
         {
           id: "extensions",
@@ -405,9 +417,9 @@ export function getStages(os: OS): Stage[] {
           id: "signin-ai",
           title: "Sign in to the AI assistants",
           body:
-            "In VS Code: click the Copilot icon → sign in with GitHub. Click the Codex icon → \"Sign in with ChatGPT\" using your USC SSO.",
+            "In VS Code: click the Codex icon → \"Sign in with ChatGPT\" using your USC SSO — the Edu account is your primary Codex access. Then click the Copilot icon → sign in with GitHub (it powers the in-editor completions).",
           explain:
-            "Gemini is also available if you want it — sign in at gemini.google.com with your USC SSO. It's optional and not needed to start class.",
+            "Use the Edu account until its limits run out, then sign Codex in to your personal account and use the student credits. If those run out too, a $20/month ChatGPT plan covers the rest of the semester — with careful use you may never need it. Gemini is also available at gemini.google.com with your USC SSO; optional.",
         },
       ],
     },
@@ -456,7 +468,7 @@ export function getStages(os: OS): Stage[] {
           id: "claude",
           title: "Claude Code (optional, needs your own paid plan)",
           body:
-            "Not required and not provided by the course. It needs your own paid Claude plan — Pro ($20/mo) includes Claude Code; Max ($100/$200) gives much more usage. There is no free tier.",
+            "Not required and not provided by the course — instruction focuses on Codex. It needs its own paid plan (Pro, $20/mo; no free tier). If your free Codex options run out, this is an alternative to a $20/month ChatGPT plan — though the ChatGPT plan comes with more generous Codex usage.",
           commands: [
             {
               code:
@@ -530,6 +542,7 @@ export function getStages(os: OS): Stage[] {
   const ESSENTIAL_IDS = new Set([
     "verify", // created + verified GitHub account
     "apply", // started GitHub Education
+    "chatgpt-personal", "codex-credits", // personal ChatGPT account + $100 student credits
     "xcode", "homebrew-1", "apt", "vscode", "git", "gh", "git-gh", // installs (per-OS)
     "gh-login", "git-config", // sign in + git identity
     "uv", "ai-clis", "extensions", "account", "signin-ai", // python + AI tools (account = link + clone + uv sync)

@@ -71,6 +71,12 @@ export const HELP_ENTRIES: HelpEntry[] = [
     fix: "Approval can take time — keep going with the rest of setup. If it was denied, re-apply with a clear document (student ID, class schedule, or enrollment letter showing your name, USC, and a recent date). You can still use Codex meanwhile.",
   },
   {
+    id: "codex-limits",
+    title: "Codex says I've hit my usage limit",
+    symptom: "Codex stops working / reports the usage limit is reached.",
+    fix: "Sign Codex out and back in with your personal ChatGPT account to use your $100 of student credits (Setup Stage 3). When those run out too, upgrading that account to the $20/month plan covers the rest of the semester — but careful usage (manage context, don't use heavyweight models for simple tasks) often makes that unnecessary. Edu limits also reset over time, so switching back later works.",
+  },
+  {
     id: "windows-cli-odd",
     title: "Windows: an AI command-line tool behaves oddly",
     symptom: "A CLI works strangely on native Windows.",
