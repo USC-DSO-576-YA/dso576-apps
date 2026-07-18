@@ -50,7 +50,10 @@ a {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-a:hover {
+/* Darken plain prose links only. Classed anchors (.btn, .home-card, tab
+   pills…) style their own hover — an unscoped a:hover outranks their single
+   class and turns e.g. white-on-cardinal buttons cardinal-on-cardinal. */
+a:not([class]):hover {
   color: var(--cardinal-dark);
 }
 

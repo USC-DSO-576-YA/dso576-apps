@@ -28,6 +28,7 @@
 }
 .btn:hover {
   background: var(--panel);
+  color: var(--text);
 }
 .btn-primary {
   background: var(--cardinal);
@@ -36,6 +37,7 @@
 }
 .btn-primary:hover {
   background: var(--cardinal-dark);
+  color: #fff;
 }
 .btn-block {
   width: 100%;
