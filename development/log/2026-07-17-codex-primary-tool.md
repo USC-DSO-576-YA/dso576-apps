@@ -39,6 +39,17 @@ wrong name created an empty duplicate project `dso-576` under
 peng-shi-s-projects — delete it in the Vercel dashboard; CLI deletion was
 blocked by permissions.)
 
+## Follow-up (same day): no bare headers in expert mode
+
+Expert ("Show all commands") mode dropped every step's `body`, so body-only
+steps ("If the email check doesn't work", "Use your USC email", "Sign in to
+the AI assistants", "Close and reopen PowerShell", "You're ready", …)
+rendered as bare headers. `Pathway.tsx` StepView now keeps the body in expert
+mode for steps with no commands and no widget — command steps stay a terse
+digest. Guarded by new `web/src/content/stages.test.ts` (asserts every
+expert-visible step renders content beyond its title, all three OSes).
+Verified mac + windows expert tracks in Chrome on the preview, then shipped.
+
 ## Verification
 
 `npm test` 701 passed; `npm run build` green; deployed to production via

@@ -316,6 +316,10 @@ function StepView({
   onAuthChange?: () => void;
 }) {
   const showCheck = !expert && step.essential && onToggle;
+  // Expert mode is a terse commands digest: body text is dropped for steps
+  // that have commands, but kept for command-less steps (account setups,
+  // sign-ins) — otherwise those render as bare headers with no guidance.
+  const showBody = Boolean(step.body) && (!expert || (!step.commands?.length && !step.widget));
   return (
     <div className={`step2${showCheck && checked ? " done" : ""}`}>
       <div className="step2-top">
@@ -332,7 +336,7 @@ function StepView({
           </button>
         )}
       </div>
-      {!expert && step.body && <p className="lead2">{step.body}</p>}
+      {showBody && <p className="lead2">{step.body}</p>}
 
       {step.commands?.map((c, i) => (
         <CommandBlock key={i} cmd={c} />
