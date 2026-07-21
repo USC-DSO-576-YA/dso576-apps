@@ -31,14 +31,18 @@ every week's prefix is its module slug.
 
 ## Manual / ops follow-ups (live state)
 
-1. Apply `202607_module_slugs.sql` to the live DB, then flip its marker.
-2. Set the live `GITHUB_TEMPLATE_REPO` (Vercel env) to `…/01-onboard-template`
-   and rename the GitHub template repo `01-onboarding-template` →
-   `01-onboard-template` (or point the env at whatever the template is named).
-3. For weeks 2–13, create each `NN-slug-template` GitHub repo before that week
-   provisions (until then those weeks stay "manual"/no-op — safe).
-4. Rename any already-provisioned student repos + update `cw_repos.repo_full_name`
-   if real repos exist under old names (pre-term: likely only preview/test data).
+1. ✅ **DONE 2026-07-21** — Applied `202607_module_slugs.sql` to the live DB
+   (39 `hw_weeks` rows backfilled to slugs; `cw_repos` was empty; `cw_repos.kind`
+   default → `01-onboard`). Marker flipped in the migration file.
+2. ✅ **DONE 2026-07-21** — Renamed the GitHub template repo
+   `USC-DSO-576-PS/01-onboarding-template` → `01-onboard-template`, set the Vercel
+   `GITHUB_TEMPLATE_REPO` (production + preview) to `USC-DSO-576-PS/01-onboard-template`,
+   and redeployed prod. (GitHub keeps an old→new redirect regardless.)
+3. ⏳ **PENDING** — For weeks 2–13, create each `NN-slug-template` GitHub repo
+   before that week provisions (until then those weeks stay "manual"/no-op —
+   safe). Blocked on real `modules/*/repo/` starter content (still scaffolds).
+4. N/A — no already-provisioned student repos existed (`cw_repos` was empty), so
+   no student-repo renames were needed.
 
 ## Verification
 

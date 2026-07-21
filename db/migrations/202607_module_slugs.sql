@@ -13,7 +13,7 @@
 -- docs/OPERATIONS.md). cw_repos has unique(student_id, kind); this is safe
 -- because no NN-slug rows exist yet for weeks 2..13.
 --
--- -- NOT YET APPLIED to live  (update this marker after applying)
+-- -- APPLIED to live 2026-07-21 (hw_weeks: 39 rows backfilled; cw_repos: 0 rows / empty; default → 01-onboard)
 -- =============================================================================
 begin;
 
