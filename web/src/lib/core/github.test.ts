@@ -116,7 +116,7 @@ beforeEach(() => {
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
   vi.stubEnv("GITHUB_PROVISION_TOKEN", "test-token");
-  vi.stubEnv("GITHUB_TEMPLATE_REPO", "USC-DSO-576-PS/01-onboarding-template");
+  vi.stubEnv("GITHUB_TEMPLATE_REPO", "USC-DSO-576-PS/01-onboard-template");
   vi.stubEnv("GITHUB_REPO_OWNER", "USC-DSO-576-PS");
 });
 
@@ -143,13 +143,13 @@ describe("config helpers", () => {
   });
 
   it("templateRepo parses GITHUB_TEMPLATE_REPO (week-1 default)", () => {
-    expect(templateRepo()).toEqual({ owner: "USC-DSO-576-PS", repo: "01-onboarding-template" });
+    expect(templateRepo()).toEqual({ owner: "USC-DSO-576-PS", repo: "01-onboard-template" });
     vi.stubEnv("GITHUB_TEMPLATE_REPO", "");
-    expect(templateRepo()).toEqual({ owner: "USC-DSO-576-PS", repo: "01-onboarding-template" });
+    expect(templateRepo()).toEqual({ owner: "USC-DSO-576-PS", repo: "01-onboard-template" });
   });
 
   it("studentRepoName = <prefix>-<uscId> (kind IS the prefix; no env prefix)", () => {
-    expect(studentRepoName("01-onboarding", "jtrojan")).toBe("01-onboarding-jtrojan");
+    expect(studentRepoName("01-onboard", "jtrojan")).toBe("01-onboard-jtrojan");
     expect(studentRepoName("03", "john-doe")).toBe("03-john-doe");
   });
 
@@ -315,8 +315,8 @@ describe("provisionRepo idempotency", () => {
     state.repoRow = {
       student_id: "stu-1",
       kind: ONBOARDING_KIND,
-      repo_full_name: "USC-DSO-576-YA/01-onboarding-jtrojan",
-      repo_url: "https://github.com/USC-DSO-576-YA/01-onboarding-jtrojan",
+      repo_full_name: "USC-DSO-576-YA/01-onboard-jtrojan",
+      repo_url: "https://github.com/USC-DSO-576-YA/01-onboard-jtrojan",
       github_username: "jane-trojan",
       org: "USC-DSO-576-YA",
       status: "invited",
@@ -326,7 +326,7 @@ describe("provisionRepo idempotency", () => {
     expect(r).toMatchObject({
       status: "invited",
       skipped: true,
-      repo_full_name: "USC-DSO-576-YA/01-onboarding-jtrojan",
+      repo_full_name: "USC-DSO-576-YA/01-onboard-jtrojan",
       org: "USC-DSO-576-YA",
     });
     expect(fetchMock).not.toHaveBeenCalled();
@@ -337,8 +337,8 @@ describe("provisionRepo idempotency", () => {
     state.repoRow = {
       student_id: "stu-1",
       kind: ONBOARDING_KIND,
-      repo_full_name: "USC-DSO-576-YA/01-onboarding-jtrojan",
-      repo_url: "https://github.com/USC-DSO-576-YA/01-onboarding-jtrojan",
+      repo_full_name: "USC-DSO-576-YA/01-onboard-jtrojan",
+      repo_url: "https://github.com/USC-DSO-576-YA/01-onboard-jtrojan",
       github_username: "jane-trojan",
       org: "USC-DSO-576-YA",
       status: "error",
@@ -371,20 +371,20 @@ describe("provisionRepo happy path", () => {
     const r = await provisionRepo(STUDENT);
     expect(r).toEqual({
       status: "invited",
-      repo_url: "https://github.com/USC-DSO-576-YA/01-onboarding-jtrojan",
-      repo_full_name: "USC-DSO-576-YA/01-onboarding-jtrojan",
+      repo_url: "https://github.com/USC-DSO-576-YA/01-onboard-jtrojan",
+      repo_full_name: "USC-DSO-576-YA/01-onboard-jtrojan",
       org: "USC-DSO-576-YA",
     });
 
     // The generate call targeted the WEEK-1 template and the student's org.
     const gen = fetchMock.mock.calls.find(([u]) => String(u).includes("/generate"))!;
     expect(String(gen[0])).toContain(
-      "/repos/USC-DSO-576-PS/01-onboarding-template/generate"
+      "/repos/USC-DSO-576-PS/01-onboard-template/generate"
     );
     const genBody = JSON.parse((gen[1] as { body: string }).body);
     expect(genBody).toMatchObject({
       owner: "USC-DSO-576-YA",
-      name: "01-onboarding-jtrojan",
+      name: "01-onboard-jtrojan",
       private: true,
     });
 
@@ -393,8 +393,8 @@ describe("provisionRepo happy path", () => {
     expect(state.upserts[0]).toMatchObject({
       __table: "cw_repos",
       student_id: "stu-1",
-      kind: "01-onboarding",
-      repo_full_name: "USC-DSO-576-YA/01-onboarding-jtrojan",
+      kind: "01-onboard",
+      repo_full_name: "USC-DSO-576-YA/01-onboard-jtrojan",
       github_username: "jane-trojan",
       org: "USC-DSO-576-YA",
       status: "invited",
@@ -405,7 +405,7 @@ describe("provisionRepo happy path", () => {
   it("uscId edge case flows into the repo name (dots collapse to hyphens)", async () => {
     scriptHappyGithub();
     const r = await provisionRepo({ ...STUDENT, email: "John.Q..Doe@usc.edu" });
-    expect(r.repo_full_name).toBe("USC-DSO-576-YA/01-onboarding-john-q-doe");
+    expect(r.repo_full_name).toBe("USC-DSO-576-YA/01-onboard-john-q-doe");
   });
 
   it("an already-existing repo is not re-generated (only invites run)", async () => {
@@ -479,8 +479,8 @@ describe("provisionRepo org-resolution failure (wrong-org fallback is DEAD)", ()
     state.repoRow = {
       student_id: "stu-1",
       kind: ONBOARDING_KIND,
-      repo_full_name: "USC-DSO-576-YA/01-onboarding-jtrojan",
-      repo_url: "https://github.com/USC-DSO-576-YA/01-onboarding-jtrojan",
+      repo_full_name: "USC-DSO-576-YA/01-onboard-jtrojan",
+      repo_url: "https://github.com/USC-DSO-576-YA/01-onboard-jtrojan",
       github_username: "jane-trojan",
       org: "USC-DSO-576-YA",
       status: "invited",
@@ -495,9 +495,9 @@ describe("provisionRepo org-resolution failure (wrong-org fallback is DEAD)", ()
 describe("repairReposForUsernameChange (admin corrected a github username)", () => {
   const INVITED: RepoRow = {
     student_id: "stu-1",
-    kind: "01-onboarding",
-    repo_full_name: "USC-DSO-576-YA/01-onboarding-jtrojan",
-    repo_url: "https://github.com/USC-DSO-576-YA/01-onboarding-jtrojan",
+    kind: "01-onboard",
+    repo_full_name: "USC-DSO-576-YA/01-onboard-jtrojan",
+    repo_url: "https://github.com/USC-DSO-576-YA/01-onboard-jtrojan",
     github_username: "old-name",
     org: "USC-DSO-576-YA",
     status: "invited",
@@ -507,7 +507,7 @@ describe("repairReposForUsernameChange (admin corrected a github username)", () 
   it("flips invited rows to error and revokes the old username's access", async () => {
     state.repoList = [
       INVITED,
-      { ...INVITED, kind: "02", status: "error", error: "old failure" }, // untouched
+      { ...INVITED, kind: "02-trace", status: "error", error: "old failure" }, // untouched
     ];
     fetchMock.mockImplementation(async (url: string, init?: { method?: string }) => {
       const method = init?.method ?? "GET";
@@ -535,8 +535,8 @@ describe("repairReposForUsernameChange (admin corrected a github username)", () 
       .filter(([, init]) => (init as { method?: string } | undefined)?.method === "DELETE")
       .map(([u]) => String(u));
     expect(deletes).toEqual([
-      "https://api.github.com/repos/USC-DSO-576-YA/01-onboarding-jtrojan/invitations/7",
-      "https://api.github.com/repos/USC-DSO-576-YA/01-onboarding-jtrojan/collaborators/old-name",
+      "https://api.github.com/repos/USC-DSO-576-YA/01-onboard-jtrojan/invitations/7",
+      "https://api.github.com/repos/USC-DSO-576-YA/01-onboard-jtrojan/collaborators/old-name",
     ]);
   });
 

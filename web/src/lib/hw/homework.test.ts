@@ -245,7 +245,7 @@ beforeEach(() => {
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
   vi.stubEnv("GITHUB_PROVISION_TOKEN", "test-token");
-  vi.stubEnv("GITHUB_TEMPLATE_REPO", "USC-DSO-576-PS/01-onboarding-template");
+  vi.stubEnv("GITHUB_TEMPLATE_REPO", "USC-DSO-576-PS/01-onboard-template");
   vi.stubEnv("GITHUB_REPO_OWNER", "USC-DSO-576-PS");
 });
 
@@ -261,24 +261,24 @@ describe("ensureDefaultWeeks (idempotent init, plan §4 [R])", () => {
     expect(rows).toHaveLength(WEEK_COUNT);
 
     const week1 = rows.find((r) => r.quiz_number === 1)!;
-    expect(week1.repo_prefix).toBe("01-onboarding");
+    expect(week1.repo_prefix).toBe("01-onboard");
     expect(week1.due_items).toEqual(["Practice Quiz 1"]);
     expect(week1.template_repo).toBeNull();
 
     const week2 = rows.find((r) => r.quiz_number === 2)!;
-    expect(week2.repo_prefix).toBe("02");
+    expect(week2.repo_prefix).toBe("02-trace");
     expect(week2.due_items).toEqual(["Practice Quiz 2"]);
     expect(String(week2.instructions_md)).toContain("Clone your repo");
 
     const week13 = rows.find((r) => r.quiz_number === 13)!;
-    expect(week13.repo_prefix).toBe("13");
+    expect(week13.repo_prefix).toBe("13-iterate");
   });
 
-  it("zero-pads every default prefix (helper contract)", () => {
-    expect(defaultRepoPrefix(1)).toBe("01-onboarding");
-    expect(defaultRepoPrefix(2)).toBe("02");
-    expect(defaultRepoPrefix(9)).toBe("09");
-    expect(defaultRepoPrefix(10)).toBe("10");
+  it("uses the module slug for every default prefix (helper contract)", () => {
+    expect(defaultRepoPrefix(1)).toBe("01-onboard");
+    expect(defaultRepoPrefix(2)).toBe("02-trace");
+    expect(defaultRepoPrefix(9)).toBe("09-audit");
+    expect(defaultRepoPrefix(10)).toBe("10-test");
   });
 
   it("is idempotent: a second call adds nothing and NEVER touches edits", async () => {
@@ -317,8 +317,8 @@ describe("getHomeworkForStudent (§5d edge states + repo_url join)", () => {
     expect(hw).not.toBeNull();
     expect(hw!.quiz_number).toBe(3);
     expect(hw!.section_id).toBe("mon_wed");
-    expect(hw!.repo_prefix).toBe("03");
-    expect(hw!.repo_name).toBe("03-jtrojan");
+    expect(hw!.repo_prefix).toBe("03-frame");
+    expect(hw!.repo_name).toBe("03-frame-jtrojan");
     expect(hw!.repo_url).toBeNull(); // not yet provisioned
     expect(hw!.due_items).toEqual(["Practice Quiz 3"]);
   });
@@ -332,24 +332,24 @@ describe("getHomeworkForStudent (§5d edge states + repo_url join)", () => {
   it("joins repo_url from the student's INVITED cw_repos row (kind = prefix)", async () => {
     tables.cw_repos.push({
       student_id: "stu-1",
-      kind: "03",
-      repo_full_name: "USC-DSO-576-PS/03-jtrojan",
-      repo_url: "https://github.com/USC-DSO-576-PS/03-jtrojan",
+      kind: "03-frame",
+      repo_full_name: "USC-DSO-576-PS/03-frame-jtrojan",
+      repo_url: "https://github.com/USC-DSO-576-PS/03-frame-jtrojan",
       github_username: "jane-trojan",
       org: "USC-DSO-576-PS",
       status: "invited",
       error: null,
     });
     const hw = await getHomeworkForStudent(identity());
-    expect(hw!.repo_url).toBe("https://github.com/USC-DSO-576-PS/03-jtrojan");
+    expect(hw!.repo_url).toBe("https://github.com/USC-DSO-576-PS/03-frame-jtrojan");
   });
 
   it("an error-status cw_repos row does NOT link (repo may not exist)", async () => {
     tables.cw_repos.push({
       student_id: "stu-1",
-      kind: "03",
-      repo_full_name: "USC-DSO-576-PS/03-jtrojan",
-      repo_url: "https://github.com/USC-DSO-576-PS/03-jtrojan",
+      kind: "03-frame",
+      repo_full_name: "USC-DSO-576-PS/03-frame-jtrojan",
+      repo_url: "https://github.com/USC-DSO-576-PS/03-frame-jtrojan",
       github_username: "jane-trojan",
       org: "USC-DSO-576-PS",
       status: "error",
@@ -376,7 +376,7 @@ describe("getHomeworkForStudent (§5d edge states + repo_url join)", () => {
       identity({ email: null, section_id: "debug", active_module_id: "mod-3" })
     );
     expect(hw).not.toBeNull();
-    expect(hw!.repo_name).toBe("03-<your-usc-id>");
+    expect(hw!.repo_name).toBe("03-frame-<your-usc-id>");
     expect(hw!.repo_url).toBeNull();
   });
 });
@@ -441,7 +441,7 @@ describe("copyHomeworkWeek (copy-to-my-other-sections)", () => {
     const other = tables.hw_weeks.find(
       (r) => r.section_id === "ya_b" && r.quiz_number === 4
     )!;
-    expect(other.repo_prefix).toBe("04");
+    expect(other.repo_prefix).toBe("04-explain");
   });
 
   it("enforces scope on the TARGETS too (ya cannot copy INTO a ps section)", async () => {
@@ -485,9 +485,9 @@ describe("provisionSectionWeek (§6a button — per-student report)", () => {
     // Amy already has this week's repo → must be SKIPPED, GitHub untouched.
     tables.cw_repos.push({
       student_id: "stu-1",
-      kind: "02",
-      repo_full_name: "USC-DSO-576-PS/02-adone",
-      repo_url: "https://github.com/USC-DSO-576-PS/02-adone",
+      kind: "02-trace",
+      repo_full_name: "USC-DSO-576-PS/02-trace-adone",
+      repo_url: "https://github.com/USC-DSO-576-PS/02-trace-adone",
       github_username: "amy-done",
       org: "USC-DSO-576-PS",
       status: "invited",
@@ -521,7 +521,7 @@ describe("provisionSectionWeek (§6a button — per-student report)", () => {
     await setTemplate("mon_wed", 2);
     const result = await provisionSectionWeek("ps", "mon_wed", 2);
 
-    expect(result.repo_prefix).toBe("02");
+    expect(result.repo_prefix).toBe("02-trace");
     expect(result.template_repo).toBe("USC-DSO-576-PS/02-template");
     expect(result.total).toBe(3);
     expect(result.invited).toBe(1);
@@ -532,13 +532,13 @@ describe("provisionSectionWeek (§6a button — per-student report)", () => {
     expect(byName["Amy Done"]).toMatchObject({ status: "skipped" });
     expect(byName["Bob Fresh"]).toMatchObject({
       status: "invited",
-      repo_full_name: "USC-DSO-576-PS/02-bfresh",
+      repo_full_name: "USC-DSO-576-PS/02-trace-bfresh",
     });
     expect(byName["Cal Nogithub"]).toMatchObject({ status: "error", error: "no_github" });
 
     // Bob's row landed in cw_repos with kind = the week's prefix.
     const bobRow = tables.cw_repos.find((r) => r.student_id === "stu-2");
-    expect(bobRow).toMatchObject({ kind: "02", status: "invited" });
+    expect(bobRow).toMatchObject({ kind: "02-trace", status: "invited" });
     // The week's template (not the onboarding default) was used.
     const generateCall = fetchMock.mock.calls.find(([u]) =>
       String(u).includes("/generate")
@@ -603,12 +603,12 @@ describe("provisionSectionWeek (§6a button — per-student report)", () => {
     const result = await provisionSectionWeek("ps", "mon_wed", 1);
     expect(result.results[0]).toMatchObject({
       status: "invited",
-      repo_full_name: "USC-DSO-576-PS/01-onboarding-bfresh",
+      repo_full_name: "USC-DSO-576-PS/01-onboard-bfresh",
     });
     const generateCall = fetchMock.mock.calls.find(([u]) =>
       String(u).includes("/generate")
     );
-    expect(String(generateCall![0])).toContain("01-onboarding-template/generate");
+    expect(String(generateCall![0])).toContain("01-onboard-template/generate");
   });
 
   it("chunking: limit caps GITHUB attempts; already-invited never eat the limit", async () => {

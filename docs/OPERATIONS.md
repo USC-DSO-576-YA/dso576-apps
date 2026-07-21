@@ -99,6 +99,19 @@ Notes: week 1 is provisioned per-student automatically at `/setup` signup
 template refuses to provision (`no_template`) rather than stamping the wrong
 repo. The debug section is always skipped cleanly.
 
+**Repo prefixes are module slugs.** Each week's `repo_prefix` (= `cw_repos.kind`)
+is the course-contents module folder slug: `01-onboard`, `02-trace`, `03-frame`,
+`04-explain`, `05-encode`, `06-analyze`, `07-connect`, `08-architect`,
+`09-audit`, `10-test`, `11-prove`, `12-refactor`, `13-iterate` (source:
+`MODULE_SLUGS` in `web/src/lib/core/github.ts`, mirrored in
+`scripts/provision_week.py`). A student's repo is `<slug>-<usc-id>`, generated
+from the GitHub template `<slug>-template`, so **create each week's
+`NN-slug-template` repo** (public, "Template repository" on) before provisioning
+that week. Renaming a slug ⇒ update `MODULE_SLUGS` + `provision_week.py`, run a
+backfill migration for existing `hw_weeks.repo_prefix` / `cw_repos.kind` rows
+(see `db/migrations/202607_module_slugs.sql`), and rename the GitHub template +
+any already-provisioned student repos to match.
+
 **Script path (for bespoke/randomized-per-student weeks):**
 
 ```bash

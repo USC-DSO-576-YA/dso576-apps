@@ -38,7 +38,7 @@ export interface RosterStudent {
   on_roster: boolean;
   created_at: string | null;
   has_code: boolean;
-  // Onboarding repo state (cw_repos, kind = "01-onboarding").
+  // Onboarding repo state (cw_repos, kind = "01-onboard").
   repo_status: string | null; // pending | invited | error | null (no row)
   repo_url: string | null;
   repo_error: string | null; // human message when status = error (⚠ tooltip)

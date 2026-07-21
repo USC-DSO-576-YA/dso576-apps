@@ -109,9 +109,9 @@ beforeEach(() => {
   listReposMock.mockReset().mockResolvedValue([
     {
       student_id: "stu-1",
-      kind: "01-onboarding",
-      repo_full_name: "USC-DSO-576-PS/01-onboarding-jtrojan",
-      repo_url: "https://github.com/USC-DSO-576-PS/01-onboarding-jtrojan",
+      kind: "01-onboard",
+      repo_full_name: "USC-DSO-576-PS/01-onboard-jtrojan",
+      repo_url: "https://github.com/USC-DSO-576-PS/01-onboard-jtrojan",
       github_username: "jt",
       org: "USC-DSO-576-PS",
       status: "invited",
@@ -215,7 +215,7 @@ describe("the composed dossier", () => {
     expect(body.class_history).toHaveLength(1);
     expect(body.class_history[0].responses.f1).toBe("interesting: joins");
 
-    expect(body.repos[0].repo_full_name).toBe("USC-DSO-576-PS/01-onboarding-jtrojan");
+    expect(body.repos[0].repo_full_name).toBe("USC-DSO-576-PS/01-onboard-jtrojan");
 
     expect(body.participation).toMatchObject({
       quiz_attempts: 2,

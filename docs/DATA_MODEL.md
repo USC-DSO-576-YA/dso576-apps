@@ -80,7 +80,7 @@ Three ownership classes:
 
 | Table | Purpose | Key columns | Written by |
 |---|---|---|---|
-| `cw_repos` | Per-student GitHub repos | `kind` **is the repo-name prefix** (`01-onboarding`, `02`, …), `unique(student_id, kind)` → idempotent provisioning; `status` pending\|invited\|error, `org` (audit: which instructor org) | `/api/setup/provision` (week 1), Homework tab provision button, `scripts/provision_week.py` — all three write the SAME rows via the same semantics |
+| `cw_repos` | Per-student GitHub repos | `kind` **is the repo-name prefix** = the module slug (`01-onboard`, `02-trace`, …; see `MODULE_SLUGS` in `core/github.ts`), `unique(student_id, kind)` → idempotent provisioning; `status` pending\|invited\|error, `org` (audit: which instructor org) | `/api/setup/provision` (week 1), Homework tab provision button, `scripts/provision_week.py` — all three write the SAME rows via the same semantics |
 
 ### View
 

@@ -366,8 +366,8 @@ create table if not exists icw_submissions (
 create table if not exists cw_repos (
   id              uuid primary key default gen_random_uuid(),
   student_id      uuid not null references students(id) on delete cascade,
-  kind            text not null default '01-onboarding',  -- repo kind (future: quiz-NN)
-  repo_full_name  text not null,                          -- <org>/dso576-01-onboarding-<user>
+  kind            text not null default '01-onboard',     -- repo prefix = module slug (01-onboard, 02-trace, …)
+  repo_full_name  text not null,                          -- <org>/<slug>-<user>, e.g. USC-DSO-576-PS/01-onboard-jdoe
   repo_url        text not null,
   github_username text not null,
   status          text not null default 'pending',        -- pending | invited | error
@@ -394,7 +394,7 @@ create index if not exists cw_repos_status_idx on cw_repos (kind, status);
 create table if not exists hw_weeks (
   section_id      text not null references sections(id) on delete cascade,
   quiz_number     int  not null,               -- homework week = quiz number
-  repo_prefix     text not null,               -- "01-onboarding", "02", "03"…
+  repo_prefix     text not null,               -- module slug: "01-onboard", "02-trace", "03-frame"…
   template_repo   text,                        -- NULL = manual/CLI week
   instructions_md text not null default '',
   due_items       jsonb not null default '[]'::jsonb,

@@ -79,9 +79,9 @@ beforeEach(() => {
   listReposMock.mockReset().mockResolvedValue([
     {
       student_id: "stu-1",
-      kind: "01-onboarding",
-      repo_full_name: "USC-DSO-576-PS/01-onboarding-jtrojan",
-      repo_url: "https://github.com/USC-DSO-576-PS/01-onboarding-jtrojan",
+      kind: "01-onboard",
+      repo_full_name: "USC-DSO-576-PS/01-onboard-jtrojan",
+      repo_url: "https://github.com/USC-DSO-576-PS/01-onboard-jtrojan",
       github_username: "jt",
       org: "USC-DSO-576-PS",
       status: "invited",
@@ -120,9 +120,9 @@ describe("GET /api/me/profile", () => {
     // Repos are mapped: link fields only, never the raw error/org bookkeeping.
     expect(body.repos).toEqual([
       {
-        kind: "01-onboarding",
-        repo_full_name: "USC-DSO-576-PS/01-onboarding-jtrojan",
-        repo_url: "https://github.com/USC-DSO-576-PS/01-onboarding-jtrojan",
+        kind: "01-onboard",
+        repo_full_name: "USC-DSO-576-PS/01-onboard-jtrojan",
+        repo_url: "https://github.com/USC-DSO-576-PS/01-onboard-jtrojan",
         status: "invited",
       },
     ]);

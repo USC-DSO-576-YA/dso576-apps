@@ -10,8 +10,8 @@ link the repos identically regardless of which path created them.
 Per student in the section:
   - repo name  = `<prefix>-<usc id>`  (usc id = email local part, repo-safe)
   - prefix     = hw_weeks.repo_prefix for (section, week); falls back to the
-                 default ("01-onboarding" for week 1, else the zero-padded
-                 number) when the week has no hw_weeks row yet
+                 default (the module slug: "01-onboard" for week 1, "02-trace"
+                 for week 2, …) when the week has no hw_weeks row yet
   - creates the repo from --template (GitHub "generate"), invites the student
     as a push collaborator, best-effort org membership invite, records the
     result in cw_repos (status invited | error)
@@ -51,8 +51,19 @@ def usc_id(email: str) -> str:
     return re.sub(r"-+$", "", re.sub(r"^-+", "", re.sub(r"[^a-z0-9]+", "-", local.lower())))
 
 
+# Canonical per-module repo-name prefixes (= course_contents/modules/NN-slug).
+# KEEP IN SYNC with web/src/lib/core/github.ts (MODULE_SLUGS) and
+# course_contents/modules/README.md.
+MODULE_SLUGS = {
+    1: "01-onboard", 2: "02-trace", 3: "03-frame", 4: "04-explain",
+    5: "05-encode", 6: "06-analyze", 7: "07-connect", 8: "08-architect",
+    9: "09-audit", 10: "10-test", 11: "11-prove", 12: "12-refactor",
+    13: "13-iterate",
+}
+
+
 def default_prefix(week: int) -> str:
-    return "01-onboarding" if week == 1 else f"{week:02d}"
+    return MODULE_SLUGS.get(week, f"{week:02d}")
 
 
 # ---------------------------------------------------------------------------

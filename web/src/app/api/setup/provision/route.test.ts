@@ -100,7 +100,7 @@ beforeEach(() => {
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
   vi.stubEnv("GITHUB_PROVISION_TOKEN", "test-token");
-  vi.stubEnv("GITHUB_TEMPLATE_REPO", "USC-DSO-576-PS/01-onboarding-template");
+  vi.stubEnv("GITHUB_TEMPLATE_REPO", "USC-DSO-576-PS/01-onboard-template");
   vi.stubEnv("GITHUB_REPO_OWNER", "USC-DSO-576-PS");
 });
 
@@ -122,7 +122,7 @@ describe("auth guard (both verbs are requireStudent-first)", () => {
 });
 
 describe("POST (the /setup completion seam: signup → provision week 1)", () => {
-  it("provisions the signed-in student's 01-onboarding repo", async () => {
+  it("provisions the signed-in student's 01-onboard repo", async () => {
     scriptHappyGithub();
     const r = await POST(req("POST"));
     expect(r.status).toBe(200);
@@ -131,20 +131,20 @@ describe("POST (the /setup completion seam: signup → provision week 1)", () =>
       ok: true,
       status: "invited",
       skipped: false,
-      repo_full_name: "USC-DSO-576-PS/01-onboarding-jtrojan",
+      repo_full_name: "USC-DSO-576-PS/01-onboard-jtrojan",
       org: "USC-DSO-576-PS",
       error: null,
     });
     expect(state.upserts).toHaveLength(1);
-    expect(state.upserts[0]).toMatchObject({ __table: "cw_repos", kind: "01-onboarding" });
+    expect(state.upserts[0]).toMatchObject({ __table: "cw_repos", kind: "01-onboard" });
   });
 
   it("is idempotent: an existing invited row skips GitHub entirely", async () => {
     state.repoRow = {
       student_id: "stu-1",
-      kind: "01-onboarding",
-      repo_full_name: "USC-DSO-576-PS/01-onboarding-jtrojan",
-      repo_url: "https://github.com/USC-DSO-576-PS/01-onboarding-jtrojan",
+      kind: "01-onboard",
+      repo_full_name: "USC-DSO-576-PS/01-onboard-jtrojan",
+      repo_url: "https://github.com/USC-DSO-576-PS/01-onboard-jtrojan",
       github_username: "jane-trojan",
       org: "USC-DSO-576-PS",
       status: "invited",
@@ -216,9 +216,9 @@ describe("GET (returning students see where they stand — no side effects)", ()
   it("reports the recorded repo without touching GitHub", async () => {
     state.repoRow = {
       student_id: "stu-1",
-      kind: "01-onboarding",
-      repo_full_name: "USC-DSO-576-PS/01-onboarding-jtrojan",
-      repo_url: "https://github.com/USC-DSO-576-PS/01-onboarding-jtrojan",
+      kind: "01-onboard",
+      repo_full_name: "USC-DSO-576-PS/01-onboard-jtrojan",
+      repo_url: "https://github.com/USC-DSO-576-PS/01-onboard-jtrojan",
       github_username: "jane-trojan",
       org: "USC-DSO-576-PS",
       status: "invited",
@@ -235,9 +235,9 @@ describe("GET (returning students see where they stand — no side effects)", ()
       org: "USC-DSO-576-PS",
       repo: {
         status: "invited",
-        repo_full_name: "USC-DSO-576-PS/01-onboarding-jtrojan",
+        repo_full_name: "USC-DSO-576-PS/01-onboard-jtrojan",
       },
-      expected: { repo_full_name: "USC-DSO-576-PS/01-onboarding-jtrojan" },
+      expected: { repo_full_name: "USC-DSO-576-PS/01-onboard-jtrojan" },
     });
     // Raw cw_repos.error text never reaches the browser.
     expect(JSON.stringify(body)).not.toContain("should not leak");
@@ -248,7 +248,7 @@ describe("GET (returning students see where they stand — no side effects)", ()
     const r = await GET(req("GET"));
     const body = await r.json();
     expect(body.repo).toBeNull();
-    expect(body.expected.repo_full_name).toBe("USC-DSO-576-PS/01-onboarding-jtrojan");
+    expect(body.expected.repo_full_name).toBe("USC-DSO-576-PS/01-onboard-jtrojan");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

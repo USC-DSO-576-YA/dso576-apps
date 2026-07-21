@@ -4,6 +4,7 @@ import { uscId, type StudentIdentity } from "../core/identity";
 import { canActOnSection, type AdminScope } from "../core/sections";
 import {
   ONBOARDING_KIND,
+  MODULE_SLUGS,
   provisionRepo,
   studentRepoName,
   getRepo,
@@ -27,7 +28,7 @@ export const WEEK_COUNT = 13;
 export interface HomeworkWeek {
   section_id: string;
   quiz_number: number; // active week = section's current quiz
-  repo_prefix: string; // "01-onboarding", "02", "03"…
+  repo_prefix: string; // "01-onboard", "02-trace", "03-frame"…
   repo_name: string; // `${prefix}-${uscUsername}` for THIS student
   repo_url: string | null; // GitHub link (from cw_repos; null until provisioned)
   template_repo: string | null; // null = manual/CLI week
@@ -49,10 +50,13 @@ export interface HomeworkWeekRow {
 const WEEK_COLUMNS =
   "section_id, quiz_number, repo_prefix, template_repo, instructions_md, due_items, updated_at";
 
-/** Default repo prefix for a week: 1 → "01-onboarding", else zero-padded. */
+/**
+ * Default repo prefix for a week = the module slug (course_contents module
+ * folder name), e.g. 1 → "01-onboard", 2 → "02-trace". Falls back to the
+ * zero-padded number for any out-of-range week. Source: MODULE_SLUGS.
+ */
 export function defaultRepoPrefix(quizNumber: number): string {
-  if (quizNumber === 1) return ONBOARDING_KIND; // "01-onboarding"
-  return String(quizNumber).padStart(2, "0");
+  return MODULE_SLUGS[quizNumber] ?? String(quizNumber).padStart(2, "0");
 }
 
 /** Default instructions for a fresh week (markdown; edited in the admin UI). */
@@ -60,7 +64,7 @@ export function defaultInstructions(quizNumber: number): string {
   if (quizNumber === 1) {
     return [
       "Work through the [laptop setup guide](/setup) — it creates your",
-      "`01-onboarding` repo and walks you through your first clone, commit,",
+      "`01-onboard` repo and walks you through your first clone, commit,",
       "and push.",
     ].join("\n");
   }
@@ -89,8 +93,8 @@ function toWeekRow(r: Record<string, unknown>): HomeworkWeekRow {
 
 /**
  * Make sure `sectionId` has an hw_weeks row for every quiz 1..13, creating any
- * missing ones with defaults (week 1 prefix "01-onboarding", else the
- * zero-padded number; default instructions; due_items ["Practice Quiz N"]).
+ * missing ones with defaults (repo_prefix = the module slug, e.g. "01-onboard",
+ * "02-trace"; default instructions; due_items ["Practice Quiz N"]).
  * Idempotent: existing rows — including admin edits — are NEVER touched; a
  * fully-initialized section does no writes. Called on first admin visit AND
  * first student read.

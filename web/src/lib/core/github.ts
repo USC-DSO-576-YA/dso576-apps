@@ -7,7 +7,7 @@ import { uscId } from "./identity";
 // old findSection-over-HTTP hop is a plain core query.
 //
 // Model:
-// - A repo "kind" IS its name prefix ("01-onboarding", "02", …). cw_repos is
+// - A repo "kind" IS its name prefix ("01-onboard", "02-trace", …). cw_repos is
 //   unique(student_id, kind), so provisioning is idempotent per (student, kind).
 // - Repo name = `<prefix>-<uscId(email)>` — the USC email local part, made
 //   repo-safe (core/identity.uscId). Debug students (NULL email) therefore have
@@ -22,12 +22,35 @@ import { uscId } from "./identity";
 
 const API = "https://api.github.com";
 
+/**
+ * Canonical per-module repo-name prefixes (cw_repos.kind), indexed by quiz
+ * number 1..13. Each prefix is the module folder slug in the course-contents
+ * repo (`course_contents/modules/NN-slug`) and the name of the student's repo
+ * is `<prefix>-<usc id>`. KEEP IN SYNC with `scripts/provision_week.py`
+ * (MODULE_SLUGS) and `course_contents/modules/README.md`.
+ */
+export const MODULE_SLUGS: Record<number, string> = {
+  1: "01-onboard",
+  2: "02-trace",
+  3: "03-frame",
+  4: "04-explain",
+  5: "05-encode",
+  6: "06-analyze",
+  7: "07-connect",
+  8: "08-architect",
+  9: "09-audit",
+  10: "10-test",
+  11: "11-prove",
+  12: "12-refactor",
+  13: "13-iterate",
+};
+
 /** Week 1's repo kind/prefix — the /setup completion provisions this one. */
-export const ONBOARDING_KIND = "01-onboarding";
+export const ONBOARDING_KIND = MODULE_SLUGS[1]; // "01-onboard"
 
 export interface RepoCoords {
   owner: string; // e.g. USC-DSO-576-PS
-  repo: string; // e.g. 01-onboarding-jtrojan
+  repo: string; // e.g. 01-onboard-jtrojan
 }
 
 /** True when a provisioning token is configured (repo creation is possible). */
@@ -52,13 +75,13 @@ export function repoOwner(org?: string | null): string {
  */
 export function templateRepo(): RepoCoords {
   const full =
-    process.env.GITHUB_TEMPLATE_REPO?.trim() || "USC-DSO-576-PS/01-onboarding-template";
+    process.env.GITHUB_TEMPLATE_REPO?.trim() || "USC-DSO-576-PS/01-onboard-template";
   const [owner, repo] = full.split("/");
   return { owner, repo };
 }
 
 /**
- * Per-student repo name: `<prefix>-<usc id>`, e.g. "01-onboarding-jdoe".
+ * Per-student repo name: `<prefix>-<usc id>`, e.g. "01-onboard-jdoe".
  * The prefix IS the cw_repos `kind`. (The old GITHUB_REPO_PREFIX env is dead.)
  */
 export function studentRepoName(prefix: string, uscUsername: string): string {

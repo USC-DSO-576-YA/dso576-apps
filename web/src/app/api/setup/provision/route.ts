@@ -24,7 +24,7 @@ export const maxDuration = 60;
 //
 //   GET  → current status, no side effects (returning students see where they
 //          stand without re-provisioning).
-//   POST → idempotent provision of the week-1 (01-onboarding) repo: an existing
+//   POST → idempotent provision of the week-1 (01-onboard) repo: an existing
 //          invited row short-circuits; errors are recorded and re-runnable.
 
 function clientRepo(row: { status: string; repo_url: string | null; repo_full_name: string | null }) {

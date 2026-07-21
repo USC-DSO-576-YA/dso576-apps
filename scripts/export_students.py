@@ -79,7 +79,7 @@ from students st
   left join sections    s   on s.id  = st.section_id
   left join instructors ins on ins.id = s.instructor_id
   left join access_codes ac on ac.student_id = st.id
-  left join cw_repos    cr  on cr.student_id = st.id and cr.kind = '01-onboarding'
+  left join cw_repos    cr  on cr.student_id = st.id and cr.kind = '01-onboard'
   left join modules     m   on m.id = coalesce(st.pinned_module_id, s.current_module_id)
 where st.preview_owner is null
 order by ins.sort_order nulls last, s.id nulls last, st.name
