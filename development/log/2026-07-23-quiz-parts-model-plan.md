@@ -1,10 +1,15 @@
 # 2026-07-23 — Practice quiz: parts-based question model (design plan, v2)
 
-Status: **DESIGN v2 — post-review**. v1 was audited by three independent
-review agents (architecture/extensibility, security-boundary/grading,
+Status: **DESIGN FINAL (v2 + verification fixes) — approved for
+implementation.** v1 was audited by three independent review agents
+(architecture/extensibility, security-boundary/grading,
 content-pipeline/migration/DX); all three returned "right abstraction, fix
-the listed gaps before building". This revision folds in every accepted
-finding. Implementation has not started.
+the listed gaps before building". v2 folded in every accepted finding; all
+three reviewers then re-verified v2 and approved, with their final small
+items (purge-by-route cutover, multi_select gate softening + empty-cell
+convention, banned-key id check 14, converter explanation fill rule,
+strict-Accept TOC rewrite, low-min_chars spec instruction) folded into
+this final text.
 
 ## 1. Why
 
@@ -170,11 +175,18 @@ recorded: later, a `core/`-hosted parts registry; icw adopts `kind` then.
   dossier/exports.)
 - **Commit gate — soft-complete (deliberate product decision)**: an item
   commits when every part is *attempted*: choice selected; multi_select
-  exactly `select_count` when non-null, else ≥1; table/blanks ≥1 cell
-  filled; text/code ≥ `min_chars`. Unfilled cells grade incorrect; the UI
-  warns "N cells empty" before commit. Rationale: the reveal is the
-  learning payoff — a student stuck on one cell of a 12-cell trace must
-  not be locked out of it. (v1's every-cell hard gate rejected in review.)
+  ≥1 selected (missing picks grade wrong via set-equality); table/blanks
+  ≥1 cell filled; text/code ≥ `min_chars`. Unfilled cells grade
+  incorrect; the UI warns "N cells empty" before commit. Rationale: the
+  reveal is the learning payoff — a student stuck on one cell of a
+  12-cell trace must not be locked out of it. (v1's every-cell hard gate
+  rejected in review; multi_select softened for the same reason in the
+  verification pass.) The one deliberate asymmetry: text/code keep the
+  hard `min_chars` gate — it protects AI-eval quality, and a too-short
+  answer is an engagement failure, not a stuck cell. **Empty-cell
+  convention**: the client omits empty entries from `answers`; a missing
+  or empty-string blankId is "unanswered" — grades incorrect and counts
+  in the pre-commit warning. Deterministic on both sides.
 - **Async AI eval**: unchanged pipeline (evaluateItem → poll → eval_cache),
   one eval per question covering all open parts. The eval payload includes
   **all parts' answers** — auto parts with their correctness — because bank
@@ -183,8 +195,9 @@ recorded: later, a `core/`-hosted parts registry; icw adopts `kind` then.
   Auto-only questions never call the LLM.
 - **Prompt-injection posture (restated as invariant, not assumed)**: ALL
   instructor content (question prompt, every part sub-prompt, every model
-  answer, rubric) precedes ALL student text; student answers are grouped
-  last, each under a part-tagged marker; `CLOSING_INSTRUCTION` stays
+  answer, rubric) precedes ALL student text; student answers — including
+  auto parts' answers passed as context, which are student text, never
+  instructor content — are grouped last, each under a part-tagged marker; `CLOSING_INSTRUCTION` stays
   terminal; `sanitizeStudentAnswer`'s marker regex is extended to the full
   new marker set including suffixed forms (`[STUDENT ANSWER part a]`);
   `containsRubricLeak` output-scrub retained.
@@ -343,6 +356,12 @@ mode a generating LLM will actually hit):
 12. Reserved-key residue in split `parts` (see §5 guards) — hard fail.
 13. Warn when DB rows exist for the module whose route is absent from the
     file's draws (stale-content tripwire; see §10 cutover).
+14. Part/blank/option ids must not collide with the
+    `assertNoAnswerKeyPreCommit` banned-key list (`key`, `correct`,
+    `blanks`, `model_answer`, `accept`, `explanation`, `explanations`,
+    `answer_key`, `rubric`) — hard fail. Author-chosen ids appear as map
+    keys in `answers`/`part_correct`; a collision would validate cleanly
+    yet throw at serve time (verification pass).
 
 **Eval-cache invalidation, restated over the new columns** (v1's "as
 today" was rejected — three of the four compared columns no longer exist):
@@ -361,12 +380,18 @@ change additionally re-grades committed auto parts (§4).
    contract incl. where "Given:" API glosses go — always before options;
    `rubric` and what the AI grader sees).
 3. The six part kinds, one section each (config/key/explanations, commit
-   gate, grading, reveal incl. unused-pool derivation).
-4. Normalization & Accept semantics (the exact algorithm; the
-   liberal-alternates checklist — decimals, fractions like "1/3" listed
-   exhaustively, backticked types, TypeError-cell convention: canonical
-   `n/a` with alternates `—`, `error`; the hard rule that quoting cannot
-   encode types — str-vs-int distinctions ride the Type column).
+   gate, grading, reveal incl. unused-pool derivation; the hard rule that
+   given cells must never restate a blank's answer — unlintable, stated
+   loudly).
+4. Normalization & Accept semantics (the exact strict-default algorithm —
+   case-sensitive, quote-preserving, backtick-strip only — with per-Accept
+   `ci`/`strip_quotes` opt-ins; consequence: quoting CAN encode types, so
+   string-valued blanks must either list quoted and unquoted alternates
+   (`["'abc'", "\"abc\"", "abc"]` when quoting is not the point) or opt in
+   `strip_quotes`, and value/type distinctions still preferentially ride
+   the Type column; the liberal-alternates checklist — decimals, fractions
+   like "1/3" listed exhaustively, backticked types, TypeError-cell
+   convention: canonical `n/a` with alternates `—`, `error`).
 5. Shape → parts recipes for families A–U, incl. the four canonical
    transformations (write-the-exact-Series → candidate rows + pool;
    verdict + why → choice + text; ordered output → blanks
@@ -381,8 +406,11 @@ change additionally re-grades committed auto parts (§4).
 8. Routes and draws (satisfiability, practice-only routes, ≥2-per-route
    guideline).
 9. AI-graded parts (model_answer requirements; rubric authoring; grader
-   sees auto parts' answers too; `min_chars`; code `starter`/`inputs`
-   contract — runnable, self-contained, imports included).
+   sees auto parts' answers too; `min_chars` — author LOW values (1–10)
+   for one-line justification parts, the default 40 is for open specs and
+   would reject legitimate short answers like "contacted"; code
+   `starter`/`inputs` contract — runnable, self-contained, imports
+   included).
 10. How your file is validated (schema + the 13 semantic checks with
     exact error text).
 11. Common failure modes / do-not list (LLM-specific traps from review).
@@ -459,7 +487,12 @@ the new shapes).
    markdown-stripped, truncated). **Existing DB `choice_explanations` are
    snapshotted pre-truncate** and folded into the converted files
    (they exist only in the DB; the truncate would destroy them and the
-   enrich tool is being retired — review M1).
+   enrich tool is being retired — review M1). Snapshots are not
+   guaranteed full-coverage (enrich stored partial mappings; some rows
+   are NULL) — **fill rule**: the legacy `explanation` becomes the
+   correct option's entry, uncovered distractors get a generic stub
+   ("Not the answer — see the explanation for the correct choice."), so
+   converted files pass check 4 unmodified (verification pass).
 3. **Hand-convert the QA slice** of the real bank (modules 01–08, ~2
    questions per part kind incl. matching-pool, candidate-key-Series, and
    multi-part hybrids) — the rendering-QA fixtures and the spec's worked
@@ -470,8 +503,11 @@ the new shapes).
    upsert-away — sources are disjoint (`MCQ-*`/`R1-*` vs `NN-QNN`), and
    never-prune would make stale placeholders permanent, served forever by
    practice-more; review M2): while no real attempts exist, delete
-   `source ~ '^(MCQ|R1|R2)-'` per module (or re-truncate) before the first
-   real seed. The §6 stale-route warning is the tripwire. From the first
+   `route in ('MCQ','R1','R2')` per module (or re-truncate) before the
+   first real seed — purge keys on the converter's synthetic **routes**
+   (which the converter itself controls), not on legacy source-id
+   prefixes (which are not uniformly prefixed; verification pass). The §6
+   stale-route warning is the tripwire. From the first
    real seed onward, the never-prune + same-source revision rules apply.
 
 ## 11. Testing
