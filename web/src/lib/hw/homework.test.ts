@@ -441,7 +441,7 @@ describe("copyHomeworkWeek (copy-to-my-other-sections)", () => {
     const other = tables.hw_weeks.find(
       (r) => r.section_id === "ya_b" && r.quiz_number === 4
     )!;
-    expect(other.repo_prefix).toBe("04-explain");
+    expect(other.repo_prefix).toBe("04-unpack");
   });
 
   it("enforces scope on the TARGETS too (ya cannot copy INTO a ps section)", async () => {

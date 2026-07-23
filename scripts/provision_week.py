@@ -55,7 +55,7 @@ def usc_id(email: str) -> str:
 # KEEP IN SYNC with web/src/lib/core/github.ts (MODULE_SLUGS) and
 # course_contents/modules/README.md.
 MODULE_SLUGS = {
-    1: "01-onboard", 2: "02-trace", 3: "03-frame", 4: "04-explain",
+    1: "01-onboard", 2: "02-trace", 3: "03-frame", 4: "04-unpack",
     5: "05-encode", 6: "06-analyze", 7: "07-connect", 8: "08-architect",
     9: "09-audit", 10: "10-test", 11: "11-prove", 12: "12-refactor",
     13: "13-iterate",

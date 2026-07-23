@@ -101,7 +101,7 @@ repo. The debug section is always skipped cleanly.
 
 **Repo prefixes are module slugs.** Each week's `repo_prefix` (= `cw_repos.kind`)
 is the course-contents module folder slug: `01-onboard`, `02-trace`, `03-frame`,
-`04-explain`, `05-encode`, `06-analyze`, `07-connect`, `08-architect`,
+`04-unpack`, `05-encode`, `06-analyze`, `07-connect`, `08-architect`,
 `09-audit`, `10-test`, `11-prove`, `12-refactor`, `13-iterate` (source:
 `MODULE_SLUGS` in `web/src/lib/core/github.ts`, mirrored in
 `scripts/provision_week.py`). A student's repo is `<slug>-<usc-id>`, generated

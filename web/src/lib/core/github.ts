@@ -33,7 +33,7 @@ export const MODULE_SLUGS: Record<number, string> = {
   1: "01-onboard",
   2: "02-trace",
   3: "03-frame",
-  4: "04-explain",
+  4: "04-unpack",
   5: "05-encode",
   6: "06-analyze",
   7: "07-connect",
