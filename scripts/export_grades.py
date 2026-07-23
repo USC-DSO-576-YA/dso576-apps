@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
-"""Export a quiz's COMMITTED responses to spreadsheet-ready CSVs (v2, records-only).
+"""Export a quiz's COMMITTED responses to spreadsheet-ready CSVs (parts model).
 
-v2: short answers are graded in-app by the AI; this just exports the stored
-feedback. Writes two CSVs from the `export_responses` view:
+Writes two CSVs from the `export_responses` view:
 
-  out/<slug>/responses.csv  — ONE ROW PER (student, committed question): prompt,
-      student answer, MCQ key + auto `mcq_correct`, and the stored AI feedback /
-      model for short answers, plus the instructor-only ideal/rubric.
+  out/<slug>/responses.csv  — ONE ROW PER (student, committed question):
+      route/title/prompt, the per-part answers + stored auto-part grades
+      (answers / part_correct as JSON cells), the per-item
+      auto_parts_correct/auto_parts_total + open-part answered counts, the
+      stored AI feedback/model, and the instructor-only answer_key / rubric.
 
-  out/<slug>/summary.csv    — ONE ROW PER student: committed_homework/required,
-      total committed, and the auto MCQ score.
+  out/<slug>/summary.csv    — ONE ROW PER student: committed_homework /
+      required, total committed, and the auto-part score
+      (auto_parts_correct / auto_parts_total + open parts answered) —
+      the plan-§9 replacement for the old mcq_pct.
 
-Non-real sections (is_real=false) and the instructor PREVIEW students
-(students.preview_owner is not null) are excluded (via pull_responses.
+Auto-part counts read the STORED part_correct (written at commit / re-graded
+by the seeder) — this script never re-grades. Non-real sections and the
+instructor PREVIEW students are excluded (via pull_responses.
 iter_student_grading — the shared reader).
 
 Usage:
@@ -25,30 +29,81 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 
 from db import get_engine, ROOT, all_slugs
+from grading import item_part_stats
 from pull_responses import _as_obj, iter_student_grading
 
 RESP_COLS = [
-    "module", "student_name", "email", "section", "order", "is_homework", "type",
-    "topic_group", "difficulty", "prompt", "student_answer", "selected_choice",
-    "correct_choice", "mcq_correct", "ai_feedback", "ai_model",
-    "ideal_answer", "rubric",
+    "module", "student_name", "email", "section", "order", "is_homework",
+    "route", "title", "prompt", "answers", "part_correct",
+    "auto_parts_correct", "auto_parts_total",
+    "open_parts_answered", "open_parts_total",
+    "is_correct", "ai_feedback", "ai_model", "answer_key", "rubric",
 ]
 SUMMARY_COLS = [
     "module", "student_name", "email", "section", "committed_homework", "required",
-    "total_committed", "mcq_correct", "mcq_total", "mcq_pct",
+    "total_committed", "auto_parts_correct", "auto_parts_total",
+    "open_parts_answered", "open_parts_total",
 ]
 
 
-def mcq_is_correct(item: dict) -> bool | None:
-    """True/False for MCQs (uses the stored is_correct); None for short-answers."""
-    if item["type"] != "mcq":
-        return None
-    val = item.get("is_correct")
-    if val is None:  # fall back to comparing the key if is_correct wasn't set
-        return item.get("selected_choice") == item.get("correct_choice")
-    return bool(val)
+def _json_cell(value) -> str:
+    obj = _as_obj(value)
+    return json.dumps(obj, ensure_ascii=False) if obj is not None else ""
+
+
+def build_rows(slug: str, meta: dict, items: list[dict]) -> tuple[list[dict], dict]:
+    """PURE: one student's (response rows, summary row)."""
+    resp_rows: list[dict] = []
+    totals = {"auto_parts_correct": 0, "auto_parts_total": 0,
+              "open_parts_answered": 0, "open_parts_total": 0}
+
+    for it in items:
+        parts = _as_obj(it["parts"]) or []
+        answers = _as_obj(it.get("answers")) or {}
+        part_correct = _as_obj(it.get("part_correct")) or {}
+        stats = item_part_stats(parts, answers, part_correct)
+        for k in totals:
+            totals[k] += stats[k]
+        ev = _as_obj(it.get("ai_evaluation"))
+        resp_rows.append(
+            {
+                "module": slug,
+                "student_name": meta["name"],
+                "email": meta.get("email") or "",
+                "section": meta.get("section") or "",
+                "order": it["order_index"],
+                "is_homework": it["is_homework"],
+                "route": it["route"],
+                "title": it["title"],
+                "prompt": it["prompt"],
+                "answers": _json_cell(it.get("answers")),
+                "part_correct": _json_cell(it.get("part_correct")),
+                "auto_parts_correct": stats["auto_parts_correct"],
+                "auto_parts_total": stats["auto_parts_total"],
+                "open_parts_answered": stats["open_parts_answered"],
+                "open_parts_total": stats["open_parts_total"],
+                "is_correct": "" if it.get("is_correct") is None else bool(it["is_correct"]),
+                "ai_feedback": (ev.get("feedback_markdown") if ev else "") or "",
+                "ai_model": it.get("ai_model") or "",
+                "answer_key": _json_cell(it.get("answer_key")),
+                "rubric": (it.get("rubric") or "").strip(),
+            }
+        )
+
+    summary_row = {
+        "module": slug,
+        "student_name": meta["name"],
+        "email": meta.get("email") or "",
+        "section": meta.get("section") or "",
+        "committed_homework": meta["committed_homework"],
+        "required": meta["required"],
+        "total_committed": meta["committed"],
+        **totals,
+    }
+    return resp_rows, summary_row
 
 
 def export_module(conn, slug: str) -> int:
@@ -57,51 +112,10 @@ def export_module(conn, slug: str) -> int:
 
     resp_rows: list[dict] = []
     summary_rows: list[dict] = []
-
     for meta, items in iter_student_grading(conn, slug):
-        mcq_total = mcq_correct = 0
-        for it in items:
-            ok = mcq_is_correct(it)
-            if it["type"] == "mcq":
-                mcq_total += 1
-                mcq_correct += 1 if ok else 0
-            ev = _as_obj(it.get("ai_evaluation"))
-            resp_rows.append(
-                {
-                    "module": slug,
-                    "student_name": meta["name"],
-                    "email": meta.get("email") or "",
-                    "section": meta.get("section") or "",
-                    "order": it["order_index"],
-                    "is_homework": it["is_homework"],
-                    "type": it["type"],
-                    "topic_group": it.get("topic_group"),
-                    "difficulty": it.get("difficulty"),
-                    "prompt": it["prompt"],
-                    "student_answer": (it.get("answer_text") or "").strip(),
-                    "selected_choice": it.get("selected_choice") or "",
-                    "correct_choice": it.get("correct_choice") or "",
-                    "mcq_correct": "" if ok is None else ok,
-                    "ai_feedback": (ev.get("feedback_markdown") if ev else "") or "",
-                    "ai_model": it.get("ai_model") or "",
-                    "ideal_answer": (it.get("ideal_answer") or "").strip(),
-                    "rubric": (it.get("rubric") or "").strip(),
-                }
-            )
-        summary_rows.append(
-            {
-                "module": slug,
-                "student_name": meta["name"],
-                "email": meta.get("email") or "",
-                "section": meta.get("section") or "",
-                "committed_homework": meta["committed_homework"],
-                "required": meta["required"],
-                "total_committed": meta["committed"],
-                "mcq_correct": mcq_correct,
-                "mcq_total": mcq_total,
-                "mcq_pct": round(100 * mcq_correct / mcq_total) if mcq_total else "",
-            }
-        )
+        rows, summary = build_rows(slug, meta, items)
+        resp_rows.extend(rows)
+        summary_rows.append(summary)
 
     _write_csv(out_dir / "responses.csv", RESP_COLS, resp_rows)
     _write_csv(out_dir / "summary.csv", SUMMARY_COLS, summary_rows)

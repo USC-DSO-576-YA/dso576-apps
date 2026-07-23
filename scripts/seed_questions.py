@@ -1,475 +1,595 @@
 #!/usr/bin/env python3
-"""Seed a module's question bank and blueprint (PRD §6, §7).
+"""Seed a module's quiz content from the parts-model authoring file.
 
-A "module" is one content unit — a week, a topic (`vibe-coding`), a numbered
-module (`module3`), anything. It is identified by a **slug** that equals the data
-file's prefix and is the value carried in the app URL (`?module=<slug>`). Nothing
-here assumes numeric weeks.
+One file per module, data/quiz-NN.json (the authoring format defined by
+docs/QUIZ_BANK_SPEC.md + data/quiz.schema.json): envelope (slug, quiz_number,
+label, description, draws, route_labels) + questions whose parts carry their
+`key`/`explanation` INLINE. This seeder:
 
-Adding a module is **pure data**: drop a `data/<slug>.json` (blueprint + timing)
-and a `data/mcqs-<slug>.json` next to the others, then run this script. No code
-changes.
+  1. validates against data/quiz.schema.json (JSON Schema 2020-12) first,
+     then runs the 14 semantic checks of QUIZ_BANK_SPEC.md §10 (exact error
+     text lives here — the spec quotes THESE strings);
+  2. KEY-SPLITS every question: `parts` column = student-safe config only,
+     `answer_key` column = keys + explanations (reveal-only). Hard-fails if
+     any reserved key name survives in the split parts (check 12);
+  3. upserts questions on (module_id, source) and the module row (draws,
+     route_labels, required_count = Σ draws count);
+  4. invalidates eval_cache for any question whose (prompt, parts,
+     answer_key, rubric) changed — everything the grader's prompt ingests;
+  5. re-grades committed items' auto parts, in the same transaction, when a
+     question's answer_key changed (deterministic; grading semantics mirror
+     web/src/lib/quiz/parts.ts via grading.py) so stored grades and the
+     reveal can never disagree;
+  6. warns on DB rows whose route is absent from the file's draws (check 13,
+     the stale-content tripwire for the legacy-converter cutover).
 
+Usage:
   uv run seed_questions.py --module quiz-01
-  uv run seed_questions.py --all                    # seed every data/<slug>.json
-  uv run seed_questions.py --dry-run --module quiz-01   # parse + validate only, NO DB
-
-Each module's content comes from its data file (v2):
-  data/<slug>.json
-    {
-      "label": "...",                 // human title (required)
-      "quiz_number": 1,               // 1..13 (required in v2)
-      "description": "...",           // skills + types, shown on the landing (optional)
-      "blueprint": [ ... ],           // the graded "homework" set (required)
-      "sources": {                    // optional content sources
-        "round1": "quiz-01/round1.md",                     // rel. to BANKS_DIR
-        "round2": "quiz-01/round2.md",
-        "mcqs":   "mcqs-<slug>.json"                       // rel. to data/
-      }
-    }
-  * banks are PER WEEK and NEED-DRIVEN: a module only requires the banks its
-    blueprint actually draws from (mcq slots → mcqs-<slug>.json; short-answer
-    slots → data/banks/<slug>/round1.md or round2.md, split by topic_group).
-    An MCQ-only week needs no round files; a short-answer-only week needs no
-    mcqs file — nothing to disable, nothing to create.
-  * if a NEEDED per-week round file doesn't exist yet, the seeder falls back to
-    the shared PLACEHOLDER bank for that round and prints a loud per-quiz
-    warning (plus an end-of-run summary), so placeholder state stays visible on
-    every seed until real content lands. A needed-but-missing mcqs bank is a
-    hard error (there is no MCQ placeholder). An unneeded default file that
-    EXISTS is still seeded — extra pool content is optional practice.
-  * an explicit `sources` entry always wins over all of the above; set one to
-    null to force a source off.
-
-Idempotent: upsert on (module_id, source). Fails loudly on blueprint/stratum gaps.
-
-Revision invalidation is AUTOMATIC (same transaction as the upsert):
-  * an MCQ whose choices or correct_choice changed gets choice_explanations
-    NULLed (re-run enrich_mcq_explanations.py to refill it);
-  * a question whose prompt/ideal_answer/rubric/inputs changed (everything the
-    grader's buildMessages puts in the graded prompt) gets its eval_cache rows
-    deleted, so no student is served a stale cached LLM grade.
+  uv run seed_questions.py --all                       # every data file with a "questions" key
+  uv run seed_questions.py --dry-run --module quiz-01  # full validation, NO DB
 """
 
 from __future__ import annotations
 
 import argparse
+import ast
 import json
-import os
+import re
 from collections import Counter
-from pathlib import Path
-
-from sqlalchemy import text
 
 from db import REPO
-from parsers import parse_round1, parse_round2
+from grading import OPEN_KINDS, grade_parts
 
 DATA_DIR = REPO / "data"
-# Root for the short-answer interview banks. The canonical copies live IN this
-# repo (data/banks/, vendored 2026-07 from the old sibling "mock interviews"
-# repo); override with the BANKS_DIR env var to seed from somewhere else.
-BANKS_DIR = Path(os.environ.get("BANKS_DIR", REPO / "data" / "banks"))
+# The machine contract; loaded fresh per validation run (cheap, and keeps the
+# path independent of DATA_DIR monkeypatching in tests).
+SCHEMA_PATH = REPO / "data" / "quiz.schema.json"
 
-# Shared PLACEHOLDER banks — the fallback when a module has no per-week bank
-# yet (data/banks/<slug>/<round>.md). Slated for deletion once every week has
-# real content; every fallback use prints a loud warning + end-of-run summary.
-SHARED_PLACEHOLDER_BANKS = {
-    "round1": "general/general-sample.md",
-    "round2": "whiteboard-coding/whiteboard-coding-sample.md",
-    # mcqs default is computed per-module ("mcqs-<slug>.json").
+# Check 14 / assertNoAnswerKeyPreCommit banned-key list (parts.ts
+# PRE_COMMIT_BANNED_KEYS). Part/blank/option ids must not collide with these;
+# check 12 hard-fails if any of them survives in the split `parts`.
+RESERVED_KEY_NAMES = {
+    "answer_key", "key", "correct", "model_answer", "blanks",
+    "accept", "explanation", "explanations", "rubric",
 }
 
-# Validation limits — the SINGLE place these live (data/_module-template.json
-# documents them for authors).
-DIFFICULTY_MIN, DIFFICULTY_MAX = 1, 4
-QUIZ_NUMBER_MIN, QUIZ_NUMBER_MAX = 1, 13
+# Check 7 spoiler heuristic — seeded from the bank's own catalog labels.
+SPOILER_TITLE_WORDS = (
+    "(No)", "(Yes)", "Flawed", "Wrong boundary", "vanished",
+    "The answer is", "Correct as written",
+)
 
-# Question types an mcqs-*.json bank entry may declare. The bank's "type" field
-# is respected (not hardcoded) so a future choice-question variant is a
-# validation change here, not a silent mislabel; anything unknown fails loudly.
-MCQ_BANK_TYPES = {"mcq"}
+CELL_KINDS = {"table", "blanks"}
 
-# Short-answer blueprint slots split across the two round banks by topic_group:
-# `python-coding` renders the code editor and parses out of round2 (whiteboard
-# coding); every other short-answer group parses out of round1 (the prefix map
-# in parsers.py / data/banks/README.md).
-ROUND2_TOPIC_GROUPS = {"python-coding"}
+# Exact placeholder syntax; the spaced/single-brace variants are linted.
+PLACEHOLDER_RE = re.compile(r"\{\{([A-Za-z][A-Za-z0-9_]*)\}\}")
+MALFORMED_SPACED_RE = re.compile(r"\{\{([^{}]*?)\}\}")
+MALFORMED_SINGLE_RE = re.compile(r"(?<!\{)\{([A-Za-z][A-Za-z0-9_]*)\}(?!\})")
+DECIMAL_RE = re.compile(r"-?\d+\.\d+")
 
 
-def source_for_slot(slot: dict) -> str | None:
-    """Which content source a blueprint slot draws from ("mcqs" / "round1" /
-    "round2"). None = a type no source supplies yet — that is not an error
-    here; validate_blueprint fails loudly on the empty stratum instead."""
-    if slot["type"] in MCQ_BANK_TYPES:
-        return "mcqs"
-    if slot["type"] == "short_answer":
-        return "round2" if slot["topic_group"] in ROUND2_TOPIC_GROUPS else "round1"
-    return None
-
-
-def needed_sources(blueprint: list[dict]) -> set[str]:
-    """The sources a module's blueprint actually draws from. Only these are
-    REQUIRED — per-week type mixes are free (MCQ-only, short-answer-only,
-    mixed), so a week needs only the banks its slots reference."""
-    return {src for slot in blueprint if (src := source_for_slot(slot))}
-
+# --------------------------------------------------------------------- loading
 
 def discover_data_slugs() -> list[str]:
-    """Every module slug that has a data/<slug>.json.
+    """Every module slug that has a data/<slug>.json in the NEW format.
 
-    Excludes mcqs-*/_* files AND the core-config files (instructors.json,
-    sections.json, …) that share data/ — a module file is a JSON OBJECT with
-    a "blueprint" key.
+    data/ also holds core-config files (instructors.json, sections.json, …)
+    and the legacy mcqs banks — a quiz file is a JSON OBJECT with a
+    "questions" key (the new-format envelope).
     """
     slugs = []
     for p in sorted(DATA_DIR.glob("*.json")):
-        if p.name.startswith(("mcqs-", "_")):
+        if p.name.startswith("_"):
             continue
         try:
-            doc = json.loads(p.read_text())
+            doc = json.loads(p.read_text(encoding="utf-8"))
         except json.JSONDecodeError:
             continue
-        if not (isinstance(doc, dict) and "blueprint" in doc):
-            continue  # core config (instructors/sections/…), not a module
+        if not (isinstance(doc, dict) and "questions" in doc):
+            continue  # core config / legacy bank, not a quiz file
         slugs.append(p.stem)
     return slugs
 
 
-def load_module_config(slug: str) -> dict:
+def load_schema() -> dict:
+    return json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+
+
+def validate_schema(doc, fname: str) -> None:
+    """JSON Schema validation (draft 2020-12) — the first gate. Standard
+    jsonschema errors abort the seed before any semantic check runs."""
+    import jsonschema
+
+    validator = jsonschema.Draft202012Validator(load_schema())
+    errors = sorted(validator.iter_errors(doc), key=lambda e: (list(e.absolute_path), e.message))
+    if errors:
+        for e in errors[:20]:
+            where = "$" + "".join(
+                f"[{p}]" if isinstance(p, int) else f".{p}" for p in e.absolute_path
+            )
+            print(f"  SCHEMA {fname} {where}: {e.message}")
+        raise SystemExit(
+            f"{fname}: schema validation FAILED ({len(errors)} error(s)) — "
+            f"fix the file against {SCHEMA_PATH.name}."
+        )
+
+
+# ------------------------------------------------------------------- key-split
+
+def split_question(q: dict) -> dict:
+    """Split one authored question into the two stored structures:
+    `parts` (student-safe config ONLY) + `answer_key` (reveal-only).
+
+    The authoring format nests `key`/`explanation` inside each part; storage
+    separates them so the pre-commit path structurally cannot see key
+    material (plan §5). Each PartKey carries its `kind` (parts.ts PartKey).
+    """
+    parts: list[dict] = []
+    key_parts: dict[str, dict] = {}
+    for part in q["parts"]:
+        cfg = {k: v for k, v in part.items() if k not in ("key", "explanation")}
+        parts.append(cfg)
+        key = dict(part["key"])
+        key["kind"] = part["kind"]
+        if "explanation" in part:
+            key["explanation"] = part["explanation"]
+        key_parts[part["id"]] = key
+    answer_key: dict = {"parts": key_parts}
+    if "explanation" in q:
+        answer_key["explanation"] = q["explanation"]
+    return {
+        "source": q["source"],
+        "route": q["route"],
+        "title": q["title"],
+        "prompt": q["prompt"],
+        "parts": parts,
+        "answer_key": answer_key,
+        "rubric": q["rubric"],
+    }
+
+
+def residue_errors(source: str, split_parts: list[dict]) -> list[str]:
+    """Check 12 — reserved-key residue in the split `parts` (post-split
+    integrity; a seeder bug, or keys authored outside `key`)."""
+    errors: list[str] = []
+    seen: set[str] = set()
+
+    def walk(v) -> None:
+        if isinstance(v, dict):
+            for k, val in v.items():
+                if k in RESERVED_KEY_NAMES and k not in seen:
+                    seen.add(k)
+                    errors.append(
+                        f'ERROR {source}: reserved key "{k}" remains in split parts '
+                        f"— refusing to seed"
+                    )
+                walk(val)
+        elif isinstance(v, list):
+            for item in v:
+                walk(item)
+
+    walk(split_parts)
+    return errors
+
+
+# ------------------------------------------------------------- semantic checks
+
+def _part_blank_ids(part: dict) -> list[str]:
+    """Blank ids of a table/blanks part, in authored order (with duplicates)."""
+    if part["kind"] == "table":
+        return [cell["blank"] for row in part["rows"] for cell in row if "blank" in cell]
+    return [m.group(1) for m in PLACEHOLDER_RE.finditer(part["template"])]
+
+
+def _check_ids(q: dict, errors: list[str]) -> None:
+    """Checks 1 + 14: id uniqueness (parts / blanks / options) and reserved
+    id names."""
+    src = q["source"]
+    part_ids: set[str] = set()
+    for part in q["parts"]:
+        pid = part["id"]
+        if pid in part_ids:
+            errors.append(f'ERROR {src}: duplicate part id "{pid}"')
+        part_ids.add(pid)
+        ids_to_screen = [pid]
+        if part["kind"] in ("choice", "multi_select"):
+            option_ids: set[str] = set()
+            for o in part["options"]:
+                if o["id"] in option_ids:
+                    errors.append(f'ERROR {src} part "{pid}": duplicate option id "{o["id"]}"')
+                option_ids.add(o["id"])
+            ids_to_screen += list(option_ids)
+        if part["kind"] in CELL_KINDS:
+            blank_seen: set[str] = set()
+            for bid in _part_blank_ids(part):
+                if bid in blank_seen:
+                    errors.append(f'ERROR {src} part "{pid}": duplicate blank id "{bid}"')
+                blank_seen.add(bid)
+            ids_to_screen += sorted(blank_seen)
+        for name in ids_to_screen:
+            if name in RESERVED_KEY_NAMES:
+                errors.append(
+                    f'ERROR {src} part "{pid}": id "{name}" collides with a reserved '
+                    f"answer-key name"
+                )
+
+
+def _check_blanks_keys(q: dict, errors: list[str]) -> None:
+    """Check 2: key <-> blank matching both directions + placeholder lint."""
+    src = q["source"]
+    for part in q["parts"]:
+        pid = part["id"]
+        if part["kind"] not in CELL_KINDS:
+            continue
+        if part["kind"] == "blanks":
+            template = part["template"]
+            for m in MALFORMED_SPACED_RE.finditer(template):
+                inner = m.group(1)
+                if inner != inner.strip() and inner.strip():
+                    errors.append(
+                        f'ERROR {src} part "{pid}": malformed placeholder "{m.group(0)}" '
+                        f'— write "{{{{{inner.strip()}}}}}" (double braces, no spaces)'
+                    )
+            stripped = MALFORMED_SPACED_RE.sub("", template)
+            for m in MALFORMED_SINGLE_RE.finditer(stripped):
+                errors.append(
+                    f'ERROR {src} part "{pid}": malformed placeholder "{m.group(0)}" '
+                    f'— write "{{{{{m.group(1)}}}}}" (double braces, no spaces)'
+                )
+        blanks = set(_part_blank_ids(part))
+        keyed = set(part["key"]["blanks"].keys())
+        for k in sorted(keyed - blanks):
+            errors.append(f'ERROR {src} part "{pid}": key entry "{k}" matches no blank')
+        for b in sorted(blanks - keyed):
+            if part["kind"] == "blanks":
+                errors.append(
+                    f'ERROR {src} part "{pid}": placeholder "{{{{{b}}}}}" has no key entry'
+                )
+            else:
+                errors.append(f'ERROR {src} part "{pid}": blank "{b}" has no key entry')
+
+
+def _check_table_geometry(q: dict, errors: list[str]) -> None:
+    """Check 3: every row has exactly columns.length cells."""
+    src = q["source"]
+    for part in q["parts"]:
+        if part["kind"] != "table":
+            continue
+        want = len(part["columns"])
+        for i, row in enumerate(part["rows"], start=1):
+            if len(row) != want:
+                errors.append(
+                    f'ERROR {src} part "{part["id"]}": row {i} has {len(row)} cells, '
+                    f"expected {want}"
+                )
+
+
+def _check_option_keys(q: dict, errors: list[str]) -> None:
+    """Check 4: choice/multi_select keys — correct in options, full-coverage
+    explanations, select_count pairing."""
+    src = q["source"]
+    for part in q["parts"]:
+        pid = part["id"]
+        if part["kind"] not in ("choice", "multi_select"):
+            continue
+        option_ids = [o["id"] for o in part["options"]]
+        correct = part["key"]["correct"]
+        correct_list = [correct] if isinstance(correct, str) else list(correct)
+        for c in correct_list:
+            if c not in option_ids:
+                errors.append(
+                    f'ERROR {src} part "{pid}": key.correct "{c}" is not an option id'
+                )
+        explanations = part["key"]["explanations"]
+        missing = [o for o in option_ids if o not in explanations]
+        if missing:
+            errors.append(
+                f'ERROR {src} part "{pid}": explanations missing for option(s): '
+                + ", ".join(missing)
+            )
+        if part["kind"] == "multi_select":
+            sc = part["select_count"]
+            if sc is not None and sc != len(correct_list):
+                errors.append(
+                    f'ERROR {src} part "{pid}": select_count {sc} != '
+                    f"len(key.correct) {len(correct_list)}"
+                )
+
+
+def _check_pool(q: dict, errors: list[str], warnings: list[str]) -> None:
+    """Check 5: pool discipline — single exact pool string per blank; warn on
+    no distractors."""
+    src = q["source"]
+    for part in q["parts"]:
+        pid = part["id"]
+        if part["kind"] != "table" or "pool" not in part:
+            continue
+        pool = part["pool"]
+        for bid, accept in part["key"]["blanks"].items():
+            if not isinstance(accept, str):
+                got = "a list" if isinstance(accept, list) else "an object"
+                errors.append(
+                    f'ERROR {src} part "{pid}": blank "{bid}" is pool-matched — accept '
+                    f"must be a single string equal to one pool entry (got {got})"
+                )
+            elif accept not in pool:
+                errors.append(
+                    f'ERROR {src} part "{pid}": accept "{accept}" for blank "{bid}" '
+                    f"is not a pool entry"
+                )
+        n_blanks = len(set(_part_blank_ids(part)))
+        if len(pool) == n_blanks:
+            warnings.append(
+                f'WARN {src} part "{pid}": pool size equals blank count — no distractors'
+            )
+
+
+def _check_accepts(q: dict, errors: list[str], warnings: list[str]) -> None:
+    """Check 6: accept hygiene — no empty accepts; numeric trailing-zero lint
+    (pool-matched parts are exempt — pool accepts are single exact strings)."""
+    src = q["source"]
+    for part in q["parts"]:
+        pid = part["id"]
+        if part["kind"] not in CELL_KINDS:
+            continue
+        has_pool = part["kind"] == "table" and "pool" in part
+        for bid, accept in part["key"]["blanks"].items():
+            if isinstance(accept, str):
+                equals = [accept]
+            elif isinstance(accept, list):
+                equals = accept
+            else:
+                equals = accept["equals"]
+            if any(not str(a).strip() for a in equals):
+                errors.append(f'ERROR {src} part "{pid}": empty accept for blank "{bid}"')
+            if has_pool:
+                continue
+            for a in equals:
+                if DECIMAL_RE.fullmatch(a) and not a.endswith("0") and (a + "0") not in equals:
+                    warnings.append(
+                        f'WARN {src} part "{pid}": accept "{a}" parses as a number but '
+                        f'the trailing-zero variant "{a}0" is not listed'
+                    )
+
+
+def _check_rubric_title(q: dict, errors: list[str], warnings: list[str]) -> None:
+    """Check 7: rubric <-> open parts; title present; spoiler heuristic."""
+    src = q["source"]
+    has_open = any(p["kind"] in OPEN_KINDS for p in q["parts"])
+    rubric = q["rubric"]
+    if has_open and (rubric is None or not str(rubric).strip()):
+        errors.append(f"ERROR {src}: question has text/code parts but rubric is null")
+    if not has_open and rubric is not None:
+        errors.append(
+            f"ERROR {src}: question has no text/code parts but rubric is set — "
+            f"rubric must be null"
+        )
+    title = q["title"]
+    if not title.strip():
+        errors.append(f"ERROR {src}: title missing or empty")
+    else:
+        for word in SPOILER_TITLE_WORDS:
+            if word.lower() in title.lower():
+                warnings.append(
+                    f'WARN {src}: title "{title}" looks like a spoiler (matched: "{word}")'
+                )
+                break
+
+
+def _check_routes(doc: dict, fname: str, errors: list[str], warnings: list[str]) -> None:
+    """Check 8: draw satisfiability; route_labels coverage; variety warning."""
+    questions = doc["questions"]
+    by_route = Counter(q["route"] for q in questions)
+    labels = doc["route_labels"]
+    for draw in doc["draws"]:
+        r, count = draw["route"], draw["count"]
+        have = by_route.get(r, 0)
+        if have < count:
+            errors.append(
+                f'ERROR {fname}: route "{r}" draws {count} but only {have} questions '
+                f'carry route "{r}"'
+            )
+    for r in sorted(by_route):
+        if r not in labels:
+            errors.append(
+                f'ERROR {fname}: route "{r}" appears on questions but is missing from '
+                f"route_labels"
+            )
+    for draw in doc["draws"]:
+        if draw["route"] not in labels and draw["route"] not in by_route:
+            errors.append(
+                f'ERROR {fname}: route "{draw["route"]}" appears in draws but is missing '
+                f"from route_labels"
+            )
+    for r, n in sorted(by_route.items()):
+        if n == 1:
+            warnings.append(
+                f'WARN {fname}: route "{r}" has only 1 question — practice needs >= 2'
+            )
+
+
+def _check_code_snippets(q: dict, errors: list[str]) -> None:
+    """Check 9: ast.parse every code part's starter and inputs."""
+    src = q["source"]
+    for part in q["parts"]:
+        if part["kind"] != "code":
+            continue
+        for field in ("starter", "inputs"):
+            snippet = part.get(field)
+            if snippet is None:
+                continue
+            try:
+                ast.parse(snippet)
+            except SyntaxError as e:
+                errors.append(
+                    f'ERROR {src} part "{part["id"]}": {field} is not valid Python: '
+                    f"{type(e).__name__}: {e.msg}"
+                )
+
+
+def _check_fences(q: dict, errors: list[str]) -> None:
+    """Check 10: balanced ``` count in the prompt and every part prompt."""
+    src = q["source"]
+    if q["prompt"].count("```") % 2:
+        errors.append(
+            f"ERROR {src}: prompt has an odd number of code fences — a fence is unclosed"
+        )
+    for part in q["parts"]:
+        if part.get("prompt", "").count("```") % 2:
+            errors.append(
+                f'ERROR {src} part "{part["id"]}": prompt has an odd number of code '
+                f"fences — a fence is unclosed"
+            )
+
+
+def _check_sources(doc: dict, fname: str, errors: list[str]) -> None:
+    """Check 11 (+ envelope consistency): unique sources; NN-QNN prefix matches
+    quiz_number; slug agrees with quiz_number."""
+    qn = doc["quiz_number"]
+    if doc["slug"] != f"quiz-{qn:02d}":
+        errors.append(f'ERROR {fname}: slug "{doc["slug"]}" does not match quiz_number {qn}')
+    seen: set[str] = set()
+    for q in doc["questions"]:
+        s = q["source"]
+        if s in seen:
+            errors.append(f'ERROR {fname}: duplicate source "{s}"')
+        seen.add(s)
+        m = re.fullmatch(r"(\d{2})-Q\d{2}", s)
+        if m and int(m.group(1)) != qn:
+            errors.append(f'ERROR {fname}: source "{s}" does not match quiz_number {qn}')
+
+
+def semantic_checks(doc: dict, fname: str) -> tuple[list[str], list[str]]:
+    """Run checks 1–12 + 14 (check 13 is DB-backed — stale_route_warnings).
+
+    Returns (errors, warnings) as the EXACT message strings documented in
+    QUIZ_BANK_SPEC.md §10 — the spec quotes these, so wording changes here are
+    spec changes.
+    """
+    errors: list[str] = []
+    warnings: list[str] = []
+    for q in doc["questions"]:
+        _check_ids(q, errors)                       # 1 + 14
+        _check_blanks_keys(q, errors)               # 2
+        _check_table_geometry(q, errors)            # 3
+        _check_option_keys(q, errors)               # 4
+        _check_pool(q, errors, warnings)            # 5
+        _check_accepts(q, errors, warnings)         # 6
+        _check_rubric_title(q, errors, warnings)    # 7
+        _check_code_snippets(q, errors)             # 9
+        _check_fences(q, errors)                    # 10
+        errors.extend(residue_errors(q["source"], split_question(q)["parts"]))  # 12
+    _check_routes(doc, fname, errors, warnings)     # 8
+    _check_sources(doc, fname, errors)              # 11
+    return errors, warnings
+
+
+def stale_route_warnings(db_routes, doc: dict, fname: str) -> list[str]:
+    """Check 13 — stale-content tripwire (warning only): DB rows exist for the
+    module whose route is absent from the file's draws (a count-0 draw counts
+    as declared). PURE — the caller supplies the module's current DB routes."""
+    declared = {d["route"] for d in doc["draws"]}
+    return [
+        f'WARN {fname}: DB has questions with route "{r}" not present in this '
+        f"file's draws — stale content?"
+        for r in sorted(set(db_routes) - declared)
+    ]
+
+
+# --------------------------------------------------------------- validate/load
+
+def required_count(doc: dict) -> int:
+    """Seeder-computed modules.required_count = Σ draws count."""
+    return sum(d["count"] for d in doc["draws"])
+
+
+def load_and_validate(slug: str) -> tuple[dict, list[dict]]:
+    """Load + fully validate one module file. NO DB — this is the --dry-run
+    path. Returns (envelope doc, split question rows)."""
     path = DATA_DIR / f"{slug}.json"
     if not path.exists():
         raise SystemExit(f"{path} not found — create it to add module '{slug}'.")
-    cfg = json.loads(path.read_text())
-    if cfg.get("slug", slug) != slug:
-        raise SystemExit(f"{path.name} has slug={cfg['slug']!r} (expected {slug!r})")
-    if "label" not in cfg or "blueprint" not in cfg:
-        raise SystemExit(f"{path.name} must have 'label' and 'blueprint'.")
-    qn = cfg.get("quiz_number")
-    if not isinstance(qn, int) or not QUIZ_NUMBER_MIN <= qn <= QUIZ_NUMBER_MAX:
-        raise SystemExit(
-            f"{path.name} quiz_number must be an integer "
-            f"{QUIZ_NUMBER_MIN}..{QUIZ_NUMBER_MAX} (got {qn!r})"
-        )
-    return cfg
-
-
-def _resolve_bank(value: str) -> Path:
-    p = Path(value)
-    return p if p.is_absolute() else (BANKS_DIR / p)
-
-
-def _display(p: Path) -> str:
-    """Repo-relative path for messages (falls back to absolute outside the repo)."""
     try:
-        return str(p.relative_to(REPO))
-    except ValueError:
-        return str(p)
-
-
-def resolve_sources(slug: str, cfg: dict) -> tuple[dict, list[str]]:
-    """Resolve a module's content sources, NEED-DRIVEN by its blueprint.
-    Returns (sources, placeholder_rounds).
-
-    Per source (mcqs/round1/round2), in priority order:
-      1. an explicit `sources` entry in data/<slug>.json always wins (null =
-         disabled); an explicit round path that doesn't exist is a hard error
-         (an explicit mcqs path is existence-checked at load time);
-      2. the per-module default, if the file exists — data/banks/<slug>/<round>.md
-         or data/mcqs-<slug>.json. An existing default is used even when no
-         blueprint slot draws from it (extra pool content = optional practice);
-      3. if the blueprint NEEDS the source (some slot draws from it — see
-         needed_sources): a round falls back to the shared PLACEHOLDER bank
-         with a LOUD warning — `placeholder_rounds` lists the rounds that fell
-         back, so callers can summarize which modules still lack real per-week
-         content; a missing mcqs default is a hard error (no MCQ placeholder);
-      4. if the blueprint does NOT need it: the source is simply absent (None)
-         — no placeholder, no warning, no error. MCQ-only and
-         short-answer-only weeks are both fine.
-
-    A per-week directory that only holds a README does NOT count as a bank —
-    only the round files do. No DB.
-    """
-    needed = needed_sources(cfg.get("blueprint") or [])
-    explicit = cfg.get("sources") or {}
-    placeholder_rounds: list[str] = []
-
-    if "mcqs" in explicit:
-        mcqs = explicit["mcqs"]
-    else:
-        default = f"mcqs-{slug}.json"
-        if (DATA_DIR / default).exists():
-            mcqs = default
-        elif "mcqs" in needed:
-            n = sum(1 for s in cfg["blueprint"] if source_for_slot(s) == "mcqs")
-            raise SystemExit(
-                f"{slug}: blueprint has {n} mcq slot(s) but data/{default} "
-                f"does not exist — create it or set an explicit sources.mcqs."
-            )
-        else:
-            mcqs = None  # no mcq slots, no bank file: nothing to load
-    sources: dict = {"mcqs": mcqs}
-
-    for rnd, shared in SHARED_PLACEHOLDER_BANKS.items():
-        if rnd in explicit:  # explicit wins (incl. null = disabled)
-            value = explicit[rnd]
-            if value is not None and not _resolve_bank(value).exists():
-                raise SystemExit(
-                    f"{slug} {rnd}: explicit bank {value!r} not found "
-                    f"({_display(_resolve_bank(value))})"
-                )
-            sources[rnd] = value
-            continue
-        per_week = f"{slug}/{rnd}.md"
-        if _resolve_bank(per_week).exists():
-            sources[rnd] = per_week
-            continue
-        if rnd not in needed:  # no slot draws from this round — nothing required
-            sources[rnd] = None
-            continue
-        shared_path = _resolve_bank(shared)
-        if not shared_path.exists():
-            raise SystemExit(
-                f"{slug} {rnd}: neither the per-week bank "
-                f"({_display(_resolve_bank(per_week))}) nor the shared "
-                f"placeholder ({_display(shared_path)}) exists."
-            )
-        sources[rnd] = shared
-        placeholder_rounds.append(rnd)
-        print(
-            f"  WARNING: {slug} {rnd}: no per-week bank "
-            f"({_display(_resolve_bank(per_week))}) — using shared "
-            f"PLACEHOLDER {shared}"
-        )
-    return sources, placeholder_rounds
-
-
-def placeholder_summary(on_placeholder: list[str], total: int) -> str:
-    """One-line end-of-run summary of modules still on shared placeholder banks."""
-    if not on_placeholder:
-        return f"placeholder check: all {total} module(s) use per-week banks."
-    return (
-        f"PLACEHOLDER CONTENT: {len(on_placeholder)}/{total} module(s) still on "
-        f"shared placeholder banks: {', '.join(on_placeholder)} — add the "
-        "missing data/banks/<slug>/<round>.md file(s) when real content lands."
-    )
-
-
-def load_questions(slug: str, cfg: dict, sources: dict) -> list[dict]:
-    """Build the question rows for a module from its resolved sources."""
-    rows: list[dict] = []
-
-    if sources.get("round1"):
-        for q in parse_round1(_resolve_bank(sources["round1"])):
-            d = q.as_dict()
-            d["choices"] = d["correct_choice"] = d["explanation"] = None
-            rows.append(d)
-    if sources.get("round2"):
-        for q in parse_round2(_resolve_bank(sources["round2"])):
-            d = q.as_dict()
-            d["choices"] = d["correct_choice"] = d["explanation"] = None
-            rows.append(d)
-
-    if sources.get("mcqs"):
-        mcq_path = DATA_DIR / sources["mcqs"]
-        if not mcq_path.exists():
-            raise SystemExit(f"{mcq_path} not found (module '{slug}' mcqs source).")
-        for m in json.loads(mcq_path.read_text()):
-            # Bank schema check: required fields present and well-formed.
-            for field in ("id", "type", "topic_group", "difficulty", "prompt",
-                          "choices", "correct_choice"):
-                if field not in m:
-                    raise SystemExit(f"MCQ in {mcq_path.name} missing field '{field}': {m!r}")
-            if m["type"] not in MCQ_BANK_TYPES:
-                raise SystemExit(
-                    f"{m['id']} has unknown type {m['type']!r} "
-                    f"(allowed in an mcqs bank: {sorted(MCQ_BANK_TYPES)})"
-                )
-            if not isinstance(m["choices"], list) or not m["choices"]:
-                raise SystemExit(f"{m['id']} choices must be a non-empty list")
-            if not 2 <= len(m["choices"]) <= 6:
-                raise SystemExit(
-                    f"{m['id']} must have 2-6 choices (has {len(m['choices'])})"
-                )
-            ids: list[str] = []
-            for c in m["choices"]:
-                cid = c.get("id")
-                if not isinstance(cid, str) or not cid.strip():
-                    raise SystemExit(f"{m['id']} has a choice with a missing/empty id")
-                if not isinstance(c.get("text"), str) or not c["text"].strip():
-                    raise SystemExit(f"{m['id']} choice {cid!r} has missing/empty text")
-                ids.append(cid)
-            if len(set(ids)) != len(ids):
-                raise SystemExit(f"{m['id']} has duplicate choice id(s): {ids}")
-            if m["correct_choice"] not in ids:
-                raise SystemExit(f"{m['id']} correct_choice not among choice ids")
-            rows.append(
-                {
-                    "source": m["id"],
-                    "type": m["type"],
-                    "prompt": m["prompt"],
-                    "ideal_answer": None,
-                    "rubric": None,
-                    "topic": m["topic_group"],
-                    "topic_group": m["topic_group"],
-                    "difficulty": m["difficulty"],  # int-ness checked below
-                    "choices": m["choices"],
-                    "correct_choice": m["correct_choice"],
-                    "explanation": m.get("explanation"),
-                    "inputs": None,
-                }
-            )
-
-    dupes = [s for s, n in Counter(r["source"] for r in rows).items() if n > 1]
-    if dupes:
-        raise SystemExit(f"duplicate source id(s) within module '{slug}': {dupes}")
-    for r in rows:  # every source (bank or MCQ) must stay within the scale
-        d = r["difficulty"]
-        if not isinstance(d, int) or not DIFFICULTY_MIN <= d <= DIFFICULTY_MAX:
-            raise SystemExit(
-                f"{r['source']}: difficulty must be an integer "
-                f"{DIFFICULTY_MIN}..{DIFFICULTY_MAX} (got {d!r})"
-            )
-    return rows
-
-
-def validate_blueprint(blueprint: list[dict], questions: list[dict]) -> None:
-    avail = Counter((q["type"], q["topic_group"], q["difficulty"]) for q in questions)
-    need = Counter((s["type"], s["topic_group"], s["difficulty"]) for s in blueprint)
-    errors: list[str] = []
-    warnings: list[str] = []
-    for stratum, k in need.items():
-        have = avail.get(stratum, 0)
-        if have < k:
-            errors.append(
-                f"stratum {stratum} is used by {k} slot(s) but only {have} question(s) exist"
-            )
-        elif have < 2:
-            warnings.append(
-                f"stratum {stratum} has only {have} question(s) (recommend >=2 for variety)"
-            )
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        raise SystemExit(f"{path.name}: not valid JSON — {e}") from e
+    validate_schema(doc, path.name)
+    if doc["slug"] != slug:
+        raise SystemExit(f"{path.name} has slug={doc['slug']!r} (expected {slug!r})")
+    errors, warnings = semantic_checks(doc, path.name)
     for w in warnings:
-        print(f"  WARNING: {w}")
+        print(f"  {w}")
     if errors:
         for e in errors:
-            print(f"  ERROR: {e}")
-        raise SystemExit("blueprint validation FAILED — fix the bank or blueprint.")
+            print(f"  {e}")
+        raise SystemExit(f"{path.name}: validation FAILED — {len(errors)} error(s).")
+    rows = [split_question(q) for q in doc["questions"]]
+    print(
+        f"[{slug}] validation OK: {len(rows)} questions, "
+        f"{len({r['route'] for r in rows})} route(s), required_count={required_count(doc)}."
+    )
+    return doc, rows
 
 
-def upsert_module(conn, slug: str, cfg: dict) -> str:
-    blueprint = cfg["blueprint"]
-    required = len(blueprint)
-    if cfg.get("required_count") not in (None, required):
-        raise SystemExit("required_count in config does not match len(blueprint)")
-    # quiz_number presence/range is enforced by load_module_config.
-    # v2 schema: module timing/routing columns (app_link/next_slug/open_at/due_at)
-    # were dropped — a quiz is owned by its section's current_module_id.
+# ------------------------------------------------------------------ DB helpers
+
+def _as_obj(value):
+    """jsonb columns may arrive as str or already-parsed; normalize to obj."""
+    if value is None or isinstance(value, (dict, list)):
+        return value
+    return json.loads(value)
+
+
+def upsert_module(conn, slug: str, doc: dict) -> str:
+    from sqlalchemy import text
+
     row = conn.execute(
         text(
             """
             insert into modules
-              (slug, label, blueprint, required_count, quiz_number, description)
+              (slug, label, draws, required_count, quiz_number, description, route_labels)
             values
-              (:slug, :label, cast(:bp as jsonb), :rc, :quiz_number, :description)
+              (:slug, :label, cast(:draws as jsonb), :rc, :qn, :description,
+               cast(:rl as jsonb))
             on conflict (slug) do update set
               label = excluded.label,
-              blueprint = excluded.blueprint,
+              draws = excluded.draws,
               required_count = excluded.required_count,
               quiz_number = excluded.quiz_number,
-              description = excluded.description
+              description = excluded.description,
+              route_labels = excluded.route_labels
             returning id
             """
         ),
         {
             "slug": slug,
-            "label": cfg["label"],
-            "bp": json.dumps(blueprint),
-            "rc": required,
-            "quiz_number": cfg.get("quiz_number"),
-            "description": cfg.get("description"),
+            "label": doc["label"],
+            "draws": json.dumps(doc["draws"]),
+            "rc": required_count(doc),
+            "qn": doc["quiz_number"],
+            "description": doc["description"],
+            "rl": json.dumps(doc["route_labels"]),
         },
     ).first()
     return str(row[0])
 
 
-def upsert_questions(conn, module_id: str, questions: list[dict]) -> None:
-    # choice_explanations is auto-NULLed when the choices or the correct
-    # answer actually change, so enrich_mcq_explanations.py (which only fills
-    # NULL rows) regenerates rationales for revised MCQs instead of serving
-    # stale ones. An unchanged upsert keeps the existing value.
-    stmt = text(
-        """
-        insert into questions
-          (module_id, type, prompt, source, choices, correct_choice, explanation,
-           ideal_answer, rubric, topic, topic_group, difficulty, inputs)
-        values
-          (:module_id, :type, :prompt, :source,
-           cast(:choices as jsonb), :correct_choice, :explanation,
-           :ideal_answer, :rubric, :topic, :topic_group, :difficulty, :inputs)
-        on conflict (module_id, source) do update set
-          type = excluded.type,
-          prompt = excluded.prompt,
-          choices = excluded.choices,
-          correct_choice = excluded.correct_choice,
-          explanation = excluded.explanation,
-          ideal_answer = excluded.ideal_answer,
-          rubric = excluded.rubric,
-          topic = excluded.topic,
-          topic_group = excluded.topic_group,
-          difficulty = excluded.difficulty,
-          inputs = excluded.inputs,
-          choice_explanations = case
-            when questions.choices is distinct from excluded.choices
-              or questions.correct_choice is distinct from excluded.correct_choice
-            then null
-            else questions.choice_explanations
-          end
-        """
-    )
-    for q in questions:
-        conn.execute(
-            stmt,
-            {
-                "module_id": module_id,
-                "type": q["type"],
-                "prompt": q["prompt"],
-                "source": q["source"],
-                "choices": json.dumps(q["choices"]) if q["choices"] is not None else None,
-                "correct_choice": q["correct_choice"],
-                "explanation": q["explanation"],
-                "ideal_answer": q["ideal_answer"],
-                "rubric": q["rubric"],
-                "topic": q["topic"],
-                "topic_group": q["topic_group"],
-                "difficulty": q["difficulty"],
-                "inputs": q.get("inputs"),
-            },
-        )
+def _existing_rows(conn, module_id: str) -> dict[str, dict]:
+    """source -> {prompt, parts, answer_key, rubric, route} for the module's
+    current DB rows (the pre-upsert snapshot for invalidation/re-grade)."""
+    from sqlalchemy import text
 
-
-def load_and_validate(slug: str) -> tuple[dict, list[dict], list[str]]:
-    """Parse + validate one module from its data files. NO DB — used by --dry-run.
-
-    The third element lists the rounds still served by a shared PLACEHOLDER
-    bank (empty once the module has real per-week banks / explicit sources).
-    """
-    cfg = load_module_config(slug)
-    sources, placeholder_rounds = resolve_sources(slug, cfg)
-    questions = load_questions(slug, cfg, sources)
-    print(f"[{slug}] parsed {len(questions)} questions.")
-
-    validate_blueprint(cfg["blueprint"], questions)
-    print(f"[{slug}] blueprint OK (every slot's stratum is satisfied)")
-    return cfg, questions, placeholder_rounds
-
-
-def _existing_eval_fields(conn, module_id: str) -> dict[str, tuple]:
-    """source -> (prompt, ideal_answer, rubric, inputs) for the module's rows —
-    every question field the grader's buildMessages puts in the graded prompt."""
     return {
-        r.source: (r.prompt, r.ideal_answer, r.rubric, r.inputs)
+        r.source: {
+            "prompt": r.prompt,
+            "parts": _as_obj(r.parts),
+            "answer_key": _as_obj(r.answer_key),
+            "rubric": r.rubric,
+            "route": r.route,
+        }
         for r in conn.execute(
             text(
-                "select source, prompt, ideal_answer, rubric, inputs "
+                "select source, prompt, parts, answer_key, rubric, route "
                 "from questions where module_id = :m"
             ),
             {"m": module_id},
@@ -477,87 +597,181 @@ def _existing_eval_fields(conn, module_id: str) -> dict[str, tuple]:
     }
 
 
-def revised_sources(before: dict[str, tuple], questions: list[dict]) -> list[str]:
-    """Sources whose grading-relevant fields changed vs the DB snapshot. PURE.
+def upsert_questions(conn, module_id: str, rows: list[dict]) -> None:
+    from sqlalchemy import text
 
-    Compares (prompt, ideal_answer, rubric, inputs) — inputs feed the graded
-    prompt's [INPUTS] block, so an inputs revision also invalidates the cache.
+    stmt = text(
+        """
+        insert into questions
+          (module_id, source, route, title, prompt, parts, answer_key, rubric)
+        values
+          (:module_id, :source, :route, :title, :prompt,
+           cast(:parts as jsonb), cast(:answer_key as jsonb), :rubric)
+        on conflict (module_id, source) do update set
+          route = excluded.route,
+          title = excluded.title,
+          prompt = excluded.prompt,
+          parts = excluded.parts,
+          answer_key = excluded.answer_key,
+          rubric = excluded.rubric
+        """
+    )
+    for r in rows:
+        conn.execute(
+            stmt,
+            {
+                "module_id": module_id,
+                "source": r["source"],
+                "route": r["route"],
+                "title": r["title"],
+                "prompt": r["prompt"],
+                "parts": json.dumps(r["parts"]),
+                "answer_key": json.dumps(r["answer_key"]),
+                "rubric": r["rubric"],
+            },
+        )
+
+
+def revised_sources(before: dict[str, dict], rows: list[dict]) -> list[str]:
+    """Sources whose eval-relevant content changed vs the DB snapshot. PURE.
+
+    Compares (prompt, parts, answer_key, rubric) — everything the grader's
+    prompt ingests (plan §6: code-part starter/inputs live inside `parts`, so
+    the whole-jsonb compare covers the old `inputs` column too). Any change
+    deletes the question's eval_cache rows; over-invalidation is cheap.
     """
+    changed = []
+    for r in rows:
+        b = before.get(r["source"])
+        if b is None:
+            continue  # new question: nothing cached, nothing stored
+        if (b["prompt"], b["parts"], b["answer_key"], b["rubric"]) != (
+            r["prompt"], r["parts"], r["answer_key"], r["rubric"]
+        ):
+            changed.append(r["source"])
+    return sorted(changed)
+
+
+def key_changed_sources(before: dict[str, dict], rows: list[dict]) -> list[str]:
+    """Sources whose answer_key changed — these additionally re-grade
+    committed items' auto parts (plan §4). PURE."""
     return sorted(
-        q["source"]
-        for q in questions
-        if q["source"] in before
-        and before[q["source"]]
-        != (q["prompt"], q["ideal_answer"], q["rubric"], q.get("inputs"))
+        r["source"]
+        for r in rows
+        if r["source"] in before and before[r["source"]]["answer_key"] != r["answer_key"]
     )
 
 
-def invalidate_eval_cache(conn, module_id: str, changed_sources: list[str]) -> int:
-    """Delete cached LLM grades for revised questions (same transaction)."""
+def invalidate_eval_cache(conn, module_id: str, changed: list[str]) -> int:
+    from sqlalchemy import text
+
     result = conn.execute(
         text(
             "delete from eval_cache where question_id in ("
             "  select id from questions"
             "  where module_id = :m and source = any(:sources))"
         ),
-        {"m": module_id, "sources": changed_sources},
+        {"m": module_id, "sources": changed},
     )
     return result.rowcount or 0
 
 
-def seed_one(conn, slug: str) -> list[str]:
-    cfg, questions, placeholder_rounds = load_and_validate(slug)
+def regrade_committed(conn, module_id: str, changed: list[str], rows: list[dict]) -> int:
+    """Deterministically re-grade committed items' AUTO parts for questions
+    whose answer_key changed — same transaction as the upsert, so stored
+    grades and the reveal can never disagree (plan §4, review M4)."""
+    from sqlalchemy import text
 
-    module_id = upsert_module(conn, slug, cfg)
+    by_source = {r["source"]: r for r in rows}
+    items = conn.execute(
+        text(
+            """
+            select ai.id, ai.answers, q.source
+            from attempt_items ai
+            join questions q on q.id = ai.question_id
+            where q.module_id = :m and q.source = any(:sources) and ai.is_committed
+            """
+        ),
+        {"m": module_id, "sources": changed},
+    ).all()
+    update = text(
+        "update attempt_items set part_correct = cast(:pc as jsonb), "
+        "is_correct = :ic where id = :id"
+    )
+    for item in items:
+        r = by_source[item.source]
+        part_correct, is_correct = grade_parts(
+            r["parts"], r["answer_key"], _as_obj(item.answers)
+        )
+        conn.execute(
+            update,
+            {
+                "pc": json.dumps(part_correct) if part_correct else None,
+                "ic": is_correct,
+                "id": item.id,
+            },
+        )
+    return len(items)
 
-    # Snapshot the grading-relevant columns BEFORE the upsert so we can detect
-    # which existing questions were revised (prompt/ideal_answer/rubric/inputs)
-    # and kill their cached LLM grades — otherwise students keep getting
-    # feedback graded against the pre-revision question.
-    before = _existing_eval_fields(conn, module_id)
 
-    upsert_questions(conn, module_id, questions)
+def seed_one(conn, slug: str) -> None:
+    doc, rows = load_and_validate(slug)
+    fname = f"{slug}.json"
 
-    changed = revised_sources(before, questions)
+    module_id = upsert_module(conn, slug, doc)
+
+    # Snapshot BEFORE the upsert: check 13 (stale routes) + revision detection.
+    before = _existing_rows(conn, module_id)
+    for w in stale_route_warnings({b["route"] for b in before.values()}, doc, fname):
+        print(f"  {w}")
+
+    upsert_questions(conn, module_id, rows)
+
+    changed = revised_sources(before, rows)
     if changed:
         n = invalidate_eval_cache(conn, module_id, changed)
         print(
-            f"[{slug}] revised prompt/ideal_answer/rubric/inputs on {len(changed)} "
+            f"[{slug}] revised prompt/parts/answer_key/rubric on {len(changed)} "
             f"question(s) {changed} — deleted {n} stale eval_cache row(s)."
         )
+    key_changed = key_changed_sources(before, rows)
+    if key_changed:
+        n = regrade_committed(conn, module_id, key_changed, rows)
+        print(
+            f"[{slug}] answer_key changed on {len(key_changed)} question(s) "
+            f"{key_changed} — re-graded auto parts on {n} committed item(s)."
+        )
 
-    print(f"[{slug}] seeded (id={module_id}) with {len(questions)} questions.")
-    return placeholder_rounds
+    print(f"[{slug}] seeded (id={module_id}) with {len(rows)} questions.")
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(
-        description="Seed a module's question bank and blueprint from data/<slug>.json."
+        description="Seed a module's quiz content from data/<slug>.json (parts model)."
     )
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--module", help="Slug of the module to seed (= data/<slug>.json).")
     g.add_argument(
         "--all", action="store_true",
-        help="Seed every data/<slug>.json found (auto-populate all modules).",
+        help='Seed every data/*.json whose envelope has a "questions" key.',
     )
     ap.add_argument(
         "--dry-run",
         action="store_true",
-        help="Parse + validate the data files/banks/blueprint only; NO DB "
-        "(stops before any connection — DATABASE_URL not needed).",
+        help="Schema + semantic validation only; NO DB (stops before any "
+        "connection — DATABASE_URL not needed).",
     )
     args = ap.parse_args()
 
-    # --all walks every data/<slug>.json file
     slugs = discover_data_slugs() if args.all else [args.module]
     if args.all:
         if not slugs:
-            raise SystemExit("no data/<slug>.json files found.")
+            raise SystemExit('no new-format quiz files (with a "questions" key) found in data/.')
         print(f"{'Validating' if args.dry_run else 'Seeding'} modules: {slugs}")
 
     if args.dry_run:
-        on_placeholder = [slug for slug in slugs if load_and_validate(slug)[2]]
-        print(placeholder_summary(on_placeholder, len(slugs)))
+        for slug in slugs:
+            load_and_validate(slug)
         print("dry-run: validation OK — no DB writes.")
         return
 
@@ -565,8 +779,8 @@ def main() -> None:
 
     engine = get_engine()
     with engine.begin() as conn:
-        on_placeholder = [slug for slug in slugs if seed_one(conn, slug)]
-    print(placeholder_summary(on_placeholder, len(slugs)))
+        for slug in slugs:
+            seed_one(conn, slug)
 
 
 if __name__ == "__main__":

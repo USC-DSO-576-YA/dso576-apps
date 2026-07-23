@@ -1,12 +1,14 @@
-"""Pure-function tests for seed_questions: the dry-run validation path
-(load_module_config + load_questions via load_and_validate) and the
-eval-cache revision detection. NO DB — data files live in tmp_path.
+"""Tests for the parts-model seeder: schema validation, the 14 semantic
+checks of QUIZ_BANK_SPEC.md §10 (exact error text pinned here), the
+key-split, eval-cache invalidation + answer_key re-grade detection, and the
+--dry-run / --all discovery paths. NO DB — data files live in tmp_path.
 
 Run: uv run pytest test_seed_questions.py
 """
 
 from __future__ import annotations
 
+import copy
 import json
 import sys
 from pathlib import Path
@@ -18,50 +20,552 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import seed_questions as sq  # noqa: E402
 
 
-def _mcq(**overrides) -> dict:
-    base = {
-        "id": "MCQ-01",
-        "type": "mcq",
-        "topic_group": "mcq-debug",
-        "difficulty": 2,
-        "prompt": "What prints?",
-        "choices": [{"id": "a", "text": "1"}, {"id": "b", "text": "2"}],
-        "correct_choice": "b",
+# ------------------------------------------------------------ fixture builder
+
+def _q_auto() -> dict:
+    """Auto-only question exercising choice + table + pool table + blanks."""
+    return {
+        "source": "01-Q01",
+        "route": "A",
+        "title": "Trace the script",
+        "prompt": "Read the script.\n\n```python\nx = 3\n```",
+        "parts": [
+            {
+                "id": "a",
+                "kind": "choice",
+                "prompt": "(a) Which is exact?",
+                "options": [{"id": "opt_a", "text": "3"}, {"id": "opt_b", "text": "6"}],
+                "key": {
+                    "correct": "opt_b",
+                    "explanations": {"opt_a": "misses the doubling", "opt_b": "exact"},
+                },
+            },
+            {
+                "id": "t",
+                "kind": "table",
+                "columns": [{"header": "Name"}, {"header": "Value", "align": "right"}],
+                "rows": [
+                    [{"text": "`a`"}, {"blank": "a_val"}],
+                    [{"text": "`b`"}, {"blank": "b_val"}],
+                ],
+                "key": {"blanks": {"a_val": "10", "b_val": "14"}},
+                "explanation": "a is 10; b is 14.",
+            },
+            {
+                "id": "p",
+                "kind": "table",
+                "columns": [{"header": "Call"}, {"header": "Return"}],
+                "rows": [
+                    [{"text": "P"}, {"blank": "p1"}],
+                    [{"text": "Q"}, {"blank": "p2"}],
+                ],
+                "pool": ["1", "3", "6"],
+                "key": {"blanks": {"p1": "3", "p2": "1"}},
+            },
+            {
+                "id": "bl",
+                "kind": "blanks",
+                "template": "x = {{b1}} and {{b2}}",
+                "key": {"blanks": {"b1": "3", "b2": "6"}},
+            },
+        ],
+        "rubric": None,
     }
-    base.update(overrides)
-    return base
 
 
-def _slot(n: int, type_: str, group: str, difficulty: int = 1) -> dict:
-    return {"slot": n, "type": type_, "topic_group": group, "difficulty": difficulty}
+def _q_hybrid() -> dict:
+    """Hybrid question exercising multi_select + code + text (+ rubric)."""
+    return {
+        "source": "01-Q02",
+        "route": "A",
+        "title": "Pick and justify",
+        "prompt": "Pick the inputs, then explain.",
+        "parts": [
+            {
+                "id": "m",
+                "kind": "multi_select",
+                "options": [
+                    {"id": "i1", "text": "1"},
+                    {"id": "i2", "text": "2"},
+                    {"id": "i3", "text": "3"},
+                ],
+                "select_count": 2,
+                "key": {
+                    "correct": ["i1", "i3"],
+                    "explanations": {"i1": "in", "i2": "out", "i3": "in"},
+                },
+            },
+            {
+                "id": "c",
+                "kind": "code",
+                "starter": "def f(x):\n    ...\n",
+                "inputs": "print(f(1))\n",
+                "key": {"model_answer": "def f(x):\n    return x\n"},
+            },
+            {
+                "id": "j",
+                "kind": "text",
+                "min_chars": 10,
+                "key": {"model_answer": "Because the boundary is inclusive."},
+            },
+        ],
+        "rubric": "Grade (j) against the picks in (m).",
+        "explanation": "Closing walkthrough.",
+    }
 
 
-MCQ_SLOT = _slot(1, "mcq", "mcq-debug", 2)
-R1_SLOT = _slot(2, "short_answer", "python-core")
-R2_SLOT = _slot(3, "short_answer", "python-coding")
-
-# A blueprint that draws from both round banks (used by resolve_sources tests).
-CFG_BOTH_ROUNDS = {"blueprint": [R1_SLOT, R2_SLOT]}
-
-
-def _write_module(
-    data_dir: Path, mcqs: list[dict] | None = None, **cfg_overrides
-) -> None:
-    """Write module 't'. Default: an MCQ-only blueprint with DEFAULT sources —
-    need-driven resolution requires nothing beyond mcqs-t.json. Pass
-    sources=None (or omit) for no sources key; mcqs=None writes no MCQ bank."""
-    cfg = {
-        "label": "Test module",
+def _doc(**overrides) -> dict:
+    doc = {
+        "slug": "quiz-01",
         "quiz_number": 1,
-        "blueprint": [MCQ_SLOT],
+        "label": "Quiz 1 — Test",
+        "description": "Scope description.",
+        "draws": [{"route": "A", "count": 2}],
+        "route_labels": {"A": "All shapes"},
+        "questions": [_q_auto(), _q_hybrid()],
     }
-    cfg.update(cfg_overrides)
-    if cfg.get("sources") is None:
-        cfg.pop("sources", None)
-    (data_dir / "t.json").write_text(json.dumps(cfg), encoding="utf-8")
-    if mcqs is not None:
-        (data_dir / "mcqs-t.json").write_text(json.dumps(mcqs), encoding="utf-8")
+    doc.update(overrides)
+    return doc
 
+
+FNAME = "quiz-01.json"
+
+
+def _errors(doc: dict) -> list[str]:
+    return sq.semantic_checks(doc, FNAME)[0]
+
+
+def _warnings(doc: dict) -> list[str]:
+    return sq.semantic_checks(doc, FNAME)[1]
+
+
+# ------------------------------------------------------------ the happy path
+
+def test_valid_doc_passes_schema_and_semantic_checks() -> None:
+    doc = _doc()
+    sq.validate_schema(doc, FNAME)  # no raise
+    assert sq.semantic_checks(doc, FNAME) == ([], [])
+    assert sq.required_count(doc) == 2
+
+
+def test_schema_rejects_unknown_question_field() -> None:
+    doc = _doc()
+    doc["questions"][0]["difficulty"] = 2
+    with pytest.raises(SystemExit, match="schema validation FAILED"):
+        sq.validate_schema(doc, FNAME)
+
+
+def test_schema_rejects_unknown_kind() -> None:
+    doc = _doc()
+    doc["questions"][0]["parts"][0]["kind"] = "essay"
+    with pytest.raises(SystemExit, match="schema validation FAILED"):
+        sq.validate_schema(doc, FNAME)
+
+
+# ---------------------------------------------------------------- the key-split
+
+def test_split_question_separates_config_and_key() -> None:
+    row = sq.split_question(_q_hybrid())
+    assert row["source"] == "01-Q02"
+    for part in row["parts"]:
+        assert "key" not in part and "explanation" not in part
+    ak = row["answer_key"]
+    assert ak["explanation"] == "Closing walkthrough."
+    assert ak["parts"]["m"]["kind"] == "multi_select"
+    assert ak["parts"]["m"]["correct"] == ["i1", "i3"]
+    assert ak["parts"]["j"] == {
+        "kind": "text",
+        "model_answer": "Because the boundary is inclusive.",
+    }
+
+
+def test_split_question_keeps_part_explanation_in_key() -> None:
+    row = sq.split_question(_q_auto())
+    assert row["answer_key"]["parts"]["t"]["explanation"] == "a is 10; b is 14."
+    assert "explanation" not in row["answer_key"]  # no question-level one authored
+    # config side keeps pool (student-safe) but never blanks/keys
+    p = next(p for p in row["parts"] if p["id"] == "p")
+    assert p["pool"] == ["1", "3", "6"] and "blanks" not in p
+
+
+def test_residue_check_fires_on_reserved_keys_in_split_parts() -> None:
+    poisoned = [{"id": "a", "kind": "choice", "key": {"correct": "x"}}]
+    errors = sq.residue_errors("01-Q01", poisoned)
+    assert (
+        'ERROR 01-Q01: reserved key "key" remains in split parts — refusing to seed'
+        in errors
+    )
+    assert any('reserved key "correct"' in e for e in errors)
+
+
+# ------------------------------------------- the 14 semantic checks, one by one
+
+def test_check1_duplicate_part_id() -> None:
+    doc = _doc()
+    doc["questions"][0]["parts"][1]["id"] = "a"
+    assert 'ERROR 01-Q01: duplicate part id "a"' in _errors(doc)
+
+
+def test_check1_duplicate_blank_id() -> None:
+    doc = _doc()
+    doc["questions"][0]["parts"][1]["rows"][1][1] = {"blank": "a_val"}
+    del doc["questions"][0]["parts"][1]["key"]["blanks"]["b_val"]
+    assert 'ERROR 01-Q01 part "t": duplicate blank id "a_val"' in _errors(doc)
+
+
+def test_check1_duplicate_option_id() -> None:
+    doc = _doc()
+    doc["questions"][0]["parts"][0]["options"][1]["id"] = "opt_a"
+    assert 'ERROR 01-Q01 part "a": duplicate option id "opt_a"' in _errors(doc)
+
+
+def test_check2_key_entry_matches_no_blank() -> None:
+    doc = _doc()
+    doc["questions"][0]["parts"][1]["key"]["blanks"]["a_vall"] = "10"
+    assert 'ERROR 01-Q01 part "t": key entry "a_vall" matches no blank' in _errors(doc)
+
+
+def test_check2_placeholder_without_key_entry() -> None:
+    doc = _doc()
+    doc["questions"][0]["parts"][3]["template"] = "x = {{b1}} and {{b2}} then {{r6}}"
+    assert 'ERROR 01-Q01 part "bl": placeholder "{{r6}}" has no key entry' in _errors(doc)
+
+
+def test_check2_table_blank_without_key_entry() -> None:
+    doc = _doc()
+    del doc["questions"][0]["parts"][1]["key"]["blanks"]["b_val"]
+    assert 'ERROR 01-Q01 part "t": blank "b_val" has no key entry' in _errors(doc)
+
+
+def test_check2_malformed_spaced_placeholder() -> None:
+    doc = _doc()
+    doc["questions"][0]["parts"][3]["template"] = "x = {{ b1 }} and {{b2}}"
+    assert (
+        'ERROR 01-Q01 part "bl": malformed placeholder "{{ b1 }}" — write "{{b1}}" '
+        "(double braces, no spaces)"
+    ) in _errors(doc)
+
+
+def test_check2_malformed_single_brace_placeholder() -> None:
+    doc = _doc()
+    doc["questions"][0]["parts"][3]["template"] = "x = {b1} and {{b2}}"
+    assert (
+        'ERROR 01-Q01 part "bl": malformed placeholder "{b1}" — write "{{b1}}" '
+        "(double braces, no spaces)"
+    ) in _errors(doc)
+
+
+def test_check3_table_geometry() -> None:
+    doc = _doc()
+    doc["questions"][0]["parts"][1]["rows"][1] = [{"text": "`b`"}]
+    del doc["questions"][0]["parts"][1]["key"]["blanks"]["b_val"]
+    assert 'ERROR 01-Q01 part "t": row 2 has 1 cells, expected 2' in _errors(doc)
+
+
+def test_check4_correct_not_an_option() -> None:
+    doc = _doc()
+    doc["questions"][0]["parts"][0]["key"]["correct"] = "opt_e"
+    errs = _errors(doc)
+    assert 'ERROR 01-Q01 part "a": key.correct "opt_e" is not an option id' in errs
+
+
+def test_check4_explanations_full_coverage() -> None:
+    doc = _doc()
+    del doc["questions"][0]["parts"][0]["key"]["explanations"]["opt_a"]
+    assert (
+        'ERROR 01-Q01 part "a": explanations missing for option(s): opt_a' in _errors(doc)
+    )
+
+
+def test_check4_multi_select_correct_subset_and_select_count() -> None:
+    doc = _doc()
+    ms = doc["questions"][1]["parts"][0]
+    ms["select_count"] = 3
+    assert 'ERROR 01-Q02 part "m": select_count 3 != len(key.correct) 2' in _errors(doc)
+    doc = _doc()
+    doc["questions"][1]["parts"][0]["key"]["correct"] = ["i1", "i9"]
+    assert 'ERROR 01-Q02 part "m": key.correct "i9" is not an option id' in _errors(doc)
+
+
+def test_check5_pool_accept_must_be_single_string() -> None:
+    doc = _doc()
+    doc["questions"][0]["parts"][2]["key"]["blanks"]["p1"] = ["3", "6"]
+    assert (
+        'ERROR 01-Q01 part "p": blank "p1" is pool-matched — accept must be a single '
+        "string equal to one pool entry (got a list)"
+    ) in _errors(doc)
+    doc["questions"][0]["parts"][2]["key"]["blanks"]["p1"] = {"equals": ["3"]}
+    assert any("(got an object)" in e for e in _errors(doc))
+
+
+def test_check5_pool_accept_must_be_a_pool_entry() -> None:
+    doc = _doc()
+    doc["questions"][0]["parts"][2]["key"]["blanks"]["p1"] = "7"
+    assert (
+        'ERROR 01-Q01 part "p": accept "7" for blank "p1" is not a pool entry'
+        in _errors(doc)
+    )
+
+
+def test_check5_no_distractors_warning() -> None:
+    doc = _doc()
+    doc["questions"][0]["parts"][2]["pool"] = ["1", "3"]
+    assert (
+        'WARN 01-Q01 part "p": pool size equals blank count — no distractors'
+        in _warnings(doc)
+    )
+
+
+def test_check6_empty_accept() -> None:
+    doc = _doc()
+    doc["questions"][0]["parts"][1]["key"]["blanks"]["a_val"] = "   "
+    assert 'ERROR 01-Q01 part "t": empty accept for blank "a_val"' in _errors(doc)
+
+
+def test_check6_trailing_zero_lint() -> None:
+    doc = _doc()
+    doc["questions"][0]["parts"][1]["key"]["blanks"]["a_val"] = "4.5"
+    assert (
+        'WARN 01-Q01 part "t": accept "4.5" parses as a number but the trailing-zero '
+        'variant "4.50" is not listed'
+    ) in _warnings(doc)
+    # listing the variant silences the lint; integers never warn
+    doc["questions"][0]["parts"][1]["key"]["blanks"]["a_val"] = ["4.5", "4.50"]
+    doc["questions"][0]["parts"][1]["key"]["blanks"]["b_val"] = "6"
+    assert _warnings(doc) == []
+
+
+def test_check7_rubric_required_with_open_parts() -> None:
+    doc = _doc()
+    doc["questions"][1]["rubric"] = None
+    assert (
+        "ERROR 01-Q02: question has text/code parts but rubric is null" in _errors(doc)
+    )
+
+
+def test_check7_rubric_forbidden_without_open_parts() -> None:
+    doc = _doc()
+    doc["questions"][0]["rubric"] = "stray rubric"
+    assert (
+        "ERROR 01-Q01: question has no text/code parts but rubric is set — rubric "
+        "must be null"
+    ) in _errors(doc)
+
+
+def test_check7_title_missing() -> None:
+    doc = _doc()
+    doc["questions"][0]["title"] = "   "
+    assert "ERROR 01-Q01: title missing or empty" in _errors(doc)
+
+
+def test_check7_spoiler_title_warning() -> None:
+    doc = _doc()
+    doc["questions"][0]["title"] = "The group that vanished"
+    assert (
+        'WARN 01-Q01: title "The group that vanished" looks like a spoiler '
+        '(matched: "vanished")'
+    ) in _warnings(doc)
+
+
+def test_check8_draw_satisfiability() -> None:
+    doc = _doc(draws=[{"route": "A", "count": 2}, {"route": "B", "count": 3}],
+               route_labels={"A": "All shapes", "B": "More"})
+    assert (
+        'ERROR quiz-01.json: route "B" draws 3 but only 0 questions carry route "B"'
+        in _errors(doc)
+    )
+
+
+def test_check8_route_label_coverage() -> None:
+    doc = _doc(route_labels={"X": "Other"})
+    assert (
+        'ERROR quiz-01.json: route "A" appears on questions but is missing from '
+        "route_labels"
+    ) in _errors(doc)
+    doc = _doc(draws=[{"route": "A", "count": 2}, {"route": "Z", "count": 0}])
+    assert (
+        'ERROR quiz-01.json: route "Z" appears in draws but is missing from route_labels'
+        in _errors(doc)
+    )
+
+
+def test_check8_variety_warning() -> None:
+    doc = _doc()
+    doc["questions"][1]["route"] = "B"
+    doc["route_labels"]["B"] = "Route B"
+    doc["draws"] = [{"route": "A", "count": 1}, {"route": "B", "count": 1}]
+    warns = _warnings(doc)
+    assert 'WARN quiz-01.json: route "A" has only 1 question — practice needs >= 2' in warns
+    assert 'WARN quiz-01.json: route "B" has only 1 question — practice needs >= 2' in warns
+
+
+def test_check8_practice_only_route_is_legal() -> None:
+    doc = _doc(draws=[{"route": "A", "count": 0}])
+    assert _errors(doc) == []
+
+
+def test_check9_starter_and_inputs_must_parse() -> None:
+    doc = _doc()
+    doc["questions"][1]["parts"][1]["starter"] = "def f(:\n"
+    errs = _errors(doc)
+    assert any(
+        e.startswith('ERROR 01-Q02 part "c": starter is not valid Python: SyntaxError:')
+        for e in errs
+    )
+    doc = _doc()
+    doc["questions"][1]["parts"][1]["inputs"] = "for x in y:\n# no body\n"
+    errs = _errors(doc)
+    assert any(
+        e.startswith('ERROR 01-Q02 part "c": inputs is not valid Python: IndentationError:')
+        for e in errs
+    )
+
+
+def test_check10_odd_fence_count() -> None:
+    doc = _doc()
+    doc["questions"][0]["prompt"] = "Look:\n```python\nx = 1\n"
+    assert (
+        "ERROR 01-Q01: prompt has an odd number of code fences — a fence is unclosed"
+        in _errors(doc)
+    )
+    doc = _doc()
+    doc["questions"][0]["parts"][0]["prompt"] = "```\nunclosed"
+    assert (
+        'ERROR 01-Q01 part "a": prompt has an odd number of code fences — a fence '
+        "is unclosed"
+    ) in _errors(doc)
+
+
+def test_check11_duplicate_source() -> None:
+    doc = _doc()
+    doc["questions"][1]["source"] = "01-Q01"
+    assert 'ERROR quiz-01.json: duplicate source "01-Q01"' in _errors(doc)
+
+
+def test_check11_source_prefix_matches_quiz_number() -> None:
+    doc = _doc()
+    doc["questions"][1]["source"] = "02-Q04"
+    assert (
+        'ERROR quiz-01.json: source "02-Q04" does not match quiz_number 1' in _errors(doc)
+    )
+
+
+def test_check11_legacy_synthetic_sources_are_exempt() -> None:
+    doc = _doc()
+    doc["questions"][1]["source"] = "MCQ-07"
+    assert not any("does not match quiz_number" in e for e in _errors(doc))
+
+
+def test_envelope_slug_must_match_quiz_number() -> None:
+    doc = _doc(quiz_number=2)
+    assert (
+        'ERROR quiz-01.json: slug "quiz-01" does not match quiz_number 2' in _errors(doc)
+    )
+
+
+def test_check12_runs_via_semantic_checks(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A buggy split (reserved key left in parts) aborts the seed."""
+    doc = _doc()
+    real_split = sq.split_question
+
+    def buggy_split(q):
+        row = real_split(q)
+        row["parts"][0]["correct"] = "opt_b"  # simulated seeder bug
+        return copy.deepcopy(row)
+
+    monkeypatch.setattr(sq, "split_question", buggy_split)
+    assert (
+        'ERROR 01-Q01: reserved key "correct" remains in split parts — refusing to seed'
+        in _errors(doc)
+    )
+
+
+def test_check13_stale_route_warning_is_pure() -> None:
+    doc = _doc()
+    warns = sq.stale_route_warnings({"MCQ", "A"}, doc, FNAME)
+    assert warns == [
+        'WARN quiz-01.json: DB has questions with route "MCQ" not present in this '
+        "file's draws — stale content?"
+    ]
+    # a count-0 draw counts as declared — no warning
+    doc = _doc(draws=[{"route": "A", "count": 2}, {"route": "MCQ", "count": 0}])
+    assert sq.stale_route_warnings({"MCQ", "A"}, doc, FNAME) == []
+
+
+def test_check14_reserved_ids() -> None:
+    doc = _doc()
+    doc["questions"][0]["parts"][0]["options"][0]["id"] = "correct"
+    doc["questions"][0]["parts"][0]["key"]["explanations"] = {
+        "correct": "x", "opt_b": "y"
+    }
+    assert (
+        'ERROR 01-Q01 part "a": id "correct" collides with a reserved answer-key name'
+        in _errors(doc)
+    )
+    doc = _doc()
+    doc["questions"][0]["parts"][3]["key"]["blanks"] = {"rubric": "3", "b2": "6"}
+    doc["questions"][0]["parts"][3]["template"] = "x = {{rubric}} and {{b2}}"
+    assert (
+        'ERROR 01-Q01 part "bl": id "rubric" collides with a reserved answer-key name'
+        in _errors(doc)
+    )
+
+
+# --------------------------------------------- invalidation + re-grade detection
+
+def _before_from(rows: list[dict]) -> dict[str, dict]:
+    return {
+        r["source"]: {
+            "prompt": r["prompt"],
+            "parts": copy.deepcopy(r["parts"]),
+            "answer_key": copy.deepcopy(r["answer_key"]),
+            "rubric": r["rubric"],
+            "route": r["route"],
+        }
+        for r in rows
+    }
+
+
+def test_revised_sources_compares_all_four_eval_fields() -> None:
+    rows = [sq.split_question(q) for q in _doc()["questions"]]
+    before = _before_from(rows)
+    assert sq.revised_sources(before, rows) == []
+
+    prompt_changed = copy.deepcopy(rows)
+    prompt_changed[0]["prompt"] = "New stem."
+    assert sq.revised_sources(before, prompt_changed) == ["01-Q01"]
+
+    parts_changed = copy.deepcopy(rows)  # starter lives inside parts (old inputs col)
+    parts_changed[1]["parts"][1]["starter"] = "def f(x):\n    return 0\n"
+    assert sq.revised_sources(before, parts_changed) == ["01-Q02"]
+
+    rubric_changed = copy.deepcopy(rows)
+    rubric_changed[1]["rubric"] = "stricter"
+    assert sq.revised_sources(before, rubric_changed) == ["01-Q02"]
+
+    key_changed = copy.deepcopy(rows)
+    key_changed[0]["answer_key"]["parts"]["t"]["blanks"]["a_val"] = "11"
+    assert sq.revised_sources(before, key_changed) == ["01-Q01"]
+
+    new_only = [dict(rows[0], source="01-Q99")]
+    assert sq.revised_sources(before, new_only) == []  # new question: nothing cached
+
+
+def test_key_changed_sources_only_fires_on_answer_key() -> None:
+    rows = [sq.split_question(q) for q in _doc()["questions"]]
+    before = _before_from(rows)
+    assert sq.key_changed_sources(before, rows) == []
+
+    prompt_changed = copy.deepcopy(rows)
+    prompt_changed[0]["prompt"] = "New stem."  # revision, but NOT a key change
+    assert sq.key_changed_sources(before, prompt_changed) == []
+
+    key_changed = copy.deepcopy(rows)
+    key_changed[0]["answer_key"]["parts"]["a"]["correct"] = "opt_a"
+    assert sq.key_changed_sources(before, key_changed) == ["01-Q01"]
+
+
+# ------------------------------------------------------- discovery + dry-run
 
 @pytest.fixture
 def data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
@@ -69,324 +573,55 @@ def data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
-@pytest.fixture
-def banks_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    d = tmp_path / "banks"
-    d.mkdir()
-    monkeypatch.setattr(sq, "BANKS_DIR", d)
-    return d
+def test_discovery_keyed_on_questions_envelope(data_dir: Path) -> None:
+    (data_dir / "quiz-01.json").write_text(json.dumps(_doc()), encoding="utf-8")
+    (data_dir / "sections.json").write_text(json.dumps([{"id": "s"}]), encoding="utf-8")
+    (data_dir / "instructors.json").write_text(json.dumps([{"id": "i"}]), encoding="utf-8")
+    (data_dir / "mcqs-quiz-01.json").write_text(json.dumps([{"id": "MCQ-01"}]), encoding="utf-8")
+    (data_dir / "legacy.json").write_text(json.dumps({"blueprint": []}), encoding="utf-8")
+    (data_dir / "_module-template.json").write_text("{}", encoding="utf-8")
+    (data_dir / "broken.json").write_text("{not json", encoding="utf-8")
+    assert sq.discover_data_slugs() == ["quiz-01"]
 
 
-def _touch_bank(banks_dir: Path, rel: str, content: str = "stub") -> Path:
-    p = banks_dir / rel
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(content, encoding="utf-8")
-    return p
-
-
-def _touch_shared_placeholders(banks_dir: Path) -> None:
-    for rel in sq.SHARED_PLACEHOLDER_BANKS.values():
-        _touch_bank(banks_dir, rel)
-
-
-# A minimal-but-valid round1 bank (one python-core easy question).
-ROUND1_MD = """\
-## Q1. Lists
-**Question.** What is a list?
-**Ideal answer.** An ordered, mutable sequence.
-**Rubric.** Mentions ordered and mutable.
-**Difficulty:** easy
-**Topic:** Python core — data structures
-"""
-
-# A minimal-but-valid round2 bank (one python-coding easy problem).
-ROUND2_MD = """\
-## Problem 1 — Reverse
-**Difficulty:** easy
-**Topic:** Strings · **Industry:** none
-
-### Problem
-Reverse a string.
-
-### Ideal answer
-Use slicing: s[::-1].
-
-### Rubric
-Uses slicing or reversed().
-"""
-
-
-def test_valid_module_passes(data_dir: Path) -> None:
-    _write_module(data_dir, [_mcq(), _mcq(id="MCQ-02")])
-    cfg, questions, placeholder_rounds = sq.load_and_validate("t")
-    assert cfg["quiz_number"] == 1
-    assert [q["source"] for q in questions] == ["MCQ-01", "MCQ-02"]
-    assert placeholder_rounds == []  # MCQ-only blueprint: no rounds needed
-
-
-# ------------------------------------------------- need-driven source mapping
-
-def test_needed_sources_maps_slots_to_banks() -> None:
-    bp = [
-        MCQ_SLOT,
-        R1_SLOT,
-        _slot(4, "short_answer", "agentic"),  # every non-coding SA group → round1
-        R2_SLOT,
-        _slot(5, "future_type", "whatever"),  # unknown type: no source claims it
-    ]
-    assert sq.needed_sources(bp) == {"mcqs", "round1", "round2"}
-    assert sq.needed_sources([]) == set()
-    assert sq.needed_sources([MCQ_SLOT]) == {"mcqs"}
-    assert sq.needed_sources([R2_SLOT]) == {"round2"}
-
-
-def test_mcq_only_module_needs_no_round_banks(
-    data_dir: Path, banks_dir: Path, capsys: pytest.CaptureFixture
+def test_dry_run_all_validates_without_db(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
 ) -> None:
-    # No sources key, no round files, not even the shared placeholders on
-    # disk: an MCQ-only blueprint seeds cleanly with zero warnings.
-    _write_module(data_dir, [_mcq()])
-    _, questions, placeholder_rounds = sq.load_and_validate("t")
-    assert [q["source"] for q in questions] == ["MCQ-01"]
-    assert placeholder_rounds == []
-    out = capsys.readouterr().out  # no bank/placeholder noise for unused rounds
-    assert "no per-week bank" not in out and "PLACEHOLDER" not in out
-
-
-def test_mcq_slots_with_no_mcq_bank_is_hard_error(
-    data_dir: Path, banks_dir: Path
-) -> None:
-    _write_module(data_dir, mcqs=None)  # blueprint has an mcq slot, no bank file
-    with pytest.raises(SystemExit, match=r"1 mcq slot\(s\) but data/mcqs-t.json"):
-        sq.load_and_validate("t")
-
-
-def test_sa_only_module_needs_no_mcq_bank(
-    data_dir: Path, banks_dir: Path, capsys: pytest.CaptureFixture
-) -> None:
-    # Short-answer-only blueprint (round1 stratum), real per-week bank, and NO
-    # mcqs-t.json anywhere: no missing-mcqs error, no round2 requirement.
-    _touch_bank(banks_dir, "t/round1.md", ROUND1_MD)
-    _write_module(data_dir, mcqs=None, blueprint=[R1_SLOT])
-    _, questions, placeholder_rounds = sq.load_and_validate("t")
-    assert [q["source"] for q in questions] == ["R1-Q1"]
-    assert placeholder_rounds == []
-    out = capsys.readouterr().out  # no mcqs error, no round2 placeholder noise
-    assert "no per-week bank" not in out and "PLACEHOLDER" not in out
-
-
-def test_mixed_module_via_defaults_end_to_end(
-    data_dir: Path, banks_dir: Path
-) -> None:
-    # All three sources resolved from defaults alone — no sources key at all.
-    _touch_bank(banks_dir, "t/round1.md", ROUND1_MD)
-    _touch_bank(banks_dir, "t/round2.md", ROUND2_MD)
-    _write_module(data_dir, [_mcq()], blueprint=[MCQ_SLOT, R1_SLOT, R2_SLOT])
-    _, questions, placeholder_rounds = sq.load_and_validate("t")
-    assert {q["source"] for q in questions} == {"MCQ-01", "R1-Q1", "R2-Q1"}
-    assert placeholder_rounds == []
-
-
-def test_unneeded_per_week_bank_still_seeds_as_practice(
-    data_dir: Path, banks_dir: Path
-) -> None:
-    # A per-week round file is picked up even when no blueprint slot draws
-    # from it: extra pool content is optional practice, never an error.
-    _touch_bank(banks_dir, "t/round1.md", ROUND1_MD)
-    _write_module(data_dir, [_mcq()])  # MCQ-only blueprint
-    _, questions, placeholder_rounds = sq.load_and_validate("t")
-    assert {q["source"] for q in questions} == {"MCQ-01", "R1-Q1"}
-    assert placeholder_rounds == []
-
-
-# ---------------------------------------------------- per-week bank resolution
-
-def test_per_week_bank_wins_over_shared(
-    data_dir: Path, banks_dir: Path, capsys: pytest.CaptureFixture
-) -> None:
-    _touch_shared_placeholders(banks_dir)
-    _touch_bank(banks_dir, "quiz-05/round1.md")
-    sources, placeholder_rounds = sq.resolve_sources("quiz-05", CFG_BOTH_ROUNDS)
-    assert sources["round1"] == "quiz-05/round1.md"  # per-week wins
-    assert sources["round2"] == sq.SHARED_PLACEHOLDER_BANKS["round2"]  # fallback
-    assert placeholder_rounds == ["round2"]
-    out = capsys.readouterr().out
-    assert "quiz-05 round2: no per-week bank" in out
-    assert "quiz-05/round2.md" in out and "PLACEHOLDER" in out
-    assert "round1: no per-week bank" not in out
-
-
-def test_shared_fallback_warns_for_both_rounds(
-    data_dir: Path, banks_dir: Path, capsys: pytest.CaptureFixture
-) -> None:
-    _touch_shared_placeholders(banks_dir)
-    sources, placeholder_rounds = sq.resolve_sources("quiz-05", CFG_BOTH_ROUNDS)
-    assert sources["round1"] == sq.SHARED_PLACEHOLDER_BANKS["round1"]
-    assert sources["round2"] == sq.SHARED_PLACEHOLDER_BANKS["round2"]
-    assert placeholder_rounds == ["round1", "round2"]
-    out = capsys.readouterr().out
-    assert "quiz-05 round1: no per-week bank" in out
-    assert "quiz-05 round2: no per-week bank" in out
-
-
-def test_placeholder_fallback_only_for_needed_rounds(
-    data_dir: Path, banks_dir: Path, capsys: pytest.CaptureFixture
-) -> None:
-    # Blueprint draws from round1 only: round2 is neither pulled from the
-    # placeholder nor warned about — warnings are need-driven.
-    _touch_shared_placeholders(banks_dir)
-    sources, placeholder_rounds = sq.resolve_sources(
-        "quiz-05", {"blueprint": [R1_SLOT]}
-    )
-    assert sources["round1"] == sq.SHARED_PLACEHOLDER_BANKS["round1"]
-    assert sources["round2"] is None
-    assert placeholder_rounds == ["round1"]
-    out = capsys.readouterr().out
-    assert "quiz-05 round1: no per-week bank" in out
-    assert "round2" not in out
-
-
-def test_readme_alone_is_not_a_bank(data_dir: Path, banks_dir: Path) -> None:
-    _touch_shared_placeholders(banks_dir)
-    _touch_bank(banks_dir, "quiz-05/README.md")  # convention doc, not content
-    _, placeholder_rounds = sq.resolve_sources("quiz-05", CFG_BOTH_ROUNDS)
-    assert placeholder_rounds == ["round1", "round2"]
-
-
-def test_explicit_sources_win_over_per_week_and_shared(
-    data_dir: Path, banks_dir: Path, capsys: pytest.CaptureFixture
-) -> None:
-    _touch_shared_placeholders(banks_dir)
-    _touch_bank(banks_dir, "quiz-05/round1.md")  # would win by default...
-    _touch_bank(banks_dir, "custom/x.md")
-    cfg = dict(CFG_BOTH_ROUNDS, sources={"round1": "custom/x.md", "round2": None})
-    sources, placeholder_rounds = sq.resolve_sources("quiz-05", cfg)
-    assert sources["round1"] == "custom/x.md"  # ...but explicit beats it
-    assert sources["round2"] is None  # explicit null disables the round
-    assert placeholder_rounds == []
-    assert "WARNING" not in capsys.readouterr().out
-
-
-def test_explicit_missing_bank_is_hard_error(
-    data_dir: Path, banks_dir: Path
-) -> None:
-    _touch_shared_placeholders(banks_dir)
-    with pytest.raises(SystemExit, match="explicit bank 'nope/missing.md' not found"):
-        sq.resolve_sources("quiz-05", {"sources": {"round1": "nope/missing.md"}})
-
-
-def test_placeholder_summary_counts() -> None:
-    assert "all 13 module(s) use per-week banks" in sq.placeholder_summary([], 13)
-    msg = sq.placeholder_summary(["quiz-03", "quiz-07"], 13)
-    assert "2/13" in msg and "quiz-03, quiz-07" in msg and "PLACEHOLDER" in msg
-
-
-def test_per_week_bank_parsed_end_to_end(data_dir: Path, banks_dir: Path) -> None:
-    """A real per-week round1.md is picked up with no placeholder fallback."""
-    _touch_bank(banks_dir, "t/round1.md", ROUND1_MD)
-    _write_module(
-        data_dir,
-        [_mcq()],
-        sources={"round2": None, "mcqs": "mcqs-t.json"},  # round1 left to defaults
-        blueprint=[MCQ_SLOT, R1_SLOT],
-    )
-    _, questions, placeholder_rounds = sq.load_and_validate("t")
-    assert placeholder_rounds == []
-    assert {q["source"] for q in questions} == {"MCQ-01", "R1-Q1"}
-
-
-def test_dry_run_all_prints_placeholder_summary(
-    data_dir: Path,
-    banks_dir: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture,
-) -> None:
-    """Full --dry-run --all: per-quiz warnings + the end-of-run placeholder count."""
-    _touch_bank(banks_dir, sq.SHARED_PLACEHOLDER_BANKS["round1"], ROUND1_MD)
-    _touch_bank(banks_dir, sq.SHARED_PLACEHOLDER_BANKS["round2"], ROUND2_MD)
-    # module "a": MCQ-only — needs no round banks, not on placeholders.
-    _write_module(data_dir, [_mcq()])
-    (data_dir / "t.json").rename(data_dir / "a.json")
-    (data_dir / "mcqs-t.json").rename(data_dir / "mcqs-a.json")
-    # module "b": draws from both rounds, no per-week banks — placeholders.
-    b_cfg = {
-        "label": "B",
-        "quiz_number": 2,
-        "blueprint": [R1_SLOT, R2_SLOT],
-    }
-    (data_dir / "b.json").write_text(json.dumps(b_cfg), encoding="utf-8")
-
+    (data_dir / "quiz-01.json").write_text(json.dumps(_doc()), encoding="utf-8")
     monkeypatch.setattr(sys, "argv", ["seed_questions.py", "--dry-run", "--all"])
     sq.main()
     out = capsys.readouterr().out
-    assert "b round1: no per-week bank" in out
-    assert "b round2: no per-week bank" in out
-    assert "a round1" not in out and "a round2" not in out
-    assert "1/2 module(s) still on shared placeholder banks: b" in out
-    assert "dry-run: validation OK" in out
+    assert "Validating modules: ['quiz-01']" in out
+    assert "[quiz-01] validation OK: 2 questions, 1 route(s), required_count=2." in out
+    assert "dry-run: validation OK — no DB writes." in out
 
 
-def test_duplicate_choice_ids_fail(data_dir: Path) -> None:
-    _write_module(
-        data_dir,
-        [_mcq(choices=[{"id": "a", "text": "1"}, {"id": "a", "text": "2"}],
-              correct_choice="a")],
-    )
-    with pytest.raises(SystemExit, match="duplicate choice id"):
-        sq.load_and_validate("t")
+def test_dry_run_fails_loudly_on_semantic_error(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    doc = _doc()
+    doc["questions"][1]["rubric"] = None
+    (data_dir / "quiz-01.json").write_text(json.dumps(doc), encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["seed_questions.py", "--dry-run", "--module", "quiz-01"])
+    with pytest.raises(SystemExit, match="validation FAILED — 1 error"):
+        sq.main()
+    out = capsys.readouterr().out
+    assert "ERROR 01-Q02: question has text/code parts but rubric is null" in out
 
 
-def test_empty_choice_id_fails(data_dir: Path) -> None:
-    _write_module(
-        data_dir,
-        [_mcq(choices=[{"id": " ", "text": "1"}, {"id": "b", "text": "2"}])],
-    )
-    with pytest.raises(SystemExit, match="missing/empty id"):
-        sq.load_and_validate("t")
+def test_load_and_validate_slug_mismatch(data_dir: Path) -> None:
+    doc = _doc()
+    (data_dir / "quiz-02.json").write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(SystemExit, match="has slug='quiz-01'"):
+        sq.load_and_validate("quiz-02")
 
 
-def test_empty_choice_text_fails(data_dir: Path) -> None:
-    _write_module(
-        data_dir,
-        [_mcq(choices=[{"id": "a", "text": ""}, {"id": "b", "text": "2"}])],
-    )
-    with pytest.raises(SystemExit, match="missing/empty text"):
-        sq.load_and_validate("t")
-
-
-@pytest.mark.parametrize("difficulty", [0, 5, "2"])
-def test_difficulty_out_of_range_fails(data_dir: Path, difficulty) -> None:
-    _write_module(data_dir, [_mcq(difficulty=difficulty)])
-    with pytest.raises(SystemExit, match="difficulty must be"):
-        sq.load_and_validate("t")
-
-
-@pytest.mark.parametrize("quiz_number", [0, 14, None, "1"])
-def test_quiz_number_out_of_range_fails(data_dir: Path, quiz_number) -> None:
-    _write_module(data_dir, [_mcq()], quiz_number=quiz_number)
-    with pytest.raises(SystemExit, match="quiz_number must be"):
-        sq.load_and_validate("t")
-
-
-def test_revised_sources_includes_inputs() -> None:
-    # (prompt, ideal_answer, rubric, inputs) — a change to ANY field, including
-    # inputs (the graded prompt's [INPUTS] block), invalidates the eval cache.
-    before = {
-        "R2-Q1": ("Explain.", "ideal", "rubric", "data = [1, 2]"),
-        "R2-Q2": ("Fix it.", "ideal2", "rubric2", None),
-    }
-    unchanged = [
-        {"source": "R2-Q1", "prompt": "Explain.", "ideal_answer": "ideal",
-         "rubric": "rubric", "inputs": "data = [1, 2]"},
-        {"source": "R2-Q2", "prompt": "Fix it.", "ideal_answer": "ideal2",
-         "rubric": "rubric2", "inputs": None},
-        {"source": "NEW-Q", "prompt": "New.", "ideal_answer": None,
-         "rubric": None, "inputs": None},  # new question: nothing to invalidate
-    ]
-    assert sq.revised_sources(before, unchanged) == []
-
-    inputs_changed = [dict(unchanged[0], inputs="data = [1, 2, 3]")]
-    assert sq.revised_sources(before, inputs_changed) == ["R2-Q1"]
-
-    rubric_changed = [dict(unchanged[1], rubric="stricter rubric")]
-    assert sq.revised_sources(before, rubric_changed) == ["R2-Q2"]
+def test_warnings_print_but_do_not_fail(
+    data_dir: Path, capsys: pytest.CaptureFixture
+) -> None:
+    doc = _doc()
+    doc["questions"][0]["parts"][2]["pool"] = ["1", "3"]  # no-distractors warning
+    (data_dir / "quiz-01.json").write_text(json.dumps(doc), encoding="utf-8")
+    sq.load_and_validate("quiz-01")
+    out = capsys.readouterr().out
+    assert "WARN 01-Q01" in out and "validation OK" in out

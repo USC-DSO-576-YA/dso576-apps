@@ -1,0 +1,225 @@
+"""Fixture tests for the parts-model records copies (pull_responses.py):
+per-kind part rendering, the full per-student markdown document, and the
+verdicts drawn from the STORED part_correct. NO DB.
+
+Run: uv run pytest test_pull_responses.py
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import pull_responses as pr  # noqa: E402
+
+
+# ------------------------------------------------------------------ per kind
+
+def test_render_choice_marks_student_and_correct() -> None:
+    part = {
+        "id": "a", "kind": "choice", "prompt": "(a) Which?",
+        "options": [{"id": "opt_a", "text": "3"}, {"id": "opt_b", "text": "6"}],
+    }
+    key = {"kind": "choice", "correct": "opt_b",
+           "explanations": {"opt_a": "no", "opt_b": "yes"},
+           "explanation": "walkthrough"}
+    md = pr.render_part_md(part, key, "opt_a", {"correct": False})
+    assert "(a) Which?" in md
+    assert "- (opt_a) 3  ← student" in md
+    assert "- (opt_b) 6  ← correct" in md
+    assert "**Result:** incorrect" in md
+    assert "**Explanation:** walkthrough" in md
+
+
+def test_render_choice_student_picked_correct() -> None:
+    part = {"id": "a", "kind": "choice",
+            "options": [{"id": "x", "text": "X"}, {"id": "y", "text": "Y"}]}
+    key = {"kind": "choice", "correct": "x", "explanations": {"x": "1", "y": "2"}}
+    md = pr.render_part_md(part, key, "x", {"correct": True})
+    assert "- (x) X  ← student, correct" in md
+    assert "**Result:** correct" in md
+
+
+def test_render_multi_select_choose_n() -> None:
+    part = {
+        "id": "m", "kind": "multi_select", "select_count": 2,
+        "options": [{"id": "i1", "text": "1"}, {"id": "i2", "text": "2"},
+                    {"id": "i3", "text": "3"}],
+    }
+    key = {"kind": "multi_select", "correct": ["i1", "i3"],
+           "explanations": {"i1": "a", "i2": "b", "i3": "c"}}
+    md = pr.render_part_md(part, key, ["i1", "i2"], {"correct": False})
+    assert "_Choose 2._" in md
+    assert "- (i1) 1  ← student, correct" in md
+    assert "- (i2) 2  ← student" in md
+    assert "- (i3) 3  ← correct" in md
+    assert "**Result:** incorrect" in md
+
+
+def test_render_table_per_cell_student_vs_expected() -> None:
+    part = {
+        "id": "t", "kind": "table",
+        "columns": [{"header": "Name"}, {"header": "Value"}],
+        "rows": [
+            [{"text": "`a`"}, {"blank": "a_val"}],
+            [{"text": "`b`"}, {"blank": "b_val"}],
+        ],
+    }
+    key = {"kind": "table", "blanks": {"a_val": "10", "b_val": ["14", "14.0"]}}
+    grade = {"correct": False, "cells": {"a_val": True, "b_val": False}}
+    md = pr.render_part_md(part, key, {"a_val": "10", "b_val": "15"}, grade)
+    assert "| Name | Value |" in md
+    assert "| `a` | 10 ✓ |" in md
+    assert "| `b` | 15 ✗ (expected: 14) |" in md  # canonical = first alternate
+    assert "**Result:** incorrect" in md
+
+
+def test_render_table_empty_cell_and_pool() -> None:
+    part = {
+        "id": "t", "kind": "table",
+        "columns": [{"header": "Call"}, {"header": "Return"}],
+        "rows": [[{"text": "P"}, {"blank": "p1"}]],
+        "pool": ["1", "3", "6"],
+    }
+    key = {"kind": "table", "blanks": {"p1": "3"}}
+    md = pr.render_part_md(part, key, {}, {"correct": False, "cells": {"p1": False}})
+    assert "_Options: 1, 3, 6_" in md
+    assert "| P | (blank) ✗ (expected: 3) |" in md
+
+
+def test_render_table_verdict_uses_stored_cells_not_regrade() -> None:
+    """The records copy renders from part_correct — a stored ✗ stays ✗ even
+    if the current key would now accept the answer (plan §4: stored grades
+    and displayed marks never disagree)."""
+    part = {"id": "t", "kind": "table", "columns": [{"header": "V"}],
+            "rows": [[{"blank": "v"}]]}
+    key = {"kind": "table", "blanks": {"v": "10"}}
+    md = pr.render_part_md(part, key, {"v": "10"}, {"correct": False, "cells": {"v": False}})
+    assert "10 ✗ (expected: 10)" in md
+
+
+def test_render_blanks_filled_template_and_cells() -> None:
+    part = {"id": "bl", "kind": "blanks", "template": "x = {{b1}}\ny = {{b2}}",
+            "language": "python"}
+    key = {"kind": "blanks", "blanks": {"b1": "3", "b2": "6"}}
+    grade = {"correct": False, "cells": {"b1": True, "b2": False}}
+    md = pr.render_part_md(part, key, {"b1": "3"}, grade)
+    assert "```python\nx = 3\ny = ____\n```" in md
+    assert "- `b1`: 3 ✓" in md
+    assert "- `b2`: (blank) ✗ (expected: 6)" in md
+
+
+def test_render_blanks_prose_template_not_fenced() -> None:
+    part = {"id": "bl", "kind": "blanks", "template": "`answer` = {{val}}"}
+    key = {"kind": "blanks", "blanks": {"val": "36"}}
+    md = pr.render_part_md(part, key, {"val": "36"}, {"correct": True, "cells": {"val": True}})
+    assert "```" not in md
+    assert "`answer` = 36" in md
+
+
+def test_render_text_student_and_model_answer() -> None:
+    part = {"id": "j", "kind": "text", "prompt": "(b) Why?", "min_chars": 10}
+    key = {"kind": "text", "model_answer": "Because the boundary is inclusive."}
+    md = pr.render_part_md(part, key, "The tie at 20 exposes it.", None)
+    assert "**Student answer:**" in md
+    assert "The tie at 20 exposes it." in md
+    assert "**Model answer:**" in md
+    assert "Because the boundary is inclusive." in md
+    assert "**Result:**" not in md  # open parts carry no auto verdict
+
+
+def test_render_code_fenced_with_inputs() -> None:
+    part = {"id": "c", "kind": "code", "starter": "def f(x):\n    ...",
+            "inputs": "print(f(1))"}
+    key = {"kind": "code", "model_answer": "def f(x):\n    return x"}
+    md = pr.render_part_md(part, key, "def f(x):\n    return x + 0", None)
+    assert "**Inputs:**" in md
+    assert "```python\nprint(f(1))\n```" in md
+    assert "```python\ndef f(x):\n    return x + 0\n```" in md
+    assert "```python\ndef f(x):\n    return x\n```" in md
+
+
+def test_render_code_blank_answer() -> None:
+    part = {"id": "c", "kind": "code"}
+    key = {"kind": "code", "model_answer": "pass"}
+    md = pr.render_part_md(part, key, None, None)
+    assert "_(blank)_" in md
+
+
+# ------------------------------------------------------------- whole document
+
+def _item() -> dict:
+    return {
+        "order_index": 0,
+        "is_homework": True,
+        "route": "A",
+        "title": "Trace the script",
+        "prompt": "Read the script.",
+        "parts": [
+            {"id": "a", "kind": "choice",
+             "options": [{"id": "o1", "text": "3"}, {"id": "o2", "text": "6"}]},
+            {"id": "j", "kind": "text", "min_chars": 5},
+        ],
+        "answers": {"a": "o2", "j": "Because inclusive."},
+        "part_correct": {"a": {"correct": True}},
+        "is_correct": True,
+        "ai_evaluation": {"feedback_markdown": "Good reasoning."},
+        "ai_model": "test-model",
+        "committed_at": None,
+        "answer_key": {
+            "parts": {
+                "a": {"kind": "choice", "correct": "o2",
+                      "explanations": {"o1": "no", "o2": "yes"}},
+                "j": {"kind": "text", "model_answer": "Inclusive boundary."},
+            },
+            "explanation": "Closing walkthrough.",
+        },
+        "rubric": "Grade (j) against (a).",
+    }
+
+
+META = {
+    "name": "Ada Lovelace", "email": "ada@usc.edu", "code": "CODE1",
+    "section": "mon_wed", "slug": "quiz-01", "label": "Quiz 1 — Test",
+    "quiz_number": 1, "committed": 1, "committed_homework": 1, "required": 5,
+}
+
+
+def test_render_student_document() -> None:
+    md = pr.render_student(META, [_item()])
+    assert md.startswith("# Ada Lovelace — Quiz 1 — Test (RECORDS COPY)")
+    assert "- Homework committed: 1 / 5" in md
+    assert "- Auto parts: 1 / 1 correct · open parts answered: 1 / 1" in md
+    assert "## 1. Trace the script (A · homework)" in md
+    assert "### Part a — Multiple choice" in md
+    assert "### Part j — Short answer" in md
+    assert "**Auto parts:** 1 / 1 correct" in md
+    assert "**AI feedback** [test-model]:" in md
+    assert "Good reasoning." in md
+    assert "**Walkthrough:** Closing walkthrough." in md
+    assert "**Rubric:**" in md and "Grade (j) against (a)." in md
+
+
+def test_render_student_not_evaluated_and_practice_tag() -> None:
+    item = _item()
+    item["is_homework"] = False
+    item["ai_evaluation"] = None
+    md = pr.render_student(META, [item])
+    assert "(A · practice)" in md
+    assert "**AI feedback:** (not evaluated)" in md
+
+
+def test_render_item_handles_jsonb_strings() -> None:
+    """jsonb columns may arrive as JSON strings — rendering still works."""
+    import json
+
+    item = _item()
+    item["parts"] = json.dumps(item["parts"])
+    item["answers"] = json.dumps(item["answers"])
+    item["part_correct"] = json.dumps(item["part_correct"])
+    item["answer_key"] = json.dumps(item["answer_key"])
+    md = "\n".join(pr.render_item_md(1, item))
+    assert "### Part a — Multiple choice" in md
+    assert "**Auto parts:** 1 / 1 correct" in md

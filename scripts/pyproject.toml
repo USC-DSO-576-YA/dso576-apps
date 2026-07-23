@@ -9,6 +9,7 @@ dependencies = [
     "python-dotenv>=1.0",
     # enrich_mcq_explanations.py (OpenRouter HTTP calls)
     "requests>=2.31",
+    "jsonschema>=4.21",
 ]
 
 [dependency-groups]
