@@ -272,6 +272,8 @@ export function getStages(os: OS): Stage[] {
           title: "Verify your email",
           body:
             "GitHub emails you a code. Enter it to confirm your address. (You can't create projects until your email is verified.) If asked to personalize, you can click \"Skip personalization.\"",
+          note:
+            "Because you used your USC email, GitHub may now show a \"Join GitHub Education\" banner or button on your home page. You don't need to act on it here — claiming that benefit is exactly what Stage 3 walks you through next. Just continue below.",
         },
       ],
     },
@@ -298,7 +300,7 @@ export function getStages(os: OS): Stage[] {
             text: "Open GitHub Education benefits",
           },
           body:
-            "Verify with your USC email when asked. If GitHub recognizes the school, approval can take just minutes.",
+            "This is the \"Join GitHub Education\" offer you may have seen on your home page after signing up. Verify with your USC email when asked. If GitHub recognizes the school, approval can take just minutes.",
         },
         {
           id: "fallback",
