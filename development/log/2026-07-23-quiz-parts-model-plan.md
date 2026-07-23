@@ -245,7 +245,7 @@ jsonb. **`required_count` is KEPT as a seeder-computed column** (= Σ count)
 — five consumers including SQL views read it; deriving from jsonb in SQL is
 gratuitous (v1's drop rejected in review).
 
-**Migration `db/migrations/202607_parts_model.sql`** must additionally:
+**Migration `db/migrations/202613_parts_model.sql`** must additionally:
 **drop and rebuild the `export_responses` view** (it selects ten dropped
 columns — Postgres refuses the column drops otherwise; precedent:
 `202608_practice_v2.sql`) over `parts`/`answer_key`/`answers`/

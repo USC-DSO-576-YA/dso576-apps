@@ -5,10 +5,15 @@
 -- (development/shared/CONSOLIDATION_PLAN.md). This file supersedes the three
 -- per-app schema files (practice_quiz_demo/db, in_class_work_app/db,
 -- course_website/db) and reflects the LIVE production database exactly:
--- 20 tables + 1 view, RLS enabled everywhere (16 tables introspected from
+-- 21 tables + 1 view, RLS enabled everywhere (16 tables introspected from
 -- prod 2026-07-06, plus the 4 tables, 2 FKs, the icw_submissions rebuild and
 -- students.preview_owner added by db/migrations/202610_consolidation.sql —
--- fully applied to live 2026-07-06/07).
+-- fully applied to live 2026-07-06/07 — plus the quiz parts-model cutover of
+-- db/migrations/202613_parts_model.sql: questions/attempt_items/modules
+-- reshaped around jsonb parts, the transitional
+-- legacy_choice_explanations_snapshot table, and the export_responses
+-- rebuild. Check that migration's "applied:" marker before treating this
+-- file as live truth for the quiz family).
 --
 -- Column order, constraint names, defaults, indexes and FKs below match live
 -- prod (migration-added columns therefore appear at the end of their tables).
@@ -30,7 +35,8 @@
 --   §1 core         — instructors, sections, students, access_codes
 --                     (+ modules, defined early: sections FK-references it)
 --   §2 quiz         — questions, attempts, attempt_items, eval_cache,
---                     quiz_schedule, cron_health, quiz_change_log
+--                     quiz_schedule, cron_health, quiz_change_log,
+--                     legacy_choice_explanations_snapshot (transitional)
 --   §3 in-class     — icw_questions, icw_sessions, icw_submissions
 --   §4 provisioning — cw_repos
 --   §5 consolidation — hw_weeks, calendar_sessions, student_profiles,
@@ -52,17 +58,20 @@ create extension if not exists pgcrypto;  -- for gen_random_uuid()
 -- -----------------------------------------------------------------------------
 -- modules  (one quiz; identified by slug = data file prefix; numbered 1..13)
 --   Conceptually part of the quiz family (§2); defined here for FK ordering.
---   quiz_number/description were migration-added, hence trailing positions.
+--   quiz_number/description/route_labels were migration-added, hence trailing
+--   positions. draws was RENAMED from blueprint by 202613_parts_model.sql
+--   (same ordinal position).
 -- -----------------------------------------------------------------------------
 create table if not exists modules (
   id             uuid primary key default gen_random_uuid(),
   slug           text not null unique,      -- quiz-01 .. quiz-13 (= data file prefix)
   label          text not null,             -- human title, e.g. "Quiz 1 — Foundations"
-  blueprint      jsonb not null,            -- array of slot objects (the graded "homework" set)
-  required_count int  not null,             -- = len(blueprint); the homework target
+  draws          jsonb not null,            -- [{route, count}] — the graded "homework" set, drawn per route
+  required_count int  not null,             -- seeder-computed = Σ draws count; the homework target
   created_at     timestamptz not null default now(),
   quiz_number    int  not null,             -- 1..13 (the section "marker" target); unique via index below
-  description    text                       -- skills + question types, shown on landing
+  description    text,                      -- skills + question types, shown on landing
+  route_labels   jsonb not null default '{}'::jsonb  -- {route: human label}, e.g. {"A": "Trace plain Python"}
 );
 
 -- live prod enforces quiz_number uniqueness via this named index (not an
@@ -144,33 +153,33 @@ create table if not exists access_codes (
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
--- questions  (instructor-only columns flagged; never sent before commit)
---   choice_explanations was migration-added, hence trailing position.
+-- questions  (parts model — 202613_parts_model.sql; key-material tiers flagged)
+--   A question = markdown prompt + ordered jsonb `parts` (student-safe config,
+--   PartConfig[]; kinds: choice, multi_select, table, blanks, text, code).
+--   ALL key material lives in `answer_key` (reveal-only); `rubric` stays a
+--   separate column precisely so the reveal path cannot name it. No stored
+--   `type` — question facets (auto-only / has-async-eval / coding) are derived
+--   from parts. route/title/parts/answer_key were migration-added, hence
+--   trailing positions.
 -- -----------------------------------------------------------------------------
 create table if not exists questions (
   id                  uuid primary key default gen_random_uuid(),
   module_id           uuid not null references modules(id) on delete cascade,
-  type                text not null check (type in ('short_answer', 'mcq')),
-  prompt              text not null,
-  source              text not null,               -- e.g. R1-Q1, MCQ-07 (unique PER MODULE)
-  choices             jsonb,                        -- MCQ only: [{id,text}], verbatim order
-  correct_choice      text,                         -- MCQ only  *** reveal-only ***
-  explanation         text,                         -- MCQ only  *** reveal-only ***
-  ideal_answer        text,                         -- short_answer  *** reveal-only ***
-  rubric              text,                         --             *** NEVER sent to client ***
-  topic               text,                         -- fine tag from source bank
-  topic_group         text not null,                -- coarse group for stratification
-  difficulty          smallint not null,            -- 1=easy 2=medium 3=medium-hard 4=hard
-  inputs              text,                          -- student-facing copyable input data (coding qs)
+  prompt              text not null,               -- markdown (GFM tables + fenced code)
+  source              text not null,               -- bank id NN-QNN (unique PER MODULE; upsert key)
+  rubric              text,                         -- null unless open parts  *** NEVER sent to client ***
   created_at          timestamptz not null default now(),
-  choice_explanations jsonb                         -- MCQ only: {choiceId: rationale}  *** reveal-only ***
+  route               text  not null,              -- bank Route/Group letter; selection stratum
+  title               text  not null,              -- student-facing, spoiler-free heading
+  parts               jsonb not null,              -- PartConfig[] — student-safe config ONLY
+  answer_key          jsonb not null               -- AnswerKey  *** reveal-only ***
 );
 
 create unique index if not exists questions_module_source_uniq
   on questions (module_id, source);
 
 create index if not exists questions_stratum_idx
-  on questions (module_id, type, topic_group, difficulty);
+  on questions (module_id, route);
 
 -- -----------------------------------------------------------------------------
 -- attempts  (exactly one per (student, module))
@@ -186,26 +195,29 @@ create table if not exists attempts (
 create index if not exists attempts_module_idx on attempts (module_id);
 
 -- -----------------------------------------------------------------------------
--- attempt_items  (the persisted question set + draft answer + reveal/AI state)
+-- attempt_items  (the persisted question set + draft answers + reveal/AI state)
 --   * The FULL module pool is persisted on first attempt creation, ordered.
 --     The first `required_count` rows (by order_index) are the homework set.
---   * Draft autosave writes answer_text/selected_choice (+ updated_at).
---   * Commit flips is_committed and records the graded reveal.
+--   * Draft autosave merges partial {partId: value} maps into `answers`
+--     (+ updated_at); empty entries are omitted (missing = unanswered).
+--   * Commit flips is_committed, grades auto parts into part_correct and
+--     records the graded reveal. answers/part_correct were migration-added,
+--     hence trailing positions.
 -- -----------------------------------------------------------------------------
 create table if not exists attempt_items (
   id              uuid primary key default gen_random_uuid(),
   attempt_id      uuid not null references attempts(id) on delete cascade,
   question_id     uuid not null references questions(id) on delete cascade,
   order_index     smallint not null,            -- 0-based display order across the whole pool
-  answer_text     text,                          -- short_answer draft (else null)
-  selected_choice text,                          -- mcq choice id (else null)
   updated_at      timestamptz not null default now(),
   is_committed    boolean not null default false,
   committed_at    timestamptz,
-  is_correct      boolean,                       -- MCQ: set at commit (null for SA / uncommitted)
-  ai_evaluation   jsonb,                         -- SA: {feedback_markdown} | {error,message,at,attempts}
-  ai_model        text,                          -- SA: which OpenRouter model served the grade
+  is_correct      boolean,                       -- AND over auto parts, set at commit (null if none / uncommitted)
+  ai_evaluation   jsonb,                         -- open parts: {feedback_markdown} | {error,message,at,attempts}
+  ai_model        text,                          -- open parts: which OpenRouter model served the grade
   ai_evaluated_at timestamptz,
+  answers         jsonb not null default '{}'::jsonb,  -- {partId: PartAnswer} draft/committed answers
+  part_correct    jsonb,                         -- {partId: {correct, cells?}} — auto parts, set at commit
   unique (attempt_id, question_id)
 );
 
@@ -215,12 +227,12 @@ create index if not exists attempt_items_committed_idx
   on attempt_items (attempt_id, is_committed);
 
 -- -----------------------------------------------------------------------------
--- eval_cache  (cross-student short-answer dedup: same answer -> same grade)
+-- eval_cache  (cross-student open-part dedup: same open answers -> same grade)
 -- -----------------------------------------------------------------------------
 create table if not exists eval_cache (
   id                uuid primary key default gen_random_uuid(),
   question_id       uuid not null references questions(id) on delete cascade,
-  answer_hash       text not null,               -- sha256 of normalized answer text
+  answer_hash       text not null,               -- openAnswersHash: sha256 of canonical open-part answers JSON
   feedback_markdown text,                        -- successes only; failures are never cached
   model             text,
   created_at        timestamptz not null default now(),
@@ -271,6 +283,20 @@ create table if not exists quiz_change_log (
   "trigger"   text,                          -- 'cron' | 'manual' | 'sync' | 'heal'
   actor       text,                          -- cron name or admin scope ('all'|'ya'|'ps')
   created_at  timestamptz default now()
+);
+
+-- -----------------------------------------------------------------------------
+-- legacy_choice_explanations_snapshot  (TRANSITIONAL — parts-model cutover)
+--   Pre-truncate snapshot of the legacy MCQ explanation material taken by
+--   202613_parts_model.sql (choice_explanations existed ONLY in the DB; the
+--   legacy explanation column feeds the converter's fill rule). Read by the
+--   one-off scripts/convert_legacy_bank.py; dropped at cutover with it.
+-- -----------------------------------------------------------------------------
+create table if not exists legacy_choice_explanations_snapshot (
+  module_slug         text not null,             -- modules.slug at snapshot time (quiz-01 ..)
+  source              text not null,             -- legacy bank id, e.g. MCQ-07
+  choice_explanations jsonb,                     -- {choiceId: rationale} | null (partial coverage)
+  explanation         text                       -- legacy correct-answer explanation (fill rule input)
 );
 
 -- =============================================================================
@@ -474,24 +500,19 @@ select
   ai.question_id,
   ai.order_index,
   (ai.order_index < m.required_count) as is_homework,
-  q.type,
+  q.route,
+  q.title,
   q.prompt,
-  q.topic_group,
-  q.difficulty,
-  q.choices,
-  q.inputs,
-  ai.answer_text,
-  ai.selected_choice,
+  q.parts,
+  ai.answers,
+  ai.part_correct,
   ai.is_committed,
   ai.committed_at,
   ai.is_correct,
   ai.ai_evaluation,
   ai.ai_model,
   -- instructor-only (offline pipeline only; never selected by student routes):
-  q.correct_choice,
-  q.explanation,
-  q.choice_explanations,
-  q.ideal_answer,
+  q.answer_key,
   q.rubric
 from attempt_items ai
   join attempts  a  on a.id = ai.attempt_id
@@ -520,6 +541,7 @@ alter table eval_cache      enable row level security;
 alter table quiz_schedule   enable row level security;
 alter table cron_health     enable row level security;
 alter table quiz_change_log enable row level security;
+alter table legacy_choice_explanations_snapshot enable row level security;
 
 -- in-class
 alter table icw_questions   enable row level security;
