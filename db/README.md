@@ -77,8 +77,7 @@ question fields behind commit and never sends `rubric` — defense in depth.
 - `attempts`: unique `(student_id, module_id)`; `attempt_items`: unique
   `(attempt_id, question_id)` (commit is idempotent on it).
 - `questions_module_source_uniq (module_id, source)` — seed upsert key;
-  `questions_stratum_idx (module_id, type, topic_group, difficulty)` —
-  stratified selection lookup.
+  `questions_stratum_idx (module_id, route)` — route-draw selection lookup.
 - `icw_one_live_per_section` — partial-unique on `icw_sessions (section_id)
   where closed_at is null`: at most one open question per section.
 - `icw_submissions`: unique `(session_id, student_id)` — the upsert key.

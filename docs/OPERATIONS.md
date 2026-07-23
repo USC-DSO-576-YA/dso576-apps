@@ -229,9 +229,9 @@ tab → **Reveal** per student and send the code individually.
 - Click any student name → `/admin/student/[id]` — the dossier: profile,
   check-in history, latest quiz answers + AI feedback, in-class responses
   (including end-of-session reflections), repos, participation numbers.
-- Each short answer there has a **Re-evaluate** button: force a fresh AI
-  grade (works even on a successful one — e.g. after a bad/weird feedback
-  report). It bypasses the answer cache, so the model really re-runs. Failed
+- Each AI-graded (text/code) answer there has a **Re-evaluate** button: force
+  a fresh AI grade (works even on a successful one — e.g. after a bad/weird
+  feedback report). It bypasses the answer cache, so the model really re-runs. Failed
   evals also self-heal on their own: the app auto-retries up to 3 times while
   the student views the question.
 
@@ -359,7 +359,7 @@ it. "Vercel" = the `dso576` project's env vars (template: `web/.env.example`);
 | `SUPABASE_SERVICE_ROLE_KEY` | Vercel | none (until rotated in Supabase) | ALL server-side data access — rotate in Supabase, update Vercel, redeploy; the app is down against the DB in between. |
 | `SESSION_SECRET` | Vercel | none | **Signs out everyone at once** — every student and admin cookie is invalidated the moment the new value deploys. Rotate outside class hours. |
 | `ADMIN_PASSWORD` / `ADMIN_PASSWORD_PS` / `ADMIN_PASSWORD_YA` | Vercel | none | Only that admin login; existing admin cookies stay valid until expiry. |
-| `OPENROUTER_API_KEY` | Vercel + local `.env` | none | Short-answer LLM grading + `enrich_mcq_explanations.py` fail until updated (quiz taking itself keeps working). Also add it as a **GitHub Actions repo secret**: the weekly `llm-slug-check` workflow validates the configured model slugs against OpenRouter and fails loudly if the secret is missing. |
+| `OPENROUTER_API_KEY` | Vercel + local `.env` | none | Open-part (text/code) AI grading fails until updated (quiz taking and auto-graded parts keep working). Also add it as a **GitHub Actions repo secret**: the weekly `llm-slug-check` workflow validates the configured model slugs against OpenRouter and fails loudly if the secret is missing. |
 | `CRON_SECRET` | Vercel | none | Must match what Vercel Cron sends — a mismatch silently stops `advance-sections` (watch `cron_health`). |
 | `GITHUB_PROVISION_TOKEN` | Vercel + local `.env` | **YES — fine-grained PAT with an expiry date. Calendar the expiry** (GitHub also emails a warning). | Repo provisioning: `/setup` signup, the Homework tab's Provision button, and `provision_week.py` all error until a fresh token (admin on both instructor orgs) is set. |
 | `GITHUB_TEMPLATE_REPO` / `GITHUB_REPO_OWNER` | Vercel (+ local `.env` for the owner fallback) | none | Config, not secrets — wrong values mis-target provisioning but leak nothing. |
@@ -435,3 +435,48 @@ Adding an instructor: append the id to `INSTRUCTOR_IDS` in
 `web/src/lib/core/instructors.ts`, set `ADMIN_PASSWORD_<ID>` in Vercel, and add
 the `instructors` DB row (`data/instructors.json` → `seed_core.py`) — full
 walkthrough in [EXTENDING.md](EXTENDING.md) §2.
+
+## 16. Quiz content: seed, hand off, export (parts model)
+
+Quiz content is file-owned — ONE authoring file per module,
+`data/quiz-NN.json` (markdown prompt + parts carrying their answer keys
+inline). Editing walkthrough: [EXTENDING.md](EXTENDING.md) §1.
+
+- **Seed** (script): `uv run seed_questions.py --dry-run --module quiz-NN`
+  validates the file (JSON Schema + the spec's 14 semantic checks — no DB,
+  `DATABASE_URL` not needed), then run without `--dry-run` to seed; `--all`
+  does every data file with a `"questions"` key. Re-seeding is safe
+  (idempotent upserts), and revisions self-invalidate: a changed question
+  drops its stale LLM-feedback cache, and an answer-key change re-grades
+  already-committed auto parts in the same transaction — no manual SQL.
+- **Generating content — the handoff**:
+  [QUIZ_BANK_SPEC.md](QUIZ_BANK_SPEC.md) is the self-contained authoring
+  contract (the six part kinds, answer-accept rules, worked examples, the
+  exact validation errors). Hand the spec + `data/quiz.schema.json` to the
+  content agent working in the course_contents repo; it returns seed-ready
+  `quiz-NN.json` files — validate with `--dry-run`, review, seed, and
+  preview (§11). This replaces the old MCQ/interview-bank pipeline;
+  per-option explanations are now a REQUIRED authored field, so there is no
+  enrich step anymore.
+- **Exports** (script, see [ANALYTICS.md](ANALYTICS.md)):
+  `uv run pull_responses.py --module quiz-NN` — one Markdown grading copy
+  per student, every part rendered per its kind with the stored per-cell
+  ✓/✗ marks, answer keys, model answers, rubrics, and AI feedback.
+  `uv run export_grades.py --module quiz-NN` — `responses.csv` +
+  `summary.csv`, scored as **`auto_parts_correct` / `auto_parts_total`**
+  (plus open-parts-answered counts) — the replacement for the old `mcq_pct`;
+  a hybrid question with a perfect table but a wrong justification is NOT
+  presented as simply "Correct".
+- **Cutover step (one-time, per module)**: today's `quiz-NN.json` files were
+  machine-converted from the legacy banks onto the synthetic routes
+  **`MCQ` / `R1` / `R2`**. When a module's REAL bank file lands, purge the
+  placeholders first — while no real attempts exist, delete that module's
+  questions with `route in ('MCQ','R1','R2')` (or re-truncate) — then seed
+  the real file. Converted sources (`MCQ-*`/`R1-*`/`R2-*`) are disjoint from
+  real ones (`NN-QNN`), so they never upsert away on their own; the seeder's
+  stale-route warning is the tripwire if a purge is missed. After the last
+  module cuts over, delete the converter and its inputs
+  (`scripts/convert_legacy_bank.py`, `scripts/parsers.py`, `data/banks/`,
+  `data/mcqs-quiz-NN.json`, `scripts/enrich_mcq_explanations.py`,
+  `data/_module-template.json`) and drop the
+  `legacy_choice_explanations_snapshot` table.

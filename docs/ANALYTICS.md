@@ -74,7 +74,7 @@ writing to the gitignored `scripts/out/`:
 
 | Command | Output | What it's for |
 |---|---|---|
-| `uv run pull_responses.py --module quiz-NN` (or `--all`) | `out/<slug>/<student>.md`, one Markdown grading copy per student — prompts, the student's committed answers, MCQ keys, ideal answers, **rubrics**, and the stored AI evaluation | instructor records; the input for LLM-assisted review |
+| `uv run pull_responses.py --module quiz-NN` (or `--all`) | `out/<slug>/<student>.md`, one Markdown grading copy per student — prompts, the student's committed per-part answers with marks, answer keys, model answers, **rubrics**, and the stored AI evaluation | instructor records; the input for LLM-assisted review |
 | `uv run pull_responses.py --participation` | `out/participation.csv` | the participation table above |
 | `uv run export_grades.py --module quiz-NN` (or `--all`) | `out/<slug>/responses.csv` (row per student × committed question) + `summary.csv` (row per student) | spreadsheets |
 | `uv run export_students.py` | `out/students.csv` — roster + codes + repo status + progress vs the active quiz | code emails, quick roster audits |

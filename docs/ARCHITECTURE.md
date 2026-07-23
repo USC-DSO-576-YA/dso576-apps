@@ -183,13 +183,31 @@ Weekly repo provisioning is deliberately NOT a cron — it's on-demand
 
 ## 4. Invariants (do not break these)
 
-- **The rubric never leaves the server.** `web/src/lib/quiz/strip.ts` defines
-  two tiers: `NEVER_CLIENT = ["rubric"]` (never in any payload — the defensive
-  `assertNoNeverClient()` walk runs on outbound quiz payloads and the dossier)
-  and `REVEAL_ONLY` (`correct_choice`, `explanation`, `ideal_answer`,
-  `choice_explanations` — hidden before commit, returned only inside a
-  committed item's reveal). `toClientQuestion()` strips both tiers; only a
-  derived `min_answer_chars` number is computed from `ideal_answer`.
+- **The rubric never leaves the server; answer keys are reveal-only.**
+  `web/src/lib/quiz/strip.ts` defines two tiers: `NEVER_CLIENT = ["rubric"]`
+  (never in any payload — the defensive `assertNoNeverClient()` walk runs on
+  outbound quiz payloads and the dossier) and `REVEAL_ONLY = ["answer_key"]`
+  (the whole per-part key material — correct ids, accepts, model answers,
+  explanations — hidden before commit, returned only inside a committed
+  item's reveal). Three guards: `assertStudentSafeParts()`
+  (`web/src/lib/quiz/parts.ts`) allowlist-walks the stored `parts` column on
+  every read (seeder-residue defense — the authoring format nests keys
+  inside parts and the seeder splits them out); `toClientQuestion()` rebuilds
+  each part through the registry's `clientConfig`, which cannot even receive
+  a `PartKey`; and `assertNoPreCommitLeaks()` bans key material
+  (`answer_key`, `correct`, `model_answer`, `blanks`, `accept`, …) from
+  every pre-commit item payload, wired next to `assertNoNeverClient` in the
+  student routes.
+- **The reveal renders stored grades, never re-grades.** `buildReveal()`
+  reads the commit-time `part_correct` marks; a later `answer_key` revision
+  re-grades committed auto parts in the seeder's transaction, so stored
+  grades and displayed marks can never disagree.
+- **Per-kind quiz behavior is data-driven from ONE registry** —
+  `PART_KINDS` in `web/src/lib/quiz/parts.ts` (parseAnswer, the isAnswered
+  commit gate, `grade` presence = auto-graded, clientConfig, renderMd,
+  reveal per kind). `strip.ts`, `attempt.ts`, `selection.ts`, `download.ts`,
+  and the shared part components dispatch through it — a new kind adds a
+  registry entry + a component, never another switch.
 - **In-class instructor fields are stripped for students.**
   `web/src/lib/class/strip.ts`: `assertNoInstructorFields()` walks every
   outbound payload carrying question data and throws if an MCQ
@@ -235,8 +253,10 @@ OpenRouter fallback `models` list, temperature 0, reasoning disabled, hard
 timeout); the only secret is `OPENROUTER_API_KEY`. Output is plain-text
 feedback, no JSON, no grade. Every slug in the list is validated against
 OpenRouter's `/models` by a (key-gated, skipped-by-default) unit test. Served
-model recorded per item in `attempt_items.ai_model`; identical short answers
-dedupe through `eval_cache` (successes only — a failure is never cached).
+model recorded per item in `attempt_items.ai_model`; identical open-part
+answer sets dedupe through `eval_cache`, keyed by `openAnswersHash`
+(successes only — a failure is never cached; auto-only questions never call
+the LLM at all).
 
 Failure + retry story: a failed grade is stored in `ai_evaluation` as
 `{error:true, message, at, attempts}` — server-only diagnostics; the reveal
@@ -247,6 +267,6 @@ auto-retries a failure while `attempts < 3` and the failure is ≥20s old
 a guarded conditional UPDATE to clear the marker so only one concurrent poller
 re-runs the grade; the student "Try again" button retries unconditionally and
 carries the attempts count forward. Instructors can FORCE a re-grade of any
-committed short answer (even a successful one) from the dossier's
-"Re-evaluate" button → `POST /api/admin/quiz/evaluate`, which deletes the
+committed open-part (text/code) answer (even a successful one) from the
+dossier's "Re-evaluate" button → `POST /api/admin/quiz/evaluate`, which deletes the
 `eval_cache` row for that (question, answer) and re-runs the model.

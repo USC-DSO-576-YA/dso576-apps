@@ -1,3 +1,7 @@
+> **LEGACY (converter input only).** This bank format is no longer seeded directly.
+> The parts-model pipeline (`docs/QUIZ_BANK_SPEC.md` + `data/quiz-NN.json`) replaced it;
+> these files feed `scripts/convert_legacy_bank.py` and are deleted at real-bank cutover.
+
 # Question banks — start here
 
 This directory holds the per-week **short-answer** banks: one directory per

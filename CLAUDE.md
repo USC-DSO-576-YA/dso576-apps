@@ -39,8 +39,11 @@ code exists only in git history. Do not resurrect old paths, envs, or SSO.
 - lib layers: feature areas (`quiz/class/setup/hw/me`) import only `core/` +
   foundations, never each other — cross-area composition happens in routes.
   Enforced by `web/src/lib/layers.test.ts`.
-- The quiz `rubric` and MCQ `correct_choice` never reach a student client
-  (`strip.ts` guards). Raw access codes never appear in list payloads.
+- The quiz `rubric` NEVER reaches a student client; the `answer_key` is
+  reveal-only — returned solely inside a committed item's reveal
+  (`strip.ts` + `parts.ts` guards: `assertStudentSafeParts`,
+  `assertNoPreCommitLeaks`, `assertNoNeverClient`). Raw access codes never
+  appear in list payloads.
 - Admin routes: `requireAdmin` first line, `canActOnSection` before any
   section-keyed read/write.
 - Quiz questions are revised under the **same `source` id**; never prune

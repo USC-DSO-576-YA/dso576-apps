@@ -5,63 +5,52 @@ with `uv run <script.py>`; all web tests with `cd web && npm test`.
 
 ## 1. Add or revise a quiz
 
-Quiz content is file-owned: `data/quiz-NN.json` (module config + blueprint +
-short-answer sources) and `data/mcqs-quiz-NN.json` (the MCQ bank). The DB is
-just a projection of these files.
+Quiz content is file-owned: ONE authoring file per module,
+`data/quiz-NN.json` — envelope (`slug`, `quiz_number`, `label`,
+`description`, `draws`, `route_labels`) + `questions`, each a markdown
+`prompt` plus ordered `parts` carrying their answer `key`/`explanation`
+INLINE. The DB is just a projection of these files: the seeder key-splits
+every question into the student-safe `parts` column and the reveal-only
+`answer_key` column. The authoring contract — the six part kinds, Accept
+semantics, worked examples per bank family, the exact validation errors — is
+[QUIZ_BANK_SPEC.md](QUIZ_BANK_SPEC.md) (+ the machine schema
+`data/quiz.schema.json`). The spec is self-contained on purpose: it is the
+handoff artifact for the content agent in the course_contents repo, which
+generates seed-ready per-module files against it.
 
-**The flexibility contract.** Per-week question-type mixes are free — a week
-may be MCQ-only, short-answer-only, or any mix, and the mix may change while
-the quizzes are being designed. A week needs only the banks its blueprint
-actually draws from (mcq slots → `data/mcqs-quiz-NN.json`; short-answer
-`python-coding` slots → `data/banks/quiz-NN/round2.md`; every other
-short-answer slot → `round1.md`) — missing unneeded banks are not an error
-and produce no placeholder warnings. New question TYPES (a third kind beyond
-`mcq`/`short_answer`) follow the registry fanout at the end of this section,
-after which blueprint slots may use the new type unchanged.
+**The flexibility contract.** Question shapes are free per part — a question
+is any prompt + any mix of the six kinds
+(`choice`/`multi_select`/`table`/`blanks`/`text`/`code`), so a module may
+mix auto-only, hybrid, and open questions freely. There is no stored
+question `type`: facets (auto-only / has-async-eval / coding) derive from
+the parts. New part KINDS (a seventh kind) follow the registry fanout at
+the end of this section, after which authoring files may use the kind
+unchanged.
 
 **Quick path — add ONE question to an existing week**
 
-1. Edit the week's file: short-answer → `data/banks/quiz-NN/round1.md` or
-   `round2.md` (format spec: [`data/banks/README.md`](../data/banks/README.md));
-   MCQ → `data/mcqs-quiz-NN.json`. New question = new `source` id; revision =
-   same id (see the same-source rule below).
-2. `uv run seed_questions.py --dry-run --module quiz-NN` — validate, no DB.
-3. `uv run seed_questions.py --module quiz-NN` (for a new/changed MCQ, follow
-   with `enrich_mcq_explanations.py --module quiz-NN`).
+1. Edit `data/quiz-NN.json`: add a question object — `source` = bank id
+   `NN-QNN`, `route` (must appear in `draws`/`route_labels`), spoiler-free
+   `title`, `prompt`, `parts` with inline keys, `rubric` iff it has open
+   text/code parts — per [QUIZ_BANK_SPEC.md](QUIZ_BANK_SPEC.md). New
+   question = new `source` id; revision = same id (see the same-source rule
+   below).
+2. `uv run seed_questions.py --dry-run --module quiz-NN` — JSON Schema + the
+   14 semantic checks, no DB.
+3. `uv run seed_questions.py --module quiz-NN`.
 
 **Add a new quiz module**
 
-1. Copy `data/_module-template.json` → `data/quiz-NN.json`; fill `label`,
-   `quiz_number`, `description`, `sources`, `blueprint` (delete the
-   `_README`/`_comment_*` keys). Blueprint slots are
-   `{slot, type, topic_group, difficulty}`; `required_count` = blueprint
-   length = the homework target.
-2. If the blueprint has mcq slots, write `data/mcqs-quiz-NN.json`: array of
-   `{id, type:"mcq", topic_group, difficulty, prompt, choices:[{id,text}],
-   correct_choice, explanation}` — each item's `id` becomes the DB `source`
-   key; 2–6 choices (4 is the norm). Namespace NEW source ids per module
-   (e.g. `Q14-MCQ-01`) so ids stay unique and greppable; the old per-module
-   ids (`MCQ-01`, `R1-Q7`, …) remain valid — never rename an existing one
-   (that's a new question; see the same-source rule below). A blueprint with
-   no mcq slots needs no mcqs file; mcq slots with no file fail loudly.
-3. If the blueprint has short-answer slots, author those banks **per week**:
-   `data/banks/quiz-NN/round1.md` and/or `round2.md` — the bank markdown
-   format is specced in [`data/banks/README.md`](../data/banks/README.md)
-   (a README alone doesn't count as a bank), and only the round(s) the
-   blueprint draws from are required. While a NEEDED per-week file doesn't
-   exist, seeding falls back to the shared **placeholder** bank for that
-   round (`general/general-sample.md`,
-   `whiteboard-coding/whiteboard-coding-sample.md`) and warns loudly per quiz,
-   plus an end-of-run count of quizzes still on placeholders — those shared
-   samples are slated for deletion once all weeks have real content. An
-   explicit `sources` entry in `data/quiz-NN.json` overrides both (a missing
-   explicit path is a hard error).
-4. `uv run seed_questions.py --module quiz-NN` (validates blueprint strata,
-   fails loudly on gaps; short-answer banks come from `BANKS_DIR`, default
-   `data/banks/` in this repo).
-5. `uv run enrich_mcq_explanations.py --module quiz-NN` (needs
-   `OPENROUTER_API_KEY`; fills per-choice rationales; resumable).
-6. Add the quiz's row(s) to `data/quiz_schedule.csv` if not already there →
+1. Write `data/quiz-NN.json` per the spec (copy a sibling file's envelope):
+   `draws` = `[{route, count}]` — the homework set, drawn per route
+   (`required_count` is seeder-computed = Σ count); `route_labels` must
+   cover every route present; practice-only routes (count 0) are legal.
+   Then the questions (or hand the spec to the content agent and review its
+   output).
+2. `uv run seed_questions.py --dry-run --module quiz-NN`, then without
+   `--dry-run` (`--all` seeds every data file with a `"questions"` envelope
+   key).
+3. Add the quiz's row(s) to `data/quiz_schedule.csv` if not already there →
    `uv run seed_core.py`.
 
 **Revise questions — THE SAME-SOURCE RULE**
@@ -77,47 +66,59 @@ Revise in place **under the same `source` id**. The upsert key is
   row, so an in-place revision changes how old attempts display (accepted).
 - **Both stale-content invalidations are automatic** — the seeder handles
   them in the same transaction as the upsert, no manual SQL:
-  - an MCQ whose `choices` or `correct_choice` changed gets its
-    `choice_explanations` NULLed — just re-run
-    `enrich_mcq_explanations.py --module quiz-NN` afterwards to refill the
-    per-choice rationales (enrich fills NULL rows);
-  - a question whose `prompt`/`ideal_answer`/`rubric` changed has its
-    `eval_cache` rows deleted, so nobody is served an LLM grade cached
-    against the pre-revision question.
+  - a question where any of `(prompt, parts, answer_key, rubric)` changed
+    has its `eval_cache` rows deleted, so nobody is served an LLM grade
+    cached against the pre-revision question (over-invalidation is cheap;
+    auto-only questions have no cache rows);
+  - an `answer_key` change additionally **re-grades committed items' auto
+    parts** (via the `scripts/grading.py` mirror of `parts.ts`) — the
+    reveal renders from the STORED `part_correct`, so stored grades and
+    displayed marks can never disagree.
 
 Then re-seed: `uv run seed_questions.py --module quiz-NN` (or `--all`;
 `--dry-run` first validates the files without touching the DB).
 
-**Add a quiz question type** (a third kind beyond `mcq` / `short_answer`)
+**Add a part kind** (a seventh kind beyond
+`choice`/`multi_select`/`table`/`blanks`/`text`/`code`)
 
-All type-specific lib behavior is data-driven from ONE registry:
-`web/src/lib/quiz/questionTypes.ts` (which answer column it uses, the commit
-gate, sync-at-commit vs async-LLM grading, client-question and reveal shaping,
-pool display rank, download label). The `QuestionType` union derives from its
-keys, so `strip.ts`, `attempt.ts`, `selection.ts`, and `download.ts` need no
-edits. Adding a type touches:
+All kind-specific lib behavior is data-driven from ONE registry:
+`PART_KINDS` in `web/src/lib/quiz/parts.ts` (parseAnswer validation, the
+`isAnswered` commit gate, `grade` presence ⇔ auto-graded, the `clientConfig`
+allowlist, `renderMd` for downloads/exports, the reveal shaping). The
+`PartKind` union derives from its keys, so `strip.ts`, `attempt.ts`,
+`selection.ts`, and `download.ts` need no edits — and there is no DB change
+(parts are jsonb; the write-time gate is the schema + seeder). Adding a kind
+touches:
 
-1. `web/src/lib/quiz/questionTypes.ts` — one new registry entry;
-   `questionTypes.test.ts` — add the id to the expected list and cover the
-   entry's invariants (the generic per-entry suite runs automatically).
-2. **DB**: a migration widening the `questions.type` check constraint
-   (+ `db/schema.sql`). The registry test hardcodes the constraint's value
-   list, so it fails until both sides agree.
-3. **UI**: the answer input + reveal rendering switches in
-   `web/src/components/quiz/AnswerInput.tsx` and `Reveal.tsx` (entry point
-   `QuizApp.tsx`; and the history renderers `me/MePage.tsx`,
-   `admin/StudentDossier.tsx` if they show the type) — the UI deliberately
-   keeps explicit per-type switches.
-4. **Seeding**: `scripts/seed_questions.py` — extend the known-type validation
-   and per-type field checks for the bank/blueprint files; blueprint slots in
-   `data/quiz-NN.json` may then use the type.
-5. **Offline "answered" definition**: `scripts/answered.py` (`is_answered`)
-   must match the registry entry's `hasAnswer` — they are kept in sync by
-   convention (a comment pins them to each other).
-6. Only if the type grades via the async LLM pipeline: the grading prompt in
-   `web/src/lib/quiz/llm.ts` is short-answer-shaped today and would need a
-   per-type variant. `download.ts`'s Markdown body is also worth a look if the
-   type isn't text-answer-shaped (the heading label is already registry-driven).
+1. `web/src/lib/quiz/parts.ts` — one new `PART_KINDS` entry (config + key
+   types, the spec functions, an `assertStudentSafeParts` allowlist);
+   `web/src/lib/quiz/parts.test.ts` — the per-kind matrices (parseAnswer
+   accept/reject incl. oversize, grading normalization if auto, `isAnswered`
+   boundaries, clientConfig leak-freedom).
+2. **Schema**: add the kind to `data/quiz.schema.json` (the `kind` enum + a
+   config/key branch) — the registry↔schema pin test in `parts.test.ts`
+   fails until both sides agree.
+3. **UI**: one component `web/src/components/shared/quiz-parts/<Kind>Part.tsx`
+   serving BOTH surfaces (input when `reveal === null`, post-commit marks
+   otherwise — the `PartProps` contract in
+   `web/src/components/shared/quiz-parts/props.ts`), dispatched from
+   `PartView.tsx`; cover it in `parts-components.test.tsx`. `/quiz`, `/me`
+   history, and the admin dossier all render through the same component —
+   no parallel switches to update.
+4. **Seeding**: `scripts/seed_questions.py` — per-kind semantic checks if
+   the kind needs them (key↔blank coverage, id hygiene, …) +
+   `test_seed_questions.py`; and a new §3 section in
+   [QUIZ_BANK_SPEC.md](QUIZ_BANK_SPEC.md) (config/key/commit gate/grading/
+   reveal + a worked example) so the content agent can author it.
+5. **Offline mirrors**: add cases to the shared fixtures file
+   `web/src/lib/quiz/fixtures/answered-fixtures.json` — consumed by BOTH
+   `parts.test.ts` and `scripts/test_answered.py` (one source of truth, two
+   runners) — and extend `scripts/answered.py` / `scripts/grading.py` if the
+   kind is auto-graded.
+6. Only if the kind grades via the async LLM pipeline (no `grade`): check
+   the prompt assembly + marker sanitizing in `web/src/lib/quiz/llm.ts`
+   (student-text-last layout) and the eval-cache key `openAnswersHash` in
+   `web/src/lib/quiz/parts-server.ts`.
 
 ## 2. Add a section or instructor
 
