@@ -68,10 +68,10 @@
           "key": {
             "correct": "a",
             "explanations": {
-              "a": "`a[:]` builds a shallow copy, so b is a separate list. Appending to b leaves a unchanged, unlike `b = a` which would alias the same object.",
-              "b": "Not the answer — see the explanation for the correct choice.",
-              "c": "Not the answer — see the explanation for the correct choice.",
-              "d": "Not the answer — see the explanation for the correct choice."
+              "a": "Correct, because the slice notation `a[:]` creates a shallow copy of the list, meaning `b` is a distinct object and modifying it does not affect `a`.",
+              "b": "Incorrect, because this output assumes `b` is a reference to `a` (as in `b = a`), but the slice `a[:]` creates an independent copy.",
+              "c": "Incorrect, because the `append` method mutates the list `b` in place, so `b` must include the newly added element 4.",
+              "d": "Incorrect, because `append` adds an element to the end of the existing list rather than replacing its contents, and `a` remains unchanged."
             }
           }
         }
@@ -108,10 +108,10 @@
           "key": {
             "correct": "b",
             "explanations": {
-              "a": "Not the answer — see the explanation for the correct choice.",
-              "b": "Strings are immutable, so `s.upper()` returns a NEW uppercased string instead of changing s. The return value is discarded here, so s is still 'hello'.",
-              "c": "Not the answer — see the explanation for the correct choice.",
-              "d": "Not the answer — see the explanation for the correct choice."
+              "a": "Incorrect, because strings are immutable in Python, so s.upper() does not modify s in place to produce \"HELLO\".",
+              "b": "Correct, because strings are immutable in Python, meaning s.upper() returns a new string without altering the original variable s.",
+              "c": "Incorrect, because neither the original assignment nor the upper() method produces a title-cased string like \"Hello\".",
+              "d": "Incorrect, because print(s) outputs the string value of s to the console, not the None object."
             }
           }
         }
@@ -148,10 +148,10 @@
           "key": {
             "correct": "a",
             "explanations": {
-              "a": "`==` compares values, and the two lists hold equal contents -> True. `is` compares identity, and these are two distinct list objects in memory -> False.",
-              "b": "Not the answer — see the explanation for the correct choice.",
-              "c": "Not the answer — see the explanation for the correct choice.",
-              "d": "Not the answer — see the explanation for the correct choice."
+              "a": "Correct because the == operator checks for value equality (True) while the is operator checks for object identity (False for distinct list objects).",
+              "b": "Incorrect because although == returns True for equal values, is returns False since x and y reference distinct objects in memory.",
+              "c": "Incorrect because == returns True since the lists contain the same values, even though is correctly returns False for distinct objects.",
+              "d": "Incorrect because == returns True for equal values and is returns False since they are separate objects in memory."
             }
           }
         }
@@ -188,10 +188,10 @@
           "key": {
             "correct": "a",
             "explanations": {
-              "a": "Only the empty string is falsy. Any non-empty string is truthy regardless of its characters, so '0' and 'False' are both True (their textual content is irrelevant).",
-              "b": "Not the answer — see the explanation for the correct choice.",
-              "c": "Not the answer — see the explanation for the correct choice.",
-              "d": "Not the answer — see the explanation for the correct choice."
+              "a": "Correct: In Python, an empty string evaluates to False, while any non-empty string, including \"0\" and \"False\", evaluates to True.",
+              "b": "Incorrect: This mistakenly treats the non-empty strings \"0\" and \"False\" as falsy, whereas Python only considers empty strings to be falsy.",
+              "c": "Incorrect: This falsely assumes the string \"0\" evaluates to False, ignoring Python's rule that all non-empty strings are truthy.",
+              "d": "Incorrect: This fails to recognize that the empty string is falsy, incorrectly evaluating it as True alongside the other non-empty strings."
             }
           }
         }
@@ -228,10 +228,10 @@
           "key": {
             "correct": "a",
             "explanations": {
-              "a": "Dict keys are unique, so the later ('a', 3) overwrites the earlier ('a', 1). The key 'a' keeps its original insertion position (before 'b') but takes the new value 3.",
-              "b": "Not the answer — see the explanation for the correct choice.",
-              "c": "Not the answer — see the explanation for the correct choice.",
-              "d": "Not the answer — see the explanation for the correct choice."
+              "a": "This is correct because dictionary comprehensions overwrite existing keys with the most recently encountered values, so the second 'a' key gets the value 3.",
+              "b": "This is incorrect because it assumes the first value for a duplicate key is retained, whereas Python dictionaries overwrite previous values with the latest ones.",
+              "c": "This is incorrect because Python dictionaries cannot contain duplicate keys, so the second 'a' overwrites the first rather than creating a separate entry.",
+              "d": "This is incorrect because a standard dictionary comprehension does not automatically group values into lists for duplicate keys, but simply overwrites the existing value."
             }
           }
         }
@@ -268,10 +268,10 @@
           "key": {
             "correct": "b",
             "explanations": {
-              "a": "Not the answer — see the explanation for the correct choice.",
-              "b": "List indices start at 0, but range(1, len(items)) yields 1 and 2, so items[0] ('a') is never visited. Use range(len(items)) (or just iterate the list directly).",
-              "c": "Not the answer — see the explanation for the correct choice.",
-              "d": "Not the answer — see the explanation for the correct choice."
+              "a": "Incorrect because range(1, len(items)) starts the loop at index 1, so the element at index 0 is never appended.",
+              "b": "Correct because range(1, 3) generates indices 1 and 2, skipping index 0 and appending the remaining elements.",
+              "c": "Incorrect because the range stop argument is exclusive, so the loop correctly includes the final index len(items) - 1.",
+              "d": "Incorrect because the highest index generated is 2, which is within the valid bounds of the 3-element list and causes no exception."
             }
           }
         }
@@ -308,10 +308,10 @@
           "key": {
             "correct": "b",
             "explanations": {
-              "a": "Not the answer — see the explanation for the correct choice.",
-              "b": "The `else: return False` fires as soon as the FIRST character is not a vowel, so the loop never reaches later letters. 'cat' returns False on 'c' even though 'a' is a vowel. Return False only after the loop finishes.",
-              "c": "Not the answer — see the explanation for the correct choice.",
-              "d": "Not the answer — see the explanation for the correct choice."
+              "a": "Incorrect, as the function returns False for 'cat' because the else clause triggers an early return after checking only the first character.",
+              "b": "Correct, because the else block causes an immediate return after evaluating word[0], yielding False for both words since neither starts with a vowel.",
+              "c": "Incorrect, as the function never reaches the vowels in either word due to the premature return in the else block during the first loop iteration.",
+              "d": "Incorrect, because the function returns False for 'sky' since the else block executes and returns immediately after checking the first letter."
             }
           }
         }
@@ -348,10 +348,10 @@
           "key": {
             "correct": "b",
             "explanations": {
-              "a": "Not the answer — see the explanation for the correct choice.",
-              "b": "`list.sort()` mutates the list in place and returns None, so `ordered` is None (though nums itself becomes [1, 2, 3]). Use `sorted(nums)` to get a new sorted list as a value.",
-              "c": "Not the answer — see the explanation for the correct choice.",
-              "d": "Not the answer — see the explanation for the correct choice."
+              "a": "Incorrect, because list.sort() does not return the sorted list; the sorted() function must be used to return a new sorted list.",
+              "b": "Correct, because the list.sort() method sorts the list in place and explicitly returns None.",
+              "c": "Incorrect, because list.sort() mutates the original list in place rather than returning the unmodified original list.",
+              "d": "Incorrect, because calling sort() on a list of integers is valid Python syntax and does not raise an exception."
             }
           }
         }
@@ -388,10 +388,10 @@
           "key": {
             "correct": "b",
             "explanations": {
-              "a": "Not the answer — see the explanation for the correct choice.",
-              "b": "A mutable default ({}) is created once at definition time and reused by every call that omits the argument, so the two 'x' counts persist into the third call. Use counts=None and create a fresh dict inside.",
-              "c": "Not the answer — see the explanation for the correct choice.",
-              "d": "Not the answer — see the explanation for the correct choice."
+              "a": "Incorrect, because it assumes the default dictionary is re-initialized on each call, ignoring Python's behavior of evaluating default arguments only once at function definition.",
+              "b": "Correct, because Python evaluates mutable default arguments exactly once at function definition, causing the dictionary to persist and accumulate state across all calls.",
+              "c": "Incorrect, because it fails to account for the persistent state of the shared mutable default argument, which retains the two previous increments of 'x'.",
+              "d": "Incorrect, because mutating a default dictionary is perfectly valid Python syntax and does not raise any runtime exceptions."
             }
           }
         }
@@ -428,10 +428,10 @@
           "key": {
             "correct": "b",
             "explanations": {
-              "a": "Not the answer — see the explanation for the correct choice.",
-              "b": "All three functions close over the same loop variable i (late binding), not a snapshot. They are called after the loop ends, when i is 2, so each returns 2. Bind per iteration with a default arg: `def f(i=i): return i`.",
-              "c": "Not the answer — see the explanation for the correct choice.",
-              "d": "Not the answer — see the explanation for the correct choice."
+              "a": "Incorrect because Python closures use late binding, meaning the functions look up the value of i at call time rather than capturing its value at definition time.",
+              "b": "Correct because Python closures use late binding, so all functions reference the same i variable which holds its final loop value of 2 when they are called.",
+              "c": "Incorrect because the functions reference the variable i itself rather than its value at definition time, causing them to evaluate to the final loop value of 2 at call time.",
+              "d": "Incorrect because the code is syntactically valid and the loop variable i remains accessible in the enclosing scope after the loop finishes."
             }
           }
         }
