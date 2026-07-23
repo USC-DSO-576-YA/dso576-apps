@@ -64,6 +64,21 @@
           "size": "short"
         }
       ]
+    },
+    {
+      "slug": "code-example-first-even",
+      "title": "Paper Coding: First Even Number",
+      "prompt": "Without running anything, draft a function `first_even(xs)` that returns the first even number in the list `xs`, or `None` if there is none.",
+      "inputs": "xs = [7, 3, 8, 5, 10]",
+      "default_minutes": 8,
+      "fields": [
+        {
+          "id": "draft",
+          "type": "code",
+          "label": "Your Python draft (typed, not run — paste is disabled)",
+          "required": true
+        }
+      ]
     }
   ]
 }

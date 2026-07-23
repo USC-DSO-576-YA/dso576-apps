@@ -44,7 +44,7 @@ function Digest({ sessionId }: { sessionId: string }) {
   if (digest.length === 0) {
     return (
       <p className="muted small">
-        No text fields in this question — use the CSV for the raw MCQ picks.
+        No text or code fields in this question — use the CSV for the raw MCQ picks.
       </p>
     );
   }
@@ -62,7 +62,8 @@ function Digest({ sessionId }: { sessionId: string }) {
           {f.answers.length === 0 && <p className="muted small">No answers.</p>}
           {f.answers.slice(0, DIGEST_CAP).map((a) => (
             <div key={a.student_id} className="admin-sub-resp">
-              {a.text}{" "}
+              {/* Code answers render as a mono block (typed Python). */}
+              {f.type === "code" ? <pre className="class-code-resp">{a.text}</pre> : a.text}{" "}
               <span className="muted small">
                 — {a.student_name}
                 {a.is_preview && <span className="admin-pill preview">preview</span>}

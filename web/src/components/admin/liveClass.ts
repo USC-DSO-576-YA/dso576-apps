@@ -62,9 +62,10 @@ export interface Monitor {
 
 // --- Session digest (SessionsCard's expandable "Responses" view) -------------
 // Pure reshaping of the monitor payload so it unit-tests without fetch: one
-// entry per TEXT field with its non-blank answers, NEWEST FIRST. Preview
-// answers are SHOWN with the same "(preview)" pill as the live monitor but
-// excluded from the count (instructor test runs never inflate a class read).
+// entry per TEXT (or CODE — typed-answer) field with its non-blank answers,
+// NEWEST FIRST. Preview answers are SHOWN with the same "(preview)" pill as
+// the live monitor but excluded from the count (instructor test runs never
+// inflate a class read).
 
 export interface DigestAnswer {
   student_id: string;
@@ -76,6 +77,7 @@ export interface DigestAnswer {
 export interface DigestField {
   id: string;
   label: string;
+  type: string; // "text" | "code" — code answers render as a mono block
   answers: DigestAnswer[]; // newest first; blanks dropped
   count: number; // non-preview answers only
 }
@@ -87,7 +89,7 @@ export function buildSessionDigest(
     b.updated_at.localeCompare(a.updated_at)
   );
   return monitor.fields
-    .filter((f) => f.type === "text")
+    .filter((f) => f.type === "text" || f.type === "code")
     .map((f) => {
       const answers = subs
         .map((s) => ({
@@ -101,6 +103,7 @@ export function buildSessionDigest(
       return {
         id: f.id,
         label: f.label,
+        type: f.type,
         answers,
         count: answers.filter((a) => !a.is_preview).length,
       };

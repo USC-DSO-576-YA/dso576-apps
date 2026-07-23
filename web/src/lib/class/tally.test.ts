@@ -65,6 +65,26 @@ describe("computeFieldTallies", () => {
     expect(text.correct_choice).toBeNull();
   });
 
+  it("code fields tally exactly like text (non-blank answered count, no choices)", () => {
+    const fields: QuestionField[] = [
+      { id: "draft", type: "code", label: "Your Python draft", required: true },
+    ];
+    const tallies = computeFieldTallies(fields, [
+      sub({ draft: "def f(x):\n    return x" }),
+      sub({ draft: "   " }), // whitespace = not answered
+      sub({}),
+      sub({ draft: "print(1)" }, true), // preview never counts
+    ]);
+    expect(tallies[0]).toEqual({
+      id: "draft",
+      label: "Your Python draft",
+      type: "code",
+      answered: 1,
+      choices: null,
+      correct_choice: null,
+    });
+  });
+
   it("EXCLUDES preview submissions from every count (monitor rule)", () => {
     const tallies = computeFieldTallies(FIELDS, [
       sub({ pick: "b", why: "real" }),

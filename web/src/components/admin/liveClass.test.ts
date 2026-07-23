@@ -70,6 +70,23 @@ describe("buildSessionDigest (the Sessions-table reflection digest)", () => {
     expect(digest[1].count).toBe(0);
   });
 
+  it("includes CODE fields (typed answers) alongside text, tagged with their type", () => {
+    const digest = buildSessionDigest({
+      fields: [
+        FIELDS[0],
+        { id: "draft", type: "code", label: "Your Python draft", choices: null, correct_choice: null },
+        FIELDS[2], // mcq still excluded
+      ],
+      submissions: [
+        sub({ responses: { interesting: "prose", draft: "def f(x):\n    return x", pick: "a" } }),
+      ],
+    });
+    expect(digest.map((f) => f.id)).toEqual(["interesting", "draft"]);
+    expect(digest.map((f) => f.type)).toEqual(["text", "code"]);
+    expect(digest[1].answers[0].text).toBe("def f(x):\n    return x");
+    expect(digest[1].count).toBe(1);
+  });
+
   it("marks preview answers (shown, monitor treatment) but EXCLUDES them from the count", () => {
     const digest = buildSessionDigest({
       fields: [FIELDS[0]],

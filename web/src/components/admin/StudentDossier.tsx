@@ -58,7 +58,7 @@ interface Dossier {
     submitted_at: string | null;
     fields: {
       id: string;
-      type: "text" | "mcq";
+      type: "text" | "mcq" | "code";
       label: string;
       choices: { id: string; text: string }[] | null;
     }[];
@@ -318,9 +318,14 @@ export default function StudentDossier({ studentId }: { studentId: string }) {
                 return (
                   <div key={f.id} className="me-class-field">
                     <p className="dossier-kicker">{f.label}</p>
-                    <p className="dossier-answer">
-                      {choice ? `(${choice.id}) ${choice.text}` : raw || "(no answer)"}
-                    </p>
+                    {/* Code drafts render as a mono block (typed Python). */}
+                    {f.type === "code" && raw ? (
+                      <pre className="class-code-resp">{raw}</pre>
+                    ) : (
+                      <p className="dossier-answer">
+                        {choice ? `(${choice.id}) ${choice.text}` : raw || "(no answer)"}
+                      </p>
+                    )}
                   </div>
                 );
               })}

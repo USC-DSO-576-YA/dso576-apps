@@ -90,6 +90,31 @@ describe("validateQuestionImport", () => {
   it("rejects out-of-range default_minutes", () => {
     expect(() => validateQuestionImport({ ...reflection, default_minutes: 999 })).toThrow(/default_minutes/);
   });
+  it("accepts a code field (string answer; no choices needed)", () => {
+    const q = validateQuestionImport({
+      slug: "paper-coding",
+      title: "Paper coding",
+      fields: [{ id: "draft", type: "code", label: "Your Python draft", required: true }],
+    });
+    expect(q.fields[0]).toEqual({ id: "draft", type: "code", label: "Your Python draft", required: true });
+  });
+  it("ignores size on a code field (the editor auto-grows)", () => {
+    const q = validateQuestionImport({
+      slug: "paper-coding",
+      title: "Paper coding",
+      fields: [{ id: "draft", type: "code", label: "Draft", size: "long" }],
+    });
+    expect(q.fields[0].size).toBeUndefined();
+  });
+  it("rejects an unknown field type", () => {
+    expect(() =>
+      validateQuestionImport({
+        slug: "x",
+        title: "X",
+        fields: [{ id: "a", type: "essay", label: "A" }],
+      })
+    ).toThrow(/type must be "text", "mcq" or "code"/);
+  });
   it("keeps a valid text size hint and drops an invalid one", () => {
     const q = validateQuestionImport({
       slug: "sized",
@@ -137,6 +162,10 @@ describe("toClientField / strip", () => {
     expect(sized.size).toBe("short");
     const plain = toClientField({ id: "b", type: "text", label: "Plain" });
     expect(plain.size).toBeNull();
+  });
+  it("strips a code field like text (null size/choices; string answer)", () => {
+    const cf = toClientField({ id: "draft", type: "code", label: "Draft", required: true });
+    expect(cf).toEqual({ id: "draft", type: "code", label: "Draft", required: true, size: null, choices: null });
   });
   it("client fields pass the instructor-field guard", () => {
     const q = validateQuestionImport(mcq);

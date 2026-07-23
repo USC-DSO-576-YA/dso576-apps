@@ -320,7 +320,12 @@ export default function LiveClassTab({ scope }: { scope: string }) {
                     {monitor.fields.map((f) => (
                       <div key={f.id} className="admin-sub-resp">
                         <span className="muted small">{f.label}: </span>
-                        {s.responses[f.id] ?? <span className="muted">—</span>}
+                        {/* Code answers render as a mono block (typed Python). */}
+                        {f.type === "code" && s.responses[f.id] ? (
+                          <pre className="class-code-resp">{s.responses[f.id]}</pre>
+                        ) : (
+                          s.responses[f.id] ?? <span className="muted">—</span>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -387,6 +392,9 @@ export default function LiveClassTab({ scope }: { scope: string }) {
                 <strong>{q.title}</strong>
                 {q.fields.some((f) => f.type === "mcq") && (
                   <span className="admin-pill mcq">MCQ</span>
+                )}
+                {q.fields.some((f) => f.type === "code") && (
+                  <span className="admin-pill">code</span>
                 )}
                 <span className="admin-pill">
                   {q.fields.length} field{q.fields.length > 1 ? "s" : ""}

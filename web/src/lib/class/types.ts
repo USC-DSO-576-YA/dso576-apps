@@ -8,14 +8,16 @@ export interface Choice {
   text: string;
 }
 
-// One field of a question. `text` => a textarea; `mcq` => radio choices.
+// One field of a question. `text` => a textarea; `mcq` => radio choices;
+// `code` => the shared paste-blocked Python editor (CodeAnswer) — stored and
+// tallied exactly like text (a string; non-empty = answered).
 // Box size hint for a text field: "short" ≈ one line, "long" ≈ a paragraph.
-// Unset renders the default medium height.
+// Unset renders the default medium height. Code editors auto-grow (no size).
 export type FieldSize = "short" | "long";
 
 export interface QuestionField {
   id: string;
-  type: "text" | "mcq";
+  type: "text" | "mcq" | "code";
   label: string;
   required?: boolean;
   size?: FieldSize; // text only
@@ -26,7 +28,7 @@ export interface QuestionField {
 // Client-safe field (no correct_choice).
 export interface ClientField {
   id: string;
-  type: "text" | "mcq";
+  type: "text" | "mcq" | "code";
   label: string;
   required: boolean;
   size: FieldSize | null; // text only

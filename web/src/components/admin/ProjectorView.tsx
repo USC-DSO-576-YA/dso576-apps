@@ -26,7 +26,7 @@ interface ChoiceTally {
 interface FieldTally {
   id: string;
   label: string;
-  type: "text" | "mcq";
+  type: "text" | "mcq" | "code"; // text and code both project as "Written response — N answered"
   answered: number;
   choices: ChoiceTally[] | null;
   correct_choice: string | null;

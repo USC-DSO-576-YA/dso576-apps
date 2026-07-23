@@ -28,8 +28,11 @@ export function validateField(field: unknown, seen: Set<string>): QuestionField 
   if (!id) throw new QuestionValidationError("field.id is required");
   if (seen.has(id)) throw new QuestionValidationError(`duplicate field id "${id}"`);
   seen.add(id);
-  const type = f.type === "mcq" ? "mcq" : f.type === "text" ? "text" : null;
-  if (!type) throw new QuestionValidationError(`field "${id}" type must be "text" or "mcq"`);
+  const type =
+    f.type === "mcq" ? "mcq" : f.type === "text" ? "text" : f.type === "code" ? "code" : null;
+  if (!type) {
+    throw new QuestionValidationError(`field "${id}" type must be "text", "mcq" or "code"`);
+  }
   const label = typeof f.label === "string" ? f.label.trim() : "";
   if (!label) throw new QuestionValidationError(`field "${id}" needs a label`);
   const required = f.required === true;
@@ -37,6 +40,12 @@ export function validateField(field: unknown, seen: Set<string>): QuestionField 
   if (type === "text") {
     const size = f.size === "short" || f.size === "long" ? f.size : undefined;
     return { id, type, label, required, ...(size ? { size } : {}) };
+  }
+
+  // code — behaves like text (string answer); no choices, and `size` is
+  // dropped: the editor auto-grows with the draft.
+  if (type === "code") {
+    return { id, type, label, required };
   }
 
   // mcq

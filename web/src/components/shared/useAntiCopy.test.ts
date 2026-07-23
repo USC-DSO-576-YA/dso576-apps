@@ -4,15 +4,19 @@ import { decideKeydown, type ActiveContext, type AntiCopyRules, type KeyLike } f
 // The anti-copy DECISION logic (pure), pinned for both consumers' exact rules:
 // the quiz (closed-book: paste blocked everywhere, inputs-box copy allowed,
 // devtools blocked even on the sign-in phase) and class (paste blocked only in
-// answer textareas, nothing blocked while signed out). These mirror
-// QUIZ_ANTI_COPY_RULES (quiz/messages.ts) and CLASS_ANTI_COPY_RULES (StudentLive).
+// answer boxes, inputs-box copy allowed — same as quiz — and nothing blocked
+// while signed out). These mirror QUIZ_ANTI_COPY_RULES (quiz/messages.ts) and
+// CLASS_ANTI_COPY_RULES (StudentLive).
 
 const QUIZ: AntiCopyRules = {
   allowCopyCutInInputsBox: true,
   blockPaste: "everywhere",
   devtoolsWhenDisabled: true,
 };
-const CLASS: AntiCopyRules = { blockPaste: "textarea-only" };
+const CLASS: AntiCopyRules = {
+  allowCopyCutInInputsBox: true,
+  blockPaste: "textarea-only",
+};
 
 const NOWHERE: ActiveContext = {
   inTextarea: false,
@@ -68,10 +72,11 @@ describe("copy / cut (⌘/Ctrl-C, ⌘/Ctrl-X)", () => {
     }
   });
 
-  it("inputs-box selection: quiz allows (run the inputs locally), class blocks", () => {
+  it("inputs-box selection: BOTH areas allow copying the provided inputs (run them locally)", () => {
     const ctx = { ...NOWHERE, selectionInInputsBox: true };
     expect(decideKeydown(ctrl("c"), ctx, QUIZ, true)).toBeNull();
-    expect(decideKeydown(ctrl("c"), ctx, CLASS, true)).toBe("copy");
+    expect(decideKeydown(ctrl("c"), ctx, CLASS, true)).toBeNull();
+    expect(decideKeydown(cmd("x"), ctx, CLASS, true)).toBeNull();
   });
 
   it("shift/alt variants fall through (browser shortcuts stay usable)", () => {
@@ -97,6 +102,12 @@ describe("paste (⌘/Ctrl-V)", () => {
   it("class: blocked only inside answer textareas, allowed everywhere else", () => {
     expect(decideKeydown(ctrl("v"), { ...NOWHERE, inTextarea: true }, CLASS, true)).toBe("paste");
     expect(decideKeydown(ctrl("v"), NOWHERE, CLASS, true)).toBeNull();
+  });
+
+  it("class: the code editor (a textarea inside .code-answer) gets the pasteCode variant", () => {
+    expect(
+      decideKeydown(cmd("v"), { ...NOWHERE, inTextarea: true, inCodeEditor: true }, CLASS, true)
+    ).toBe("pasteCode");
   });
 });
 

@@ -38,20 +38,25 @@ type Notice = { msg: string; kind: "error" | "notice" };
 
 const POLL_MS = 4000;
 
-const BLOCK: AntiCopyMessages = {
+const BLOCK = {
   copy: "Copying the question is disabled — read it and type your own response.",
   cut: "Cutting is disabled here.",
   contextmenu: "Right-click is disabled on the question.",
   drag: "Dragging text is disabled.",
   paste: "Pasting is disabled — type your own honest response in your own words.",
+  pasteCode:
+    "Pasting is disabled — type your own Python draft; you can copy your own work out afterward.",
   devtools: "Developer tools are discouraged here.",
-};
+} satisfies AntiCopyMessages;
 
-// Class keyboard rules: paste is blocked only INSIDE the answer textareas (so
-// students type their own responses) and allowed everywhere else; no quiz-style
-// inputs-box copy allowance; nothing is blocked while signed out (never fight
-// the sign-in form).
-const CLASS_ANTI_COPY_RULES: AntiCopyRules = { blockPaste: "textarea-only" };
+// Class keyboard rules: paste is blocked only INSIDE the answer boxes (so
+// students type their own responses) and allowed everywhere else; the provided
+// .inputs-box IS copyable (same as the quiz — students run the inputs locally);
+// nothing is blocked while signed out (never fight the sign-in form).
+const CLASS_ANTI_COPY_RULES: AntiCopyRules = {
+  allowCopyCutInInputsBox: true,
+  blockPaste: "textarea-only",
+};
 
 export default function StudentLive() {
   // On mount (and again after SignInCard succeeds): the session cookie is the
@@ -335,6 +340,7 @@ export default function StudentLive() {
               value={answers[f.id] ?? ""}
               onChange={onAnswer}
               disabled={expired}
+              onPasteBlocked={() => notify(BLOCK.pasteCode)}
             />
           ))}
         </div>

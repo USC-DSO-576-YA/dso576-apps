@@ -40,7 +40,11 @@ question leaves `/class`).
 One live question per section at a time (opening a new one closes the old).
 Question content is snapshot at open time — editing the bank later never
 disturbs a past session. Edit the bank in the **Questions** tab (list, editor
-with live preview, JSON import/export, "Import starter bank").
+with live preview, JSON import/export, "Import starter bank"). Besides text
+and multiple-choice, a question may include **Code (Python)** fields — paper
+coding: students type a draft in the same paste-blocked Python editor the quiz
+uses (nothing runs), and their typed code shows as a code block in the monitor,
+digest, dossier and their `/me` history.
 
 ## 2. Advance / verify quizzes (weekly sanity check)
 

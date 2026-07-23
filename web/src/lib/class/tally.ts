@@ -2,7 +2,7 @@
 // testing philosophy as live.ts). Computes anonymous per-field counts from a
 // session's snapshot fields + its submissions:
 //   - mcq  → per-choice counts (only valid, non-empty choice ids count)
-//   - text → an "answered" count (non-blank after trim); NEVER the text itself
+//   - text/code → an "answered" count (non-blank after trim); NEVER the text itself
 // PREVIEW submissions are excluded from every number here, matching the live
 // monitor's rule (preview work counts nowhere — OPERATIONS.md §11).
 
@@ -24,8 +24,8 @@ export interface ChoiceTally {
 export interface FieldTally {
   id: string;
   label: string;
-  type: "text" | "mcq";
-  /** mcq: valid choice picks; text: non-blank responses. */
+  type: "text" | "mcq" | "code";
+  /** mcq: valid choice picks; text/code: non-blank responses. */
   answered: number;
   /** Per-choice counts (mcq only, in authored order). */
   choices: ChoiceTally[] | null;

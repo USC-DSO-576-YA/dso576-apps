@@ -125,12 +125,12 @@ export default function QuestionsTab() {
   const setField = (i: number, patch: Partial<QuestionField>) =>
     setDraft((d) => d && { ...d, fields: d.fields.map((f, j) => (j === i ? { ...f, ...patch } : f)) });
 
-  const addField = (type: "text" | "mcq") =>
+  const addField = (type: "text" | "mcq" | "code") =>
     setDraft((d) => {
       if (!d) return d;
       const id = `field${d.fields.length + 1}`;
       const base: QuestionField =
-        type === "text"
+        type === "text" || type === "code"
           ? { id, type, label: "", required: true }
           : {
               id,
@@ -390,7 +390,9 @@ export default function QuestionsTab() {
           {draft.fields.map((f, i) => (
             <div className="admin-editor-field" key={i}>
               <div className="admin-spread">
-                <strong>{f.type === "mcq" ? "Multiple choice" : "Text"} field</strong>
+                <strong>
+                  {f.type === "mcq" ? "Multiple choice" : f.type === "code" ? "Code (Python)" : "Text"} field
+                </strong>
                 <button type="button" className="btn-link" onClick={() => removeField(i)}>
                   Remove
                 </button>
@@ -480,6 +482,9 @@ export default function QuestionsTab() {
             <button type="button" className="btn btn-small" onClick={() => addField("mcq")}>
               + Multiple-choice field
             </button>
+            <button type="button" className="btn btn-small" onClick={() => addField("code")}>
+              + Code (Python) field
+            </button>
           </div>
 
           <div className="admin-row">
@@ -541,6 +546,7 @@ export default function QuestionsTab() {
               <strong>{q.title}</strong>
               <span className="admin-pill">{q.slug}</span>
               {q.fields.some((f) => f.type === "mcq") && <span className="admin-pill mcq">MCQ</span>}
+              {q.fields.some((f) => f.type === "code") && <span className="admin-pill">code</span>}
               <span className="admin-pill">{q.default_minutes}m</span>
               {q.archived && <span className="admin-pill">archived</span>}
             </div>

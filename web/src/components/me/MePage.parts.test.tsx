@@ -2,13 +2,14 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { QuizItemView } from "./MePage";
+import { QuizItemView, ClassHistory, type ClassItem } from "./MePage";
 import type { ClientItem } from "@/lib/quiz/types";
 
 // Parts-era quiz history render on /me: QuizItemView goes through the SAME
 // shared per-part reveal components as /quiz, and the §4 badge policy holds —
 // a bare Correct/Incorrect ONLY for auto-only questions, "Auto parts n/m"
-// (+ open-part status) for hybrids.
+// (+ open-part status) for hybrids. Plus the in-class ClassHistory render:
+// code-field responses come back as a mono <pre> block (clean copy-out).
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -149,5 +150,37 @@ describe("MePage QuizItemView (parts-era history)", () => {
     failed.reveal = { ...failed.reveal!, eval_status: "failed", ai_evaluation: null };
     await act(async () => root!.render(<QuizItemView item={failed} n={1} />));
     expect(host!.textContent).toContain("AI feedback failed");
+  });
+});
+
+describe("MePage ClassHistory (in-class history)", () => {
+  const item: ClassItem = {
+    session_id: "s1",
+    title: "Paper Coding: First Even Number",
+    label: null,
+    opened_at: "2026-07-07T17:00:00.000Z",
+    fields: [
+      { id: "why", type: "text", label: "Why?", choices: null },
+      { id: "draft", type: "code", label: "Your Python draft", choices: null },
+    ],
+    responses: { why: "even means x % 2 == 0", draft: "def f(xs):\n    return None" },
+    submitted_at: "2026-07-07T17:05:00.000Z",
+  };
+
+  it("renders text answers as plain blocks and code answers in a mono <pre> block", async () => {
+    await act(async () => root!.render(<ClassHistory items={[item]} />));
+    expect(host!.textContent).toContain("even means x % 2 == 0");
+    const pre = host!.querySelector("pre.class-code-resp")!;
+    expect(pre).not.toBeNull();
+    expect(pre.textContent).toBe("def f(xs):\n    return None");
+    // The text answer did NOT go through the pre path.
+    expect(host!.querySelectorAll("pre.class-code-resp")).toHaveLength(1);
+  });
+
+  it("an unanswered code field falls back to the plain '(no answer)' block", async () => {
+    const empty = { ...item, responses: { why: "just because" } };
+    await act(async () => root!.render(<ClassHistory items={[empty]} />));
+    expect(host!.querySelector("pre.class-code-resp")).toBeNull();
+    expect(host!.textContent).toContain("(no answer)");
   });
 });

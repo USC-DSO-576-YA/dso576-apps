@@ -60,14 +60,14 @@ interface QuizAttempt {
   items: QuizItem[];
 }
 
-interface ClassItem {
+export interface ClassItem {
   session_id: string;
   title: string;
   label: string | null;
   opened_at: string;
   fields: {
     id: string;
-    type: "text" | "mcq";
+    type: "text" | "mcq" | "code";
     label: string;
     choices: { id: string; text: string }[] | null;
   }[];
@@ -456,7 +456,8 @@ function choiceText(
 }
 
 // ---------------------------------------------------------------------------
-function ClassHistory({ items }: { items: ClassItem[] | null }) {
+/** Exported for the class-history render test (like QuizItemView above). */
+export function ClassHistory({ items }: { items: ClassItem[] | null }) {
   return (
     <section className="card me-card" aria-label="In-class work">
       <h2>In-class work</h2>
@@ -487,7 +488,12 @@ function ClassHistory({ items }: { items: ClassItem[] | null }) {
                   <p className="me-answer">
                     <span className="muted">{f.label}</span>
                   </p>
-                  <p className="me-answer-text">{shown}</p>
+                  {/* Code drafts render as a mono block so they copy out cleanly. */}
+                  {f.type === "code" && raw ? (
+                    <pre className="me-answer-text class-code-resp">{raw}</pre>
+                  ) : (
+                    <p className="me-answer-text">{shown}</p>
+                  )}
                 </div>
               );
             })}
