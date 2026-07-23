@@ -133,7 +133,7 @@ beforeEach(() => {
     .mockReset()
     .mockResolvedValue([
       attempt(1, "2026-06-01T00:00:00Z", 10),
-      attempt(2, "2026-06-20T00:00:00Z", 7, [{ question: { id: "q1" }, answer_text: "hi" }]),
+      attempt(2, "2026-06-20T00:00:00Z", 7, [{ question: { id: "q1" }, answers: { w: "hi" } }]),
     ]);
   loadClassPartMock.mockReset().mockResolvedValue({
     held_by_section: new Map([["mon_wed", 10]]),

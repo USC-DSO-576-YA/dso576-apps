@@ -1,94 +1,105 @@
-// Shared domain types (v2). Reveal-only and never-client fields are NOT part of
-// the pre-commit ClientQuestion type; they appear only inside ItemReveal, which
-// the server attaches once an item is committed (see strip.ts).
+// Shared domain types (parts model, 2026-07). Reveal-only and never-client
+// fields are NOT part of the pre-commit ClientQuestion type; they appear only
+// inside ItemReveal, which the server attaches once an item is committed (see
+// strip.ts). Design: development/log/2026-07-23-quiz-parts-model-plan.md §§3–5.
 
-// Derived from the questionTypes.ts registry keys — adding a question type is
-// one registry entry, and this union follows. (Type-only import: no runtime
-// cycle; this file emits no code.)
-import type { QuestionType } from "./questionTypes";
-export type { QuestionType };
-export type Verdict = "correct" | "partial" | "incorrect";
+// The per-part shapes live in the parts.ts registry — adding a part kind is one
+// registry entry, and these types follow. (Type-only import: no runtime cycle.)
+import type {
+  AnswerKey,
+  ClientPartConfig,
+  PartAnswer,
+  PartConfig,
+  PartReveal,
+} from "./parts";
 
 export interface Choice {
   id: string;
   text: string;
 }
 
-/** A blueprint slot. The blueprint array IS the graded "homework" set. */
-export interface BlueprintSlot {
-  slot: number;
-  type: QuestionType;
-  topic_group: string;
-  difficulty: number;
+/** One draw: pick `count` questions from bank route `route`. The draws array
+ *  IS the graded "homework" set (Σ count = modules.required_count). */
+export interface Draw {
+  route: string;
+  count: number;
 }
 
 /** Full question row as stored in Postgres (includes reveal-only + rubric). */
 export interface QuestionRow {
   id: string;
   module_id: string;
-  type: QuestionType;
-  prompt: string;
+  /** Bank id NN-QNN — upsert key with module_id. */
   source: string;
-  choices: Choice[] | null;
+  /** Bank Route/Group letter; the selection stratum. */
+  route: string;
+  /** Student-facing, spoiler-free heading. */
+  title: string;
+  /** Markdown (GFM tables + fenced code). */
+  prompt: string;
+  /** Ordered student-safe part configs — NO key material lives here. */
+  parts: PartConfig[];
   // reveal-only — shown ONLY after the item is committed (see strip.ts):
-  correct_choice: string | null;
-  explanation: string | null;
-  choice_explanations: Record<string, string> | null;
-  ideal_answer: string | null;
-  // NEVER sent to the client at all:
+  answer_key: AnswerKey;
+  // NEVER sent to the client at all (null unless the question has open parts):
   rubric: string | null;
-  topic: string | null;
-  topic_group: string;
-  difficulty: number;
-  inputs: string | null;
 }
 
-/** Minimal question metadata needed to run stratified selection. */
+/** Minimal question metadata needed to run route-draw selection. */
 export interface QuestionMeta {
   id: string;
-  type: QuestionType;
-  topic_group: string;
-  difficulty: number;
+  route: string;
 }
 
-/** What a student may see BEFORE committing: NO keys, NO rubric, NO ideal answer. */
+/** What a student may see BEFORE committing: NO keys, NO rubric. */
 export interface ClientQuestion {
   id: string;
-  type: QuestionType;
+  /** Bank route letter (student-safe) — keys route_labels section headers. */
+  route: string;
+  title: string;
   prompt: string;
-  choices: Choice[] | null; // MCQ options (no correct flag)
+  /** Allowlist-rebuilt per-part configs (spec.clientConfig — see strip.ts). */
+  parts: ClientPartConfig[];
   order_index: number;
   is_homework: boolean; // order_index < required_count
-  // True for R2 short-answer coding problems (topic_group "python-coding"): the
-  // UI shows a Python code editor instead of a plain textarea. Derived server-side.
+  // Derived facets (from parts — there is no stored type column):
+  /** Any code part ⇒ the UI shows the Python-editor treatment / coding pill. */
   is_coding: boolean;
-  // Copyable input data for coding questions, as raw Markdown. Null otherwise.
-  inputs_md: string | null;
-  // Minimum answer length the student must type before committing. Derived from
-  // the (never-exposed) ideal answer length; mcq is 0. Only the NUMBER is sent.
-  min_answer_chars: number;
+  /** Any text/code part ⇒ the async AI-feedback flow runs after commit. */
+  has_open_parts: boolean;
 }
 
-/** Short-answer AI evaluation lifecycle, surfaced to the client. */
+/** Open-part AI evaluation lifecycle, surfaced to the client. */
 export type EvalStatus = "none" | "pending" | "done" | "failed";
 
-/** What the server attaches to a COMMITTED item (the reveal). */
+/** What the server attaches to a COMMITTED item (the reveal). Every per-part
+ *  verdict/mark is rendered from the STORED grade (attempt_items.part_correct)
+ *  — never re-graded at read time, so stored grades and displayed marks can
+ *  never disagree. */
 export interface ItemReveal {
-  is_correct: boolean | null; // MCQ
-  correct_choice: string | null; // MCQ
-  explanation: string | null; // MCQ
-  choice_explanations: Record<string, string> | null; // MCQ
-  ideal_answer: string | null; // short_answer model answer
-  // Short-answer AI feedback (plain text, no grade). May be absent until graded.
+  /** Per-part reveal payloads, keyed by part id. */
+  parts: Record<string, PartReveal>;
+  /** Auto parts graded correct / total auto parts. Instructor surfaces show
+   *  THESE numbers; a bare "Correct" badge is only honest for auto-only
+   *  questions (§4 semantics). */
+  auto_parts_correct: number;
+  auto_parts_total: number;
+  has_open_parts: boolean;
+  /** AND over auto parts (stored at commit); null when there are none. */
+  is_correct: boolean | null;
+  /** Question-level closing walkthrough (answer_key.explanation). */
+  explanation: string | null;
+  // Open-part AI feedback (markdown, no grade). May be absent until graded.
   ai_evaluation: { feedback_markdown?: string } | null;
   eval_status: EvalStatus;
 }
 
-/** One question + the student's draft/committed state, as sent to the client. */
+/** One question + the student's draft/committed state, as sent to the client.
+ *  `answers` is the stored partial map {partId: PartAnswer}; the empty-cell
+ *  convention applies (missing entry = unanswered). */
 export interface ClientItem {
   question: ClientQuestion;
-  answer_text: string | null;
-  selected_choice: string | null;
+  answers: Record<string, PartAnswer>;
   is_committed: boolean;
   reveal: ItemReveal | null; // present iff is_committed
 }
@@ -99,9 +110,11 @@ export interface ClientModule {
   description: string | null;
   quiz_number: number;
   required_count: number;
+  /** {route: human label} — section headers for the route-grouped display. */
+  route_labels: Record<string, string>;
 }
 
-/** Full client-safe state for an attempt (GET /api/attempt). */
+/** Full client-safe state for an attempt (GET /api/quiz/attempt). */
 export interface AttemptState {
   student_name: string;
   section_id: string | null;

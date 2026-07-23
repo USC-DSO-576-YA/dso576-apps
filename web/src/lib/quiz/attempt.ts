@@ -1,25 +1,35 @@
 import { getServiceClient } from "../db";
 import { buildPoolOrder } from "./selection";
 import { toClientQuestion, buildReveal, type CommittedItemFields } from "./strip";
-import { QUESTION_TYPES, questionTypeSpec } from "./questionTypes";
-import { answerHash, gradeShortAnswer, promptVersion } from "./llm";
+import {
+  hasAsyncEval,
+  partKindSpec,
+  type AnswerKey,
+  type PartAnswer,
+  type PartAnswerError,
+  type PartConfig,
+  type PartGrade,
+} from "./parts";
+import { openAnswersHash } from "./parts-server";
+import { gradeOpenParts, promptVersion, type GradeInput, type GradePartInput } from "./llm";
 import type { StudentIdentity } from "../core/identity";
 import type {
   AttemptState,
   ClientItem,
   ClientModule,
+  Draw,
   ItemReveal,
   QuestionMeta,
-  QuestionType,
 } from "./types";
 
-// The QUIZ ENGINE (ported from practice_quiz_demo attempt.ts — engine half
-// only). Identity resolution lives in core/identity; everything here takes a
-// StudentIdentity (or plain ids) as input. Covers: attempt creation with the
-// FULL pool persisted, per-question draft autosave, commit -> reveal, async
-// short-answer AI evaluation, and the past-attempt history for /me. All
+// The QUIZ ENGINE (parts model). Identity resolution lives in core/identity;
+// everything here takes a StudentIdentity (or plain ids) as input. Covers:
+// attempt creation with the FULL pool persisted, per-part partial-map draft
+// autosave, the soft-complete commit gate + sync auto-part grading, the async
+// open-part AI evaluation, and the past-attempt history for /me. All
 // student-facing reads list only the columns they need; `rubric` is never
-// selected by any student route.
+// selected by any student path (only the server-side eval path reads it), and
+// `answer_key` is selected only on reveal paths.
 
 export interface ModuleRow {
   id: string;
@@ -27,12 +37,13 @@ export interface ModuleRow {
   quiz_number: number;
   label: string;
   description: string | null;
-  blueprint: { slot: number; type: QuestionType; topic_group: string; difficulty: number }[];
+  draws: Draw[];
+  route_labels: Record<string, string>;
   required_count: number;
 }
 
 const MODULE_COLUMNS =
-  "id, slug, quiz_number, label, description, blueprint, required_count";
+  "id, slug, quiz_number, label, description, draws, route_labels, required_count";
 
 export async function getModuleById(moduleId: string): Promise<ModuleRow | null> {
   const db = getServiceClient();
@@ -68,6 +79,7 @@ export function toClientModule(mod: ModuleRow): ClientModule {
     description: mod.description,
     quiz_number: mod.quiz_number,
     required_count: mod.required_count,
+    route_labels: mod.route_labels ?? {},
   };
 }
 
@@ -149,16 +161,11 @@ async function persistPool(attemptId: string, mod: ModuleRow): Promise<void> {
   const db = getServiceClient();
   const { data: pool, error } = await db
     .from("questions")
-    .select("id, type, topic_group, difficulty")
+    .select("id, route")
     .eq("module_id", mod.id);
   if (error) throw error;
 
-  const ordered = buildPoolOrder(
-    mod.blueprint,
-    (pool ?? []) as QuestionMeta[],
-    Math.random,
-    (msg) => console.warn(`[selection] ${msg}`)
-  );
+  const ordered = buildPoolOrder(mod.draws, (pool ?? []) as QuestionMeta[]);
   const rows = ordered.map((o) => ({
     attempt_id: attemptId,
     question_id: o.question_id,
@@ -173,31 +180,29 @@ async function persistPool(attemptId: string, mod: ModuleRow): Promise<void> {
   }
 }
 
-// Question columns a COMMITTED item may reveal — note: NO rubric.
-const QUESTION_REVEAL_COLUMNS =
-  "id, type, prompt, choices, topic_group, inputs, correct_choice, explanation, choice_explanations, ideal_answer";
+// Question columns a COMMITTED item may reveal — note: NO rubric. answer_key
+// (REVEAL_ONLY) appears ONLY in this list — reveal paths and nowhere else.
+const QUESTION_REVEAL_COLUMNS = "id, route, title, prompt, parts, answer_key";
+
+interface QuestionJoin {
+  id: string;
+  route: string;
+  title: string;
+  prompt: string;
+  parts: PartConfig[];
+  answer_key: AnswerKey;
+}
 
 interface ItemJoinRow {
   question_id: string;
   order_index: number;
-  answer_text: string | null;
-  selected_choice: string | null;
+  answers: Record<string, PartAnswer> | null;
   is_committed: boolean;
   is_correct: boolean | null;
+  part_correct: Record<string, PartGrade> | null;
   ai_evaluation: CommittedItemFields["ai_evaluation"];
   ai_evaluated_at: string | null;
-  questions: {
-    id: string;
-    type: QuestionType;
-    prompt: string;
-    choices: { id: string; text: string }[] | null;
-    topic_group: string;
-    inputs: string | null;
-    correct_choice: string | null;
-    explanation: string | null;
-    choice_explanations: Record<string, string> | null;
-    ideal_answer: string | null;
-  } | null;
+  questions: QuestionJoin | null;
 }
 
 /** Map one joined attempt_item row to its client-safe ClientItem. */
@@ -208,7 +213,7 @@ function toClientItem(r: ItemJoinRow, requiredCount: number): ClientItem {
   const isHomework = r.order_index < requiredCount;
   const reveal: ItemReveal | null = r.is_committed
     ? buildReveal(r.questions, {
-        selected_choice: r.selected_choice,
+        part_correct: r.part_correct,
         is_correct: r.is_correct,
         ai_evaluation: r.ai_evaluation,
         ai_evaluated_at: r.ai_evaluated_at,
@@ -219,8 +224,7 @@ function toClientItem(r: ItemJoinRow, requiredCount: number): ClientItem {
       order_index: r.order_index,
       is_homework: isHomework,
     }),
-    answer_text: r.answer_text,
-    selected_choice: r.selected_choice,
+    answers: r.answers ?? {},
     is_committed: r.is_committed,
     reveal,
   };
@@ -236,7 +240,7 @@ export async function getAttemptState(
   const { data, error } = await db
     .from("attempt_items")
     .select(
-      `question_id, order_index, answer_text, selected_choice, is_committed, is_correct, ai_evaluation, ai_evaluated_at, questions(${QUESTION_REVEAL_COLUMNS})`
+      `question_id, order_index, answers, is_committed, is_correct, part_correct, ai_evaluation, ai_evaluated_at, questions(${QUESTION_REVEAL_COLUMNS})`
     )
     .eq("attempt_id", attempt.id)
     .order("order_index", { ascending: true });
@@ -262,11 +266,12 @@ export async function getAttemptState(
 }
 
 // ---------------------------------------------------------------------------
-// Past-attempt history (plan §4 — powers /me). Attempts are
+// Past-attempt history (powers /me + the admin dossier). Attempts are
 // unique(student_id, module_id) and never deleted, so history survives quiz
 // advances. Caveats (accepted in the plan): an attempt exists only if the
 // student opened that quiz, and displayed content joins the LIVE `questions`
-// rows — later revisions change how old history renders.
+// rows — later revisions change how old history renders (the seeder re-grades
+// stored auto parts on an answer_key change, so marks stay consistent).
 // ---------------------------------------------------------------------------
 
 export interface PastAttempt {
@@ -290,6 +295,7 @@ interface PastAttemptJoinRow {
     label: string;
     description: string | null;
     required_count: number;
+    route_labels: Record<string, string> | null;
   } | null;
 }
 
@@ -298,7 +304,7 @@ export async function listPastAttempts(studentId: string): Promise<PastAttempt[]
   const { data, error } = await db
     .from("attempts")
     .select(
-      "id, module_id, modules(id, slug, quiz_number, label, description, required_count)"
+      "id, module_id, modules(id, slug, quiz_number, label, description, required_count, route_labels)"
     )
     .eq("student_id", studentId);
   if (error) throw error;
@@ -311,7 +317,7 @@ export async function listPastAttempts(studentId: string): Promise<PastAttempt[]
   const { data: itemData, error: iErr } = await db
     .from("attempt_items")
     .select(
-      `attempt_id, question_id, order_index, answer_text, selected_choice, is_committed, is_correct, ai_evaluation, ai_evaluated_at, committed_at, questions(${QUESTION_REVEAL_COLUMNS})`
+      `attempt_id, question_id, order_index, answers, is_committed, is_correct, part_correct, ai_evaluation, ai_evaluated_at, committed_at, questions(${QUESTION_REVEAL_COLUMNS})`
     )
     .in("attempt_id", attemptIds)
     .order("order_index", { ascending: true });
@@ -340,6 +346,7 @@ export async function listPastAttempts(studentId: string): Promise<PastAttempt[]
         description: m.description,
         quiz_number: m.quiz_number,
         required_count: m.required_count,
+        route_labels: m.route_labels ?? {},
       },
       homework_committed: committed.filter((r) => r.order_index < m.required_count)
         .length,
@@ -356,46 +363,63 @@ export async function listPastAttempts(studentId: string): Promise<PastAttempt[]
 }
 
 // ---------------------------------------------------------------------------
-// Draft autosave (unchanged semantics).
+// Draft autosave — PARTIAL-MAP protocol (§5): the body is
+// {answers: {partId: value | null}}, merged per part server-side so two tabs
+// no longer clobber whole-item state. value null (or an effectively-empty
+// value) clears that part's entry; parts absent from the body are untouched.
 // ---------------------------------------------------------------------------
 export interface UpsertResult {
   ok: boolean;
-  error?: "not_found" | "locked" | "bad_choice";
+  error?: "not_found" | "locked" | "bad_part" | PartAnswerError;
 }
 
 export async function saveDraft(
   attempt: AttemptRow,
   questionId: string,
-  body: { answer_text?: string | null; selected_choice?: string | null }
+  body: { answers?: unknown }
 ): Promise<UpsertResult> {
   const db = getServiceClient();
   const { data: item, error } = await db
     .from("attempt_items")
-    .select("is_committed, questions(type, choices)")
+    // Draft path: parts config only — NEVER answer_key, NEVER rubric.
+    .select("is_committed, answers, questions(parts)")
     .eq("attempt_id", attempt.id)
     .eq("question_id", questionId)
     .maybeSingle();
   if (error) throw error;
   if (!item) return { ok: false, error: "not_found" };
-  if ((item as { is_committed: boolean }).is_committed) {
+  const row = item as unknown as {
+    is_committed: boolean;
+    answers: Record<string, PartAnswer> | null;
+    questions: { parts: PartConfig[] } | null;
+  };
+  if (row.is_committed) {
     return { ok: false, error: "locked" }; // committed answers are final
   }
+  if (!row.questions) {
+    throw new Error(`attempt_item ${questionId} has no joined question`);
+  }
 
-  const question = (item as unknown as {
-    questions: { type: string; choices: { id: string }[] | null } | null;
-  }).questions;
-  if (!question) throw new Error(`attempt_item ${questionId} has no joined question`);
+  const raw = body.answers;
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ok: false, error: "bad_shape" };
+  }
 
-  // Type-specific parse/validate is data-driven from the registry.
-  const parsed = questionTypeSpec(question.type).parseDraft(body, question);
-  if (!parsed.ok) return { ok: false, error: parsed.error };
+  const partById = new Map(row.questions.parts.map((p) => [p.id, p]));
+  const merged: Record<string, PartAnswer> = { ...(row.answers ?? {}) };
+  for (const [partId, value] of Object.entries(raw as Record<string, unknown>)) {
+    const cfg = partById.get(partId);
+    if (!cfg) return { ok: false, error: "bad_part" }; // unknown partId → 400
+    // Per-kind validate + size-cap (the §5 rejection matrix lives in parts.ts).
+    const parsed = partKindSpec(cfg.kind).parseAnswer(value, cfg);
+    if (!parsed.ok) return { ok: false, error: parsed.error };
+    if (parsed.answer === null) delete merged[partId];
+    else merged[partId] = parsed.answer;
+  }
 
   const { error: upErr } = await db
     .from("attempt_items")
-    .update({
-      ...parsed.fields,
-      updated_at: new Date().toISOString(),
-    })
+    .update({ answers: merged, updated_at: new Date().toISOString() })
     .eq("attempt_id", attempt.id)
     .eq("question_id", questionId);
   if (upErr) throw upErr;
@@ -409,12 +433,16 @@ export interface CommitResult {
   ok: boolean;
   error?: "not_found" | "no_answer";
   reveal?: ItemReveal;
-  needs_eval?: boolean; // short answer: caller should kick off async grading
+  needs_eval?: boolean; // open parts: caller should kick off async grading
 }
 
 /**
- * Commit one item: idempotent on (attempt, question). MCQ is graded synchronously.
- * Short answer commits immediately (eval runs async). Re-commit returns the stored
+ * Commit one item: idempotent on (attempt, question). Gate — soft-complete:
+ * EVERY part must be *attempted* per its kind's isAnswered (choice selected,
+ * multi_select ≥1, table/blanks ≥1 cell, text/code ≥ min_chars); unfilled
+ * cells then grade incorrect. At commit every auto part is graded server-side
+ * into part_correct; is_correct = AND over auto parts (null if none). Open
+ * parts commit immediately (eval runs async). Re-commit returns the stored
  * reveal without re-grading.
  */
 export async function commitItem(
@@ -425,7 +453,7 @@ export async function commitItem(
   const { data, error } = await db
     .from("attempt_items")
     .select(
-      `answer_text, selected_choice, is_committed, is_correct, ai_evaluation, ai_evaluated_at, questions(${QUESTION_REVEAL_COLUMNS})`
+      `answers, is_committed, is_correct, part_correct, ai_evaluation, ai_evaluated_at, questions(${QUESTION_REVEAL_COLUMNS})`
     )
     .eq("attempt_id", attempt.id)
     .eq("question_id", questionId)
@@ -436,63 +464,160 @@ export async function commitItem(
   const row = data as unknown as ItemJoinRow;
   const q = row.questions;
   if (!q) throw new Error(`attempt_item ${questionId} has no joined question`);
-  const spec = QUESTION_TYPES[q.type];
+  const needsEval = hasAsyncEval(q.parts);
 
-  const buildFrom = (item: CommittedItemFields): ItemReveal => buildReveal(q, item);
-
-  // Idempotent: re-commit returns the existing reveal.
+  // Idempotent: re-commit returns the existing reveal, never re-grades.
   if (row.is_committed) {
     return {
       ok: true,
-      reveal: buildFrom({
-        selected_choice: row.selected_choice,
+      reveal: buildReveal(q, {
+        part_correct: row.part_correct,
         is_correct: row.is_correct,
         ai_evaluation: row.ai_evaluation,
         ai_evaluated_at: row.ai_evaluated_at,
       }),
-      needs_eval: spec.asyncEval && !row.ai_evaluation,
+      needs_eval: needsEval && !row.ai_evaluation,
     };
   }
 
-  // Require an answer to commit. The registry's hasAnswer is the app-side
-  // definition of "answered" — it MUST stay in sync with scripts/answered.py
-  // (is_answered), which the offline pipeline uses for completion counts.
-  if (!spec.hasAnswer(row)) return { ok: false, error: "no_answer" };
+  // Soft-complete gate: every part attempted. isAnswered per kind MUST stay in
+  // sync with scripts/answered.py via the shared fixtures (one source of truth).
+  const answers = row.answers ?? {};
+  for (const cfg of q.parts) {
+    const spec = partKindSpec(cfg.kind);
+    if (!spec.isAnswered(answers[cfg.id] ?? null, cfg)) {
+      return { ok: false, error: "no_answer" };
+    }
+  }
 
-  // Sync-graded types (mcq) compute is_correct at commit; others leave it null.
-  const gradedNow = spec.gradeAtCommit ? spec.gradeAtCommit(q, row) : null;
+  // Grade every auto part now (missing/empty cells grade incorrect).
+  const partCorrect: Record<string, PartGrade> = {};
+  let allAuto: boolean | null = null;
+  for (const cfg of q.parts) {
+    const spec = partKindSpec(cfg.kind);
+    if (!spec.grade) continue;
+    const key = q.answer_key.parts[cfg.id];
+    if (!key) throw new Error(`answer_key has no entry for part "${cfg.id}"`);
+    const grade = spec.grade(answers[cfg.id] ?? null, key);
+    partCorrect[cfg.id] = grade;
+    allAuto = (allAuto ?? true) && grade.correct;
+  }
 
   const nowIso = new Date().toISOString();
-  const update: Record<string, unknown> = {
-    is_committed: true,
-    committed_at: nowIso,
-  };
-  if (gradedNow !== null) update.is_correct = gradedNow;
+  const hasAuto = Object.keys(partCorrect).length > 0;
   const { error: upErr } = await db
     .from("attempt_items")
-    .update(update)
+    .update({
+      is_committed: true,
+      committed_at: nowIso,
+      part_correct: hasAuto ? partCorrect : null,
+      is_correct: allAuto, // AND over auto parts; null when none exist
+    })
     .eq("attempt_id", attempt.id)
     .eq("question_id", questionId);
   if (upErr) throw upErr;
 
   return {
     ok: true,
-    reveal: buildFrom({
-      selected_choice: row.selected_choice,
-      is_correct: gradedNow,
+    reveal: buildReveal(q, {
+      part_correct: hasAuto ? partCorrect : null,
+      is_correct: allAuto,
       ai_evaluation: null,
       ai_evaluated_at: null,
     }),
-    needs_eval: spec.asyncEval,
+    needs_eval: needsEval, // auto-only questions NEVER trigger the LLM
   };
+}
+
+// ---------------------------------------------------------------------------
+// Async open-part evaluation.
+// ---------------------------------------------------------------------------
+
+/** Render one stored PartAnswer as grader-facing text (student data). */
+function renderStudentAnswerText(
+  cfg: PartConfig,
+  ans: PartAnswer | undefined
+): string {
+  if (ans === undefined || ans === null) return "";
+  switch (cfg.kind) {
+    case "choice": {
+      const opt = cfg.options.find((o) => o.id === ans);
+      return opt ? `(${opt.id}) ${opt.text}` : String(ans);
+    }
+    case "multi_select": {
+      const ids = Array.isArray(ans) ? ans : [];
+      return ids
+        .map((id) => {
+          const o = cfg.options.find((x) => x.id === id);
+          return o ? `(${o.id}) ${o.text}` : id;
+        })
+        .join("\n");
+    }
+    case "table":
+    case "blanks": {
+      const map = typeof ans === "object" && !Array.isArray(ans) ? ans : {};
+      return Object.entries(map)
+        .map(([blankId, v]) => `${blankId}: ${v}`)
+        .join("\n");
+    }
+    default:
+      return typeof ans === "string" ? ans : JSON.stringify(ans);
+  }
+}
+
+/**
+ * Assemble the grader's input: ALL parts (plan §4 — bank rubrics grade the
+ * pair, so auto parts ride along as context with their STORED verdicts in the
+ * instructor framing), student answers rendered as text. Server-only — the
+ * answer_key/rubric read here never reaches a client payload.
+ */
+function buildGradeInput(
+  q: { prompt: string; parts: PartConfig[]; answer_key: AnswerKey; rubric: string | null },
+  answers: Record<string, PartAnswer>,
+  partCorrect: Record<string, PartGrade> | null
+): GradeInput {
+  const parts: GradePartInput[] = q.parts.map((cfg) => {
+    const spec = partKindSpec(cfg.kind);
+    const isAuto = spec.grade !== undefined;
+    const key = q.answer_key.parts[cfg.id];
+    const promptBits: string[] = [];
+    if (cfg.prompt) promptBits.push(cfg.prompt);
+    if (cfg.kind === "code") {
+      if (cfg.inputs) promptBits.push(`Inputs:\n${cfg.inputs}`);
+      if (cfg.starter) promptBits.push(`Starter code:\n${cfg.starter}`);
+    }
+    return {
+      id: cfg.id,
+      label: spec.label,
+      prompt: promptBits.length > 0 ? promptBits.join("\n\n") : null,
+      model_answer:
+        !isAuto && key && "model_answer" in key ? key.model_answer : null,
+      auto_correct: isAuto ? partCorrect?.[cfg.id]?.correct ?? false : null,
+      student_answer: renderStudentAnswerText(cfg, answers[cfg.id]),
+    };
+  });
+  return { prompt: q.prompt, rubric: q.rubric, parts };
+}
+
+/** The open parts' answers ({partId: text}) — the eval_cache hash input. */
+function collectOpenAnswers(
+  parts: PartConfig[],
+  answers: Record<string, PartAnswer>
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const cfg of parts) {
+    if (partKindSpec(cfg.kind).grade) continue; // auto parts don't key the cache
+    const a = answers[cfg.id];
+    if (typeof a === "string" && a.trim() !== "") out[cfg.id] = a;
+  }
+  return out;
 }
 
 /**
  * Failure marker stored in attempt_items.ai_evaluation. `message` (trimmed
  * provider/fetch error), `at`, and `attempts` (evaluation tries for this
  * item-answer) are SERVER-ONLY diagnostics — buildReveal (strip.ts) maps any
- * error marker to eval_status "failed" and never forwards the body. Rows
- * written before 2026-07 are a bare {error:true} (attempts unknown).
+ * error marker to eval_status "failed" and never forwards the body.
  * `prompt_version` (see promptVersion in llm.ts) records which grading prompt
  * the failed try used, same as on a success.
  */
@@ -508,13 +633,14 @@ interface FailedEval {
 const FAIL_MESSAGE_MAX = 300;
 
 /**
- * Run (or reuse a cached) short-answer evaluation for a committed item. Safe to
- * call repeatedly: a no-op once ai_evaluation is set. Never throws to the caller
- * — a failed grade is stored as a FailedEval marker so the reveal shows
- * "failed". Failures are NEVER written to eval_cache (successes only), so a
- * transient provider error can't poison the cross-student cache. `priorAttempts`
- * (from the guarded clear that preceded a retry) keeps the attempts count
- * cumulative across retries.
+ * Run (or reuse a cached) open-part evaluation for a committed item — ONE eval
+ * per question covering all open parts. Safe to call repeatedly: a no-op once
+ * ai_evaluation is set, and auto-only questions return before any LLM/caching
+ * work. Never throws to the caller — a failed grade is stored as a FailedEval
+ * marker so the reveal shows "failed". Failures are NEVER written to
+ * eval_cache (successes only), so a transient provider error can't poison the
+ * cross-student cache. `priorAttempts` (from the guarded clear that preceded a
+ * retry) keeps the attempts count cumulative across retries.
  */
 export async function evaluateItem(
   attemptId: string,
@@ -524,8 +650,10 @@ export async function evaluateItem(
   const db = getServiceClient();
   const { data, error } = await db
     .from("attempt_items")
+    // Server-side EVAL path — the ONLY place rubric may be selected; nothing
+    // read here is returned to a client.
     .select(
-      "answer_text, is_committed, ai_evaluation, questions(type, prompt, ideal_answer, rubric, inputs)"
+      "answers, is_committed, ai_evaluation, part_correct, questions(prompt, parts, answer_key, rubric)"
     )
     .eq("attempt_id", attemptId)
     .eq("question_id", questionId)
@@ -533,29 +661,37 @@ export async function evaluateItem(
   if (error) throw error;
   if (!data) return;
   const row = data as unknown as {
-    answer_text: string | null;
+    answers: Record<string, PartAnswer> | null;
     is_committed: boolean;
     ai_evaluation: unknown;
+    part_correct: Record<string, PartGrade> | null;
     questions: {
-      type: string;
       prompt: string;
-      ideal_answer: string | null;
+      parts: PartConfig[];
+      answer_key: AnswerKey;
       rubric: string | null;
-      inputs: string | null;
     } | null;
   };
   if (!row.is_committed || row.ai_evaluation || !row.questions) return; // already done / not gradeable
-  if (!questionTypeSpec(row.questions.type).asyncEval) return;
-  const answer = (row.answer_text ?? "").trim();
-  if (!answer) return;
+  if (!hasAsyncEval(row.questions.parts)) return; // auto-only: NEVER calls the LLM
+  const answers = row.answers ?? {};
+  const openAnswers = collectOpenAnswers(row.questions.parts, answers);
+  if (Object.keys(openAnswers).length === 0) return;
 
-  const hash = answerHash(answer);
-  // Provenance: fingerprint of the grading prompt (system prompt + rubric +
-  // ideal answer) in force at grade time — stored server-only inside
-  // ai_evaluation so feedback is reconstructable after a rubric revision.
+  // Canonical cache key — openAnswersHash is the ONE hash for evaluateItem,
+  // forceReevaluate, and the eval_cache path (never a hand-rolled concat).
+  const hash = openAnswersHash(openAnswers);
+  const gradeInput = buildGradeInput(row.questions, answers, row.part_correct);
+  // Provenance: fingerprint of the grading prompt in force at grade time —
+  // stored server-only inside ai_evaluation so feedback is reconstructable
+  // after a question/rubric revision.
   const promptVer = promptVersion({
+    prompt: row.questions.prompt,
     rubric: row.questions.rubric,
-    idealAnswer: row.questions.ideal_answer,
+    parts: gradeInput.parts.map((p) => ({
+      prompt: p.prompt,
+      model_answer: p.model_answer,
+    })),
   });
   // eval_cache first (cross-student dedup).
   const { data: cached } = await db
@@ -572,13 +708,7 @@ export async function evaluateItem(
     model = (cached.model as string) ?? "cache";
   } else {
     try {
-      const graded = await gradeShortAnswer({
-        prompt: row.questions.prompt,
-        idealAnswer: row.questions.ideal_answer,
-        rubric: row.questions.rubric,
-        inputs: row.questions.inputs,
-        studentAnswer: answer,
-      });
+      const graded = await gradeOpenParts(gradeInput);
       feedback = graded.feedback_markdown;
       model = graded.model;
     } catch (e) {
@@ -719,10 +849,10 @@ export type ForceReevalResult =
   | { ok: false; error: "not_found" | "not_evaluable" };
 
 /**
- * Admin FORCE re-evaluation of one student's short answer (dossier button).
+ * Admin FORCE re-evaluation of one student's open answer (dossier button).
  * Unlike the student retry this also works on a SUCCESSFUL eval: it deletes
- * the eval_cache row for (question, answer) so the re-run really hits the
- * model, clears the item's stored eval, and re-grades synchronously. A
+ * the eval_cache row for (question, open answers) so the re-run really hits
+ * the model, clears the item's stored eval, and re-grades synchronously. A
  * question belongs to one module and attempts are unique(student, module), so
  * (student, question) resolves to at most one attempt item.
  */
@@ -733,13 +863,13 @@ export async function forceReevaluate(
   const db = getServiceClient();
   const { data: q, error: qErr } = await db
     .from("questions")
-    .select("module_id, type")
+    .select("module_id, parts")
     .eq("id", questionId)
     .maybeSingle();
   if (qErr) throw qErr;
-  const question = q as { module_id: string; type: string } | null;
+  const question = q as { module_id: string; parts: PartConfig[] } | null;
   if (!question) return { ok: false, error: "not_found" };
-  if (!questionTypeSpec(question.type).asyncEval) {
+  if (!hasAsyncEval(question.parts)) {
     return { ok: false, error: "not_evaluable" };
   }
 
@@ -748,21 +878,26 @@ export async function forceReevaluate(
 
   const { data: item, error: iErr } = await db
     .from("attempt_items")
-    .select("answer_text, is_committed")
+    .select("answers, is_committed")
     .eq("attempt_id", attempt.id)
     .eq("question_id", questionId)
     .maybeSingle();
   if (iErr) throw iErr;
-  const row = item as { answer_text: string | null; is_committed: boolean } | null;
+  const row = item as {
+    answers: Record<string, PartAnswer> | null;
+    is_committed: boolean;
+  } | null;
   if (!row) return { ok: false, error: "not_found" };
-  const answer = (row.answer_text ?? "").trim();
-  if (!row.is_committed || !answer) return { ok: false, error: "not_evaluable" };
+  const openAnswers = collectOpenAnswers(question.parts, row.answers ?? {});
+  if (!row.is_committed || Object.keys(openAnswers).length === 0) {
+    return { ok: false, error: "not_evaluable" };
+  }
 
   const { error: dErr } = await db
     .from("eval_cache")
     .delete()
     .eq("question_id", questionId)
-    .eq("answer_hash", answerHash(answer));
+    .eq("answer_hash", openAnswersHash(openAnswers));
   if (dErr) throw dErr;
 
   const { error: cErr } = await db
@@ -798,7 +933,7 @@ export async function getItemReveal(
   const { data, error } = await db
     .from("attempt_items")
     .select(
-      `selected_choice, is_committed, is_correct, ai_evaluation, ai_evaluated_at, questions(${QUESTION_REVEAL_COLUMNS})`
+      `is_committed, is_correct, part_correct, ai_evaluation, ai_evaluated_at, questions(${QUESTION_REVEAL_COLUMNS})`
     )
     .eq("attempt_id", attempt.id)
     .eq("question_id", questionId)
@@ -808,7 +943,7 @@ export async function getItemReveal(
   const row = data as unknown as ItemJoinRow;
   if (!row.questions || !row.is_committed) return null;
   return buildReveal(row.questions, {
-    selected_choice: row.selected_choice,
+    part_correct: row.part_correct,
     is_correct: row.is_correct,
     ai_evaluation: row.ai_evaluation,
     ai_evaluated_at: row.ai_evaluated_at,

@@ -3,49 +3,130 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import QuestionCard from "./QuestionCard";
-import type { ClientItem } from "@/lib/quiz/types";
+import type { ClientItem, ItemReveal } from "@/lib/quiz/types";
 
-// The quiz a11y contract (ported from the /class patterns): the MCQ radiogroup
-// is labelled BY the question prompt, and on commit the reveal container — a
-// polite live region — receives focus so screen readers land on the verdict
-// and hear the async AI feedback arrive. Same jsdom harness as useApiGet.
+// QuestionCard, parts edition: the a11y contract (a lone choice part's
+// radiogroup is labelled BY the question prompt; on commit the reveal — a
+// polite live region — receives focus), the multi-part commit flow (gate over
+// EVERY part, partial-map autosave, per-part reveal render), and the
+// persistent commit-failure affordance.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const fetchMock = vi.fn();
 vi.stubGlobal("fetch", fetchMock);
 
-function mcqItem(): ClientItem {
+function choiceItem(): ClientItem {
   return {
     question: {
       id: "q1",
-      type: "mcq",
+      route: "A",
+      title: "Function keywords",
       prompt: "Which keyword defines a function in Python?",
-      choices: [
-        { id: "a", text: "func" },
-        { id: "b", text: "def" },
+      parts: [
+        {
+          id: "a",
+          kind: "choice",
+          options: [
+            { id: "a", text: "func" },
+            { id: "b", text: "def" },
+          ],
+        },
       ],
       order_index: 0,
       is_homework: true,
       is_coding: false,
-      inputs_md: null,
-      min_answer_chars: 0,
+      has_open_parts: false,
     },
-    answer_text: null,
-    selected_choice: "b",
+    answers: { a: "b" },
     is_committed: false,
     reveal: null,
   };
 }
 
-const REVEAL = {
+const CHOICE_REVEAL: ItemReveal = {
+  parts: {
+    a: {
+      kind: "choice",
+      correct: true,
+      correct_option: "b",
+      option_explanations: { a: "no", b: "def defines a function." },
+      explanation: null,
+    },
+  },
+  auto_parts_correct: 1,
+  auto_parts_total: 1,
+  has_open_parts: false,
   is_correct: true,
-  correct_choice: "b",
-  explanation: "def defines a function.",
-  choice_explanations: null,
-  ideal_answer: null,
+  explanation: null,
   ai_evaluation: null,
-  eval_status: "none" as const,
+  eval_status: "none",
+};
+
+/** choice + table + text hybrid for the multi-part commit test. */
+function hybridItem(): ClientItem {
+  return {
+    question: {
+      id: "q2",
+      route: "B",
+      title: "Trace and justify",
+      prompt: "Explain the trace.",
+      parts: [
+        {
+          id: "a",
+          kind: "choice",
+          options: [
+            { id: "o1", text: "Yes" },
+            { id: "o2", text: "No" },
+          ],
+        },
+        {
+          id: "t",
+          kind: "table",
+          columns: [{ header: "Name" }, { header: "Value" }],
+          rows: [
+            [{ text: "`x`" }, { blank: "x_val" }],
+            [{ text: "`y`" }, { blank: "y_val" }],
+          ],
+        },
+        { id: "w", kind: "text", prompt: "Why?", min_chars: 3 },
+      ],
+      order_index: 1,
+      is_homework: true,
+      is_coding: false,
+      has_open_parts: true,
+    },
+    answers: {},
+    is_committed: false,
+    reveal: null,
+  };
+}
+
+const HYBRID_REVEAL: ItemReveal = {
+  parts: {
+    a: {
+      kind: "choice",
+      correct: true,
+      correct_option: "o1",
+      option_explanations: { o1: "right", o2: "wrong" },
+      explanation: null,
+    },
+    t: {
+      kind: "table",
+      correct: false,
+      cells: { x_val: true, y_val: false },
+      expected: { x_val: "10", y_val: "20" },
+      explanation: null,
+    },
+    w: { kind: "text", correct: null, model_answer: "Because.", explanation: null },
+  },
+  auto_parts_correct: 1,
+  auto_parts_total: 2,
+  has_open_parts: true,
+  is_correct: false,
+  explanation: "walkthrough",
+  ai_evaluation: null,
+  eval_status: "pending",
 };
 
 // A tiny stateful host: onPatch merges into the item exactly like QuizRunner's
@@ -80,9 +161,26 @@ afterEach(() => {
 
 const settle = () => act(async () => {});
 
+function okJson(body: unknown) {
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const clickCommit = async () => {
+  const commit = [...host!.querySelectorAll("button")].find((b) =>
+    b.textContent!.includes("Commit answer")
+  )!;
+  await act(async () => {
+    commit.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await settle();
+};
+
 describe("QuestionCard a11y", () => {
-  it("labels the MCQ radiogroup by the question prompt", async () => {
-    await act(async () => root!.render(<Host item0={mcqItem()} />));
+  it("labels a lone choice part's radiogroup by the question prompt", async () => {
+    await act(async () => root!.render(<Host item0={choiceItem()} />));
     const group = host!.querySelector('[role="radiogroup"]')!;
     const labelId = group.getAttribute("aria-labelledby")!;
     expect(labelId).toBe("quiz-prompt-q1");
@@ -91,22 +189,11 @@ describe("QuestionCard a11y", () => {
   });
 
   it("on commit: the reveal is a polite live region and receives focus", async () => {
-    fetchMock.mockResolvedValueOnce(
-      new Response(JSON.stringify({ reveal: REVEAL }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      })
-    );
-    await act(async () => root!.render(<Host item0={mcqItem()} />));
+    fetchMock.mockResolvedValueOnce(okJson({ reveal: CHOICE_REVEAL }));
+    await act(async () => root!.render(<Host item0={choiceItem()} />));
     expect(host!.querySelector(".reveal")).toBeNull();
 
-    const commit = [...host!.querySelectorAll("button")].find((b) =>
-      b.textContent!.includes("Commit answer")
-    )!;
-    await act(async () => {
-      commit.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await settle();
+    await clickCommit();
 
     const reveal = host!.querySelector(".reveal")!;
     expect(reveal.getAttribute("aria-live")).toBe("polite");
@@ -115,17 +202,103 @@ describe("QuestionCard a11y", () => {
   });
 });
 
-describe("QuestionCard commit failure", () => {
-  const clickCommit = async () => {
-    const commit = [...host!.querySelectorAll("button")].find((b) =>
+describe("QuestionCard multi-part flow", () => {
+  it("gates commit on EVERY part; shows the title and empty-cell warning", async () => {
+    // Autosaves succeed throughout; commit returns the hybrid reveal.
+    let commitBody: unknown = null;
+    fetchMock.mockImplementation(async (url: unknown, init?: RequestInit) => {
+      if (url === "/api/quiz/commit") {
+        commitBody = JSON.parse(String(init?.body));
+        return okJson({ reveal: HYBRID_REVEAL });
+      }
+      if (String(url).startsWith("/api/quiz/evaluation")) {
+        // The post-commit poll (fires on a 2s timer, usually after the test).
+        return okJson({
+          reveal: {
+            ...HYBRID_REVEAL,
+            eval_status: "done",
+            ai_evaluation: { feedback_markdown: "AI feedback here" },
+          },
+        });
+      }
+      return okJson({ ok: true, saved_at: "now" });
+    });
+    await act(async () => root!.render(<Host item0={hybridItem()} />));
+    expect(host!.textContent).toContain("Trace and justify"); // title heading
+
+    const commitBtn = [...host!.querySelectorAll("button")].find((b) =>
       b.textContent!.includes("Commit answer")
     )!;
+    expect(commitBtn.disabled).toBe(true); // nothing answered yet
+
+    // Answer the choice part.
+    const radio = host!.querySelectorAll('input[type="radio"]')[0];
     await act(async () => {
-      commit.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      (radio as HTMLInputElement).click();
+    });
+    expect(commitBtn.disabled).toBe(true); // table + text still unanswered
+
+    // Fill ONE of two table cells (soft gate: that's enough to count as
+    // attempted) — the empty-cell warning should appear once fully answered.
+    const cell = host!.querySelector('input[aria-label="Answer for x_val"]')! as HTMLInputElement;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        "value"
+      )!.set!;
+      setter.call(cell, "10");
+      cell.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(commitBtn.disabled).toBe(true); // text part below min_chars
+
+    // Type the justification (>= min_chars 3).
+    const ta = host!.querySelector("textarea")! as HTMLTextAreaElement;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(
+        window.HTMLTextAreaElement.prototype,
+        "value"
+      )!.set!;
+      setter.call(ta, "because");
+      ta.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    expect(commitBtn.disabled).toBe(false); // soft-complete: every part attempted
+    expect(host!.textContent).toContain("1 cell still empty"); // y_val
+
+    // Commit: the flush + commit round-trips, then the per-part reveal renders.
+    await clickCommit();
+
+    expect(commitBody).toEqual({ question_id: "q2" });
+    const reveal = host!.querySelector(".reveal")!;
+    // Hybrid: NO bare Correct badge — the auto-parts fraction instead (§4).
+    expect(reveal.textContent).toContain("Auto-graded parts: 1/2 correct");
+    expect(reveal.textContent).not.toContain("Incorrect ✗");
+    // Per-part reveal marks: expected value on the wrong/empty cell.
+    expect(reveal.textContent).toContain("→ 20");
+    // Open part: model answer + pending AI feedback state.
+    expect(reveal.textContent).toContain("Because.");
+    expect(reveal.textContent).toContain("Checking your answer…");
+    // Question-level walkthrough.
+    expect(reveal.textContent).toContain("walkthrough");
+  });
+
+  it("autosaves the changed part as a PARTIAL map", async () => {
+    fetchMock.mockResolvedValue(okJson({ ok: true, saved_at: "now" }));
+    await act(async () => root!.render(<Host item0={hybridItem()} />));
+    const radio = host!.querySelectorAll('input[type="radio"]')[1];
+    await act(async () => {
+      (radio as HTMLInputElement).click();
     });
     await settle();
-  };
+    const call = fetchMock.mock.calls.find((c) => c[0] === "/api/quiz/response")!;
+    expect(JSON.parse(String((call[1] as RequestInit).body))).toEqual({
+      question_id: "q2",
+      answers: { a: "o2" }, // ONLY the changed part rides along
+    });
+  });
+});
 
+describe("QuestionCard commit failure", () => {
   it("shows a persistent inline error that survives until a retry succeeds", async () => {
     // App-level JSON error (fetchRetry hands 4xx JSON straight back — no backoff).
     fetchMock.mockResolvedValueOnce(
@@ -134,7 +307,7 @@ describe("QuestionCard commit failure", () => {
         headers: { "Content-Type": "application/json" },
       })
     );
-    await act(async () => root!.render(<Host item0={mcqItem()} />));
+    await act(async () => root!.render(<Host item0={choiceItem()} />));
     await clickCommit();
 
     // Persistent inline error next to the Commit button, with a Retry action —
@@ -149,12 +322,7 @@ describe("QuestionCard commit failure", () => {
     expect(host!.querySelector(".reveal")).toBeNull();
 
     // Retry succeeds → the error clears and the reveal renders.
-    fetchMock.mockResolvedValueOnce(
-      new Response(JSON.stringify({ reveal: REVEAL }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      })
-    );
+    fetchMock.mockResolvedValueOnce(okJson({ reveal: CHOICE_REVEAL }));
     await act(async () => {
       retry.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });

@@ -3,7 +3,7 @@ import { errorJson, guard } from "@/lib/http";
 import { requireStudent } from "@/lib/auth/session";
 import { loadQuizContext, getAttemptState } from "@/lib/quiz/attempt";
 import { buildDownloadMarkdown, slugifyName } from "@/lib/quiz/download";
-import { assertNoNeverClient } from "@/lib/quiz/strip";
+import { assertNoNeverClient, assertNoPreCommitLeaks } from "@/lib/quiz/strip";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,6 +21,7 @@ export async function GET(req: NextRequest) {
 
     const state = await getAttemptState(ctx.attempt, ctx.module, identity);
     assertNoNeverClient(state);
+    assertNoPreCommitLeaks(state.items); // uncommitted items carry no key material
 
     const md = buildDownloadMarkdown({
       studentName: identity.name,

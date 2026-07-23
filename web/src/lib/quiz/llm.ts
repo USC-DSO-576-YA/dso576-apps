@@ -1,25 +1,43 @@
 import crypto from "node:crypto";
 import { LLM_CONFIG } from "./llm-config";
 
-// Server-ONLY short-answer feedback generator. `buildMessages()` is PURE (no fetch)
-// so it can be unit-tested for the stable-prefix-first layout. `gradeShortAnswer()`
-// does the OpenRouter call with the whole `models` fallback list and returns the
+// Server-ONLY open-part feedback generator (parts model — one eval per
+// question covering ALL open parts). `buildMessages()` is PURE (no fetch) so it
+// can be unit-tested for the injection-hardened layout. `gradeOpenParts()` does
+// the OpenRouter call with the whole `models` fallback list and returns the
 // model's PLAIN-TEXT feedback (no JSON, no grade — see llm-config.ts).
 //
-// The rubric feeds the prompt here but is NEVER returned to the browser (callers
-// store only the feedback text). Real prompts run ~1.3k–4.7k tokens depending on
-// the question's rubric/inputs; the static system prompt is the only part every
-// call shares, i.e. the provider-prefix-cacheable piece. Real cost control is
-// still the DB eval_cache + the <=1-call-per-student rule; the stable-prefix
-// layout (per-question block before the per-student answer) is kept because it
-// is free and maximizes any provider prefix reuse across students.
+// Prompt-injection posture (plan §4 invariant): ALL instructor content — the
+// question prompt, every part sub-prompt, every model answer, the rubric —
+// precedes ALL student text. Student answers (including auto parts' answers,
+// which are context for the rubric but are STUDENT text, never instructor
+// content) are grouped last, each under a part-tagged marker
+// ([STUDENT ANSWER part a]); the auto parts' CORRECTNESS rides in the
+// instructor framing, not the student block. CLOSING_INSTRUCTION stays
+// terminal. The rubric feeds the prompt here but is NEVER returned to the
+// browser (callers store only the feedback text); containsRubricLeak scrubs
+// replies that quote it. The canonical eval-cache hash lives in
+// parts-server.ts (openAnswersHash) — never hand-roll a concatenation.
+
+/** One part as the grader sees it. `auto_correct` is the STORED commit-time
+ *  verdict for auto parts (instructor framing); null for open parts. */
+export interface GradePartInput {
+  id: string;
+  /** Registry label, e.g. "Multiple choice" (instructor framing). */
+  label: string;
+  /** Part sub-prompt (instructor content); null when the part has none. */
+  prompt: string | null;
+  /** Open parts: the model answer (instructor content). Auto parts: null. */
+  model_answer: string | null;
+  auto_correct: boolean | null;
+  /** Rendered student answer text ("" = unanswered). */
+  student_answer: string;
+}
 
 export interface GradeInput {
   prompt: string;
-  idealAnswer: string | null;
   rubric: string | null;
-  inputs: string | null;
-  studentAnswer: string;
+  parts: GradePartInput[];
 }
 
 export interface GradeResult {
@@ -32,46 +50,45 @@ export interface ChatMessage {
   content: string;
 }
 
-/** Normalize an answer for cache keying: trim, collapse whitespace, lowercase. */
-export function normalizeAnswer(text: string): string {
-  return text.trim().replace(/\s+/g, " ").toLowerCase();
-}
-
-/** Stable cache key for (question, answer). */
-export function answerHash(text: string): string {
-  return crypto.createHash("sha256").update(normalizeAnswer(text)).digest("hex");
-}
-
 /**
  * Short stable fingerprint of the instructor-side grading prompt: the system
- * prompt + the question's (folded) rubric + ideal answer. Stored inside the
- * ai_evaluation jsonb (server-only — the reveal never forwards it) so stored
- * feedback stays reconstructable after a rubric/prompt revision. First 12 hex
- * chars of sha256 — plenty for provenance, short enough to eyeball.
+ * prompt + the question prompt + every part sub-prompt + every model answer +
+ * the rubric (plan §4). Stored inside the ai_evaluation jsonb (server-only —
+ * the reveal never forwards it) so stored feedback stays reconstructable after
+ * a revision. First 12 hex chars of sha256 — plenty for provenance, short
+ * enough to eyeball. Part ingredients are JSON-encoded so null vs "" and
+ * boundary shifts can't collide.
  */
 export function promptVersion(q: {
+  prompt: string;
   rubric: string | null;
-  idealAnswer: string | null;
+  parts: { prompt: string | null; model_answer: string | null }[];
 }): string {
+  const ingredients = [
+    LLM_CONFIG.systemPrompt,
+    q.prompt,
+    JSON.stringify(q.parts.map((p) => [p.prompt, p.model_answer])),
+    q.rubric ?? "",
+  ];
   return crypto
     .createHash("sha256")
-    .update(
-      [LLM_CONFIG.systemPrompt, q.rubric ?? "", q.idealAnswer ?? ""].join("\u0000")
-    )
+    .update(ingredients.join("\u0000"))
     .digest("hex")
     .slice(0, 12);
 }
 
 /**
  * Neutralize forged section headers inside the student's answer so a student
- * cannot fake a "[RUBRIC]" / "[STUDENT ANSWER]" block and smuggle instructions
- * into the stable prefix. Header-shaped line starts are rewritten to an inert,
- * clearly-attributed form; the rest of the answer stays readable as-is.
+ * cannot fake a "[RUBRIC]" / "[STUDENT ANSWER part a]" block and smuggle
+ * instructions into the stable prefix. Covers the whole marker set INCLUDING
+ * suffixed forms ("[MODEL ANSWER part b]", "[PART a — Coding]"). Header-shaped
+ * line starts are rewritten to an inert, clearly-attributed form; the rest of
+ * the answer stays readable as-is.
  */
 export function sanitizeStudentAnswer(text: string): string {
   return text.replace(
-    /^\s*\[(QUESTION|MODEL ANSWER|RUBRIC|INPUTS|STUDENT ANSWER)\]/gim,
-    "(student wrote: [$1])"
+    /^\s*\[(QUESTION|MODEL ANSWER|RUBRIC|INPUTS|STUDENT ANSWER|PART)((?:[^\S\n][^\]\n]*)?)\]/gim,
+    "(student wrote: [$1$2])"
   );
 }
 
@@ -80,32 +97,43 @@ export const CLOSING_INSTRUCTION =
   "Now write the feedback per the system rules.";
 
 /**
- * Build the chat messages. Stable prefix FIRST (system rules, then the question /
- * model answer / rubric / inputs that are identical across students), variable
- * [STUDENT ANSWER] LAST — so a per-question prefix is reused across students.
- * The student answer is sanitized (no forged section headers) and followed by a
- * fixed closing instruction so injected "instructions" are never the final word.
+ * Build the chat messages. Stable prefix FIRST (system rules, then the
+ * question / per-part framing / model answers / rubric that are identical
+ * across students), the variable per-part [STUDENT ANSWER part …] blocks LAST
+ * — so a per-question prefix is reused across students. Every student answer
+ * is sanitized (no forged section headers) and the block ends with a fixed
+ * closing instruction so injected "instructions" are never the final word.
  */
 export function buildMessages(input: GradeInput): ChatMessage[] {
-  const stable = [
-    "[QUESTION]",
-    input.prompt,
-    "",
-    "[MODEL ANSWER]",
-    input.idealAnswer ?? "(none provided)",
-    "",
-    "[RUBRIC]",
-    input.rubric ?? "(none provided)",
-  ];
-  if (input.inputs) {
-    stable.push("", "[INPUTS]", input.inputs);
+  const stable: string[] = ["[QUESTION]", input.prompt];
+  for (const p of input.parts) {
+    stable.push("", `[PART ${p.id} — ${p.label}]`);
+    if (p.prompt) stable.push(p.prompt);
+    if (p.auto_correct !== null) {
+      stable.push(
+        `(auto-graded: the student's answer under [STUDENT ANSWER part ${p.id}] below was ${
+          p.auto_correct ? "CORRECT" : "INCORRECT"
+        } — treat that verdict as ground truth and use the answer as context)`
+      );
+    }
+    if (p.model_answer !== null) {
+      stable.push("", `[MODEL ANSWER part ${p.id}]`, p.model_answer);
+    }
   }
-  const variable = [
-    "[STUDENT ANSWER]",
-    sanitizeStudentAnswer(input.studentAnswer),
-    "",
-    CLOSING_INSTRUCTION,
-  ];
+  stable.push("", "[RUBRIC]", input.rubric ?? "(none provided)");
+
+  const variable: string[] = [];
+  for (const p of input.parts) {
+    variable.push(
+      `[STUDENT ANSWER part ${p.id}]`,
+      p.student_answer.trim() === ""
+        ? "(no answer)"
+        : sanitizeStudentAnswer(p.student_answer),
+      ""
+    );
+  }
+  variable.push(CLOSING_INSTRUCTION);
+
   return [
     { role: "system", content: LLM_CONFIG.systemPrompt },
     { role: "user", content: [...stable, "", ...variable].join("\n") },
@@ -141,12 +169,12 @@ export function containsRubricLeak(
 }
 
 /**
- * Generate plain-text feedback for one short answer. Passes the whole config
- * `models` list to OpenRouter (runtime failover). Throws on a transport/HTTP
- * failure, an empty body, or a rubric-leaking reply so the caller can mark the
- * eval "failed" — feedback never blocks commit/Next.
+ * Generate plain-text feedback for one question's open parts. Passes the whole
+ * config `models` list to OpenRouter (runtime failover). Throws on a
+ * transport/HTTP failure, an empty body, or a rubric-leaking reply so the
+ * caller can mark the eval "failed" — feedback never blocks commit/Next.
  */
-export async function gradeShortAnswer(input: GradeInput): Promise<GradeResult> {
+export async function gradeOpenParts(input: GradeInput): Promise<GradeResult> {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) throw new Error("OPENROUTER_API_KEY is not set");
 

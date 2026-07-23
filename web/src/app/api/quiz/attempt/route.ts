@@ -3,7 +3,7 @@ import { json, errorJson, guard } from "@/lib/http";
 import { requireStudent } from "@/lib/auth/session";
 import { loadQuizContext, getAttemptState } from "@/lib/quiz/attempt";
 import { healSectionQuiz } from "@/lib/quiz/advance";
-import { assertNoNeverClient } from "@/lib/quiz/strip";
+import { assertNoNeverClient, assertNoPreCommitLeaks } from "@/lib/quiz/strip";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,6 +40,7 @@ export async function GET(req: NextRequest) {
 
     const state = await getAttemptState(ctx.attempt, ctx.module, active);
     assertNoNeverClient(state); // belt-and-suspenders: rubric never leaks
+    assertNoPreCommitLeaks(state.items); // …and no answer_key before commit
     return json({ ok: true, ...state });
   });
 }

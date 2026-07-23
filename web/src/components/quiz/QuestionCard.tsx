@@ -3,16 +3,29 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import PromptView from "@/components/shared/PromptView";
 import SaveIndicator, { type SaveStatus, type SaveErrorKind } from "@/components/shared/SaveIndicator";
-import AnswerInput from "./AnswerInput";
+import PartList from "@/components/shared/quiz-parts/PartView";
+import { emptyCellCount } from "@/components/shared/quiz-parts/util";
 import Reveal from "./Reveal";
 import { fetchRetry } from "@/lib/clientFetch";
-import type { ClientItem, ItemReveal } from "@/lib/quiz/types";
+import { DEFAULT_MIN_CHARS, partKindSpec, type PartAnswer } from "@/lib/quiz/parts";
+import type { ClientItem, ClientQuestion, ItemReveal } from "@/lib/quiz/types";
 import { ERROR_MESSAGES, blockHandlers } from "./messages";
 
-// One question: prompt + answer input + autosave indicator + commit-to-reveal.
-// On commit, focus moves to the reveal container (a polite live region — see
-// Reveal.tsx) so screen readers land on the verdict and hear the async AI
-// feedback arrive, matching the /class announcement pattern.
+// One question: title + prompt + its ordered parts (inputs dispatch on kind
+// via the shared quiz-parts components) + autosave indicator + commit-to-
+// reveal. Drafts save as PARTIAL maps ({answers: {partId: value}}) — only the
+// changed part goes over the wire, merged per-part server-side. On commit,
+// focus moves to the reveal container (a polite live region — see Reveal.tsx)
+// so screen readers land on the verdict and hear the async AI feedback arrive.
+
+/** Kinds whose input is typed (debounced autosave); picks save immediately. */
+const TYPED_KINDS = new Set(["text", "code", "table", "blanks"]);
+
+/** Pill label: single-part questions wear their kind's label. */
+function pillLabel(q: ClientQuestion): string {
+  if (q.parts.length === 1) return partKindSpec(q.parts[0].kind).label;
+  return q.is_coding ? "Multi-part · coding" : "Multi-part";
+}
 
 export default function QuestionCard({
   item,
@@ -30,8 +43,7 @@ export default function QuestionCard({
   notify: (s: string) => void;
 }) {
   const q = item.question;
-  const [answerText, setAnswerText] = useState(item.answer_text ?? "");
-  const [selectedChoice, setSelectedChoice] = useState(item.selected_choice ?? "");
+  const [answers, setAnswers] = useState<Record<string, PartAnswer>>(item.answers);
   const [confirming, setConfirming] = useState(false);
   const [committing, setCommitting] = useState(false);
   // A failed commit stays visible (inline, next to the button) until a retry
@@ -41,9 +53,9 @@ export default function QuestionCard({
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const [saveError, setSaveError] = useState<SaveErrorKind>("network");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The parts whose latest values still need saving (flushed on debounce/commit).
+  const pending = useRef<Map<string, PartAnswer | null>>(new Map());
 
-  // The prompt element labels the MCQ radiogroup (aria-labelledby beats a
-  // generic "Answer options" label).
   const promptId = `quiz-prompt-${q.id}`;
 
   // Focus lands on the reveal right after THIS visit's commit — never on a
@@ -57,27 +69,37 @@ export default function QuestionCard({
     }
   }, [item.is_committed, item.reveal]);
 
-  const answered =
-    q.type === "mcq"
-      ? selectedChoice.length > 0
-      : answerText.trim().length >= q.min_answer_chars;
-  const tooShort =
-    q.type === "short_answer" && answerText.trim().length < q.min_answer_chars;
+  // Commit gate — soft-complete: every part attempted per its kind's
+  // isAnswered (the same registry function the server enforces).
+  const answered = q.parts.every((p) =>
+    partKindSpec(p.kind).isAnswered(answers[p.id] ?? null, p)
+  );
+  const emptyCells = emptyCellCount(q.parts, answers);
 
-  // Draft autosave (only while uncommitted). Drives the SaveIndicator so the
-  // save lifecycle is visible + announced (aria-live), like /class autosave.
+  /** The gate hint for the first unanswered part (min_chars gets a count). */
+  const gateHint = (): string => {
+    for (const p of q.parts) {
+      if (partKindSpec(p.kind).isAnswered(answers[p.id] ?? null, p)) continue;
+      if (p.kind === "text" || p.kind === "code") {
+        const min = p.min_chars ?? DEFAULT_MIN_CHARS;
+        const len = typeof answers[p.id] === "string" ? (answers[p.id] as string).trim().length : 0;
+        const where = q.parts.length > 1 ? `Part ${p.id}: write` : "Write";
+        return `${where} at least ${min} characters (you have ${len}).`;
+      }
+    }
+    return "Answer every part to commit. Committing is final and reveals the answer.";
+  };
+
+  // Draft autosave — PARTIAL map: only the changed part(s) go over the wire.
   const save = useCallback(
-    async (value: { answer_text: string; selected_choice: string }) => {
+    async (partial: Record<string, PartAnswer | null>) => {
+      if (Object.keys(partial).length === 0) return;
       setSaveStatus("saving");
       try {
         const res = await fetchRetry("/api/quiz/response", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            question_id: q.id,
-            answer_text: q.type === "short_answer" ? value.answer_text : null,
-            selected_choice: q.type === "mcq" ? value.selected_choice : null,
-          }),
+          body: JSON.stringify({ question_id: q.id, answers: partial }),
           keepalive: true,
         });
         if (!res.ok) {
@@ -91,18 +113,30 @@ export default function QuestionCard({
         setSaveStatus("error");
       }
     },
-    [q.id, q.type]
+    [q.id]
   );
 
-  const onAnswerChange = (text: string, choice: string) => {
-    setAnswerText(text);
-    setSelectedChoice(choice);
+  const flushPending = useCallback(() => {
+    const partial = Object.fromEntries(pending.current);
+    pending.current = new Map();
+    return save(partial);
+  }, [save]);
+
+  const onChangePart = (partId: string, value: PartAnswer | null) => {
+    setAnswers((prev) => {
+      const next = { ...prev };
+      if (value === null) delete next[partId];
+      else next[partId] = value;
+      return next;
+    });
+    pending.current.set(partId, value);
     if (timer.current) clearTimeout(timer.current);
-    if (q.type === "mcq") {
-      void save({ answer_text: text, selected_choice: choice });
-    } else {
+    const cfg = q.parts.find((p) => p.id === partId);
+    if (cfg && TYPED_KINDS.has(cfg.kind)) {
       setSaveStatus("saving");
-      timer.current = setTimeout(() => void save({ answer_text: text, selected_choice: choice }), 700);
+      timer.current = setTimeout(() => void flushPending(), 700);
+    } else {
+      void flushPending();
     }
   };
 
@@ -126,10 +160,8 @@ export default function QuestionCard({
     setConfirming(false);
     setCommitting(true);
     setCommitFailed(false);
-    if (timer.current) {
-      clearTimeout(timer.current);
-      void save({ answer_text: answerText, selected_choice: selectedChoice });
-    }
+    if (timer.current) clearTimeout(timer.current);
+    if (pending.current.size > 0) await flushPending();
     try {
       const res = await fetchRetry("/api/quiz/commit", {
         method: "POST",
@@ -148,8 +180,7 @@ export default function QuestionCard({
       onPatch({
         is_committed: true,
         reveal: body.reveal,
-        answer_text: answerText,
-        selected_choice: selectedChoice,
+        answers,
       });
       if (body.reveal.eval_status === "pending") void pollEvaluation();
     } catch {
@@ -169,37 +200,34 @@ export default function QuestionCard({
     <div className="card">
       <div className="spread" style={{ marginBottom: 12 }}>
         <span className="pill">
-          {q.type === "mcq" ? "Multiple choice" : "Short answer"}
+          {pillLabel(q)}
           {q.is_homework ? "" : " · extra practice"}
         </span>
       </div>
+
+      <h2 className="qtitle">{q.title}</h2>
 
       <div className="qcontent" id={promptId} {...blockHandlers(notify)}>
         <PromptView text={q.prompt} />
       </div>
 
       {item.is_committed && item.reveal ? (
-        <Reveal
-          item={item}
-          answerText={answerText}
-          selectedChoice={selectedChoice}
-          setToast={setToast}
-          revealRef={revealRef}
-        />
+        <Reveal item={item} answers={answers} setToast={setToast} revealRef={revealRef} />
       ) : (
         <>
-          <AnswerInput
-            q={q}
+          <PartList
+            qid={q.id}
             promptId={promptId}
-            answerText={answerText}
-            selectedChoice={selectedChoice}
-            onChange={onAnswerChange}
+            parts={q.parts}
+            answers={answers}
+            reveal={null}
+            onChangePart={onChangePart}
             notify={notify}
           />
           <SaveIndicator
             status={saveStatus}
             errorKind={saveError}
-            onRetry={() => void save({ answer_text: answerText, selected_choice: selectedChoice })}
+            onRetry={() => void flushPending()}
           />
           {!confirming ? (
             <div style={{ marginTop: 16 }}>
@@ -216,15 +244,28 @@ export default function QuestionCard({
               )}
               {!answered && (
                 <p className="small muted" style={{ marginTop: 6 }}>
-                  {tooShort
-                    ? `Write at least ${q.min_answer_chars} characters (you have ${answerText.trim().length}).`
-                    : "Answer the question to commit. Committing is final and reveals the answer."}
+                  {gateHint()}
+                </p>
+              )}
+              {answered && emptyCells > 0 && (
+                <p className="small muted part-empty-warning" style={{ marginTop: 6 }}>
+                  {emptyCells} cell{emptyCells === 1 ? "" : "s"} still empty — empty cells
+                  are graded incorrect.
                 </p>
               )}
             </div>
           ) : (
             <div className="confirm-inline" style={{ marginTop: 16 }}>
-              <span className="small">Commit is final — reveal the answer?</span>
+              <span className="small">
+                Commit is final — reveal the answer?
+                {emptyCells > 0 && (
+                  <>
+                    {" "}
+                    ({emptyCells} cell{emptyCells === 1 ? "" : "s"} still empty — they
+                    grade incorrect.)
+                  </>
+                )}
+              </span>
               <div className="row" style={{ marginTop: 8 }}>
                 <button disabled={committing} onClick={doCommit}>
                   Yes, commit

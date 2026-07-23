@@ -1,118 +1,76 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { selectQuestions, randomPermutation, buildPoolOrder } from "./selection";
-import type { BlueprintSlot, QuestionMeta } from "./types";
+import type { Draw, QuestionMeta } from "./types";
 
-// Load the REAL demo blueprint so the test tracks the shipped config (PRD §7).
-const here = path.dirname(fileURLToPath(import.meta.url));
-const quiz01 = JSON.parse(
-  readFileSync(path.join(here, "../../../../data/quiz-01.json"), "utf8")
-);
-const blueprint: BlueprintSlot[] = quiz01.blueprint;
+// Route-draw selection invariants (parts-model plan §7): per-route counts with
+// NO widening, homework-first pool order, route-grouped display, determinism
+// only by persistence (so every random run must satisfy the same structure).
 
-// Build a pool with several distinct questions per stratum the blueprint uses,
-// plus some decoys the selector must never pick.
-function buildPool(perStratum = 4): QuestionMeta[] {
+const draws: Draw[] = [
+  { route: "B", count: 1 },
+  { route: "A", count: 2 },
+  { route: "C", count: 2 },
+];
+const REQUIRED = draws.reduce((n, d) => n + d.count, 0);
+
+/** Pool with `perRoute` questions in each drawn route + a practice-only route
+ *  (zero draws — legal per §7) the homework picks must never touch. */
+function buildPool(perRoute = 4): QuestionMeta[] {
   const pool: QuestionMeta[] = [];
   let n = 0;
-  const strata = new Set(
-    blueprint.map((s) => `${s.type}|${s.topic_group}|${s.difficulty}`)
-  );
-  for (const key of strata) {
-    const [type, topic_group, diff] = key.split("|");
-    for (let i = 0; i < perStratum; i++) {
-      pool.push({
-        id: `Q${String(n++).padStart(4, "0")}`,
-        type: type as QuestionMeta["type"],
-        topic_group,
-        difficulty: Number(diff),
-      });
+  for (const route of ["A", "B", "C"]) {
+    for (let i = 0; i < perRoute; i++) {
+      pool.push({ id: `Q${String(n++).padStart(4, "0")}`, route });
     }
   }
-  // Decoys in unused strata.
-  for (let i = 0; i < 10; i++) {
-    pool.push({
-      id: `D${String(i).padStart(4, "0")}`,
-      type: "mcq",
-      topic_group: "decoy-group",
-      difficulty: 1,
-    });
+  for (let i = 0; i < 3; i++) {
+    pool.push({ id: `P${String(i).padStart(4, "0")}`, route: "Z" }); // practice-only
   }
   return pool;
 }
 
-const blueprintTypeCounts = () => {
-  const c: Record<string, number> = {};
-  for (const s of blueprint) c[s.type] = (c[s.type] ?? 0) + 1;
-  return c;
-};
-const blueprintGroupCounts = () => {
-  const c: Record<string, number> = {};
-  for (const s of blueprint) c[s.topic_group] = (c[s.topic_group] ?? 0) + 1;
-  return c;
-};
-const blueprintDifficultySum = () =>
-  blueprint.reduce((sum, s) => sum + s.difficulty, 0);
-
-describe("stratified selection invariants (PRD §7, §16)", () => {
+describe("selectQuestions: per-route draws, no widening", () => {
   const pool = buildPool();
+  const byId = new Map(pool.map((q) => [q.id, q]));
 
-  it("difficulty sum is identical and equals 27 for the demo blueprint", () => {
-    expect(blueprintDifficultySum()).toBe(27);
-  });
-
-  it("every random run yields equivalent structure & exact difficulty sum", () => {
-    const byId = new Map(pool.map((q) => [q.id, q]));
+  it("every random run picks exactly the drawn count per route, no dups", () => {
     for (let run = 0; run < 300; run++) {
-      const picks = selectQuestions(blueprint, pool);
-
-      // one question per slot, contiguous 1..N
-      expect(picks).toHaveLength(blueprint.length);
-      expect(picks.map((p) => p.slot_index).sort((a, b) => a - b)).toEqual(
-        blueprint.map((s) => s.slot).sort((a, b) => a - b)
-      );
-
-      // no duplicate question within the attempt
-      const ids = picks.map((p) => p.question_id);
-      expect(new Set(ids).size).toBe(ids.length);
-
-      const chosen = picks.map((p) => byId.get(p.question_id)!);
-
-      // type counts match
-      const typeCounts: Record<string, number> = {};
-      const groupCounts: Record<string, number> = {};
-      let diffSum = 0;
-      for (const q of chosen) {
-        typeCounts[q.type] = (typeCounts[q.type] ?? 0) + 1;
-        groupCounts[q.topic_group] = (groupCounts[q.topic_group] ?? 0) + 1;
-        diffSum += q.difficulty;
+      const picks = selectQuestions(draws, pool);
+      expect(picks).toHaveLength(REQUIRED);
+      expect(new Set(picks).size).toBe(picks.length);
+      const routeCounts: Record<string, number> = {};
+      for (const id of picks) {
+        const q = byId.get(id)!;
+        routeCounts[q.route] = (routeCounts[q.route] ?? 0) + 1;
       }
-      expect(typeCounts).toEqual(blueprintTypeCounts());
-      expect(groupCounts).toEqual(blueprintGroupCounts());
-      expect(diffSum).toBe(blueprintDifficultySum());
-
-      // never picks a decoy
-      expect(chosen.every((q) => q.topic_group !== "decoy-group")).toBe(true);
+      expect(routeCounts).toEqual({ A: 2, B: 1, C: 2 });
     }
   });
 
-  it("a stratum used by two slots yields two distinct questions", () => {
-    // slots 1 and 5 both use mcq/mcq-predict-output/2 in the demo blueprint.
+  it("never picks from a route with zero draws (practice-only routes)", () => {
     for (let run = 0; run < 50; run++) {
-      const picks = selectQuestions(blueprint, pool);
-      const s1 = picks.find((p) => p.slot_index === 1)!;
-      const s5 = picks.find((p) => p.slot_index === 5)!;
-      expect(s1.question_id).not.toBe(s5.question_id);
+      const picks = selectQuestions(draws, pool);
+      expect(picks.every((id) => byId.get(id)!.route !== "Z")).toBe(true);
     }
   });
 
-  it("throws when a slot's stratum is completely empty (no widening target)", () => {
+  it("a draw wanting 2 from a route yields 2 DISTINCT questions", () => {
+    for (let run = 0; run < 50; run++) {
+      const picks = selectQuestions(draws, pool).map((id) => byId.get(id)!);
+      const aPicks = picks.filter((q) => q.route === "A").map((q) => q.id);
+      expect(new Set(aPicks).size).toBe(2);
+    }
+  });
+
+  it("throws when a route draw is unsatisfiable — NO widening to other routes", () => {
     const sparse: QuestionMeta[] = [
-      { id: "X1", type: "mcq", topic_group: "mcq-predict-output", difficulty: 2 },
+      { id: "X1", route: "A" }, // A wants 2, has 1
+      { id: "X2", route: "B" },
+      { id: "X3", route: "C" },
+      { id: "X4", route: "C" },
+      { id: "X5", route: "Z" }, // plenty elsewhere must NOT satisfy A
     ];
-    expect(() => selectQuestions(blueprint, sparse)).toThrow();
+    expect(() => selectQuestions(draws, sparse)).toThrow(/route "A"/);
   });
 
   it("randomPermutation keeps the same elements", () => {
@@ -122,47 +80,45 @@ describe("stratified selection invariants (PRD §7, §16)", () => {
   });
 });
 
-describe("buildPoolOrder: full-pool, homework-first (v2)", () => {
+describe("buildPoolOrder: full-pool, homework-first, route-grouped", () => {
   const pool = buildPool(4);
+  const byId = new Map(pool.map((q) => [q.id, q]));
 
   it("orders the entire pool, homework first, no dups, contiguous indices", () => {
-    const ordered = buildPoolOrder(blueprint, pool);
+    const ordered = buildPoolOrder(draws, pool);
     // The whole pool is persisted (homework + the rest), each question once.
     expect(ordered).toHaveLength(pool.length);
     expect(new Set(ordered.map((o) => o.question_id)).size).toBe(pool.length);
-    expect(ordered.map((o) => o.order_index)).toEqual(
-      ordered.map((_, i) => i)
-    );
+    expect(ordered.map((o) => o.order_index)).toEqual(ordered.map((_, i) => i));
 
     const homework = ordered.filter((o) => o.is_homework);
-    expect(homework).toHaveLength(blueprint.length); // == required_count
+    expect(homework).toHaveLength(REQUIRED); // == required_count
     // is_homework is purely positional.
-    expect(homework.every((o) => o.order_index < blueprint.length)).toBe(true);
+    expect(homework.every((o) => o.order_index < REQUIRED)).toBe(true);
     expect(
-      ordered.filter((o) => !o.is_homework).every((o) => o.order_index >= blueprint.length)
+      ordered.filter((o) => !o.is_homework).every((o) => o.order_index >= REQUIRED)
     ).toBe(true);
   });
 
-  it("homework set satisfies the blueprint strata (delegates to selectQuestions)", () => {
-    const byId = new Map(pool.map((q) => [q.id, q]));
-    const ordered = buildPoolOrder(blueprint, pool);
-    const homework = ordered
+  it("the homework block satisfies the draws (delegates to selectQuestions)", () => {
+    const homework = buildPoolOrder(draws, pool)
       .filter((o) => o.is_homework)
       .map((o) => byId.get(o.question_id)!);
-    const groupCounts: Record<string, number> = {};
-    for (const q of homework)
-      groupCounts[q.topic_group] = (groupCounts[q.topic_group] ?? 0) + 1;
-    expect(groupCounts).toEqual(blueprintGroupCounts());
+    const routeCounts: Record<string, number> = {};
+    for (const q of homework) routeCounts[q.route] = (routeCounts[q.route] ?? 0) + 1;
+    expect(routeCounts).toEqual({ A: 2, B: 1, C: 2 });
   });
 
-  it("MCQs sort ahead of short-answer within the homework block", () => {
-    const byId = new Map(pool.map((q) => [q.id, q]));
-    const ordered = buildPoolOrder(blueprint, pool).filter((o) => o.is_homework);
-    const types = ordered.map((o) => byId.get(o.question_id)!.type);
-    const lastMcq = types.lastIndexOf("mcq");
-    const firstShort = types.indexOf("short_answer");
-    if (lastMcq >= 0 && firstShort >= 0) {
-      expect(lastMcq).toBeLessThan(firstShort);
+  it("display order is route-grouped ascending within homework AND within the rest", () => {
+    for (let run = 0; run < 25; run++) {
+      const ordered = buildPoolOrder(draws, pool);
+      const routesOf = (items: typeof ordered) =>
+        items.map((o) => byId.get(o.question_id)!.route);
+      const homework = routesOf(ordered.filter((o) => o.is_homework));
+      const rest = routesOf(ordered.filter((o) => !o.is_homework));
+      expect([...homework].sort()).toEqual(homework); // A…A B C…C
+      expect([...rest].sort()).toEqual(rest); // …ends with the practice-only Z
+      expect(rest[rest.length - 1]).toBe("Z");
     }
   });
 });

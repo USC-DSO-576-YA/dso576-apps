@@ -86,19 +86,14 @@ export default function ReviewSummary({
           <div key={it.question.id} style={{ marginTop: 20 }}>
             <div className="spread" style={{ marginBottom: 8 }}>
               <span className="pill">
-                {i + 1}. {it.question.type === "mcq" ? "Multiple choice" : "Short answer"}
+                {i + 1}. {it.question.title}
                 {it.question.is_homework ? "" : " · extra practice"}
               </span>
             </div>
             <div className="qcontent" {...blockHandlers(notify)}>
               <PromptView text={it.question.prompt} />
             </div>
-            <Reveal
-              item={it}
-              answerText={it.answer_text ?? ""}
-              selectedChoice={it.selected_choice ?? ""}
-              setToast={setToast}
-            />
+            <Reveal item={it} answers={it.answers} setToast={setToast} />
           </div>
         ))
       )}

@@ -41,9 +41,37 @@ const IDENTITY = {
 
 const STATE = {
   attempt_id: "att-1",
-  module: { quiz_number: 3, label: "Quiz 3 — Loops", required_count: 5 },
+  module: {
+    quiz_number: 3,
+    label: "Quiz 3 — Loops",
+    required_count: 5,
+    route_labels: { A: "Trace plain Python" },
+  },
   items: [],
 };
+
+/** A realistic pre-commit item (no reveal — must carry NO key material). */
+function preCommitItem(extra: Record<string, unknown> = {}) {
+  return {
+    question: {
+      id: "q1",
+      route: "A",
+      title: "Trace it",
+      prompt: "What prints?",
+      parts: [
+        { id: "a", kind: "choice", options: [{ id: "o1", text: "Yes" }] },
+      ],
+      order_index: 0,
+      is_homework: true,
+      is_coding: false,
+      has_open_parts: false,
+      ...extra,
+    },
+    answers: { a: "o1" },
+    is_committed: false,
+    reveal: null,
+  };
+}
 
 function req() {
   return new NextRequest("http://localhost/api/quiz/attempt");
@@ -113,5 +141,69 @@ describe("GET /api/quiz/attempt", () => {
     const res = await GET(req());
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true, ...STATE });
+  });
+});
+
+describe("outbound guards run REAL (never mocked away)", () => {
+  it("a clean pre-commit item passes", async () => {
+    getAttemptStateMock.mockResolvedValue({ ...STATE, items: [preCommitItem()] });
+    const res = await GET(req());
+    expect(res.status).toBe(200);
+  });
+
+  it("a PLANTED answer_key in a pre-commit item turns into a 500, never a leak", async () => {
+    // Not a mocked guard: this is the real assertNoAnswerKeyPreCommit biting a
+    // real payload (plan §11 — the old test suite mocked the lib away).
+    getAttemptStateMock.mockResolvedValue({
+      ...STATE,
+      items: [
+        preCommitItem({
+          answer_key: { parts: { a: { kind: "choice", correct: "o1" } } },
+        }),
+      ],
+    });
+    const res = await GET(req());
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(JSON.stringify(body)).not.toContain("o1");
+    expect(JSON.stringify(body)).not.toContain("answer_key");
+  });
+
+  it("a planted rubric anywhere turns into a 500 (NEVER_CLIENT guard)", async () => {
+    getAttemptStateMock.mockResolvedValue({
+      ...STATE,
+      items: [preCommitItem({ rubric: "SECRET GRADING RUBRIC" })],
+    });
+    const res = await GET(req());
+    expect(res.status).toBe(500);
+    expect(JSON.stringify(await res.json())).not.toContain("SECRET");
+  });
+
+  it("a committed item's reveal may carry key material (guards stay quiet)", async () => {
+    const committed = {
+      ...preCommitItem(),
+      is_committed: true,
+      reveal: {
+        parts: {
+          a: {
+            kind: "choice",
+            correct: true,
+            correct_option: "o1",
+            option_explanations: { o1: "because" },
+            explanation: null,
+          },
+        },
+        auto_parts_correct: 1,
+        auto_parts_total: 1,
+        has_open_parts: false,
+        is_correct: true,
+        explanation: "walkthrough",
+        ai_evaluation: null,
+        eval_status: "none",
+      },
+    };
+    getAttemptStateMock.mockResolvedValue({ ...STATE, items: [committed] });
+    const res = await GET(req());
+    expect(res.status).toBe(200);
   });
 });

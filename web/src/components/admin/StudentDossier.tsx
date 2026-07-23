@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 import PromptView from "@/components/shared/PromptView";
+import PartList from "@/components/shared/quiz-parts/PartView";
 import { useApiGet } from "@/components/shared/useApiGet";
 import { CHECKIN_LABELS, type CheckinStatus } from "@/lib/me/limits";
 import { formatWhen } from "@/components/shared/format";
 import { quizHeading } from "@/lib/quiz/quizzes";
+import type { ClientItem } from "@/lib/quiz/types";
 
 // The office-hours dossier (plan §6): one student's profile, check-in history
 // (struggling highlighted), latest quiz answers + AI feedback, in-class
@@ -41,24 +43,11 @@ interface Dossier {
       pool_size: number;
       last_committed_at: string | null;
     }[];
+    // Canonical parts-model client items — rendered via the SAME shared
+    // per-part reveal components as /quiz and /me (no parallel switch).
     latest: {
       module: { quiz_number: number; label: string };
-      items: {
-        question: {
-          id: string;
-          type: "mcq" | "short_answer";
-          prompt: string;
-          choices: { id: string; text: string }[] | null;
-        };
-        answer_text: string | null;
-        selected_choice: string | null;
-        reveal: {
-          is_correct: boolean | null;
-          correct_choice: string | null;
-          ai_evaluation: { feedback_markdown?: string } | null;
-          eval_status: "none" | "pending" | "done" | "failed";
-        } | null;
-      }[];
+      items: ClientItem[];
     } | null;
   };
   class_history: {
@@ -297,54 +286,13 @@ export default function StudentDossier({ studentId }: { studentId: string }) {
           <p className="muted">No committed quiz answers yet.</p>
         ) : (
           d.quiz.latest.items.map((it, i) => (
-            <div key={it.question.id} className="dossier-quiz-item">
-              <p className="dossier-kicker">
-                {i + 1}. {it.question.type === "mcq" ? "MCQ" : "Short answer"}
-                {it.question.type === "mcq" && it.reveal && (
-                  <span className={`me-verdict ${it.reveal.is_correct ? "good" : "bad"}`}>
-                    {it.reveal.is_correct ? "Correct" : "Incorrect"}
-                  </span>
-                )}
-                {it.question.type === "short_answer" && it.reveal && (
-                  <>
-                    {it.reveal.eval_status === "failed" && (
-                      <span className="me-verdict bad">AI feedback failed</span>
-                    )}
-                    {it.reveal.eval_status === "pending" && (
-                      <span className="me-verdict">AI feedback pending</span>
-                    )}
-                    <ReevaluateButton
-                      studentId={d.student.id}
-                      questionId={it.question.id}
-                      onDone={patchEval}
-                    />
-                  </>
-                )}
-              </p>
-              <details>
-                <summary>Prompt</summary>
-                {/* .qcontent: fenced code blocks scroll in place (quiz.css). */}
-                <div className="qcontent">
-                  <PromptView text={it.question.prompt} />
-                </div>
-              </details>
-              <p className="dossier-answer">
-                {it.question.type === "mcq"
-                  ? `Answered (${it.selected_choice ?? "—"})` +
-                    (it.reveal && it.reveal.is_correct === false
-                      ? ` — correct was (${it.reveal.correct_choice ?? "?"})`
-                      : "")
-                  : it.answer_text || "(empty)"}
-              </p>
-              {it.reveal?.ai_evaluation?.feedback_markdown && (
-                <details>
-                  <summary>AI feedback</summary>
-                  <div className="qcontent">
-                    <PromptView text={it.reveal.ai_evaluation.feedback_markdown} />
-                  </div>
-                </details>
-              )}
-            </div>
+            <DossierQuizItem
+              key={it.question.id}
+              item={it}
+              n={i + 1}
+              studentId={d.student.id}
+              onEvalDone={patchEval}
+            />
           ))
         )}
       </section>
@@ -430,8 +378,73 @@ export default function StudentDossier({ studentId }: { studentId: string }) {
   );
 }
 
+/** One latest-quiz item: parts-era badges (§4 — bare Correct/Incorrect ONLY
+ *  for auto-only questions, "Auto parts n/m" + open status otherwise) and the
+ *  SAME shared per-part reveal components as /quiz and /me. Exported for the
+ *  parts-era history render test. */
+export function DossierQuizItem({
+  item,
+  n,
+  studentId,
+  onEvalDone,
+}: {
+  item: ClientItem;
+  n: number;
+  studentId: string;
+  onEvalDone: (questionId: string, evalStatus: "done" | "failed", feedback: string | null) => void;
+}) {
+  const q = item.question;
+  const r = item.reveal;
+  const autoOnly = r !== null && r.auto_parts_total > 0 && !r.has_open_parts;
+  return (
+    <div className="dossier-quiz-item">
+      <p className="dossier-kicker">
+        {n}. {q.title}
+        {r && autoOnly && (
+          <span className={`me-verdict ${r.is_correct ? "good" : "bad"}`}>
+            {r.is_correct ? "Correct" : "Incorrect"}
+          </span>
+        )}
+        {r && !autoOnly && r.auto_parts_total > 0 && (
+          <span className="me-verdict">
+            Auto parts {r.auto_parts_correct}/{r.auto_parts_total}
+          </span>
+        )}
+        {r?.has_open_parts && (
+          <>
+            {r.eval_status === "failed" && (
+              <span className="me-verdict bad">AI feedback failed</span>
+            )}
+            {r.eval_status === "pending" && (
+              <span className="me-verdict">AI feedback pending</span>
+            )}
+            <ReevaluateButton studentId={studentId} questionId={q.id} onDone={onEvalDone} />
+          </>
+        )}
+      </p>
+      <details>
+        <summary>Prompt</summary>
+        {/* .qcontent: fenced code blocks scroll in place (quiz.css). */}
+        <div className="qcontent">
+          <PromptView text={q.prompt} />
+        </div>
+      </details>
+      {/* Same shared per-part components as /quiz and /me (no parallel switch). */}
+      <PartList qid={q.id} parts={q.parts} answers={item.answers} reveal={r} />
+      {r?.ai_evaluation?.feedback_markdown && (
+        <details>
+          <summary>AI feedback</summary>
+          <div className="qcontent">
+            <PromptView text={r.ai_evaluation.feedback_markdown} />
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}
+
 /**
- * Force re-run of one short answer's AI feedback (POST /api/admin/quiz/evaluate
+ * Force re-run of one open answer's AI feedback (POST /api/admin/quiz/evaluate
  * — deletes the eval_cache row and re-grades). Shows a spinner while grading
  * and a done/failed chip after; onDone patches the dossier card in place.
  */

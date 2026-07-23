@@ -1,33 +1,52 @@
 import { describe, it, expect } from "vitest";
-import { buildDownloadMarkdown } from "./download";
+import { buildDownloadMarkdown, renderRevealItem } from "./download";
 import type { ClientItem } from "./types";
 
-function mcqItem(committed: boolean): ClientItem {
+// Download markdown (parts model): committed items only, every part rendered
+// via the registry renderMd seam (keys reconstructed from the reveal — exactly
+// the material a committed item already exposes), rubric unreachable, and the
+// admin markAnswers wrapper.
+
+function choiceItem(committed: boolean): ClientItem {
   return {
     question: {
       id: "q1",
-      type: "mcq",
+      route: "A",
+      title: "Which keyword defines a function?",
       prompt: "What prints?",
-      choices: [
-        { id: "a", text: "1" },
-        { id: "b", text: "2" },
+      parts: [
+        {
+          id: "a",
+          kind: "choice",
+          options: [
+            { id: "a", text: "1" },
+            { id: "b", text: "2" },
+          ],
+        },
       ],
       order_index: 0,
       is_homework: true,
       is_coding: false,
-      inputs_md: null,
-      min_answer_chars: 0,
+      has_open_parts: false,
     },
-    answer_text: null,
-    selected_choice: "a",
+    answers: { a: "a" },
     is_committed: committed,
     reveal: committed
       ? {
+          parts: {
+            a: {
+              kind: "choice",
+              correct: false,
+              correct_option: "b",
+              option_explanations: { a: "no", b: "yes" },
+              explanation: "b is right",
+            },
+          },
+          auto_parts_correct: 0,
+          auto_parts_total: 1,
+          has_open_parts: false,
           is_correct: false,
-          correct_choice: "b",
-          explanation: "b is right",
-          choice_explanations: { a: "no", b: "yes" },
-          ideal_answer: null,
+          explanation: null,
           ai_evaluation: null,
           eval_status: "none",
         }
@@ -35,108 +54,130 @@ function mcqItem(committed: boolean): ClientItem {
   };
 }
 
-function saItem(): ClientItem {
+function hybridItem(): ClientItem {
   return {
     question: {
       id: "q2",
-      type: "short_answer",
+      route: "B",
+      title: "Trace and justify",
       prompt: "Explain aliasing.",
-      choices: null,
+      parts: [
+        {
+          id: "t",
+          kind: "table",
+          columns: [{ header: "Name" }, { header: "Value", align: "right" }],
+          rows: [[{ text: "`x`" }, { blank: "x_val" }]],
+        },
+        { id: "w", kind: "text", prompt: "Why?", min_chars: 5 },
+      ],
       order_index: 1,
       is_homework: true,
       is_coding: false,
-      inputs_md: null,
-      min_answer_chars: 40,
+      has_open_parts: true,
     },
-    answer_text: "they share a reference",
-    selected_choice: null,
+    answers: { t: { x_val: "99" }, w: "they share a reference" },
     is_committed: true,
     reveal: {
-      is_correct: null,
-      correct_choice: null,
-      explanation: null,
-      choice_explanations: null,
-      ideal_answer: "Both names point at the same object.",
+      parts: {
+        t: {
+          kind: "table",
+          correct: false,
+          cells: { x_val: false },
+          expected: { x_val: "10" },
+          explanation: null,
+        },
+        w: {
+          kind: "text",
+          correct: null,
+          model_answer: "Both names point at the same object.",
+          explanation: null,
+        },
+      },
+      auto_parts_correct: 0,
+      auto_parts_total: 1,
+      has_open_parts: true,
+      is_correct: false,
+      explanation: "One object, two names.",
       ai_evaluation: { feedback_markdown: "nice" },
       eval_status: "done",
     },
   };
 }
 
-describe("buildDownloadMarkdown (v2)", () => {
-  const meta = { studentName: "Ada", moduleSlug: "quiz-01", moduleLabel: "Quiz 1", quizNumber: 1, dateISO: "2026-09-01" };
+const meta = {
+  studentName: "Ada",
+  moduleSlug: "quiz-01",
+  moduleLabel: "Quiz 1",
+  quizNumber: 1,
+  dateISO: "2026-09-01",
+};
 
-  it("renders only committed items, with correct/model answers", () => {
-    const md = buildDownloadMarkdown({ ...meta, items: [mcqItem(true), saItem()] });
+describe("buildDownloadMarkdown (parts model)", () => {
+  it("renders only committed items, per part via the registry seam", () => {
+    const md = buildDownloadMarkdown({ ...meta, items: [choiceItem(true), hybridItem()] });
     expect(md).toContain("Quiz 1");
-    expect(md).toContain("Correct answer:** (b)");
-    expect(md).toContain("Model answer:");
-    expect(md).toContain("AI feedback:** nice");
-    // per-choice rationale is included (FIX 1)
-    expect(md).toContain("_no_");
-    expect(md).toContain("_yes_");
+    // Choice: renderMd marks correct + the student's pick, plus rationales.
+    expect(md).toContain("- 2 _(correct)_");
+    expect(md).toContain("- 1 _(your answer)_");
+    expect(md).toContain("**Why:** b is right");
+    // Table: the student's wrong cell shows the expected value.
+    expect(md).toContain("| `x` | 99 (expected: 10) |");
+    // Open part: student answer + model answer + AI feedback + walkthrough.
+    expect(md).toContain("they share a reference");
+    expect(md).toContain("**Model answer:**");
+    expect(md).toContain("Both names point at the same object.");
+    expect(md).toContain("**AI feedback:** nice");
+    expect(md).toContain("**Walkthrough:** One object, two names.");
+    // Multi-part items name their parts; auto summary present.
+    expect(md).toContain("**Part t — Table**");
+    expect(md).toContain("**Part w — Short answer**");
+    expect(md).toContain("**Auto-graded parts:** 0/1 correct");
+    // Titles head each block.
+    expect(md).toContain("### 1. Which keyword defines a function? (Multiple choice)");
+    expect(md).toContain("### 2. Trace and justify (Multi-part)");
   });
 
   it("skips uncommitted items and shows an empty state when nothing committed", () => {
-    const md = buildDownloadMarkdown({ ...meta, items: [mcqItem(false)] });
+    const md = buildDownloadMarkdown({ ...meta, items: [choiceItem(false)] });
     expect(md).toContain("haven't committed any questions yet");
-    expect(md).not.toContain("Correct answer");
+    expect(md).not.toContain("_(correct)_");
   });
 
   it("never contains the word rubric (reveal carries no rubric)", () => {
-    const md = buildDownloadMarkdown({ ...meta, items: [mcqItem(true), saItem()] });
+    const md = buildDownloadMarkdown({ ...meta, items: [choiceItem(true), hybridItem()] });
     expect(md.toLowerCase()).not.toContain("rubric");
   });
 
   it("default (no markAnswers) does NOT add YOUR_ANSWER markers", () => {
-    const md = buildDownloadMarkdown({ ...meta, items: [mcqItem(true), saItem()] });
+    const md = buildDownloadMarkdown({ ...meta, items: [choiceItem(true), hybridItem()] });
     expect(md).not.toContain("<YOUR_ANSWER>");
     expect(md).not.toContain("</YOUR_ANSWER>");
   });
 
-  it("markAnswers wraps the student's MCQ choice and short answer in markers", () => {
+  it("markAnswers wraps every part's answer in markers", () => {
     const md = buildDownloadMarkdown({
       ...meta,
-      items: [mcqItem(true), saItem()],
+      items: [choiceItem(true), hybridItem()],
       markAnswers: true,
     });
-    // MCQ: picked choice wrapped, verdict preserved.
-    expect(md).toContain("**Your choice:** <YOUR_ANSWER>(a) 1</YOUR_ANSWER> — incorrect ❌");
-    // Short answer: body wrapped on its own lines.
-    expect(md).toContain("<YOUR_ANSWER>\nthey share a reference\n</YOUR_ANSWER>");
+    expect(md).toContain("<YOUR_ANSWER>\n(a) 1\n</YOUR_ANSWER>");
+    expect(md).toContain("[part t]\nx_val: 99\n[part w]\nthey share a reference");
     // The correct/model answers + AI feedback are still present unchanged.
-    expect(md).toContain("Correct answer:** (b)");
-    expect(md).toContain("Model answer:");
-    expect(md).toContain("AI feedback:** nice");
+    expect(md).toContain("- 2 _(correct)_");
+    expect(md).toContain("**AI feedback:** nice");
   });
 
   it("markAnswers marks unanswered items as (not answered) inside markers", () => {
-    const unansweredSa: ClientItem = {
-      question: {
-        id: "q3",
-        type: "short_answer",
-        prompt: "Explain.",
-        choices: null,
-        order_index: 2,
-        is_homework: true,
-        is_coding: false,
-        inputs_md: null,
-        min_answer_chars: 0,
-      },
-      answer_text: null,
-      selected_choice: null,
-      is_committed: true,
-      reveal: {
-        is_correct: null,
-        correct_choice: null,
-        explanation: null,
-        choice_explanations: null,
-        ideal_answer: null,
-        ai_evaluation: null,
-        eval_status: "none",
-      },
-    };
-    const md = buildDownloadMarkdown({ ...meta, items: [unansweredSa], markAnswers: true });
+    const it2 = choiceItem(true);
+    it2.answers = {};
+    const md = buildDownloadMarkdown({ ...meta, items: [it2], markAnswers: true });
     expect(md).toContain("<YOUR_ANSWER>\n(not answered)\n</YOUR_ANSWER>");
+  });
+
+  it("renderRevealItem block is cache-reusable (heading number fixed up)", () => {
+    const block = renderRevealItem(choiceItem(true), 0);
+    const cache = new Map([["q1", block]]);
+    const md = buildDownloadMarkdown({ ...meta, items: [choiceItem(true)] }, cache);
+    expect(md).toContain("### 1. Which keyword defines a function?");
   });
 });

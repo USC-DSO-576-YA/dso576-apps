@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// Quiz-engine tests (mocked DB — NEVER the live one). The old app's
-// attempt.test.ts covered resolveStudentById, which now lives in
-// core/identity (tested there). Here we cover the engine seams that changed
-// in the port: loadQuizContext (identity -> module + attempt) and the NEW
-// listPastAttempts (plan §4 — powers /me history).
+// Quiz-engine tests (mocked DB — NEVER the live one), parts edition. Covers
+// the engine seams: loadQuizContext, listPastAttempts (history), the
+// partial-map draft merge, the soft-complete commit gate + auto-part grading,
+// evaluateItem (hybrid triggers ONE eval, auto-only never does, failures never
+// poison eval_cache), the guarded failed-eval clear, the auto-retry policy,
+// and the admin force re-eval keyed by openAnswersHash.
 
 interface QueryCall {
   table: string;
@@ -81,23 +82,28 @@ vi.mock("../db", () => ({
   getServiceClient: () => ({ from: (table: string) => makeBuilder(table) }),
 }));
 
-// Mock ONLY the OpenRouter call; answerHash and friends stay real so cache-key
-// assertions use the production hashing.
+// Mock ONLY the OpenRouter call; promptVersion/openAnswersHash stay real so
+// cache-key assertions use the production hashing.
 const gradeMock = vi.fn();
 vi.mock("./llm", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./llm")>();
-  return { ...actual, gradeShortAnswer: (...a: unknown[]) => gradeMock(...a) };
+  return { ...actual, gradeOpenParts: (...a: unknown[]) => gradeMock(...a) };
 });
 
 import {
   loadQuizContext,
   listPastAttempts,
+  saveDraft,
+  commitItem,
   evaluateItem,
   clearFailedEvaluation,
   retryFailedEvaluation,
   forceReevaluate,
+  type AttemptRow,
 } from "./attempt";
-import { answerHash, promptVersion } from "./llm";
+import { promptVersion } from "./llm";
+import { openAnswersHash } from "./parts-server";
+import type { AnswerKey, PartConfig } from "./parts";
 import type { StudentIdentity } from "../core/identity";
 
 beforeEach(() => {
@@ -122,8 +128,72 @@ const MODULE_ROW = {
   quiz_number: 3,
   label: "Quiz 3 — Loops",
   description: null,
-  blueprint: [],
+  draws: [{ route: "A", count: 2 }],
+  route_labels: { A: "Trace plain Python" },
   required_count: 2,
+};
+
+const ATTEMPT: AttemptRow = { id: "at1", student_id: "st1", module_id: "m3" };
+
+// --- parts-model question fixtures -----------------------------------------
+
+const PARTS_AUTO: PartConfig[] = [
+  {
+    id: "a",
+    kind: "choice",
+    options: [
+      { id: "o1", text: "Yes" },
+      { id: "o2", text: "No" },
+    ],
+  },
+];
+const KEY_AUTO: AnswerKey = {
+  parts: { a: { kind: "choice", correct: "o1", explanations: { o1: "y", o2: "n" } } },
+};
+const Q_AUTO = {
+  id: "q1",
+  route: "A",
+  title: "Does it run?",
+  prompt: "What prints?",
+  parts: PARTS_AUTO,
+  answer_key: KEY_AUTO,
+};
+
+const PARTS_HYBRID: PartConfig[] = [
+  {
+    id: "a",
+    kind: "choice",
+    options: [
+      { id: "o1", text: "Yes" },
+      { id: "o2", text: "No" },
+    ],
+  },
+  {
+    id: "b",
+    kind: "table",
+    columns: [{ header: "Name" }, { header: "Value" }],
+    rows: [
+      [{ text: "`x`" }, { blank: "x_val" }],
+      [{ text: "`y`" }, { blank: "y_val" }],
+    ],
+  },
+  { id: "c", kind: "text", prompt: "Why?", min_chars: 5 },
+];
+const KEY_HYBRID: AnswerKey = {
+  parts: {
+    a: { kind: "choice", correct: "o1", explanations: { o1: "y", o2: "n" } },
+    b: { kind: "table", blanks: { x_val: "10", y_val: "20" } },
+    c: { kind: "text", model_answer: "Both names point at one object." },
+  },
+  explanation: "the walkthrough",
+};
+const Q_HYBRID = {
+  id: "q2",
+  route: "A",
+  title: "Trace and justify",
+  prompt: "Explain aliasing.",
+  parts: PARTS_HYBRID,
+  answer_key: KEY_HYBRID,
 };
 
 // ---------------------------------------------------------------------------
@@ -145,16 +215,18 @@ describe("loadQuizContext (identity -> module + attempt)", () => {
     expect(await loadQuizContext(identity)).toBeNull();
   });
 
-  it("loads the module and resumes the existing attempt (pool already persisted)", async () => {
+  it("loads the module (draws + route_labels) and resumes the existing attempt", async () => {
     resolver = (call) => {
       if (call.table === "modules") {
         expect(call.filters.id).toBe("m3");
+        expect(call.columns).toContain("draws");
+        expect(call.columns).toContain("route_labels");
         return { data: MODULE_ROW };
       }
       if (call.table === "attempts") {
         expect(call.filters.student_id).toBe("st1");
         expect(call.filters.module_id).toBe("m3");
-        return { data: { id: "at1", student_id: "st1", module_id: "m3" } };
+        return { data: ATTEMPT };
       }
       if (call.table === "attempt_items") {
         // the "did we persist the pool yet" head-count
@@ -173,38 +245,8 @@ describe("loadQuizContext (identity -> module + attempt)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// listPastAttempts (NEW — plan §4). Attempts are unique(student_id, module_id)
-// and never deleted; content joins the LIVE questions rows.
+// listPastAttempts — history over parts-model rows.
 // ---------------------------------------------------------------------------
-
-const Q_MCQ = {
-  id: "q1",
-  type: "mcq" as const,
-  prompt: "What prints?",
-  choices: [
-    { id: "a", text: "1" },
-    { id: "b", text: "2" },
-  ],
-  topic_group: "mcq-debug",
-  inputs: null,
-  correct_choice: "b",
-  explanation: "because reasons",
-  choice_explanations: { a: "no", b: "yes" },
-  ideal_answer: null,
-};
-
-const Q_SA = {
-  id: "q2",
-  type: "short_answer" as const,
-  prompt: "Explain aliasing.",
-  choices: null,
-  topic_group: "python-core",
-  inputs: null,
-  correct_choice: null,
-  explanation: null,
-  choice_explanations: null,
-  ideal_answer: "Both names point at one object.",
-};
 
 function historyResolver() {
   return (call: QueryCall): QueryResult => {
@@ -222,6 +264,7 @@ function historyResolver() {
               label: "Quiz 2",
               description: null,
               required_count: 2,
+              route_labels: { A: "Traces" },
             },
           },
           {
@@ -234,6 +277,7 @@ function historyResolver() {
               label: "Quiz 1",
               description: null,
               required_count: 1,
+              route_labels: {},
             },
           },
         ],
@@ -243,46 +287,49 @@ function historyResolver() {
       expect(call.inFilters.attempt_id).toEqual(["at2", "at1"]);
       return {
         data: [
-          // at2: one committed MCQ (homework slot), one uncommitted draft.
+          // at2: one committed auto-only question, one uncommitted draft.
           {
             attempt_id: "at2",
             question_id: "q1",
             order_index: 0,
-            answer_text: null,
-            selected_choice: "a",
+            answers: { a: "o2" },
             is_committed: true,
             is_correct: false,
+            part_correct: { a: { correct: false } },
             ai_evaluation: null,
             ai_evaluated_at: null,
             committed_at: "2026-09-02T10:00:00Z",
-            questions: Q_MCQ,
+            questions: Q_AUTO,
           },
           {
             attempt_id: "at2",
             question_id: "q2",
             order_index: 1,
-            answer_text: "draft only",
-            selected_choice: null,
+            answers: { c: "draft only" },
             is_committed: false,
             is_correct: null,
+            part_correct: null,
             ai_evaluation: null,
             ai_evaluated_at: null,
             committed_at: null,
-            questions: Q_SA,
+            questions: Q_HYBRID,
           },
-          // at1: one committed, evaluated short answer beyond the homework set.
+          // at1: one committed, evaluated hybrid beyond the homework set.
           {
             attempt_id: "at1",
             question_id: "q2",
             order_index: 3,
-            answer_text: "they share a reference",
-            selected_choice: null,
+            answers: { a: "o1", b: { x_val: "10" }, c: "they share a reference" },
             is_committed: true,
-            is_correct: null,
+            is_correct: false,
+            part_correct: {
+              a: { correct: true },
+              b: { correct: false, cells: { x_val: true, y_val: false } },
+            },
             ai_evaluation: { feedback_markdown: "nice" },
             ai_evaluated_at: "2026-08-30T12:00:00Z",
             committed_at: "2026-08-30T11:59:00Z",
-            questions: Q_SA,
+            questions: Q_HYBRID,
           },
         ],
       };
@@ -311,28 +358,35 @@ describe("listPastAttempts", () => {
     expect(calls.filter((c) => c.table === "attempt_items")).toHaveLength(1);
 
     const [q1, q2] = past;
-    // Quiz 1: the committed item sits beyond required_count -> extra practice.
+    // Quiz 1: the committed hybrid sits beyond required_count -> extra practice.
     expect(q1.attempt_id).toBe("at1");
     expect(q1.pool_committed).toBe(1);
     expect(q1.homework_committed).toBe(0);
     expect(q1.pool_size).toBe(1);
     expect(q1.last_committed_at).toBe("2026-08-30T11:59:00Z");
     expect(q1.items).toHaveLength(1);
-    expect(q1.items[0].question.is_homework).toBe(false);
-    expect(q1.items[0].reveal?.eval_status).toBe("done");
-    expect(q1.items[0].reveal?.ai_evaluation?.feedback_markdown).toBe("nice");
-    expect(q1.items[0].reveal?.ideal_answer).toBe("Both names point at one object.");
+    const item = q1.items[0];
+    expect(item.question.is_homework).toBe(false);
+    expect(item.answers).toEqual({ a: "o1", b: { x_val: "10" }, c: "they share a reference" });
+    // Reveal renders STORED grades + §4 auto-parts semantics.
+    expect(item.reveal?.eval_status).toBe("done");
+    expect(item.reveal?.ai_evaluation?.feedback_markdown).toBe("nice");
+    expect(item.reveal?.auto_parts_correct).toBe(1);
+    expect(item.reveal?.auto_parts_total).toBe(2);
+    expect(item.reveal?.has_open_parts).toBe(true);
+    expect(item.reveal?.parts.b.cells).toEqual({ x_val: true, y_val: false });
+    expect(item.reveal?.parts.c.model_answer).toBe("Both names point at one object.");
 
     // Quiz 2: only the COMMITTED item appears; the draft stays private history.
     expect(q2.attempt_id).toBe("at2");
     expect(q2.pool_committed).toBe(1);
     expect(q2.homework_committed).toBe(1); // order_index 0 < required_count 2
     expect(q2.pool_size).toBe(2); // pool size still counts every persisted item
+    expect(q2.module.route_labels).toEqual({ A: "Traces" });
     expect(q2.items).toHaveLength(1);
     expect(q2.items[0].question.id).toBe("q1");
-    expect(q2.items[0].is_committed).toBe(true);
-    expect(q2.items[0].reveal?.correct_choice).toBe("b");
-    expect(q2.items[0].reveal?.choice_explanations).toEqual({ a: "no", b: "yes" });
+    expect(q2.items[0].reveal?.parts.a.correct_option).toBe("o1");
+    expect(q2.items[0].reveal?.eval_status).toBe("none"); // auto-only
   });
 
   it("skips attempts whose module join is gone and never selects/emits the rubric", async () => {
@@ -353,6 +407,7 @@ describe("listPastAttempts", () => {
                 label: "Quiz 1",
                 description: null,
                 required_count: 1,
+                route_labels: {},
               },
             },
           ],
@@ -374,23 +429,220 @@ describe("listPastAttempts", () => {
 });
 
 // ---------------------------------------------------------------------------
-// evaluateItem failure detail + eval_cache hygiene, the guarded failed-eval
-// clear, the auto-retry policy, and the admin force re-eval.
+// saveDraft — the partial-map merge protocol (§5).
 // ---------------------------------------------------------------------------
 
-// A committed short-answer item as evaluateItem selects it (with question join).
+function draftResolver(stored: Record<string, unknown>, committed = false) {
+  return (call: QueryCall): QueryResult => {
+    if (call.table === "attempt_items" && call.op === "select") {
+      // Draft path selects parts config ONLY — never answer_key, never rubric.
+      expect(call.columns).toContain("questions(parts)");
+      expect(call.columns).not.toContain("answer_key");
+      expect(call.columns).not.toContain("rubric");
+      return {
+        data: {
+          is_committed: committed,
+          answers: stored,
+          questions: { parts: PARTS_HYBRID },
+        },
+      };
+    }
+    if (call.table === "attempt_items" && call.op === "update") return { data: [] };
+    throw new Error(`unexpected ${call.table} ${call.op}`);
+  };
+}
+
+describe("saveDraft: partial-map merge", () => {
+  it("merges per part: absent parts untouched, null clears, values replace", async () => {
+    resolver = draftResolver({ a: "o1", c: "an old draft" });
+    const r = await saveDraft(ATTEMPT, "q2", {
+      answers: { b: { x_val: "10" }, c: null },
+    });
+    expect(r).toEqual({ ok: true });
+    const write = calls.find((c) => c.op === "update")!;
+    expect((write.values as { answers: unknown }).answers).toEqual({
+      a: "o1", // untouched — not in the partial body
+      b: { x_val: "10" }, // merged in
+      // c cleared
+    });
+  });
+
+  it("unknown partId → bad_part, nothing written", async () => {
+    resolver = draftResolver({});
+    const r = await saveDraft(ATTEMPT, "q2", { answers: { zz: "x" } });
+    expect(r).toEqual({ ok: false, error: "bad_part" });
+    expect(calls.some((c) => c.op === "update")).toBe(false);
+  });
+
+  it("kind-level rejections flow through: bad option, unknown blank, oversize", async () => {
+    resolver = draftResolver({});
+    expect(await saveDraft(ATTEMPT, "q2", { answers: { a: "o9" } })).toEqual({
+      ok: false,
+      error: "bad_option",
+    });
+    resolver = draftResolver({});
+    expect(await saveDraft(ATTEMPT, "q2", { answers: { b: { nope: "1" } } })).toEqual({
+      ok: false,
+      error: "unknown_blank",
+    });
+    resolver = draftResolver({});
+    expect(
+      await saveDraft(ATTEMPT, "q2", { answers: { c: "x".repeat(20_001) } })
+    ).toEqual({ ok: false, error: "oversize" });
+    expect(calls.some((c) => c.op === "update")).toBe(false);
+  });
+
+  it("a committed item is locked", async () => {
+    resolver = draftResolver({ a: "o1" }, true);
+    expect(await saveDraft(ATTEMPT, "q2", { answers: { a: "o2" } })).toEqual({
+      ok: false,
+      error: "locked",
+    });
+    expect(calls.some((c) => c.op === "update")).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// commitItem — soft-complete gate + auto-part grading.
+// ---------------------------------------------------------------------------
+
+function commitResolver(row: Record<string, unknown>) {
+  return (call: QueryCall): QueryResult => {
+    if (call.table === "attempt_items" && call.op === "select") return { data: row };
+    if (call.table === "attempt_items" && call.op === "update") return { data: [] };
+    throw new Error(`unexpected ${call.table} ${call.op}`);
+  };
+}
+
+const UNCOMMITTED_BASE = {
+  is_committed: false,
+  is_correct: null,
+  part_correct: null,
+  ai_evaluation: null,
+  ai_evaluated_at: null,
+};
+
+describe("commitItem: gate per kind (soft-complete)", () => {
+  it("rejects when a choice part is unanswered", async () => {
+    resolver = commitResolver({
+      ...UNCOMMITTED_BASE,
+      answers: { b: { x_val: "10" }, c: "because reasons" },
+      questions: Q_HYBRID,
+    });
+    expect(await commitItem(ATTEMPT, "q2")).toEqual({ ok: false, error: "no_answer" });
+    expect(calls.some((c) => c.op === "update")).toBe(false);
+  });
+
+  it("table soft gate: ONE filled cell of two commits (empty cells grade wrong)", async () => {
+    resolver = commitResolver({
+      ...UNCOMMITTED_BASE,
+      answers: { a: "o1", b: { x_val: "10" }, c: "because reasons" },
+      questions: Q_HYBRID,
+    });
+    const r = await commitItem(ATTEMPT, "q2");
+    expect(r.ok).toBe(true);
+    const write = calls.find((c) => c.op === "update")!;
+    const values = write.values as {
+      is_committed: boolean;
+      part_correct: Record<string, { correct: boolean; cells?: Record<string, boolean> }>;
+      is_correct: boolean | null;
+    };
+    expect(values.is_committed).toBe(true);
+    // part_correct written for every auto part; the empty cell graded wrong.
+    expect(values.part_correct).toEqual({
+      a: { correct: true },
+      b: { correct: false, cells: { x_val: true, y_val: false } },
+    });
+    // Hybrid is_correct = AND over auto parts.
+    expect(values.is_correct).toBe(false);
+    // Open part present ⇒ the caller must kick the async eval.
+    expect(r.needs_eval).toBe(true);
+    // The reveal mirrors the freshly stored grades.
+    expect(r.reveal?.auto_parts_correct).toBe(1);
+    expect(r.reveal?.auto_parts_total).toBe(2);
+    expect(r.reveal?.eval_status).toBe("pending");
+  });
+
+  it("text/code hard min_chars gate: a too-short justification blocks commit", async () => {
+    resolver = commitResolver({
+      ...UNCOMMITTED_BASE,
+      answers: { a: "o1", b: { x_val: "10" }, c: "hi  " }, // trimmed 2 < min_chars 5
+      questions: Q_HYBRID,
+    });
+    expect(await commitItem(ATTEMPT, "q2")).toEqual({ ok: false, error: "no_answer" });
+  });
+
+  it("auto-only question: is_correct set, needs_eval FALSE (never calls the LLM)", async () => {
+    resolver = commitResolver({
+      ...UNCOMMITTED_BASE,
+      answers: { a: "o1" },
+      questions: Q_AUTO,
+    });
+    const r = await commitItem(ATTEMPT, "q1");
+    expect(r.ok).toBe(true);
+    expect(r.needs_eval).toBe(false);
+    const write = calls.find((c) => c.op === "update")!;
+    expect(write.values).toMatchObject({
+      is_correct: true,
+      part_correct: { a: { correct: true } },
+    });
+    expect(r.reveal?.eval_status).toBe("none");
+    expect(r.reveal?.is_correct).toBe(true);
+  });
+
+  it("re-commit is idempotent: stored reveal returned, nothing re-graded", async () => {
+    resolver = commitResolver({
+      is_committed: true,
+      is_correct: false,
+      part_correct: { a: { correct: false }, b: { correct: true, cells: { x_val: true, y_val: true } } },
+      ai_evaluation: { feedback_markdown: "done already" },
+      ai_evaluated_at: "2026-09-01T00:00:00Z",
+      answers: { a: "o2", b: { x_val: "10", y_val: "20" }, c: "since before" },
+      questions: Q_HYBRID,
+    });
+    const r = await commitItem(ATTEMPT, "q2");
+    expect(r.ok).toBe(true);
+    expect(r.needs_eval).toBe(false); // eval already stored
+    expect(calls.some((c) => c.op === "update")).toBe(false);
+    // The reveal renders the STORED grades verbatim (never re-graded — the
+    // stored verdicts here deliberately contradict a fresh grading).
+    expect(r.reveal?.parts.a.correct).toBe(false);
+    expect(r.reveal?.parts.b.correct).toBe(true);
+    expect(r.reveal?.eval_status).toBe("done");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// evaluateItem — hybrid eval + eval_cache hygiene + failure detail.
+// ---------------------------------------------------------------------------
+
+// A committed hybrid item as evaluateItem selects it (with question join).
 const EVAL_ITEM_ROW = {
-  answer_text: "they share a reference",
+  answers: { a: "o1", b: { x_val: "10" }, c: "they share a reference" },
   is_committed: true,
   ai_evaluation: null,
+  part_correct: {
+    a: { correct: true },
+    b: { correct: false, cells: { x_val: true, y_val: false } },
+  },
   questions: {
-    type: "short_answer",
-    prompt: "Explain aliasing.",
-    ideal_answer: "Both names point at one object.",
+    prompt: Q_HYBRID.prompt,
+    parts: PARTS_HYBRID,
+    answer_key: KEY_HYBRID,
     rubric: "the secret rubric",
-    inputs: null,
   },
 };
+
+const EVAL_OPEN_ANSWERS = { c: "they share a reference" };
+const EVAL_PROMPT_VERSION = promptVersion({
+  prompt: Q_HYBRID.prompt,
+  rubric: "the secret rubric",
+  parts: [
+    { prompt: null, model_answer: null },
+    { prompt: null, model_answer: null },
+    { prompt: "Why?", model_answer: "Both names point at one object." },
+  ],
+});
 
 /** Dispatch attempt_items reads by the columns each caller selects. */
 function isEvalItemSelect(call: QueryCall) {
@@ -412,7 +664,74 @@ function isGuardedClear(call: QueryCall) {
   );
 }
 
-describe("evaluateItem: failure detail + eval_cache hygiene", () => {
+describe("evaluateItem: one hybrid eval, cache hygiene, failure detail", () => {
+  it("auto-only questions NEVER call the LLM or touch eval_cache", async () => {
+    resolver = (call) => {
+      if (isEvalItemSelect(call)) {
+        return {
+          data: {
+            answers: { a: "o1" },
+            is_committed: true,
+            ai_evaluation: null,
+            part_correct: { a: { correct: true } },
+            questions: { prompt: "p", parts: PARTS_AUTO, answer_key: KEY_AUTO, rubric: null },
+          },
+        };
+      }
+      throw new Error(`unexpected ${call.table} ${call.op}`);
+    };
+    await evaluateItem("at1", "q1");
+    expect(gradeMock).not.toHaveBeenCalled();
+    expect(calls.filter((c) => c.table === "eval_cache")).toHaveLength(0);
+    expect(calls.some((c) => c.op === "update")).toBe(false);
+  });
+
+  it("a successful grade: gradeOpenParts gets ALL parts (auto verdicts in framing), cache keyed by openAnswersHash", async () => {
+    gradeMock.mockResolvedValue({ feedback_markdown: "nice work", model: "m1" });
+    resolver = (call) => {
+      if (isEvalItemSelect(call)) return { data: EVAL_ITEM_ROW };
+      if (call.table === "eval_cache") return { data: null };
+      if (call.table === "attempt_items" && call.op === "update") return { data: [] };
+      throw new Error(`unexpected ${call.table} ${call.op}`);
+    };
+    await evaluateItem("at1", "q2");
+
+    // The grader sees every part: auto answers as student text + verdicts.
+    expect(gradeMock).toHaveBeenCalledTimes(1);
+    const input = gradeMock.mock.calls[0][0] as {
+      prompt: string;
+      rubric: string;
+      parts: { id: string; auto_correct: boolean | null; model_answer: string | null; student_answer: string }[];
+    };
+    expect(input.prompt).toBe(Q_HYBRID.prompt);
+    expect(input.rubric).toBe("the secret rubric");
+    expect(input.parts.map((p) => p.id)).toEqual(["a", "b", "c"]);
+    expect(input.parts[0].auto_correct).toBe(true);
+    expect(input.parts[1].auto_correct).toBe(false);
+    expect(input.parts[2].auto_correct).toBeNull();
+    expect(input.parts[0].student_answer).toBe("(o1) Yes");
+    expect(input.parts[1].student_answer).toBe("x_val: 10");
+    expect(input.parts[2].model_answer).toBe("Both names point at one object.");
+
+    const upsert = calls.find((c) => c.table === "eval_cache" && c.op === "upsert")!;
+    expect(upsert.values).toMatchObject({
+      question_id: "q2",
+      answer_hash: openAnswersHash(EVAL_OPEN_ANSWERS),
+      feedback_markdown: "nice work",
+      model: "m1",
+    });
+    const write = calls.find((c) => c.table === "attempt_items" && c.op === "update")!;
+    expect(write.values).toMatchObject({
+      // prompt_version rides inside ai_evaluation (server-only provenance)…
+      ai_evaluation: { feedback_markdown: "nice work", prompt_version: EVAL_PROMPT_VERSION },
+      ai_model: "m1",
+    });
+    // …but never in the cross-student eval_cache row (feedback + model only).
+    expect(Object.keys(upsert.values as object).sort()).toEqual(
+      ["answer_hash", "feedback_markdown", "model", "question_id"]
+    );
+  });
+
   it("stores {error, message<=300, at, attempts:1} on failure and NEVER writes eval_cache", async () => {
     gradeMock.mockRejectedValue(new Error(`OpenRouter HTTP 502 ${"x".repeat(400)}`));
     resolver = (call) => {
@@ -432,12 +751,7 @@ describe("evaluateItem: failure detail + eval_cache hygiene", () => {
     expect(Number.isNaN(Date.parse(ev.at))).toBe(false);
     expect(ev.attempts).toBe(1);
     // Provenance: the failure records which grading prompt was in force too.
-    expect(ev.prompt_version).toBe(
-      promptVersion({
-        rubric: EVAL_ITEM_ROW.questions.rubric,
-        idealAnswer: EVAL_ITEM_ROW.questions.ideal_answer,
-      })
-    );
+    expect(ev.prompt_version).toBe(EVAL_PROMPT_VERSION);
     // The failure must not poison the cross-student cache: reads only.
     expect(calls.filter((c) => c.table === "eval_cache").every((c) => c.op === "select")).toBe(true);
   });
@@ -453,40 +767,6 @@ describe("evaluateItem: failure detail + eval_cache hygiene", () => {
     await evaluateItem("at1", "q2", { priorAttempts: 2 });
     const write = calls.find((c) => c.table === "attempt_items" && c.op === "update")!;
     expect((write.values as { ai_evaluation: { attempts: number } }).ai_evaluation.attempts).toBe(3);
-  });
-
-  it("a successful grade IS cached (upsert) and stored on the item", async () => {
-    gradeMock.mockResolvedValue({ feedback_markdown: "nice work", model: "m1" });
-    resolver = (call) => {
-      if (isEvalItemSelect(call)) return { data: EVAL_ITEM_ROW };
-      if (call.table === "eval_cache") return { data: null };
-      if (call.table === "attempt_items" && call.op === "update") return { data: [] };
-      throw new Error(`unexpected ${call.table} ${call.op}`);
-    };
-    await evaluateItem("at1", "q2");
-    const upsert = calls.find((c) => c.table === "eval_cache" && c.op === "upsert")!;
-    expect(upsert.values).toMatchObject({
-      question_id: "q2",
-      answer_hash: answerHash("they share a reference"),
-      feedback_markdown: "nice work",
-      model: "m1",
-    });
-    const write = calls.find((c) => c.table === "attempt_items" && c.op === "update")!;
-    expect(write.values).toMatchObject({
-      // prompt_version rides inside ai_evaluation (server-only provenance)…
-      ai_evaluation: {
-        feedback_markdown: "nice work",
-        prompt_version: promptVersion({
-          rubric: EVAL_ITEM_ROW.questions.rubric,
-          idealAnswer: EVAL_ITEM_ROW.questions.ideal_answer,
-        }),
-      },
-      ai_model: "m1",
-    });
-    // …but never in the cross-student eval_cache row (feedback + model only).
-    expect(Object.keys(upsert.values as object).sort()).toEqual(
-      ["answer_hash", "feedback_markdown", "model", "question_id"]
-    );
   });
 });
 
@@ -610,14 +890,14 @@ describe("retryFailedEvaluation (auto-retry policy)", () => {
 });
 
 describe("forceReevaluate (admin force re-eval)", () => {
-  it("deletes the eval_cache row, clears the item, re-grades, and reports the fresh state", async () => {
+  it("deletes the eval_cache row (openAnswersHash key), clears the item, re-grades, reports fresh state", async () => {
     gradeMock.mockResolvedValue({ feedback_markdown: "fresh feedback", model: "m2" });
     let itemSelects = 0;
     resolver = (call) => {
-      if (call.table === "questions") return { data: { module_id: "m1", type: "short_answer" } };
+      if (call.table === "questions") return { data: { module_id: "m1", parts: PARTS_HYBRID } };
       if (call.table === "attempts") return { data: { id: "at1", student_id: "st1", module_id: "m1" } };
       if (call.table === "attempt_items" && call.op === "select" && (call.columns ?? "").includes("is_committed") && !(call.columns ?? "").includes("questions(")) {
-        return { data: { answer_text: "they share a reference", is_committed: true } };
+        return { data: { answers: EVAL_ITEM_ROW.answers, is_committed: true } };
       }
       if (call.table === "eval_cache" && call.op === "delete") return { data: [] };
       if (call.table === "eval_cache" && call.op === "upsert") return { data: [] };
@@ -635,11 +915,11 @@ describe("forceReevaluate (admin force re-eval)", () => {
     expect(r).toEqual({ ok: true, eval_status: "done", feedback_markdown: "fresh feedback" });
     expect(itemSelects).toBe(1);
 
-    // The cache row for THIS (question, answer) was deleted before re-grading.
+    // The cache row for THIS (question, open answers) was deleted before re-grading.
     const del = calls.find((c) => c.table === "eval_cache" && c.op === "delete")!;
     expect(del.filters).toEqual({
       question_id: "q2",
-      answer_hash: answerHash("they share a reference"),
+      answer_hash: openAnswersHash(EVAL_OPEN_ANSWERS),
     });
     const deleteIdx = calls.indexOf(del);
     const gradeCacheReadIdx = calls.findIndex((c) => c.table === "eval_cache" && c.op === "select");
@@ -651,7 +931,7 @@ describe("forceReevaluate (admin force re-eval)", () => {
     expect(gradeMock).toHaveBeenCalledTimes(1);
   });
 
-  it("unknown question -> not_found; mcq -> not_evaluable; uncommitted -> not_evaluable", async () => {
+  it("unknown question -> not_found; auto-only -> not_evaluable; uncommitted -> not_evaluable", async () => {
     resolver = (call) => {
       if (call.table === "questions") return { data: null };
       throw new Error(`unexpected ${call.table}`);
@@ -659,15 +939,15 @@ describe("forceReevaluate (admin force re-eval)", () => {
     expect(await forceReevaluate("st1", "ghost")).toEqual({ ok: false, error: "not_found" });
 
     resolver = (call) => {
-      if (call.table === "questions") return { data: { module_id: "m1", type: "mcq" } };
+      if (call.table === "questions") return { data: { module_id: "m1", parts: PARTS_AUTO } };
       throw new Error(`unexpected ${call.table}`);
     };
     expect(await forceReevaluate("st1", "q1")).toEqual({ ok: false, error: "not_evaluable" });
 
     resolver = (call) => {
-      if (call.table === "questions") return { data: { module_id: "m1", type: "short_answer" } };
+      if (call.table === "questions") return { data: { module_id: "m1", parts: PARTS_HYBRID } };
       if (call.table === "attempts") return { data: { id: "at1", student_id: "st1", module_id: "m1" } };
-      if (call.table === "attempt_items") return { data: { answer_text: "draft", is_committed: false } };
+      if (call.table === "attempt_items") return { data: { answers: { c: "draft" }, is_committed: false } };
       throw new Error(`unexpected ${call.table}`);
     };
     expect(await forceReevaluate("st1", "q2")).toEqual({ ok: false, error: "not_evaluable" });

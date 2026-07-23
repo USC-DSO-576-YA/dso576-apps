@@ -6,8 +6,10 @@ import SignInCard from "@/components/shared/SignInCard";
 import { useApiGet } from "@/components/shared/useApiGet";
 import { useStudentAuth } from "@/components/shared/useStudentAuth";
 import { formatWhen } from "@/components/shared/format";
+import PartList from "@/components/shared/quiz-parts/PartView";
 import { CHECKIN_LABELS, CHECKIN_MESSAGE_MAX, type CheckinStatus } from "@/lib/me/limits";
 import { quizHeading } from "@/lib/quiz/quizzes";
+import type { ClientItem } from "@/lib/quiz/types";
 import { upcomingSession, type SessionRef } from "@/lib/hw/currentWeek";
 
 // /me — the student HOME page (Peng, 2026-07-06 post-review restructure), in
@@ -44,30 +46,9 @@ interface ProfileResponse {
   provisionable?: boolean;
 }
 
-interface QuizReveal {
-  is_correct: boolean | null;
-  correct_choice: string | null;
-  explanation: string | null;
-  choice_explanations: Record<string, string> | null;
-  ideal_answer: string | null;
-  ai_evaluation: { feedback_markdown?: string } | null;
-  eval_status: "none" | "pending" | "done" | "failed";
-}
-
-interface QuizItem {
-  question: {
-    id: string;
-    type: "mcq" | "short_answer";
-    prompt: string;
-    choices: { id: string; text: string }[] | null;
-    order_index: number;
-    is_homework: boolean;
-  };
-  answer_text: string | null;
-  selected_choice: string | null;
-  is_committed: boolean;
-  reveal: QuizReveal | null;
-}
+// Quiz history items arrive in the canonical client shape (parts model) —
+// rendered via the SAME shared per-part reveal components as /quiz itself.
+type QuizItem = ClientItem;
 
 interface QuizAttempt {
   attempt_id: string;
@@ -416,63 +397,50 @@ function QuizHistory({ attempts }: { attempts: QuizAttempt[] | null }) {
   );
 }
 
-function QuizItemView({ item, n }: { item: QuizItem; n: number }) {
+/** Verdict badge policy (§4): a bare Correct/Incorrect ONLY for auto-only
+ *  questions; hybrids show "Auto parts n/m" + the open-part status. Exported
+ *  for the parts-era history render test. */
+export function QuizItemView({ item, n }: { item: QuizItem; n: number }) {
   const q = item.question;
   const r = item.reveal;
+  const autoOnly = r !== null && r.auto_parts_total > 0 && !r.has_open_parts;
   return (
     <div className="me-quiz-item">
       <p className="me-quiz-kicker">
-        {n}. {q.type === "mcq" ? "Multiple choice" : "Short answer"}
+        {n}. {q.title}
         {q.is_homework ? "" : " · extra practice"}
-        {q.type === "mcq" && r && (
+        {r && autoOnly && (
           <span className={`me-verdict ${r.is_correct ? "good" : "bad"}`}>
             {r.is_correct ? "Correct" : "Incorrect"}
           </span>
         )}
+        {r && !autoOnly && r.auto_parts_total > 0 && (
+          <span className="me-verdict">
+            Auto parts {r.auto_parts_correct}/{r.auto_parts_total}
+          </span>
+        )}
+        {r?.eval_status === "pending" && <span className="me-verdict">AI feedback pending</span>}
+        {r?.eval_status === "failed" && <span className="me-verdict bad">AI feedback failed</span>}
       </p>
       {/* .qcontent scopes the pre/table scroll rules — fenced code blocks
           scroll in place instead of stretching the page (quiz.css). */}
       <div className="me-quiz-prompt qcontent">
         <PromptView text={q.prompt} />
       </div>
-      {q.type === "mcq" ? (
-        <>
-          <p className="me-answer">
-            <span className="muted">Your answer:</span>{" "}
-            {choiceText(q.choices, item.selected_choice) ?? "(not answered)"}
-          </p>
-          {r && r.is_correct === false && (
-            <p className="me-answer">
-              <span className="muted">Correct answer:</span>{" "}
-              {choiceText(q.choices, r.correct_choice) ?? r.correct_choice}
-            </p>
-          )}
-          {r?.explanation && (
-            <p className="me-answer">
-              <span className="muted">Why:</span> {r.explanation}
-            </p>
-          )}
-        </>
-      ) : (
-        <>
-          <p className="me-answer">
-            <span className="muted">Your answer:</span>
-          </p>
-          <p className="me-answer-text">{item.answer_text || "(not answered)"}</p>
-          {r?.eval_status === "done" && r.ai_evaluation?.feedback_markdown && (
-            <div className="me-ai-feedback qcontent">
-              <PromptView text={r.ai_evaluation.feedback_markdown} />
-            </div>
-          )}
-          {r?.ideal_answer && (
-            <details className="me-model-answer">
-              <summary>Model answer</summary>
-              <div className="qcontent">
-                <PromptView text={r.ideal_answer} />
-              </div>
-            </details>
-          )}
-        </>
+      {/* The SAME shared per-part reveal components as /quiz (no parallel switch). */}
+      <PartList qid={q.id} parts={q.parts} answers={item.answers} reveal={r} />
+      {r?.eval_status === "done" && r.ai_evaluation?.feedback_markdown && (
+        <div className="me-ai-feedback qcontent">
+          <PromptView text={r.ai_evaluation.feedback_markdown} />
+        </div>
+      )}
+      {r?.explanation && (
+        <details className="me-model-answer">
+          <summary>Walkthrough</summary>
+          <div className="qcontent">
+            <PromptView text={r.explanation} />
+          </div>
+        </details>
       )}
     </div>
   );

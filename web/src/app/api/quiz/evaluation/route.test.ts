@@ -50,11 +50,14 @@ async function flushAfter() {
 }
 
 const REVEAL_BASE = {
+  parts: {
+    a: { kind: "text", correct: null, model_answer: "the model answer", explanation: null },
+  },
+  auto_parts_correct: 0,
+  auto_parts_total: 0,
+  has_open_parts: true,
   is_correct: null,
-  correct_choice: null,
   explanation: null,
-  choice_explanations: null,
-  ideal_answer: "the model answer",
   ai_evaluation: null,
 };
 

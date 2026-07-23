@@ -2,27 +2,28 @@
 
 import { useState } from "react";
 import PromptView from "@/components/shared/PromptView";
-import CodeAnswer from "./CodeAnswer";
+import PartList from "@/components/shared/quiz-parts/PartView";
 import { fetchRetry } from "@/lib/clientFetch";
+import type { PartAnswer } from "@/lib/quiz/parts";
 import type { ClientItem } from "@/lib/quiz/types";
 import { ERROR_MESSAGES } from "./messages";
 
-// The post-commit reveal for one item (MCQ key + rationales, or the student's
-// short answer + async AI feedback + model answer). The container is a polite
-// live region (tabIndex -1 so QuestionCard can move focus here on commit):
-// screen readers hear the pending → done/failed transition and the AI
-// feedback arriving, matching the /class announcement pattern.
+// The post-commit reveal for one item: every part's marks/answers via the
+// SHARED per-part components (the same ones /me and the dossier use), the
+// auto-parts summary, the async AI-feedback block for open parts, and the
+// question-level closing walkthrough. The container is a polite live region
+// (tabIndex -1 so QuestionCard can move focus here on commit): screen readers
+// hear the pending → done/failed transition and the AI feedback arriving.
 
 export default function Reveal({
   item,
-  answerText,
-  selectedChoice,
+  answers,
   setToast,
   revealRef,
 }: {
   item: ClientItem;
-  answerText: string;
-  selectedChoice: string;
+  /** The (possibly locally-newer) answers to render marks against. */
+  answers: Record<string, PartAnswer>;
   setToast: (s: string) => void;
   revealRef?: React.Ref<HTMLDivElement>;
 }) {
@@ -30,82 +31,58 @@ export default function Reveal({
   const r = item.reveal!;
   const [reEvaluating, setReEvaluating] = useState(false);
 
-  if (q.type === "mcq") {
-    return (
-      <div className="reveal" ref={revealRef} tabIndex={-1} aria-live="polite">
-        {(q.choices ?? []).map((c) => {
-          const isCorrect = r.correct_choice === c.id;
-          const isPicked = selectedChoice === c.id;
-          const mark = isCorrect ? "✓" : isPicked ? "✗" : "";
-          const cls = isCorrect ? "choice correct" : isPicked ? "choice incorrect" : "choice";
-          const rationale = r.choice_explanations?.[c.id];
-          const showRationale = isCorrect || isPicked;
-          return (
-            <div key={c.id} className={cls}>
-              <span style={{ minWidth: 18 }}>{mark}</span>
-              <span>
-                <strong>({c.id})</strong> {c.text}
-                {showRationale && rationale && (
-                  <span className="small muted" style={{ display: "block", marginTop: 4 }}>
-                    {rationale}
-                  </span>
-                )}
-              </span>
-            </div>
-          );
-        })}
-        {r.explanation && (
-          <p style={{ marginTop: 10 }}>
-            <strong>Why:</strong> {r.explanation}
-          </p>
-        )}
-      </div>
-    );
-  }
+  // A bare correct/incorrect verdict is only honest for auto-only questions
+  // (§4 semantics); hybrids show the auto-parts fraction instead.
+  const autoOnly = r.auto_parts_total > 0 && !r.has_open_parts;
 
-  // Short answer.
   return (
     <div className="reveal" ref={revealRef} tabIndex={-1} aria-live="polite">
-      <p className="muted small" style={{ marginBottom: 4 }}>
-        Your answer:
-      </p>
-      {q.is_coding ? (
-        <CodeAnswer value={answerText} readOnly onChange={() => {}} />
-      ) : (
-        <p style={{ whiteSpace: "pre-wrap" }}>{answerText || "(not answered)"}</p>
+      {autoOnly && r.is_correct !== null && (
+        <p className={`verdict-chip ${r.is_correct ? "good" : "bad"}`}>
+          {r.is_correct ? "Correct ✓" : "Incorrect ✗"}
+        </p>
+      )}
+      {!autoOnly && r.auto_parts_total > 0 && (
+        <p className="verdict-chip">
+          Auto-graded parts: {r.auto_parts_correct}/{r.auto_parts_total} correct
+        </p>
       )}
 
-      <div style={{ marginTop: 12 }}>
-        {r.eval_status === "pending" && (
-          <div className="checking-wrap">
-            <span className="verdict-chip pending">
-              <span className="spinner" aria-hidden="true" />
-              Checking your answer…
+      <PartList qid={q.id} parts={q.parts} answers={answers} reveal={r} />
+
+      {r.has_open_parts && (
+        <div style={{ marginTop: 12 }}>
+          {r.eval_status === "pending" && (
+            <div className="checking-wrap">
+              <span className="verdict-chip pending">
+                <span className="spinner" aria-hidden="true" />
+                Checking your answer…
+              </span>
+              <span className="small muted">AI feedback usually takes about 10 seconds.</span>
+            </div>
+          )}
+          {r.eval_status === "failed" && (
+            <span className="verdict-chip failed">
+              Couldn&apos;t evaluate — your answer is recorded.{" "}
+              <button
+                className="secondary"
+                disabled={reEvaluating}
+                onClick={async () => {
+                  setReEvaluating(true);
+                  await fetchRetry("/api/quiz/evaluation", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ question_id: q.id }),
+                  }).catch(() => setToast(ERROR_MESSAGES.server_error));
+                  window.location.reload();
+                }}
+              >
+                Try again
+              </button>
             </span>
-            <span className="small muted">AI feedback usually takes about 10 seconds.</span>
-          </div>
-        )}
-        {r.eval_status === "failed" && (
-          <span className="verdict-chip failed">
-            Couldn&apos;t evaluate — your answer is recorded.{" "}
-            <button
-              className="secondary"
-              disabled={reEvaluating}
-              onClick={async () => {
-                setReEvaluating(true);
-                await fetchRetry("/api/quiz/evaluation", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ question_id: q.id }),
-                }).catch(() => setToast(ERROR_MESSAGES.server_error));
-                window.location.reload();
-              }}
-            >
-              Try again
-            </button>
-          </span>
-        )}
-      </div>
+          )}
+        </div>
+      )}
 
       {r.eval_status === "done" && r.ai_evaluation?.feedback_markdown && (
         <div className="ai-feedback">
@@ -116,14 +93,12 @@ export default function Reveal({
         </div>
       )}
 
-      {r.ideal_answer && (
-        <div style={{ marginTop: 12 }}>
+      {r.explanation && (
+        <div className="qcontent model-answer" style={{ marginTop: 12 }}>
           <p className="muted small" style={{ marginBottom: 4 }}>
-            Model answer:
+            Walkthrough:
           </p>
-          <div className="qcontent model-answer">
-            <PromptView text={r.ideal_answer} />
-          </div>
+          <PromptView text={r.explanation} />
         </div>
       )}
     </div>

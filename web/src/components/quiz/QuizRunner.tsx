@@ -119,6 +119,14 @@ export default function QuizRunner({
         </p>
       )}
 
+      {/* Route section header: questions are route-grouped (plan §7); the
+          module's route_labels name each group for orientation. */}
+      {state.module.route_labels[item.question.route] && (
+        <p className="route-header small muted">
+          {item.question.route} · {state.module.route_labels[item.question.route]}
+        </p>
+      )}
+
       <QuestionCard
         key={item.question.id}
         item={item}
