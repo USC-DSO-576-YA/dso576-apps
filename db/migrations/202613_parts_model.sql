@@ -51,7 +51,7 @@
 -- scripts/seed_questions.py. db/schema.sql + docs/DATA_MODEL.md updated in
 -- the same change.
 --
--- applied: NOT YET APPLIED
+-- applied: 2026-07-23 (dev DB, pre-launch — confirmed no real data)
 -- =============================================================================
 
 begin;
