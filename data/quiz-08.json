@@ -15,12 +15,17 @@
     {
       "route": "R2",
       "count": 1
+    },
+    {
+      "route": "A",
+      "count": 0
     }
   ],
   "route_labels": {
     "MCQ": "Multiple choice (legacy bank)",
     "R1": "Short answer (legacy bank)",
-    "R2": "Python coding (legacy bank)"
+    "R2": "Python coding (legacy bank)",
+    "A": "Produce a full decomposition from a vague brief"
   },
   "questions": [
     {
@@ -2224,6 +2229,39 @@
         }
       ],
       "rubric": "- **Communication:** explains greedy-vs-lazy and *predicts* the wrong `\"INFO] [auth\"` before fixing it.\n- **Problem Solving:** bounds the capture with `[^\\]]*` (or `.*?`) so it stops at the first `]`.\n- **Technical Competency:** correct escaped brackets, negated char class or lazy quantifier.\n- **Testing:** contrasts greedy output (`\"INFO] [auth\"`) vs. correct (`\"INFO\"`).\n- **Data semantics:** first-token-only extraction; robustness to a second bracketed group.\n- **Complexity:** O(n).\n\n#### Likely bad answers\n\n- **Greedy `\\[(.*)\\]`** → captures `\"INFO] [auth\"`: the headline over-capture this problem is built around.\n- **`str.split(\"]\")[0].strip(\"[\")`** — works on this shape but brittle (breaks if the message body has brackets).\n- **`\\[(\\w+)\\]`** — happens to work here but silently fails on tags with spaces/punctuation; `[^\\]]*` is the general fix.\n- **Forgetting to escape the brackets** (`[...]` is a char class) → the regex means something entirely different."
+    },
+    {
+      "source": "08-Q01",
+      "route": "A",
+      "title": "Return-verification training: decompose the build",
+      "prompt": "The ops chief writes: *\"Store managers keep complaining that big-ticket returns are getting out of hand, and a couple of stores look sketchy. Figure out which stores should get the new return-verification training.\"*\n\nThe only data is `returns.csv`, one row per **scan** at the register — the same return is sometimes scanned twice. `amount` is text exactly as scanned.\n\n```text\nreturn_id  store  amount       recorded_at\nr1         S1     $480.00      03-02 09:14\nr1         S1     $480.00      03-02 09:15\nr2         S1     $35.50       03-02 11:02\nr3         S2     n/a          03-03 10:40\nr4         S2     $1,210.00    03-04 16:09\nr5         S3     $89.99       03-05 12:30\n```\n\nThe brief leaves several rules undecided (what counts as big-ticket, unreadable amounts, double-scans); your component specs must decide them.",
+      "parts": [
+        {
+          "id": "a",
+          "kind": "text",
+          "prompt": "(a) **The goal.** Restate the ask as one concrete deliverable: the output table (columns, one row per what) and the decision it informs.",
+          "key": {
+            "model_answer": "One row per store: n_returns, n_big_ticket, total_refunded, sorted by n_big_ticket descending — to choose which stores get the return-verification training."
+          }
+        },
+        {
+          "id": "b",
+          "kind": "text",
+          "prompt": "(b) **The components, in build order.** Decompose into three components. For each: name · input and grain · output and grain · its one job — with every rule stated precisely enough that someone else could build it without asking you anything.",
+          "key": {
+            "model_answer": "clean_returns — in: scans, one row per scan; out: one row per return, with a numeric amount (missing if unparseable — kept, not dropped: unreadable amounts are exactly the suspicious cases); job: parse $/commas to a number and keep the first scan per return_id. → flag_big_ticket — in/out: one row per return; adds is_big_ticket = amount >= $200, missing amount → False; job: apply that one rule. → summarize_by_store — in: flagged returns, one row per return; out: the (a) table, one row per store; job: aggregate to the decision grain and sort."
+          }
+        },
+        {
+          "id": "c",
+          "kind": "text",
+          "prompt": "(c) **The change test.** Two requests arrive later. For each, name the one component that changes and state that the others do not — one line on why your boundaries make that true.\n\n1. Registers are upgraded: `amount` now arrives as a plain number like `480.00`.\n2. The chief wants the **median** refund per store instead of the total.",
+          "key": {
+            "model_answer": "Request 1 → only clean_returns: parsing is its whole job, and it still hands downstream one row per return with a numeric amount, so nothing else notices. Request 2 → only summarize_by_store: how refunds are combined lives at the decision grain; cleaning and flagging never touch it."
+          }
+        }
+      ],
+      "rubric": "Grade by checkable properties, NEVER by component count — a different correct decomposition passes if it survives these checks: every column a component needs comes from the source or an earlier component; grains are consistent at every handoff (scan → return → store, each spec stating one-row-per-what in and out); one nameable job per component and no business rule stated in two places; the undecided rules (big-ticket threshold, unreadable amounts, double-scans) are pinned INSIDE the specs precisely enough to delegate without a follow-up question; unreadable amounts must not be silently dropped; the change test localizes — request 1 touches only the parsing/cleaning component, request 2 only the store-level summary component, each with a reason from the stated boundaries."
     }
   ]
 }

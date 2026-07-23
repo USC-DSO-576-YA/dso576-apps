@@ -15,12 +15,27 @@
     {
       "route": "R2",
       "count": 1
+    },
+    {
+      "route": "A",
+      "count": 0
+    },
+    {
+      "route": "C",
+      "count": 0
+    },
+    {
+      "route": "G",
+      "count": 0
     }
   ],
   "route_labels": {
     "MCQ": "Multiple choice (legacy bank)",
     "R1": "Short answer (legacy bank)",
-    "R2": "Python coding (legacy bank)"
+    "R2": "Python coding (legacy bank)",
+    "A": "Filter → groupby → exact Series, grain, and the vanished group",
+    "C": "Vanished group vs zero, and absence-mechanism diagnosis",
+    "G": "Reverse trace and recovering a missing piece"
   },
   "questions": [
     {
@@ -2224,6 +2239,376 @@
         }
       ],
       "rubric": "- **Communication:** explains greedy-vs-lazy and *predicts* the wrong `\"INFO] [auth\"` before fixing it.\n- **Problem Solving:** bounds the capture with `[^\\]]*` (or `.*?`) so it stops at the first `]`.\n- **Technical Competency:** correct escaped brackets, negated char class or lazy quantifier.\n- **Testing:** contrasts greedy output (`\"INFO] [auth\"`) vs. correct (`\"INFO\"`).\n- **Data semantics:** first-token-only extraction; robustness to a second bracketed group.\n- **Complexity:** O(n).\n\n#### Likely bad answers\n\n- **Greedy `\\[(.*)\\]`** → captures `\"INFO] [auth\"`: the headline over-capture this problem is built around.\n- **`str.split(\"]\")[0].strip(\"[\")`** — works on this shape but brittle (breaks if the message body has brackets).\n- **`\\[(\\w+)\\]`** — happens to work here but silently fails on tags with spaces/punctuation; `[^\\]]*` is the general fix.\n- **Forgetting to escape the brackets** (`[...]` is a char class) → the regex means something entirely different."
+    },
+    {
+      "source": "04-Q01",
+      "route": "A",
+      "title": "Filter, group, and read the exact result",
+      "prompt": "`d` has one row per record. The group key is `k`; `v` is a value.\n\n| id | k | v |\n|---|---|---:|\n| r1 | A | 6 |\n| r2 | A | 4 |\n| r3 | B | 12 |\n| r4 | B | 18 |\n| r5 | C | 3 |\n\n```python\nbig = d[d['v'] >= 4]\nby_k = big.groupby('k')['v'].sum()\n```\n\n*(Given: `groupby('k')['v'].sum()` returns one row per distinct surviving `k`, each the total of that group's remaining `v` values.)*",
+      "parts": [
+        {
+          "id": "a",
+          "kind": "table",
+          "prompt": "(a) Complete the exact `by_k`. For each candidate key, select its value — or `does not appear` if the key has no row in `by_k`.",
+          "columns": [
+            {
+              "header": "k"
+            },
+            {
+              "header": "value in `by_k`",
+              "align": "right"
+            }
+          ],
+          "rows": [
+            [
+              {
+                "text": "A"
+              },
+              {
+                "blank": "a_val"
+              }
+            ],
+            [
+              {
+                "text": "B"
+              },
+              {
+                "blank": "b_val"
+              }
+            ],
+            [
+              {
+                "text": "C"
+              },
+              {
+                "blank": "c_val"
+              }
+            ]
+          ],
+          "pool": [
+            "does not appear",
+            "3",
+            "6",
+            "10",
+            "18",
+            "30",
+            "40"
+          ],
+          "key": {
+            "blanks": {
+              "a_val": "10",
+              "b_val": "30",
+              "c_val": "does not appear"
+            }
+          },
+          "explanation": "The filter `v >= 4` removes only r5 (C's single row, v = 3). A: 6 + 4 = 10; B: 12 + 18 = 30; C has no surviving rows, so the group is absent rather than appearing as 0. (Distractors: 6 and 18 are single-row values; 3 is C's pre-filter value; 40 is the filtered grand total.)"
+        },
+        {
+          "id": "b",
+          "kind": "choice",
+          "prompt": "(a continued) What is the grain of `by_k` — one row per what?",
+          "options": [
+            {
+              "id": "g_row",
+              "text": "One row per record of `d`"
+            },
+            {
+              "id": "g_key",
+              "text": "One row per surviving group key `k`"
+            },
+            {
+              "id": "g_val",
+              "text": "One row per distinct `v` value"
+            }
+          ],
+          "key": {
+            "correct": "g_key",
+            "explanations": {
+              "g_row": "That is the grain of `d` (and of `big`); the groupby collapses those rows into one per group key.",
+              "g_key": "Correct: `groupby('k')` moves the grain to the group key, and only keys with surviving rows get a row.",
+              "g_val": "`v` is the aggregated value, not the group key — the rows are keyed by `k`."
+            }
+          }
+        },
+        {
+          "id": "c",
+          "kind": "text",
+          "prompt": "(b) One line: why is there no `C` row in `by_k`?",
+          "min_chars": 10,
+          "key": {
+            "model_answer": "C's only row (r5, v = 3) fails v >= 4, so the filter removes it before the groupby — with no C rows left, the group is absent entirely rather than appearing as 0."
+          }
+        }
+      ],
+      "rubric": "Grade (c) against the (a) table. Full credit requires: C's only row fails the `v >= 4` filter BEFORE the groupby, so the group never enters the aggregation and is absent entirely. An answer saying C appears as 0, or attributing the absence to the groupby or the sum step, earns no credit. Citing r5 or v = 3 explicitly is ideal, but 'its only row fails the filter' suffices."
+    },
+    {
+      "source": "04-Q04",
+      "route": "A",
+      "title": "Select the true statements about a grouped result",
+      "prompt": "`d` has one row per record. The group key is `k`; `v` is a value.\n\n| id | k | v |\n|---|---|---:|\n| r1 | A | 12 |\n| r2 | A | 4 |\n| r3 | B | 20 |\n| r4 | C | 5 |\n\n```python\nbig = d[d['v'] >= 10]\nby_k = big.groupby('k')['v'].sum()\n```",
+      "parts": [
+        {
+          "id": "a",
+          "kind": "multi_select",
+          "prompt": "Select the **exactly two** true statements.",
+          "options": [
+            {
+              "id": "s1",
+              "text": "`by_k` has three rows, one per distinct `k` in `d`."
+            },
+            {
+              "id": "s2",
+              "text": "The grain of `by_k` is one row per surviving group key `k`."
+            },
+            {
+              "id": "s3",
+              "text": "`C` appears in `by_k` with the value `0`."
+            },
+            {
+              "id": "s4",
+              "text": "`A`'s value is `12` because r2 was removed by the filter before the groupby."
+            },
+            {
+              "id": "s5",
+              "text": "`by_k` sums to `41`, the total `v` of all four rows."
+            }
+          ],
+          "select_count": 2,
+          "key": {
+            "correct": [
+              "s2",
+              "s4"
+            ],
+            "explanations": {
+              "s1": "`by_k` has two rows — C's only row (v = 5) fails `v >= 10`, so C drops out and only A and B survive.",
+              "s2": "Correct: the groupby moves the grain to the group key, and only surviving keys get rows.",
+              "s3": "C is absent, not 0 — its row was removed before the groupby, so there is nothing to sum.",
+              "s4": "Correct: r2 (v = 4) fails the filter, so A's total is r1's 12 alone.",
+              "s5": "`by_k` sums to 32 (12 + 20); the 41 would include r2's 4 and C's 5, which the filter removed."
+            }
+          },
+          "explanation": "`by_k` is A 12, B 20."
+        }
+      ],
+      "rubric": null
+    },
+    {
+      "source": "04-Q10",
+      "route": "C",
+      "title": "Two absent groups, two different mechanisms",
+      "prompt": "`apps` has one row per permit application. `region` is the district office, `status` is the review outcome, and `fee` is the filing fee collected.\n\n| app | region | status | fee |\n|---|---|---|---:|\n| a1 | East | approved | 30 |\n| a2 | East | approved | 30 |\n| a3 | West | approved | 40 |\n| a4 | South | rejected | 50 |\n| a5 | North | approved | 25 |\n| a6 | South | rejected | 20 |\n\n```python\nsummary = (apps[apps['status'] == 'approved']\n           .groupby('region', as_index=False)['fee'].sum()\n           .nlargest(2, 'fee'))\n```\n\n*(Given: `.nlargest(2, 'fee')` keeps the 2 rows with the largest `fee`; `as_index=False` keeps `region` as an ordinary column.)*",
+      "parts": [
+        {
+          "id": "a",
+          "kind": "table",
+          "prompt": "(a) Complete the exact `summary`. For each candidate region, select its `fee` value — or `does not appear` if the region has no row in `summary`.",
+          "columns": [
+            {
+              "header": "region"
+            },
+            {
+              "header": "fee in `summary`",
+              "align": "right"
+            }
+          ],
+          "rows": [
+            [
+              {
+                "text": "East"
+              },
+              {
+                "blank": "east_fee"
+              }
+            ],
+            [
+              {
+                "text": "North"
+              },
+              {
+                "blank": "north_fee"
+              }
+            ],
+            [
+              {
+                "text": "South"
+              },
+              {
+                "blank": "south_fee"
+              }
+            ],
+            [
+              {
+                "text": "West"
+              },
+              {
+                "blank": "west_fee"
+              }
+            ]
+          ],
+          "pool": [
+            "does not appear",
+            "25",
+            "30",
+            "40",
+            "50",
+            "60",
+            "70"
+          ],
+          "key": {
+            "blanks": {
+              "east_fee": "60",
+              "north_fee": "does not appear",
+              "south_fee": "does not appear",
+              "west_fee": "40"
+            }
+          },
+          "explanation": "The filter keeps approved rows only: East 30 + 30 = 60, West 40, North 25; South vanishes (both its rows are rejected). `.nlargest(2, 'fee')` then keeps East (60) and West (40), cutting North."
+        },
+        {
+          "id": "b",
+          "kind": "choice",
+          "prompt": "(a continued) What is the grain of `summary`?",
+          "options": [
+            {
+              "id": "g_app",
+              "text": "One row per application"
+            },
+            {
+              "id": "g_region",
+              "text": "One row per region, among the top-2 regions by approved fees"
+            },
+            {
+              "id": "g_status",
+              "text": "One row per status"
+            }
+          ],
+          "key": {
+            "correct": "g_region",
+            "explanations": {
+              "g_app": "That is the grain of `apps` before the pipeline; the groupby changes it.",
+              "g_region": "Correct: the groupby moves the grain to region, and `.nlargest(2, 'fee')` restricts the rows to the top-2 regions by approved-fee total.",
+              "g_status": "The pipeline filters ON status, but the group key is `region` — status never becomes the grain."
+            }
+          }
+        },
+        {
+          "id": "c",
+          "kind": "text",
+          "prompt": "(b) **North** and **South** are both absent from `summary`. For each, name the exact step that removes it, and say why the two mechanisms differ.",
+          "key": {
+            "model_answer": "South: both its applications are rejected, so the status filter removes every South row — the group vanishes before the groupby and never enters the aggregation. North: it survives to the grouped table (fee 25) but is cut by .nlargest(2, ...) — present in the data, ranked out of the report. One never entered the aggregation; the other was dropped by the top-2 step."
+          }
+        },
+        {
+          "id": "d",
+          "kind": "choice",
+          "prompt": "(c) The office director reads the report and concludes: \"South received no applications this period.\" Verdict:",
+          "options": [
+            {
+              "id": "v_correct",
+              "text": "Correct"
+            },
+            {
+              "id": "v_incorrect",
+              "text": "Incorrect"
+            }
+          ],
+          "key": {
+            "correct": "v_incorrect",
+            "explanations": {
+              "v_correct": "The printed rows contradict this: a4 and a6 are South applications.",
+              "v_incorrect": "Right: South is absent because both its applications were rejected — removed by the status filter — not because none were received. Absence from a filtered top-2 report is not absence from the data."
+            }
+          }
+        },
+        {
+          "id": "e",
+          "kind": "text",
+          "prompt": "(c continued) One line of evidence from the printed rows.",
+          "min_chars": 10,
+          "key": {
+            "model_answer": "a4 and a6 are South applications — South is absent because both were rejected, not because it received none."
+          }
+        }
+      ],
+      "rubric": "Grade (c) and (e) against the auto parts. (c) must name the status filter for South (removed BEFORE the groupby — never enters the aggregation) and `.nlargest(2, ...)` for North (survives the grouped table at 25, then ranked out), and state that the difference is filter-before-aggregation versus ranking-after. (e) must cite a4/a6 (or \"both South rows are rejected\") as printed-row evidence tied to the (d) verdict. Naming the right steps with the mechanisms swapped earns no credit for (c)."
+    },
+    {
+      "source": "04-Q22",
+      "route": "G",
+      "title": "Recover the missing filter operator",
+      "prompt": "`d` has one row per batch; `k` is the production line and `v` is defects found.\n\n| id | k | v |\n|---|---|---:|\n| r1 | A | 10 |\n| r2 | A | 4 |\n| r3 | B | 12 |\n| r4 | B | 10 |\n| r5 | C | 3 |\n\n```python\nbig = d[d['v'] ___ 10]\nby_k = big.groupby('k')['v'].sum()\n```\n\nThe observed result is:\n\n```text\nA    10\nB    22\n```",
+      "parts": [
+        {
+          "id": "a",
+          "kind": "choice",
+          "prompt": "(a) Select the missing operator.",
+          "options": [
+            {
+              "id": "op_gt",
+              "text": "`>`"
+            },
+            {
+              "id": "op_ge",
+              "text": "`>=`"
+            },
+            {
+              "id": "op_eq",
+              "text": "`==`"
+            }
+          ],
+          "key": {
+            "correct": "op_ge",
+            "explanations": {
+              "op_gt": "`>` would drop r4's 10, giving `B = 12` — and drop r1's 10, removing A entirely. The observed `B = 22` keeps the boundary value.",
+              "op_ge": "Correct. `B = 22` means both r3 (12) and r4 (10) were kept, so `v = 10` passes — the boundary is inclusive.",
+              "op_eq": "`==` would keep only rows with `v == 10`, giving `A = 10` but `B = 10`, not the observed `B = 22`."
+            }
+          }
+        },
+        {
+          "id": "b",
+          "kind": "text",
+          "prompt": "(b) In one line: which observed values settle the operator, and how?",
+          "min_chars": 10,
+          "key": {
+            "model_answer": "B = 22 requires both r3 (12) and r4 (10), so v = 10 passes the filter — the boundary is inclusive, ruling out `>`; and A = 10 (r1 alone, not r2's 4) rules out `==`, which would give B = 10."
+          }
+        },
+        {
+          "id": "c",
+          "kind": "choice",
+          "prompt": "(c) With that operator, does `C` appear in `by_k`?",
+          "options": [
+            {
+              "id": "yes",
+              "text": "Yes"
+            },
+            {
+              "id": "no",
+              "text": "No"
+            }
+          ],
+          "key": {
+            "correct": "no",
+            "explanations": {
+              "yes": "C's only row is r5 with `v = 3`, which fails `v >= 10` — no C row survives to the groupby.",
+              "no": "Correct: r5 (`v = 3`) fails `v >= 10`, so C is removed before the groupby and the group vanishes from `by_k`."
+            }
+          }
+        },
+        {
+          "id": "d",
+          "kind": "text",
+          "prompt": "(d) Why?",
+          "min_chars": 10,
+          "key": {
+            "model_answer": "C's only row (v = 3) fails v >= 10, so it is removed before the groupby — the C group never enters the aggregation and vanishes."
+          }
+        }
+      ],
+      "rubric": "Parts (b) and (d) are one-line justifications; grade each against the paired verdict in (a)/(c). (b) must derive the operator from the observed values: B = 22 requires keeping v = 10 (rules out `>`), and A = 10 rules out `==` (which would give B = 10). (d) must say C's only row (v = 3) fails the filter and is removed before the groupby. A correct-sounding line paired with a wrong selection earns at most half."
     }
   ]
 }

@@ -15,12 +15,32 @@
     {
       "route": "R2",
       "count": 2
+    },
+    {
+      "route": "A",
+      "count": 0
+    },
+    {
+      "route": "B",
+      "count": 0
+    },
+    {
+      "route": "C",
+      "count": 0
+    },
+    {
+      "route": "F",
+      "count": 0
     }
   ],
   "route_labels": {
     "MCQ": "Multiple choice (legacy bank)",
     "R1": "Short answer (legacy bank)",
-    "R2": "Python coding (legacy bank)"
+    "R2": "Python coding (legacy bank)",
+    "A": "Expression reduction, evaluation order, value and type",
+    "B": "Function entry, conditions, boundaries, fall-through",
+    "C": "Nested calls and returns",
+    "F": "Repository state (clone → working change → commit → push)"
   },
   "questions": [
     {
@@ -3104,6 +3124,515 @@
         }
       ],
       "rubric": "- **Communication:** explains greedy-vs-lazy and *predicts* the wrong `\"INFO] [auth\"` before fixing it.\n- **Problem Solving:** bounds the capture with `[^\\]]*` (or `.*?`) so it stops at the first `]`.\n- **Technical Competency:** correct escaped brackets, negated char class or lazy quantifier.\n- **Testing:** contrasts greedy output (`\"INFO] [auth\"`) vs. correct (`\"INFO\"`).\n- **Data semantics:** first-token-only extraction; robustness to a second bracketed group.\n- **Complexity:** O(n).\n\n#### Likely bad answers\n\n- **Greedy `\\[(.*)\\]`** → captures `\"INFO] [auth\"`: the headline over-capture this problem is built around.\n- **`str.split(\"]\")[0].strip(\"[\")`** — works on this shape but brittle (breaks if the message body has brackets).\n- **`\\[(\\w+)\\]`** — happens to work here but silently fails on tags with spaces/punctuation; `[^\\]]*` is the general fix.\n- **Forgetting to escape the brackets** (`[...]` is a char class) → the regex means something entirely different."
+    },
+    {
+      "source": "01-Q01",
+      "route": "A",
+      "title": "Evidence from printed order",
+      "prompt": "Read the script exactly as Python evaluates it.\n\n```python\ndef mark(tag, value):\n    print(tag, value)\n    return value + 1\n\ndef combine(a, b):\n    print(\"combine\", a, b)\n    return a * 10 + b\n\nanswer = combine(mark(\"L\", 2), mark(\"R\", 5))\nprint(\"answer\", answer)\n```",
+      "parts": [
+        {
+          "id": "a",
+          "kind": "blanks",
+          "prompt": "(a) Write the four printed lines in their exact order, one per blank.",
+          "template": "{{l1}}\n{{l2}}\n{{l3}}\n{{l4}}",
+          "language": "text",
+          "key": {
+            "blanks": {
+              "l1": "L 2",
+              "l2": "R 5",
+              "l3": "combine 3 6",
+              "l4": "answer 36"
+            }
+          },
+          "explanation": "Arguments evaluate left to right: `mark(\"L\", 2)` prints `L 2` and returns `3`; `mark(\"R\", 5)` prints `R 5` and returns `6`; then `combine(3, 6)` prints `combine 3 6` and returns `3 * 10 + 6`."
+        },
+        {
+          "id": "b",
+          "kind": "blanks",
+          "prompt": "(b) Give the exact value and type of `answer`.",
+          "template": "`answer` = {{val}} · type {{typ}}",
+          "key": {
+            "blanks": {
+              "val": "36",
+              "typ": "int"
+            }
+          }
+        }
+      ],
+      "rubric": null
+    },
+    {
+      "source": "01-Q04",
+      "route": "A",
+      "title": "Value and type after precedence and conversion",
+      "prompt": "```python\ndef g(x):\n    return x * 2\n\na = g(3) + 4\nb = g(3 + 4)\nc = 9 / 2\nd = int(9 / 2)\n```\n\nGive the exact value and type of each name.",
+      "parts": [
+        {
+          "id": "a",
+          "kind": "table",
+          "columns": [
+            {
+              "header": "Name"
+            },
+            {
+              "header": "Exact value",
+              "align": "right"
+            },
+            {
+              "header": "Type"
+            }
+          ],
+          "rows": [
+            [
+              {
+                "text": "`a`"
+              },
+              {
+                "blank": "a_val"
+              },
+              {
+                "blank": "a_type"
+              }
+            ],
+            [
+              {
+                "text": "`b`"
+              },
+              {
+                "blank": "b_val"
+              },
+              {
+                "blank": "b_type"
+              }
+            ],
+            [
+              {
+                "text": "`c`"
+              },
+              {
+                "blank": "c_val"
+              },
+              {
+                "blank": "c_type"
+              }
+            ],
+            [
+              {
+                "text": "`d`"
+              },
+              {
+                "blank": "d_val"
+              },
+              {
+                "blank": "d_type"
+              }
+            ]
+          ],
+          "key": {
+            "blanks": {
+              "a_val": "10",
+              "a_type": "int",
+              "b_val": "14",
+              "b_type": "int",
+              "c_val": [
+                "4.5",
+                "4.50"
+              ],
+              "c_type": "float",
+              "d_val": "4",
+              "d_type": "int"
+            }
+          },
+          "explanation": "`a`: the argument `3` is evaluated first, `g(3)` returns `6`, then `6 + 4`. `b`: `3 + 4` is evaluated before the call, so `g(7)` returns `14`. `c`: `/` always produces a `float`. `d`: `int(4.5)` truncates toward zero to `4`."
+        }
+      ],
+      "rubric": null
+    },
+    {
+      "source": "01-Q05",
+      "route": "B",
+      "title": "Select every input on one path",
+      "prompt": "```python\ndef band(x):\n    if x >= 30:\n        return \"high\"\n    if x > 10:\n        return \"mid\"\n    return \"low\"\n```",
+      "parts": [
+        {
+          "id": "a",
+          "kind": "multi_select",
+          "prompt": "Select the **exactly two** inputs for which `band(x)` returns `\"mid\"`.",
+          "options": [
+            {
+              "id": "i5",
+              "text": "5"
+            },
+            {
+              "id": "i10",
+              "text": "10"
+            },
+            {
+              "id": "i11",
+              "text": "11"
+            },
+            {
+              "id": "i29",
+              "text": "29"
+            },
+            {
+              "id": "i30",
+              "text": "30"
+            },
+            {
+              "id": "i31",
+              "text": "31"
+            }
+          ],
+          "select_count": 2,
+          "key": {
+            "correct": [
+              "i11",
+              "i29"
+            ],
+            "explanations": {
+              "i5": "`band(5)`: `5 >= 30` False, `5 > 10` False → falls through to `\"low\"`.",
+              "i10": "`10 > 10` is False — strict `>` excludes the boundary — so `band(10)` returns `\"low\"`.",
+              "i11": "`11 >= 30` False, `11 > 10` True → `\"mid\"`.",
+              "i29": "`29 >= 30` False, `29 > 10` True → `\"mid\"`.",
+              "i30": "`30 >= 30` is True, so the first condition returns `\"high\"` — the `\"mid\"` test is never reached.",
+              "i31": "`31 >= 30` True → `\"high\"`."
+            }
+          },
+          "explanation": "`\"mid\"` requires the first condition False (`x < 30`) and the second True (`x > 10`)."
+        }
+      ],
+      "rubric": null
+    },
+    {
+      "source": "01-Q06",
+      "route": "B",
+      "title": "Ordered conditions and fall-through",
+      "prompt": "Read the script exactly as Python evaluates it.\n\n```python\ndef choose(x):\n    if x > 5:\n        return x - 2\n    if x == 5:\n        return x + 4\n    return x * 2\n\na = choose(5)\nb = choose(choose(3))\nc = choose(7)\n```",
+      "parts": [
+        {
+          "id": "a",
+          "kind": "choice",
+          "prompt": "(a) Which answer is exact?",
+          "options": [
+            {
+              "id": "opt_a",
+              "text": "`a = 3`, `b = 12`, `c = 5`"
+            },
+            {
+              "id": "opt_b",
+              "text": "`a = 9`, `b = 4`, `c = 5`"
+            },
+            {
+              "id": "opt_c",
+              "text": "`a = 9`, `b = 10`, `c = 5`"
+            },
+            {
+              "id": "opt_d",
+              "text": "`a = 10`, `b = 4`, `c = 9`"
+            }
+          ],
+          "key": {
+            "correct": "opt_b",
+            "explanations": {
+              "opt_a": "`a = 3` is wrong: `choose(5)` falls through `5 > 5` (False) to `5 == 5` (True) and returns `5 + 4 = 9`, not `3`.",
+              "opt_b": "Exact. `choose(5)`: `5 > 5` False, `5 == 5` True → `9`. `choose(3)`: both conditions False → `3 * 2 = 6`, then `choose(6)`: `6 > 5` True → `4`. `choose(7)`: `7 > 5` True → `5`.",
+              "opt_c": "`b = 10` is wrong: `choose(3)` returns `6`, and `choose(6)` takes the `x > 5` path, returning `6 - 2 = 4`, not `10`.",
+              "opt_d": "`a = 10` misreads the first condition: `5 > 5` is False, so the `x == 5` branch returns `9`. And `c = choose(7)` is `5`, not `9`."
+            }
+          }
+        },
+        {
+          "id": "b",
+          "kind": "table",
+          "prompt": "(b) Complete this trace for `b`:",
+          "columns": [
+            {
+              "header": "Return from `choose(3)`",
+              "align": "right"
+            },
+            {
+              "header": "Next call executed"
+            },
+            {
+              "header": "Return from that call",
+              "align": "right"
+            }
+          ],
+          "rows": [
+            [
+              {
+                "blank": "ret1"
+              },
+              {
+                "blank": "next_call"
+              },
+              {
+                "blank": "ret2"
+              }
+            ]
+          ],
+          "key": {
+            "blanks": {
+              "ret1": "6",
+              "next_call": "choose(6)",
+              "ret2": "4"
+            }
+          },
+          "explanation": "`choose(3)`: both conditions False → `3 * 2 = 6`. Then `choose(6)`: `6 > 5` True → `6 - 2 = 4`."
+        }
+      ],
+      "rubric": null
+    },
+    {
+      "source": "01-Q08",
+      "route": "B",
+      "title": "Recover the missing comparison",
+      "prompt": "```python\ndef f(x):\n    if x ___ 6:\n        return x - 1\n    return x + 1\n```\n\nThe observed returns are:\n\n```text\nf(5) -> 6\nf(6) -> 5\nf(7) -> 6\n```",
+      "parts": [
+        {
+          "id": "a",
+          "kind": "choice",
+          "prompt": "(a) Select the missing operator.",
+          "options": [
+            {
+              "id": "op_gt",
+              "text": "`>`"
+            },
+            {
+              "id": "op_ge",
+              "text": "`>=`"
+            },
+            {
+              "id": "op_eq",
+              "text": "`==`"
+            }
+          ],
+          "key": {
+            "correct": "op_ge",
+            "explanations": {
+              "op_gt": "`>` would be False at exactly 6, but `f(6) -> 5` is the `x - 1` branch — the condition was True at 6.",
+              "op_ge": "Correct. `f(5) -> 6` is `5 + 1` (condition False at 5); `f(6) -> 5` and `f(7) -> 6` are `x - 1` (condition True at 6 and 7). False-then-True-then-True fits `>=`.",
+              "op_eq": "`==` would be False at 7, but `f(7) -> 6` is `7 - 1` — the condition also held at 7."
+            }
+          }
+        },
+        {
+          "id": "b",
+          "kind": "blanks",
+          "prompt": "(b) Give the condition results, exactly as Python spells them.",
+          "template": "Condition results for `x = 5, 6, 7`, in that order: {{r5}}, {{r6}}, {{r7}}",
+          "key": {
+            "blanks": {
+              "r5": "False",
+              "r6": "True",
+              "r7": "True"
+            }
+          },
+          "explanation": "The condition is False at 5 (`f(5)` took the `x + 1` branch) and True at 6 and 7 (both took `x - 1`)."
+        }
+      ],
+      "rubric": null
+    },
+    {
+      "source": "01-Q11",
+      "route": "C",
+      "title": "Match calls to returns",
+      "prompt": "```python\ndef r(x):\n    if x > 4:\n        return x * 2\n    return x - 1\n```\n\nMatch each call to its return. Two values are unused.",
+      "parts": [
+        {
+          "id": "a",
+          "kind": "table",
+          "columns": [
+            {
+              "header": "Call"
+            },
+            {
+              "header": "Return",
+              "align": "right"
+            }
+          ],
+          "rows": [
+            [
+              {
+                "text": "P: `r(4)`"
+              },
+              {
+                "blank": "p_ret"
+              }
+            ],
+            [
+              {
+                "text": "Q: `r(5)`"
+              },
+              {
+                "blank": "q_ret"
+              }
+            ],
+            [
+              {
+                "text": "R: `r(r(3))`"
+              },
+              {
+                "blank": "rr_ret"
+              }
+            ],
+            [
+              {
+                "text": "S: `r(r(5))`"
+              },
+              {
+                "blank": "s_ret"
+              }
+            ]
+          ],
+          "pool": [
+            "1",
+            "3",
+            "6",
+            "10",
+            "18",
+            "20"
+          ],
+          "key": {
+            "blanks": {
+              "p_ret": "3",
+              "q_ret": "10",
+              "rr_ret": "1",
+              "s_ret": "20"
+            }
+          },
+          "explanation": "`r(4)`: `4 > 4` False → `3`. `r(5)`: `10`. `r(r(3))`: `r(3) = 2`, then `r(2) = 1`. `r(r(5))`: `r(5) = 10`, then `r(10) = 20`. Unused: 6, 18."
+        }
+      ],
+      "rubric": null
+    },
+    {
+      "source": "01-Q24",
+      "route": "F",
+      "title": "Trace repository state, not command spelling",
+      "prompt": "You start the weekly loop from the shared remote repository. You **clone** it, **edit** the caption line in `result.md`, review the **diff**, **commit**, and **push**. Track whether the new caption text is present at each stage. Do not write any Git commands.",
+      "parts": [
+        {
+          "id": "a",
+          "kind": "table",
+          "prompt": "(a) Complete the state table. The first row is completed for you.",
+          "columns": [
+            {
+              "header": "Stage"
+            },
+            {
+              "header": "In your local working file?"
+            },
+            {
+              "header": "Saved in a local commit?"
+            },
+            {
+              "header": "Present on the remote?"
+            }
+          ],
+          "rows": [
+            [
+              {
+                "text": "After clone (before editing)"
+              },
+              {
+                "text": "No"
+              },
+              {
+                "text": "No"
+              },
+              {
+                "text": "No"
+              }
+            ],
+            [
+              {
+                "text": "After editing the caption (working change)"
+              },
+              {
+                "blank": "edit_wf"
+              },
+              {
+                "blank": "edit_commit"
+              },
+              {
+                "blank": "edit_remote"
+              }
+            ],
+            [
+              {
+                "text": "After commit"
+              },
+              {
+                "blank": "commit_wf"
+              },
+              {
+                "blank": "commit_commit"
+              },
+              {
+                "blank": "commit_remote"
+              }
+            ],
+            [
+              {
+                "text": "After push"
+              },
+              {
+                "blank": "push_wf"
+              },
+              {
+                "blank": "push_commit"
+              },
+              {
+                "blank": "push_remote"
+              }
+            ]
+          ],
+          "pool": [
+            "Yes",
+            "No"
+          ],
+          "key": {
+            "blanks": {
+              "edit_wf": "Yes",
+              "edit_commit": "No",
+              "edit_remote": "No",
+              "commit_wf": "Yes",
+              "commit_commit": "Yes",
+              "commit_remote": "No",
+              "push_wf": "Yes",
+              "push_commit": "Yes",
+              "push_remote": "Yes"
+            }
+          },
+          "explanation": "Editing changes only the working file (this is the working change the diff shows). The commit saves that change locally; only the push sends it to the shared remote."
+        },
+        {
+          "id": "b",
+          "kind": "choice",
+          "prompt": "(b) **True or False** — immediately after the commit (before the push), a teammate who opens the shared remote repository can already see the new caption.",
+          "options": [
+            {
+              "id": "t",
+              "text": "True"
+            },
+            {
+              "id": "f",
+              "text": "False"
+            }
+          ],
+          "key": {
+            "correct": "f",
+            "explanations": {
+              "t": "A commit saves the change to your local repository only; the shared remote is unchanged until you push.",
+              "f": "Correct — the commit is local until you push, so the remote still shows the old caption."
+            }
+          }
+        }
+      ],
+      "rubric": null
     }
   ]
 }

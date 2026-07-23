@@ -11,11 +11,31 @@
     {
       "route": "R1",
       "count": 2
+    },
+    {
+      "route": "B",
+      "count": 0
+    },
+    {
+      "route": "C",
+      "count": 0
+    },
+    {
+      "route": "E",
+      "count": 0
+    },
+    {
+      "route": "F",
+      "count": 0
     }
   ],
   "route_labels": {
     "MCQ": "Multiple choice (legacy bank)",
-    "R1": "Short answer (legacy bank)"
+    "R1": "Short answer (legacy bank)",
+    "B": "Grain, population, and counting",
+    "C": "Series versus DataFrame",
+    "E": "Small-function behavior with successive if checks",
+    "F": "Type-hinted composition"
   },
   "questions": [
     {
@@ -1313,6 +1333,217 @@
         }
       ],
       "rubric": "- **Strong:** diagnoses **over-matching / false positives** and the specific levers (**greedy `.*` → lazy `.*?` / negated class**, **missing `\\b`/anchoring** letting it match a substring of a larger token, **over-broad character classes**), AND catches it by **reconciling match count to expected, inspecting the long/odd captures, eyeballing false positives, and validating each capture against the field's real shape** — ideally tying it to Q53 as the over-match dual of silent drops.\n- **Adequate:** recognizes the regex is capturing things it shouldn't (greedy/too-broad), would tighten with lazy quantifiers / boundaries / a stricter class, and would inspect the captures rather than trusting the quick test.\n- **Weak:** \"looks right,\" \"loosen it,\" \"use `.*`,\" or names regex with no way to detect the over-match (no count/inspection/validation).\n\n#### Likely bad answers\n\n- \"It ran and returned matches, looks right\" — the trap; a plausible pattern that over-captures runs without error and looks fine on a quick test.\n- \"Add more matches / loosen the pattern\" — wrong direction; the problem is it matches *too much*, so loosening makes it worse.\n- \"Use `.*` to be safe\" — `.*` greedy is often the *cause* of the over-match; the fix is usually lazy `.*?`, a negated class, or boundaries.\n- Names \"regex\" generically but can't say *how* to catch the false positives (count vs. expected, inspect long/odd captures, validate shape) — no verification.\n\n#### Grading notes\n\nTests **regex precision / over-matching** — the precision (false-positive) counterpart to Q53's recall (silent-drop) failure; the discriminating skill is **catching that a plausible AI regex over-captures and verifying by reconciling the match count + inspecting boundary/edge captures**, with greedy-vs-lazy, anchoring, `\\b`, and character-class tightness as the named fixes. Distinct from Q53 (drops non-matching rows from an aggregate) — here the pattern *matches too much*."
+    },
+    {
+      "source": "02-Q09",
+      "route": "B",
+      "title": "Count with a boolean sum",
+      "prompt": "`customers` has one row per customer.\n\n| id | visits | spend |\n|---|---:|---:|\n| C1 | 3 | 120 |\n| C2 | 4 | 100 |\n| C3 | 2 | 180 |\n| C4 | 5 | 160 |\n\n```python\nqualified = (customers['visits'] >= 3) & (customers['spend'] > 100)\nqualified_count = qualified.sum()\n```",
+      "parts": [
+        {
+          "id": "a",
+          "kind": "choice",
+          "prompt": "(a) Select the qualified ids.",
+          "options": [
+            {
+              "id": "set_a",
+              "text": "C1, C2, C4"
+            },
+            {
+              "id": "set_b",
+              "text": "C1, C4"
+            },
+            {
+              "id": "set_c",
+              "text": "C1, C3, C4"
+            }
+          ],
+          "key": {
+            "correct": "set_b",
+            "explanations": {
+              "set_a": "C2 fails the strict `spend > 100` — 100 is not greater than 100 — so C2 is not qualified.",
+              "set_b": "Correct. C1 (3 visits, 120) and C4 (5 visits, 160) pass both conditions; C2 fails the strict `spend > 100` and C3 fails `visits >= 3`.",
+              "set_c": "C3 has only 2 visits, failing `visits >= 3` — the `&` needs both sides True."
+            }
+          }
+        },
+        {
+          "id": "b",
+          "kind": "blanks",
+          "prompt": "(b) Give the exact count.",
+          "template": "`qualified_count` = {{cnt}}",
+          "key": {
+            "blanks": {
+              "cnt": "2"
+            }
+          },
+          "explanation": "`qualified` is a Series of True/False; summing it counts the two True rows (C1 and C4)."
+        }
+      ],
+      "rubric": null
+    },
+    {
+      "source": "02-Q12",
+      "route": "C",
+      "title": "Series, DataFrame, and a derived column",
+      "prompt": "`items` has one row per SKU.\n\n| sku | price | stock |\n|---|---:|---:|\n| K1 | 8 | 2 |\n| K2 | 5 | 4 |\n| K3 | 12 | 1 |\n\n```python\nprices = items['price']\nitems['stock_value'] = items['price'] * items['stock']\nlow_stock = items[items['stock'] < 3]\n```",
+      "parts": [
+        {
+          "id": "a",
+          "kind": "choice",
+          "prompt": "(a) Select the exact type pair.",
+          "options": [
+            {
+              "id": "tp_a",
+              "text": "`prices`: Series; `low_stock`: DataFrame"
+            },
+            {
+              "id": "tp_b",
+              "text": "`prices`: DataFrame; `low_stock`: Series"
+            },
+            {
+              "id": "tp_c",
+              "text": "both DataFrame"
+            }
+          ],
+          "key": {
+            "correct": "tp_a",
+            "explanations": {
+              "tp_a": "Correct. Single-bracket column selection (`items['price']`) returns one labeled column — a Series; boolean-mask row filtering returns a whole table — a DataFrame.",
+              "tp_b": "Reversed: `items['price']` selects one column (a Series), and `items[items['stock'] < 3]` filters rows of the whole table (a DataFrame).",
+              "tp_c": "`prices` is not a DataFrame — single-bracket selection returns a Series, one labeled column."
+            }
+          }
+        },
+        {
+          "id": "b",
+          "kind": "blanks",
+          "prompt": "(b) Give K3's `stock_value`.",
+          "template": "K3's `stock_value` = {{sv}}",
+          "key": {
+            "blanks": {
+              "sv": "12"
+            }
+          },
+          "explanation": "`stock_value` is computed row by row: K3 is `12 * 1 = 12`."
+        }
+      ],
+      "rubric": null
+    },
+    {
+      "source": "02-Q15",
+      "route": "E",
+      "title": "Shipping fee: trace the checks, then reorder them",
+      "prompt": "```python\ndef shipping_fee(weight, rush):\n    fee = 5\n    if weight > 20:\n        fee = 12\n    if weight > 50:\n        fee = 30\n    if rush:\n        fee = fee + 10\n    return fee\n```\n\nThe function uses successive `if` statements — read them exactly as written.",
+      "parts": [
+        {
+          "id": "a",
+          "kind": "table",
+          "prompt": "(a) Give the exact return value of each call.",
+          "columns": [
+            {
+              "header": "Call"
+            },
+            {
+              "header": "Return",
+              "align": "right"
+            }
+          ],
+          "rows": [
+            [
+              {
+                "text": "`shipping_fee(20, False)`"
+              },
+              {
+                "blank": "fee20"
+              }
+            ],
+            [
+              {
+                "text": "`shipping_fee(21, True)`"
+              },
+              {
+                "blank": "fee21"
+              }
+            ],
+            [
+              {
+                "text": "`shipping_fee(80, False)`"
+              },
+              {
+                "blank": "fee80"
+              }
+            ]
+          ],
+          "key": {
+            "blanks": {
+              "fee20": "5",
+              "fee21": "22",
+              "fee80": "30"
+            }
+          },
+          "explanation": "`shipping_fee(20, False)`: 20 is not `> 20`, so no weight check fires — the boundary excludes it — and the fee stays 5. `shipping_fee(21, True)`: `> 20` sets 12, then `rush` adds 10 → 22. `shipping_fee(80, False)`: `> 20` sets 12, then `> 50` overwrites it with 30 — both `if`s run."
+        },
+        {
+          "id": "b",
+          "kind": "text",
+          "prompt": "(b) A teammate reorders the two weight checks so `> 50` runs first and `> 20` second. Give one call whose result changes, with the value before and after the swap.",
+          "min_chars": 10,
+          "key": {
+            "model_answer": "Any weight over 50, e.g. shipping_fee(80, False): originally 30; after the swap the > 50 check sets 30 first, then the > 20 check overwrites it to 12. With successive ifs the last check that fires wins, so swapping the order changes the result."
+          }
+        }
+      ],
+      "rubric": "Grade (b) against the traced behavior in (a). The named call must have weight > 50 (only those calls change), the before value must be 30 and the after value 12, and the reason must be that both `if`s run so the later `> 20` check overwrites the 30. A call with weight <= 50 — whose result does not change — earns no credit; the right call with the before/after values swapped or missing earns at most half."
+    },
+    {
+      "source": "02-Q20",
+      "route": "F",
+      "title": "Select a compatible composition",
+      "prompt": "`d['v']` contains `3, 5, 7`.\n\n```python\ndef f(t: pd.DataFrame) -> pd.Series:\n    return t['v']\n\ndef g(s: pd.Series) -> float:\n    return float(s.sum())\n\ndef h(x: float) -> bool:\n    return bool(x > 12.0)\n```\n\nRead each signature as an intended interface: an inner call's return type must fit the outer parameter.",
+      "parts": [
+        {
+          "id": "a",
+          "kind": "choice",
+          "prompt": "(a) Which call respects every intended input/output type?",
+          "options": [
+            {
+              "id": "comp_a",
+              "text": "`g(h(f(d)))`"
+            },
+            {
+              "id": "comp_b",
+              "text": "`h(g(f(d)))`"
+            },
+            {
+              "id": "comp_c",
+              "text": "`f(g(h(d)))`"
+            }
+          ],
+          "key": {
+            "correct": "comp_b",
+            "explanations": {
+              "comp_a": "`f(d)` returns a Series, but `h` expects a `float` — and `h`'s `bool` return would then feed `g`, which wants a Series. Both boundaries mismatch.",
+              "comp_b": "Correct: `f(d)` (a Series) fits `g`'s Series parameter, and `g`'s declared `float` return fits `h`'s parameter — every boundary matches.",
+              "comp_c": "`h(d)` passes a DataFrame where `h` expects a `float` — the innermost boundary already mismatches."
+            }
+          }
+        },
+        {
+          "id": "b",
+          "kind": "blanks",
+          "prompt": "(b) Give that call's exact final value and runtime type.",
+          "template": "Final value = {{val}} · runtime type = {{typ}}",
+          "key": {
+            "blanks": {
+              "val": "True",
+              "typ": "bool"
+            }
+          },
+          "explanation": "`f(d)` returns the Series `[3, 5, 7]`; `g` sums it to `15.0` (a `float`); `h` returns `15.0 > 12.0` → `True`, wrapped to `bool`."
+        }
+      ],
+      "rubric": null
     }
   ]
 }

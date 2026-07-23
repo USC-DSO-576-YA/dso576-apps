@@ -15,12 +15,27 @@
     {
       "route": "R2",
       "count": 1
+    },
+    {
+      "route": "A",
+      "count": 0
+    },
+    {
+      "route": "B",
+      "count": 0
+    },
+    {
+      "route": "C",
+      "count": 0
     }
   ],
   "route_labels": {
     "MCQ": "Multiple choice (legacy bank)",
     "R1": "Short answer (legacy bank)",
-    "R2": "Python coding (legacy bank)"
+    "R2": "Python coding (legacy bank)",
+    "A": "Which rows survive a filter",
+    "B": "Numerator, denominator, value, and type",
+    "C": "Reverse selection and operator recovery"
   },
   "questions": [
     {
@@ -2224,6 +2239,270 @@
         }
       ],
       "rubric": "- **Communication:** explains greedy-vs-lazy and *predicts* the wrong `\"INFO] [auth\"` before fixing it.\n- **Problem Solving:** bounds the capture with `[^\\]]*` (or `.*?`) so it stops at the first `]`.\n- **Technical Competency:** correct escaped brackets, negated char class or lazy quantifier.\n- **Testing:** contrasts greedy output (`\"INFO] [auth\"`) vs. correct (`\"INFO\"`).\n- **Data semantics:** first-token-only extraction; robustness to a second bracketed group.\n- **Complexity:** O(n).\n\n#### Likely bad answers\n\n- **Greedy `\\[(.*)\\]`** → captures `\"INFO] [auth\"`: the headline over-capture this problem is built around.\n- **`str.split(\"]\")[0].strip(\"[\")`** — works on this shape but brittle (breaks if the message body has brackets).\n- **`\\[(\\w+)\\]`** — happens to work here but silently fails on tags with spaces/punctuation; `[^\\]]*` is the general fix.\n- **Forgetting to escape the brackets** (`[...]` is a char class) → the regex means something entirely different."
+    },
+    {
+      "source": "03-Q01",
+      "route": "A",
+      "title": "Compound filter over a messy amount column",
+      "prompt": "`sales` has one row per order; `amount` is exactly as loaded from a messy CSV.\n\n| id | region | amount |\n|---|---|---|\n| R1 | North | 90 |\n| R2 | North | \"n/a\" |\n| R3 | North | 40 |\n| R4 | South | 80 |\n| R5 | North | 75 |\n\n```python\nsales['amount'] = pd.to_numeric(sales['amount'], errors='coerce')\nkeep = sales[(sales['region'] == 'North') & (sales['amount'] >= 75)]\n```\n\n*(Given: `errors='coerce'` turns unparseable text into a missing value; a comparison with a missing value does not pass a filter.)*",
+      "parts": [
+        {
+          "id": "a",
+          "kind": "multi_select",
+          "prompt": "(a) Select the **exactly two** ids in `keep`.",
+          "options": [
+            {
+              "id": "r1",
+              "text": "R1"
+            },
+            {
+              "id": "r2",
+              "text": "R2"
+            },
+            {
+              "id": "r3",
+              "text": "R3"
+            },
+            {
+              "id": "r4",
+              "text": "R4"
+            },
+            {
+              "id": "r5",
+              "text": "R5"
+            }
+          ],
+          "select_count": 2,
+          "key": {
+            "correct": [
+              "r1",
+              "r5"
+            ],
+            "explanations": {
+              "r1": "R1 is North with amount 90 — both conditions pass.",
+              "r2": "R2's `\"n/a\"` coerces to a missing value, and a comparison with a missing value does not pass the filter — R2 drops silently.",
+              "r3": "R3's 40 fails the `>= 75` boundary.",
+              "r4": "R4 is South — it fails `region == 'North'` regardless of its amount.",
+              "r5": "R5 is North and sits exactly on the inclusive `>= 75` boundary — kept."
+            }
+          }
+        },
+        {
+          "id": "b",
+          "kind": "text",
+          "prompt": "(b) In one line: R2 is a North order — trace exactly why it is not in `keep`.",
+          "min_chars": 10,
+          "key": {
+            "model_answer": "R2's \"n/a\" was coerced to a missing value by to_numeric(errors='coerce'); missing >= 75 does not pass, and & needs both sides True, so R2 drops silently with no error."
+          }
+        }
+      ],
+      "rubric": "Grade (b) against the selection in (a). Full credit requires BOTH steps: the coercion of \"n/a\" to a missing value, AND the rule that a comparison with a missing value does not pass the filter (so the `&` mask is False for R2). Naming only 'n/a is not a number' without the missing-comparison rule earns half. No error is raised — an answer claiming the code crashes is wrong."
+    },
+    {
+      "source": "03-Q05",
+      "route": "B",
+      "title": "Match each expression to its value",
+      "prompt": "`d` has one row per id.\n\n| id | u |\n|---|---:|\n| a | 2 |\n| b | 4 |\n| c | 6 |\n\nMatch each expression to its exact value. Two value choices are unused.",
+      "parts": [
+        {
+          "id": "a",
+          "kind": "table",
+          "prompt": "(a) Select each expression's value.",
+          "columns": [
+            {
+              "header": "Expression"
+            },
+            {
+              "header": "Value",
+              "align": "right"
+            }
+          ],
+          "rows": [
+            [
+              {
+                "text": "P: `len(d)`"
+              },
+              {
+                "blank": "p_val"
+              }
+            ],
+            [
+              {
+                "text": "Q: `(d['u'] >= 4).sum()`"
+              },
+              {
+                "blank": "q_val"
+              }
+            ],
+            [
+              {
+                "text": "R: `(d['u'] > 6).sum()`"
+              },
+              {
+                "blank": "r_val"
+              }
+            ],
+            [
+              {
+                "text": "S: `(d['u'] >= 2).sum() / len(d)`"
+              },
+              {
+                "blank": "s_val"
+              }
+            ]
+          ],
+          "pool": [
+            "0",
+            "1",
+            "1.0",
+            "2",
+            "3",
+            "5"
+          ],
+          "key": {
+            "blanks": {
+              "p_val": "3",
+              "q_val": "2",
+              "r_val": "0",
+              "s_val": "1.0"
+            }
+          },
+          "explanation": "P: three rows. Q: `4` and `6` satisfy `>= 4` → the boolean sum is 2. R: no value exceeds 6 (strict `>`) → 0. S: all three rows satisfy `>= 2`, so S is 3 / 3 = 1.0 — a `float`, not the int `1`. Unused: 1, 5."
+        },
+        {
+          "id": "b",
+          "kind": "blanks",
+          "prompt": "(b) Give the type of S.",
+          "template": "Type of S: {{styp}}",
+          "key": {
+            "blanks": {
+              "styp": "float"
+            }
+          },
+          "explanation": "Division always produces a `float`, even when the result is whole — `1.0`, not `1`."
+        }
+      ],
+      "rubric": null
+    },
+    {
+      "source": "03-Q07",
+      "route": "B",
+      "title": "Pick the dashboard card that matches every value",
+      "prompt": "A production line inspection records one row per unit.\n\n| id | result |\n|---|---|\n| U1 | pass |\n| U2 | fail |\n| U3 | pass |\n| U4 | pass |\n| U5 | fail |\n\n```python\npassed = (units['result'] == 'pass').sum()\npass_rate = passed / len(units)\n```",
+      "parts": [
+        {
+          "id": "a",
+          "kind": "choice",
+          "prompt": "(a) Select the only card that gives the exact `passed` and `pass_rate` **and** correctly names the denominator used.",
+          "options": [
+            {
+              "id": "card_a",
+              "text": "`passed = 3`; `pass_rate = 0.6`; denominator = all units"
+            },
+            {
+              "id": "card_b",
+              "text": "`passed = 3`; `pass_rate = 0.5`; denominator = all units"
+            },
+            {
+              "id": "card_c",
+              "text": "`passed = 2`; `pass_rate = 0.4`; denominator = all units"
+            },
+            {
+              "id": "card_d",
+              "text": "`passed = 3`; `pass_rate = 0.75`; denominator = passed units"
+            }
+          ],
+          "key": {
+            "correct": "card_a",
+            "explanations": {
+              "card_a": "Correct: `passed` = 3 (U1, U3, U4), `pass_rate` = 3 / 5 = 0.6, and the denominator `len(units)` is all five units.",
+              "card_b": "`passed` = 3 is right, but 3 / 5 is 0.6, not 0.5.",
+              "card_c": "Undercounts the passes: three units pass, not two.",
+              "card_d": "The code divides by `len(units)` — all five units — not by the passed units; and 3 of 5 is 0.6, not 0.75."
+            }
+          }
+        },
+        {
+          "id": "b",
+          "kind": "blanks",
+          "prompt": "(b) Give the type of `pass_rate`.",
+          "template": "Type of `pass_rate`: {{prt}}",
+          "key": {
+            "blanks": {
+              "prt": "float"
+            }
+          },
+          "explanation": "Dividing the int 3 by the int 5 produces a `float` (0.6) — `/` always yields a float."
+        }
+      ],
+      "rubric": null
+    },
+    {
+      "source": "03-Q10",
+      "route": "C",
+      "title": "Recover the missing mask operator",
+      "prompt": "`d` has rows R1–R4.\n\n| id | u | v |\n|---|---:|---:|\n| R1 | 5 | 1 |\n| R2 | 5 | 9 |\n| R3 | 1 | 9 |\n| R4 | 1 | 1 |\n\n```python\nkeep = d[(d['u'] >= 5) ___ (d['v'] >= 5)]\n```\n\nObserved: `keep` contains **R1, R2, R3**.",
+      "parts": [
+        {
+          "id": "a",
+          "kind": "choice",
+          "prompt": "(a) Select the missing operator.",
+          "options": [
+            {
+              "id": "op_and",
+              "text": "`&`"
+            },
+            {
+              "id": "op_or",
+              "text": "`|`"
+            }
+          ],
+          "key": {
+            "correct": "op_or",
+            "explanations": {
+              "op_and": "`&` keeps only rows True on both sides — just R2 (u = 5, v = 9) — not the observed three rows.",
+              "op_or": "Correct: `u >= 5` holds for R1, R2 and `v >= 5` holds for R2, R3; their union R1, R2, R3 matches the observation."
+            }
+          }
+        },
+        {
+          "id": "b",
+          "kind": "multi_select",
+          "prompt": "(b) If the **other** operator had been used, which ids would `keep` contain? Select all that apply.",
+          "options": [
+            {
+              "id": "r1",
+              "text": "R1"
+            },
+            {
+              "id": "r2",
+              "text": "R2"
+            },
+            {
+              "id": "r3",
+              "text": "R3"
+            },
+            {
+              "id": "r4",
+              "text": "R4"
+            }
+          ],
+          "select_count": null,
+          "key": {
+            "correct": [
+              "r2"
+            ],
+            "explanations": {
+              "r1": "R1's `v` is 1 — it passes only the `u` side, and `&` needs both.",
+              "r2": "Correct: R2 (u = 5, v = 9) is the only row True on both sides, so `&` keeps just R2.",
+              "r3": "R3's `u` is 1 — only the `v` side holds.",
+              "r4": "R4 (u = 1, v = 1) fails both sides under either operator."
+            }
+          }
+        }
+      ],
+      "rubric": null
     }
   ]
 }
