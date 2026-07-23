@@ -1,0 +1,385 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dso576.vercel.app/schemas/quiz.schema.json",
+  "title": "DSO-576 per-module quiz file (authoring format)",
+  "description": "Machine contract for data/quiz-NN.json files consumed by scripts/seed_questions.py. Authoring format: answer keys and explanations sit INLINE inside each part (the seeder splits them into student-safe `parts` and reveal-only `answer_key`). Structural validation only — the seeder's semantic checks (docs/QUIZ_BANK_SPEC.md section 10) run after this schema passes.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["slug", "quiz_number", "label", "description", "draws", "route_labels", "questions"],
+  "properties": {
+    "slug": {
+      "type": "string",
+      "pattern": "^quiz-[0-9]{2}$",
+      "description": "File identity, e.g. \"quiz-04\". Must agree with quiz_number."
+    },
+    "quiz_number": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 99
+    },
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Student-facing quiz name."
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Student-facing one-paragraph scope description."
+    },
+    "draws": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/draw" },
+      "description": "Homework blueprint: how many questions are drawn per route. count 0 marks a practice-only route."
+    },
+    "route_labels": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "minLength": 1 },
+      "additionalProperties": { "type": "string", "minLength": 1 },
+      "description": "Human label per route letter. Must cover every route that appears on a question or draw."
+    },
+    "questions": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/question" }
+    }
+  },
+  "$defs": {
+    "partKind": {
+      "description": "The closed set of part kinds. Pinned by a TS test against the app's PART_KINDS registry — do not extend without a registry entry.",
+      "enum": ["blanks", "choice", "code", "multi_select", "table", "text"]
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_]*$",
+      "maxLength": 40,
+      "description": "Identifier for parts, blanks, and options. Semantic check 14 additionally forbids reserved answer-key names (key, correct, blanks, model_answer, accept, explanation, explanations, answer_key, rubric)."
+    },
+    "draw": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["route", "count"],
+      "properties": {
+        "route": { "type": "string", "minLength": 1 },
+        "count": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "question": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "route", "title", "prompt", "parts", "rubric"],
+      "properties": {
+        "source": {
+          "type": "string",
+          "pattern": "^([0-9]{2}-Q[0-9]{2}|(MCQ|R1|R2)-[A-Za-z0-9][A-Za-z0-9_-]*)$",
+          "description": "Bank id NN-QNN (NN must match quiz_number), or a legacy synthetic id (MCQ-*/R1-*/R2-*) written only by the one-off converter. Upsert key: revisions keep the same source."
+        },
+        "route": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Bank Route/Group letter; the selection stratum."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Student-facing, spoiler-free heading. Never a verdict or catalog label."
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Question stem, GFM markdown (fenced code + tables supported)."
+        },
+        "parts": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/part" }
+        },
+        "rubric": {
+          "type": ["string", "null"],
+          "description": "AI-grader instructions. Required non-null iff the question has any text/code part; null otherwise. NEVER shown to students."
+        },
+        "explanation": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional question-level closing walkthrough, shown after commit (becomes answer_key.explanation)."
+        }
+      }
+    },
+    "part": {
+      "oneOf": [
+        { "$ref": "#/$defs/blanksPart" },
+        { "$ref": "#/$defs/choicePart" },
+        { "$ref": "#/$defs/codePart" },
+        { "$ref": "#/$defs/multiSelectPart" },
+        { "$ref": "#/$defs/tablePart" },
+        { "$ref": "#/$defs/textPart" }
+      ]
+    },
+    "acceptString": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A single accepted answer string. Empty strings are invalid."
+    },
+    "accept": {
+      "description": "Accepted answer(s) for one blank. Strict by default: case-sensitive, quote-preserving; only surrounding backticks stripped and whitespace trimmed/collapsed. ci / strip_quotes are per-accept opt-ins.",
+      "oneOf": [
+        { "$ref": "#/$defs/acceptString" },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/acceptString" }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["equals"],
+          "properties": {
+            "equals": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/$defs/acceptString" }
+            },
+            "ci": { "type": "boolean" },
+            "strip_quotes": { "type": "boolean" }
+          }
+        }
+      ]
+    },
+    "blanksKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["blanks"],
+      "properties": {
+        "blanks": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "pattern": "^[A-Za-z][A-Za-z0-9_]*$", "maxLength": 40 },
+          "additionalProperties": { "$ref": "#/$defs/accept" }
+        }
+      }
+    },
+    "option": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "text"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "text": { "type": "string", "minLength": 1 }
+      }
+    },
+    "optionExplanations": {
+      "type": "object",
+      "minProperties": 2,
+      "propertyNames": { "pattern": "^[A-Za-z][A-Za-z0-9_]*$", "maxLength": 40 },
+      "additionalProperties": { "type": "string", "minLength": 1 },
+      "description": "REQUIRED, one entry per option id, full coverage (semantic check 4)."
+    },
+    "choicePart": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "options", "key"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "const": "choice" },
+        "prompt": { "type": "string", "minLength": 1 },
+        "options": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "$ref": "#/$defs/option" }
+        },
+        "key": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["correct", "explanations"],
+          "properties": {
+            "correct": { "$ref": "#/$defs/id" },
+            "explanations": { "$ref": "#/$defs/optionExplanations" }
+          }
+        },
+        "explanation": { "type": "string", "minLength": 1 }
+      }
+    },
+    "multiSelectPart": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "options", "select_count", "key"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "const": "multi_select" },
+        "prompt": { "type": "string", "minLength": 1 },
+        "options": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "$ref": "#/$defs/option" }
+        },
+        "select_count": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "description": "\"Choose exactly N\" when set (must equal len(key.correct)); null = \"select all that apply\"."
+        },
+        "key": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["correct", "explanations"],
+          "properties": {
+            "correct": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "$ref": "#/$defs/id" }
+            },
+            "explanations": { "$ref": "#/$defs/optionExplanations" }
+          }
+        },
+        "explanation": { "type": "string", "minLength": 1 }
+      }
+    },
+    "column": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["header"],
+      "properties": {
+        "header": { "type": "string", "minLength": 1 },
+        "align": { "enum": ["left", "center", "right"] }
+      }
+    },
+    "cell": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["text"],
+          "properties": {
+            "text": { "type": "string" }
+          },
+          "description": "Given (read-only) cell. May be empty. Must never restate a blank's answer."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["blank"],
+          "properties": {
+            "blank": { "$ref": "#/$defs/id" }
+          },
+          "description": "Student-fillable cell, keyed in key.blanks."
+        }
+      ]
+    },
+    "tablePart": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "columns", "rows", "key"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "const": "table" },
+        "prompt": { "type": "string", "minLength": 1 },
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/column" }
+        },
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "$ref": "#/$defs/cell" }
+          }
+        },
+        "pool": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Optional matching/adjudication pool. When present, EVERY blank cell becomes a select over these entries, and every blank's accept must be a single string exactly equal to one pool entry (semantic check 5)."
+        },
+        "key": { "$ref": "#/$defs/blanksKey" },
+        "explanation": { "type": "string", "minLength": 1 }
+      }
+    },
+    "blanksPart": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "template", "key"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "const": "blanks" },
+        "prompt": { "type": "string", "minLength": 1 },
+        "template": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Text with {{blankId}} placeholders (no spaces inside braces; double braces exactly)."
+        },
+        "language": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Render the template as a fenced code block of this language (\"python\", \"text\", ...). Omit for inline prose blanks."
+        },
+        "key": { "$ref": "#/$defs/blanksKey" },
+        "explanation": { "type": "string", "minLength": 1 }
+      }
+    },
+    "textPart": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "key"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "const": "text" },
+        "prompt": { "type": "string", "minLength": 1 },
+        "min_chars": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20000,
+          "description": "Commit gate. Default 40 (open specs). Author LOW values (1-10) for one-line justification parts."
+        },
+        "key": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["model_answer"],
+          "properties": {
+            "model_answer": { "type": "string", "minLength": 1 }
+          }
+        },
+        "explanation": { "type": "string", "minLength": 1 }
+      }
+    },
+    "codePart": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "key"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "const": "code" },
+        "prompt": { "type": "string", "minLength": 1 },
+        "starter": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Pre-filled editor contents. Must parse under ast.parse (use ... as a body placeholder, never a bare comment)."
+        },
+        "inputs": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Sample calls / test harness shown to the student. Must parse under ast.parse; self-contained, imports included."
+        },
+        "min_chars": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20000,
+          "description": "Commit gate. Default 40. Author a low value when a correct answer can be short (e.g. a two-line discriminating input)."
+        },
+        "key": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["model_answer"],
+          "properties": {
+            "model_answer": { "type": "string", "minLength": 1 }
+          }
+        },
+        "explanation": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}
