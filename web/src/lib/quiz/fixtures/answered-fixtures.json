@@ -1,0 +1,192 @@
+{
+  "_readme": "Shared isAnswered (soft-complete commit gate) fixtures — ONE source of truth, TWO runners: web/src/lib/quiz/parts.test.ts (PART_KINDS[kind].isAnswered) and scripts/answered.py's pytest (is_answered). Contract per case: `part` is a student-safe PartConfig; `answer` is the STORED attempt_items.answers[partId] value for that kind (choice: option-id string; multi_select: option-id array; table/blanks: {blankId: string} map; text/code: string; null = no draft); `answered` is the expected verdict. Gate semantics under test: choice = an option selected; multi_select = >=1 selected; table/blanks = >=1 cell whose TRIMMED value is non-empty (a missing blankId or empty/whitespace-only string is 'unanswered' — the empty-cell convention); text/code = TRIMMED length >= min_chars (authored, default 40 — whitespace cannot pad the gate). Boundary strings are '0123456789' repeated (40 chars) and the same minus one char (39). Do not hand-edit lengths without recounting.",
+  "cases": [
+    {
+      "name": "choice: option selected",
+      "part": { "id": "a", "kind": "choice", "options": [{ "id": "o1", "text": "Yes" }, { "id": "o2", "text": "No" }] },
+      "answer": "o1",
+      "answered": true
+    },
+    {
+      "name": "choice: no draft (null)",
+      "part": { "id": "a", "kind": "choice", "options": [{ "id": "o1", "text": "Yes" }, { "id": "o2", "text": "No" }] },
+      "answer": null,
+      "answered": false
+    },
+    {
+      "name": "choice: empty-string residue counts as unanswered",
+      "part": { "id": "a", "kind": "choice", "options": [{ "id": "o1", "text": "Yes" }, { "id": "o2", "text": "No" }] },
+      "answer": "",
+      "answered": false
+    },
+    {
+      "name": "multi_select: one of two picked commits (soft gate; missing picks grade wrong)",
+      "part": { "id": "b", "kind": "multi_select", "options": [{ "id": "o1", "text": "A" }, { "id": "o2", "text": "B" }, { "id": "o3", "text": "C" }], "select_count": 2 },
+      "answer": ["o1"],
+      "answered": true
+    },
+    {
+      "name": "multi_select: full pick",
+      "part": { "id": "b", "kind": "multi_select", "options": [{ "id": "o1", "text": "A" }, { "id": "o2", "text": "B" }, { "id": "o3", "text": "C" }], "select_count": 2 },
+      "answer": ["o1", "o3"],
+      "answered": true
+    },
+    {
+      "name": "multi_select: empty array is unanswered",
+      "part": { "id": "b", "kind": "multi_select", "options": [{ "id": "o1", "text": "A" }, { "id": "o2", "text": "B" }, { "id": "o3", "text": "C" }], "select_count": 2 },
+      "answer": [],
+      "answered": false
+    },
+    {
+      "name": "multi_select: no draft (null)",
+      "part": { "id": "b", "kind": "multi_select", "options": [{ "id": "o1", "text": "A" }, { "id": "o2", "text": "B" }, { "id": "o3", "text": "C" }], "select_count": null },
+      "answer": null,
+      "answered": false
+    },
+    {
+      "name": "table: one filled cell of two commits (soft gate)",
+      "part": {
+        "id": "c",
+        "kind": "table",
+        "columns": [{ "header": "Name" }, { "header": "Value", "align": "right" }],
+        "rows": [[{ "text": "`a`" }, { "blank": "a_val" }], [{ "text": "`b`" }, { "blank": "b_val" }]]
+      },
+      "answer": { "a_val": "10" },
+      "answered": true
+    },
+    {
+      "name": "table: empty-string cell is unanswered (empty-cell convention)",
+      "part": {
+        "id": "c",
+        "kind": "table",
+        "columns": [{ "header": "Name" }, { "header": "Value" }],
+        "rows": [[{ "text": "`a`" }, { "blank": "a_val" }], [{ "text": "`b`" }, { "blank": "b_val" }]]
+      },
+      "answer": { "a_val": "", "b_val": "" },
+      "answered": false
+    },
+    {
+      "name": "table: whitespace-only cell is unanswered",
+      "part": {
+        "id": "c",
+        "kind": "table",
+        "columns": [{ "header": "Name" }, { "header": "Value" }],
+        "rows": [[{ "text": "`a`" }, { "blank": "a_val" }], [{ "text": "`b`" }, { "blank": "b_val" }]]
+      },
+      "answer": { "a_val": "   " },
+      "answered": false
+    },
+    {
+      "name": "table: empty map (all entries omitted) is unanswered",
+      "part": {
+        "id": "c",
+        "kind": "table",
+        "columns": [{ "header": "Name" }, { "header": "Value" }],
+        "rows": [[{ "text": "`a`" }, { "blank": "a_val" }]]
+      },
+      "answer": {},
+      "answered": false
+    },
+    {
+      "name": "table: no draft (null)",
+      "part": {
+        "id": "c",
+        "kind": "table",
+        "columns": [{ "header": "Name" }, { "header": "Value" }],
+        "rows": [[{ "text": "`a`" }, { "blank": "a_val" }]]
+      },
+      "answer": null,
+      "answered": false
+    },
+    {
+      "name": "blanks: one filled blank of two commits (soft gate)",
+      "part": { "id": "d", "kind": "blanks", "template": "x = {{b1}}\ny = {{b2}}", "language": "python" },
+      "answer": { "b1": "3" },
+      "answered": true
+    },
+    {
+      "name": "blanks: empty-string blank is unanswered",
+      "part": { "id": "d", "kind": "blanks", "template": "x = {{b1}}\ny = {{b2}}", "language": "python" },
+      "answer": { "b1": "" },
+      "answered": false
+    },
+    {
+      "name": "blanks: no draft (null)",
+      "part": { "id": "d", "kind": "blanks", "template": "x = {{b1}}", "language": "python" },
+      "answer": null,
+      "answered": false
+    },
+    {
+      "name": "text: 39 chars under the default 40 gate",
+      "part": { "id": "e", "kind": "text" },
+      "answer": "012345678901234567890123456789012345678",
+      "answered": false
+    },
+    {
+      "name": "text: exactly 40 chars meets the default gate",
+      "part": { "id": "e", "kind": "text" },
+      "answer": "0123456789012345678901234567890123456789",
+      "answered": true
+    },
+    {
+      "name": "text: whitespace padding does not count (41 raw, 39 trimmed)",
+      "part": { "id": "e", "kind": "text" },
+      "answer": " 012345678901234567890123456789012345678 ",
+      "answered": false
+    },
+    {
+      "name": "text: authored min_chars 5 exact boundary",
+      "part": { "id": "e", "kind": "text", "min_chars": 5 },
+      "answer": "12345",
+      "answered": true
+    },
+    {
+      "name": "text: authored min_chars 5, one short",
+      "part": { "id": "e", "kind": "text", "min_chars": 5 },
+      "answer": "1234",
+      "answered": false
+    },
+    {
+      "name": "text: authored min_chars 1 accepts a one-word justification",
+      "part": { "id": "e", "kind": "text", "min_chars": 1 },
+      "answer": "contacted",
+      "answered": true
+    },
+    {
+      "name": "text: no draft (null)",
+      "part": { "id": "e", "kind": "text" },
+      "answer": null,
+      "answered": false
+    },
+    {
+      "name": "code: 39 chars under the default 40 gate",
+      "part": { "id": "f", "kind": "code", "starter": "def f(x):\n    ..." },
+      "answer": "012345678901234567890123456789012345678",
+      "answered": false
+    },
+    {
+      "name": "code: exactly 40 chars meets the default gate",
+      "part": { "id": "f", "kind": "code", "starter": "def f(x):\n    ..." },
+      "answer": "0123456789012345678901234567890123456789",
+      "answered": true
+    },
+    {
+      "name": "code: authored min_chars 1 boundary",
+      "part": { "id": "f", "kind": "code", "min_chars": 1 },
+      "answer": "1",
+      "answered": true
+    },
+    {
+      "name": "code: whitespace-only never answers",
+      "part": { "id": "f", "kind": "code", "min_chars": 1 },
+      "answer": "   \n  ",
+      "answered": false
+    },
+    {
+      "name": "code: no draft (null)",
+      "part": { "id": "f", "kind": "code" },
+      "answer": null,
+      "answered": false
+    }
+  ]
+}
