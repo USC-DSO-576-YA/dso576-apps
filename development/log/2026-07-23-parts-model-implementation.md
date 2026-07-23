@@ -66,10 +66,39 @@ must be stored uppercase):
   `eval_status pending → done`, feedback correctly grounded in the hidden
   rubric (it called out the answer's mismatch with the rubric's ask).
 
-Visual Chrome verification: the Linux Chrome extension has a browser-wide
-script-injection failure (screenshots/read time out even on example.com —
-same symptom as 2026-07-23 setup-page session). Visual pass runs on the
-Mac browser when it reconnects; API-level verification above is complete.
+### Production verification (visual, live Chrome — Linux)
+
+The Linux extension's injection fault was cleared by enabling additional
+extension site-access settings (restart/toggle alone did not fix it). Full
+visual pass then ran on production with two throwaway QA students (second
+one drew the QA slice as homework via temporarily repointed quiz-01 draws;
+both students deleted and draws re-seeded to canonical afterwards).
+Verified rendering + interaction end-to-end, per kind:
+
+- **choice** — radio rows (whole-row click), autosave, commit confirm,
+  reveal with ✗ on the wrong pick + per-option explanations, ✓ on correct.
+- **blanks** — ordered-output line blanks AND inline template blanks
+  (`answer` = __ · type __); reveal shows per-blank ✓ inline.
+- **table** — cell-input grid; all-✓ and one-✗ reveals (student answer
+  struck, expected shown); per-cell marks from stored part_correct.
+- **table + pool** (matching) — per-cell selects with "— pick —",
+  keyboard-selectable; reveal shows per-cell ✓ + derived "Unused: 6, 18".
+- **multi_select** — checkboxes with "Choose exactly 2." hint; reveal
+  marks "— your pick" with per-option explanations.
+- **text/code** — model answer + AI-feedback reveal verified (input mode
+  is the pre-existing textarea/CodeAnswer components).
+- **Flow** — soft-complete gate live-counts empty cells ("7 cells still
+  empty — they grade incorrect", inline + inside the commit confirm);
+  commit confirm with "Don't ask again this quiz"; route section headers
+  ("A · Expression reduction…"); progress meter; review page with
+  Save-to-Markdown; sign-in/out; 8-char access-code field.
+
+Two follow-ups noted (neither blocking):
+1. **multi_select rows only toggle on the checkbox itself** — choice rows
+   toggle anywhere on the row. Wrap the row in a label for parity.
+2. "Next →" is disabled until the current item commits
+   (QuizRunner.tsx:147) — intended commit-to-advance design; noting that
+   the disabled state is visually subtle.
 
 ## Follow-ups
 
