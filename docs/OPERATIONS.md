@@ -456,12 +456,15 @@ inline). Editing walkthrough: [EXTENDING.md](EXTENDING.md) §1.
 - **Generating content — the handoff**:
   [QUIZ_BANK_SPEC.md](QUIZ_BANK_SPEC.md) is the self-contained authoring
   contract (the six part kinds, answer-accept rules, worked examples, the
-  exact validation errors). Hand the spec + `data/quiz.schema.json` to the
-  content agent working in the course_contents repo; it returns seed-ready
-  `quiz-NN.json` files — validate with `--dry-run`, review, seed, and
-  preview (§11). This replaces the old MCQ/interview-bank pipeline;
-  per-option explanations are now a REQUIRED authored field, so there is no
-  enrich step anymore.
+  exact validation errors). For **expanding a finalized sample set into a
+  full bank**, use the reviewed generation prompt in
+  [QUIZ_BANK_GENERATION.md](QUIZ_BANK_GENERATION.md) — it defines the
+  whole workflow (parameters, where the agent works, verification
+  protocol, report, and the capability-request escalation when a question
+  shape isn't supported yet); the content agent validates with `--dry-run`
+  only, and Peng reviews the report, seeds, and previews (§11). This
+  replaces the old MCQ/interview-bank pipeline; per-option explanations
+  are now a REQUIRED authored field, so there is no enrich step anymore.
 - **Exports** (script, see [ANALYTICS.md](ANALYTICS.md)):
   `uv run pull_responses.py --module quiz-NN` — one Markdown grading copy
   per student, every part rendered per its kind with the stored per-cell
@@ -476,9 +479,14 @@ inline). Editing walkthrough: [EXTENDING.md](EXTENDING.md) §1.
   **`MCQ` / `R1` / `R2`**. When a module's REAL bank file lands, purge the
   placeholders first — while no real attempts exist, delete that module's
   questions with `route in ('MCQ','R1','R2')` (or re-truncate) — then seed
-  the real file. Converted sources (`MCQ-*`/`R1-*`/`R2-*`) are disjoint from
+  the real file. **The DB purge and the removal of the legacy questions +
+  their draws from `data/quiz-NN.json` must land as ONE reviewed commit,
+  seeded immediately** — if the file still carries legacy content, the next
+  `seed_questions.py --all` (or `--module`) resurrects every purged
+  placeholder. Converted sources (`MCQ-*`/`R1-*`/`R2-*`) are disjoint from
   real ones (`NN-QNN`), so they never upsert away on their own; the seeder's
-  stale-route warning is the tripwire if a purge is missed. After the last
+  stale-route warning is the tripwire if a purge is missed — note it fires
+  only on live seeds, never under `--dry-run`. After the last
   module cuts over, delete the converter and its inputs
   (`scripts/convert_legacy_bank.py`, `scripts/parsers.py`, `data/banks/`,
   `data/mcqs-quiz-NN.json`, `scripts/enrich_mcq_explanations.py`,

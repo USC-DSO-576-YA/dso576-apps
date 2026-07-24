@@ -9,6 +9,11 @@ you get. If you follow this spec exactly, your file seeds cleanly on the first
 try. If you improvise — extra fields, a seventh part kind, keys in creative
 places — the seeder rejects the file.
 
+(If your task is *generating new questions* from a module's finalized
+samples — not just formatting given content — your task brief comes from
+`docs/QUIZ_BANK_GENERATION.md`; this spec remains the format contract it
+defers to.)
+
 Requirement words: **MUST** / **MUST NOT** are hard validation failures.
 **SHOULD** produces warnings or bad student experience. "The seeder" is the
 validation + ingest pipeline; "the grader" is the AI that evaluates open
