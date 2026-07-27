@@ -1,5 +1,11 @@
 import type { Stage } from "./types";
-import { OS, OS_LABEL, BRIGHTSPACE_URL } from "./site";
+import {
+  OS,
+  OS_LABEL,
+  BRIGHTSPACE_URL,
+  SETUP_TEST_REPO_CLONE,
+  SETUP_TEST_FOLDER,
+} from "./site";
 
 // Build the full guided pathway for a given operating system.
 // All OS-conditional content is resolved here so the UI just renders.
@@ -7,7 +13,7 @@ export function getStages(os: OS): Stage[] {
   const term = os === "windows" ? "PowerShell" : "Terminal";
   const osName = OS_LABEL[os];
 
-  // ---- Stage 1: open the terminal (per-OS) ----
+  // ---- Stage 2: open the terminal (per-OS) ----
   const openTerminal =
     os === "mac"
       ? "Press Cmd + Space, type Terminal, and press Enter. A text window opens — this is where you paste commands."
@@ -20,7 +26,16 @@ export function getStages(os: OS): Stage[] {
       ? "Click the Copy button on this site, then click in the PowerShell window and right-click (or press Ctrl + V) to paste. Press Enter to run."
       : "Click the Copy button on this site, then click in the Terminal window and press Cmd/Ctrl + V to paste. Press Enter to run.";
 
-  // ---- Stage 4: install core software (per-OS) ----
+  // What `pwd` should print once you're inside the course folder (per-OS path
+  // shape). Used for the "check you're in the right place" steps.
+  const pwdInDso576 =
+    os === "mac"
+      ? 'a path that ENDS in "/dso576" — like /Users/you/dso576.'
+      : os === "windows"
+      ? 'a path that ENDS in "\\dso576" — like C:\\Users\\you\\dso576.'
+      : 'a path that ENDS in "/dso576" — like /home/you/dso576.';
+
+  // ---- Stage 5: install core software (per-OS) ----
   const installCoreSteps =
     os === "mac"
       ? [
@@ -147,7 +162,7 @@ export function getStages(os: OS): Stage[] {
           },
         ];
 
-  // ---- Stage 5: per-OS installers for uv and the AI tools ----
+  // ---- Stage 6: per-OS installers for uv and the AI tools ----
   const uvInstall =
     os === "windows"
       ? 'powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"'
@@ -170,10 +185,10 @@ export function getStages(os: OS): Stage[] {
         ];
 
   const stages: Stage[] = [
-    // ===================== STAGE 0 =====================
+    // ===================== STAGE 1: Start here =====================
     {
       id: "orientation",
-      num: 0,
+      num: 1,
       title: "Start here",
       intro: "How this works.",
       beginnerOnly: true,
@@ -193,12 +208,12 @@ export function getStages(os: OS): Stage[] {
       ],
     },
 
-    // ===================== STAGE 1 =====================
+    // ===================== STAGE 2: Meet your computer =====================
     {
       id: "terminal",
-      num: 1,
+      num: 2,
       title: "Meet your computer",
-      intro: "The basics of the terminal and files — for first-timers.",
+      intro: "The terminal, files, and your course folder — for first-timers.",
       skippable: true,
       beginnerOnly: true,
       steps: [
@@ -214,17 +229,15 @@ export function getStages(os: OS): Stage[] {
           body: openTerminal,
         },
         {
-          id: "download-file",
-          title: "Downloading a file and finding it again",
-          body:
-            "Downloads land in your Downloads folder. Open your file browser, click Downloads — the newest is on top. Double-click an installer to run it.",
-          explain:
-            "On a Mac it's in Finder's sidebar; on Windows, File Explorer → Downloads. You rarely need this during setup.",
-        },
-        {
           id: "run-command",
           title: "How to run a command",
           body: pasteHow,
+        },
+        {
+          id: "done-command",
+          title: "How to tell a command finished",
+          body:
+            "When a command is done, the prompt (the short text with a blinking cursor) comes back and waits for you. If it's still printing text, just wait.",
         },
         {
           id: "invisible-pw",
@@ -233,18 +246,28 @@ export function getStages(os: OS): Stage[] {
             "1) Typing a password shows nothing on screen — just type it and press Enter.  2) \"Close and reopen the terminal\" only refreshes it; it never undoes your work.",
         },
         {
-          id: "done-command",
-          title: "How to tell a command finished",
+          id: "make-folder",
+          title: "Make your course folder (do this now)",
           body:
-            "When a command is done, the prompt (the short text with a blinking cursor) comes back and waits for you. If it's still printing text, just wait.",
+            "Everything you clone this term lives in one folder called dso576. Make it and step into it — copy each line, top to bottom:",
+          commands: [
+            { code: "mkdir ~/dso576", caption: "Create the folder:" },
+            { code: "cd ~/dso576", caption: "Step into it:" },
+            { code: "pwd", caption: "Check where you are:" },
+          ],
+          whatYouSee: `The last command (pwd) prints ${pwdInDso576} If it does, you're standing inside your course folder — that's exactly where every clone below happens.`,
+          didntWork:
+            "\"File exists\" on mkdir just means the folder was already there — that's fine, run cd ~/dso576 anyway. If pwd doesn't end in dso576, run cd ~/dso576 again.",
+          explain:
+            "~ is your home folder, so ~/dso576 is the same place every time no matter which window you open. From here on, always cd ~/dso576 before you clone something.",
         },
       ],
     },
 
-    // ===================== STAGE 2 =====================
+    // ===================== STAGE 3: GitHub account =====================
     {
       id: "github-account",
-      num: 2,
+      num: 3,
       title: "Create your GitHub account",
       intro: "Working with git/GitHub is part of the course. The account is free — a course-only account is fine.",
       steps: [
@@ -265,7 +288,7 @@ export function getStages(os: OS): Stage[] {
           title: "Pick a professional username",
           body:
             "Choose a password, then a username you wouldn't mind a future employer seeing — your real name or initials work well.",
-          note: "Write your username and password somewhere safe. You'll sign in again from the terminal in Stage 4.",
+          note: "Write your username and password somewhere safe. You'll sign in again later, from the terminal, when you install the core software.",
         },
         {
           id: "verify",
@@ -273,31 +296,12 @@ export function getStages(os: OS): Stage[] {
           body:
             "GitHub emails you a code. Enter it to confirm your address. (You can't create projects until your email is verified.) If asked to personalize, you can click \"Skip personalization.\"",
           note:
-            "Because you used your USC email, GitHub may now show a \"Join GitHub Education\" banner or button on your home page. You don't need to act on it here — claiming that benefit is exactly what Stage 3 walks you through next. Just continue below.",
+            "Because you used your USC email, GitHub may now show a \"Join GitHub Education\" banner or button on your home page. You don't need to act on it here — claiming that benefit is exactly what the next chapter walks you through. Just continue below.",
         },
       ],
     },
 
-    // ===================== STAGE 3 =====================
-    {
-      id: "pre-course-survey",
-      num: 3,
-      title: "Answer the Pre-Course Survey",
-      intro: "A ~5-minute Brightspace survey — do it early.",
-      steps: [
-        {
-          id: "survey",
-          title: "Complete the Pre-Course Survey on Brightspace",
-          body:
-            "On Brightspace, open the Pre-Course Survey and complete it (~5 minutes). It collects your preferred name and background, your project preferences, and your GitHub username — which is how you get access to the course repos after week 2.",
-          link: { href: BRIGHTSPACE_URL, text: "Open Brightspace" },
-          note:
-            "Give the same GitHub username you created in the previous step. Submitting this early means your repo access is ready before the week-2 flip to private repos.",
-        },
-      ],
-    },
-
-    // ===================== STAGE 4 =====================
+    // ===================== STAGE 4: free student AI benefits =====================
     {
       id: "github-education",
       num: 4,
@@ -347,13 +351,13 @@ export function getStages(os: OS): Stage[] {
           id: "dont-wait",
           title: "Don't wait — keep going",
           body:
-            "Approval can take a while. That's fine. Submit both applications, then continue to Stage 4 and keep installing. Come back when the approval emails arrive.",
+            "Approval can take a while. That's fine. Submit both applications, then continue to the next chapter and keep installing. Come back when the approval emails arrive.",
           note: "You do NOT need to wait for approval to finish the rest of setup.",
         },
       ],
     },
 
-    // ===================== STAGE 5 =====================
+    // ===================== STAGE 5: install the core software =====================
     {
       id: "core-software",
       num: 5,
@@ -392,7 +396,7 @@ export function getStages(os: OS): Stage[] {
       ],
     },
 
-    // ===================== STAGE 6 =====================
+    // ===================== STAGE 6: Python + AI tools =====================
     {
       id: "python-ai",
       num: 6,
@@ -412,7 +416,34 @@ export function getStages(os: OS): Stage[] {
           body: "Codex is the coding agent we use in class. Paste this:",
           commands: aiTools,
           explain:
-            "Claude Code is optional and is not included in the course — it needs its own paid plan. You can add it later from the Extras chapter. Skip it for now.",
+            "Claude Code is optional and is not included in the course — it needs its own paid plan. You can add it later from the Extras page. Skip it for now.",
+        },
+        {
+          id: "course-toolchain",
+          title: "Prove your toolchain works — clone the setup test",
+          body:
+            "Now check that git, Python, and uv all work together. You'll clone a tiny PUBLIC test repo (it's not course material — just a check), install its packages, and run a one-line program. Copy each line, top to bottom:",
+          commands: [
+            { code: "cd ~/dso576", caption: "Go to your course folder:" },
+            { code: "pwd", caption: `Check you're there — this should print ${pwdInDso576}` },
+            {
+              code: `git clone ${SETUP_TEST_REPO_CLONE}`,
+              caption: "Clone the setup test repo:",
+            },
+            { code: `cd ${SETUP_TEST_FOLDER}`, caption: "Step into it:" },
+            { code: "pwd", caption: `Check again — this should now END in "/${SETUP_TEST_FOLDER}".` },
+            {
+              code: "uv sync",
+              caption: "Install the Python packages (takes about a minute — progress lines are normal):",
+            },
+            { code: "uv run hello.py", caption: "Run the test program:" },
+          ],
+          whatYouSee:
+            'The last line prints: "SUCCESS — Python … and pandas … are working." (with your version numbers filled in). Seeing SUCCESS means Python and pandas are set up. Check this step off only after you see that line.',
+          didntWork:
+            "\"No such file or directory\" on cd ~/dso576 → make the folder first: mkdir ~/dso576, then cd ~/dso576 again. uv sync fails or uv not found → close and reopen the terminal (so uv is recognized) and re-run. Still stuck → use the \"Stuck on a step?\" help.",
+          explain:
+            "uv sync reads the repo's lock file and installs the EXACT package versions the course uses, so everyone's Python is identical. hello.py just prints a line to confirm Python and pandas load.",
         },
         {
           id: "extensions",
@@ -422,17 +453,6 @@ export function getStages(os: OS): Stage[] {
           whatYouSee:
             "Python (Microsoft) · Jupyter (Microsoft) · GitHub Copilot (GitHub) · Codex / ChatGPT (OpenAI) · Excel Viewer (MESCIUS / GrapeCity).",
           note: "Watch for copycats — the publisher must be Microsoft, GitHub, or OpenAI.",
-        },
-        {
-          id: "account",
-          title: "Get this week's project",
-          body:
-            "You can do this now even without an access code — setup works whether or not your code has arrived yet. Make a dso576 folder — your home for every week's repo — clone this week's PUBLIC course repo into it, and install every Python package the course uses. Have your code already (from your USC email, subject \"DSO-576 access code\")? Sign in below to save your quiz and in-class work.",
-          widget: "account",
-          whatYouSee:
-            "uv sync lists installed packages and ends with no error (first run takes a few minutes). Check this off only after uv sync finishes.",
-          explain:
-            "The dso576 folder is where every week's course repo will live. uv sync installs every package the course needs, so everyone's setup is identical.",
         },
         {
           id: "signin-ai",
@@ -445,114 +465,76 @@ export function getStages(os: OS): Stage[] {
       ],
     },
 
-    // ===================== STAGE 7 =====================
+    // ===================== STAGE 7: check everything works =====================
     {
       id: "verify",
       num: 7,
       title: "Check everything works",
-      intro: "Two quick tests. When both pass, you're ready for class.",
+      intro: "One command checks every tool at once. When it all passes, you're ready.",
       steps: [
         {
           id: "check",
           title: "Run the setup check",
-          body: "From inside the course folder, run:",
-          commands: [{ code: "uv run python 1-onboarding/check_setup.py" }],
-          whatYouSee: "You should see OK next to every package and \"All good!\" at the end.",
-          didntWork: "If any line says FAIL, run uv sync again from the course folder, then re-run this.",
-        },
-        {
-          id: "streamlit",
-          title: "Run the test app",
-          body: "Now confirm Streamlit opens in your browser:",
-          commands: [{ code: "uv run streamlit run 1-onboarding/app.py" }],
+          body: `From inside the ${SETUP_TEST_FOLDER} folder you cloned in the last chapter, run:`,
+          commands: [
+            { code: `cd ~/dso576/${SETUP_TEST_FOLDER}`, caption: "Make sure you're in the test folder:" },
+            { code: "bash check_setup.sh", caption: "Run the all-in-one check:" },
+          ],
           whatYouSee:
-            "Your browser opens a page titled \"Setup works!\" with a chart. Press Ctrl + C in the terminal to stop it.",
+            "It prints PASS or FAIL for each tool — git, gh, uv, Python (via uv), pandas, VS Code's `code` command, and codex. When they all pass you'll see: \"ALL CHECKS PASSED … ready for DSO-576\".",
+          didntWork:
+            "Each FAIL line names the tool that isn't working — go back to the chapter that installed it and redo that step, then run bash check_setup.sh again. Still stuck after a retry → use the \"Stuck on a step?\" help (bottom of the page) to open Setup & IT help.",
         },
         {
           id: "done",
-          title: "You're ready",
+          title: "Your tools are ready",
           body:
-            "That's it — your laptop is set up for the course. Bookmark this page: it's also your IT help all semester. If something comes up later, check the Help page.",
+            "When check_setup.sh says ALL CHECKS PASSED, your laptop is fully set up for the course. Two short chapters left: sign in (optional) and the Pre-Course Survey.",
         },
       ],
     },
 
-    // ===================== EXTRAS =====================
+    // ===================== STAGE 8: sign in & find your course material =====================
     {
-      id: "extras",
-      num: "★",
-      title: "Optional add-ons",
-      intro: "You don't need these to start class — most are set up together in class. Here when you need them.",
-      optional: true,
+      id: "course-material",
+      num: 8,
+      title: "Sign in & find your course material",
+      intro: "Optional sign-in now — and where each week's work lives from here on.",
       steps: [
         {
-          id: "claude",
-          title: "Claude Code (optional, needs your own paid plan)",
+          id: "account",
+          title: "Sign in to save your work (optional)",
           body:
-            "Not required and not provided by the course — instruction focuses on Codex. It needs its own paid plan (Pro, $20/mo; no free tier). If your free Codex options run out, this is an alternative to a $20/month ChatGPT plan — though the ChatGPT plan comes with more generous Codex usage.",
-          commands: [
-            {
-              code:
-                os === "windows"
-                  ? "irm https://claude.ai/install.ps1 | iex"
-                  : "curl -fsSL https://claude.ai/install.sh | bash",
-              caption: "Install Claude Code",
-            },
-          ],
-          explain:
-            "After installing, run claude inside your project folder to start it, and claude doctor to check its health. Ask it to explain an error, plan before editing, or review changes.",
+            "You can do this now or later — setup is complete either way, and you can finish without an access code. Signing in just saves your quiz and in-class work to your account. Have your code already (it arrives by USC email, subject \"DSO-576 access code\")? Sign in below.",
+          widget: "account",
         },
         {
-          id: "postgres",
-          title: "PostgreSQL database",
+          id: "hw-pointer",
+          title: "Your home base each week: the HW page",
           body:
-            "The course Python packages already let you connect to a PostgreSQL database (installed by uv sync). For a database on your own machine, install a local server:",
-          commands: [
-            {
-              code:
-                os === "mac"
-                  ? "brew install postgresql@16\nbrew services start postgresql@16"
-                  : os === "windows"
-                  ? "winget install --id PostgreSQL.PostgreSQL.16 -e"
-                  : "sudo apt install -y postgresql",
-              caption: "Local PostgreSQL server (optional)",
-            },
-          ],
-          explain:
-            "When connecting from Python with SQLAlchemy, use a URL that starts with postgresql+psycopg:// (not just postgresql://) — otherwise it looks for the old psycopg2 driver and fails.",
-        },
-        {
-          id: "supabase",
-          title: "Supabase (free hosted database) — recommended for the team project",
-          body:
-            "Supabase gives your team a free PostgreSQL database in the cloud, so your deployed app can read and write data without anyone running a server. Set up together in class; here's the short version.",
-          link: { href: "https://supabase.com/dashboard", text: "Open the Supabase dashboard" },
-          explain:
-            "Sign in with GitHub → New project (pick a strong database password and save it). In the project: Connect → copy the connection string. In Python, swap the prefix to postgresql+psycopg:// and connect with SQLAlchemy. Keep the password out of your code — put it in a .env file (already git-ignored in the course project).",
+            "From the first week on, everything you need each week — the repo to clone, that week's instructions, and what's due — is on the HW page. That's your home base: check it every week. (Nothing to clone from here — your course material shows up there once you're signed in.)",
+          link: { href: "/hw", text: "Open the HW page" },
           note:
-            "Use the connection string's password, never the service-role key, from app code. Share the project with teammates under Project Settings → Team.",
+            "The test repo you cloned earlier was only to check your tools — it isn't course material. Your real weekly repos come from the HW page.",
         },
+      ],
+    },
+
+    // ===================== STAGE 9: Pre-Course Survey (last required step) =====================
+    {
+      id: "pre-course-survey",
+      num: 9,
+      title: "Answer the Pre-Course Survey",
+      intro: "A ~5-minute Brightspace survey — the last thing to do.",
+      steps: [
         {
-          id: "deploy",
-          title: "Deploy your app (team project)",
+          id: "survey",
+          title: "Complete the Pre-Course Survey on Brightspace",
           body:
-            "The team project must be a live, deployed app. Two free options, both set up in class: Streamlit Community Cloud (share.streamlit.io) and Hugging Face Spaces (huggingface.co/spaces). Both deploy straight from a GitHub repo.",
-        },
-        {
-          id: "node",
-          title: "Node.js (only if you add JavaScript / Next.js work)",
-          body:
-            "Nothing in the core setup needs Node. If a later project uses JavaScript, install the current LTS:",
-          commands: [
-            {
-              code:
-                os === "mac"
-                  ? "brew install node"
-                  : os === "windows"
-                  ? "winget install --id OpenJS.NodeJS.LTS -e"
-                  : "# Use a version manager like fnm — see the Help page",
-            },
-          ],
+            "On Brightspace, open the Pre-Course Survey and complete it (~5 minutes). It collects your preferred name and background, your project preferences, and your GitHub username — which is how you get access to the course repos after week 2.",
+          link: { href: BRIGHTSPACE_URL, text: "Open Brightspace" },
+          note:
+            "Give the same GitHub username you created earlier. Submitting this early means your repo access is ready before the week-2 flip to private repos. Check this step off once you've submitted it.",
         },
       ],
     },
@@ -561,17 +543,103 @@ export function getStages(os: OS): Stage[] {
   // Flag the must-do steps. Walk-through mode shows a checkbox on these and
   // counts them in the progress bar so students don't skip something important.
   const ESSENTIAL_IDS = new Set([
+    "make-folder", // created the ~/dso576 course folder
     "verify", // created + verified GitHub account
     "apply", // started GitHub Education
     "chatgpt-personal", "codex-credits", // personal ChatGPT account + $100 student credits
     "xcode", "homebrew-1", "apt", "vscode", "git", "gh", "git-gh", // installs (per-OS)
     "gh-login", "git-config", // sign in + git identity
-    "uv", "ai-clis", "extensions", "account", "signin-ai", // python + AI tools (account = link + clone + uv sync)
-    "check", "streamlit", // confirm it works
+    "uv", "ai-clis", "course-toolchain", "extensions", "signin-ai", // python + AI tools (course-toolchain = clone test repo + uv sync + hello.py)
+    "check", // confirm every tool passes
+    "survey", // Pre-Course Survey (last required step)
   ]);
   for (const s of stages) {
     if (s.optional) continue;
     for (const st of s.steps) if (ESSENTIAL_IDS.has(st.id)) st.essential = true;
   }
   return stages;
+}
+
+// The OPTIONAL add-ons, moved off the required pathway onto /setup/extras
+// (Peng, 2026-07-27). Finishing the main /setup page is "done"; these are here
+// when a student needs them. Rendered by app/setup/extras/page.tsx.
+export function getExtras(os: OS): Stage {
+  return {
+    id: "extras",
+    num: "★",
+    title: "Optional add-ons",
+    intro: "You don't need these to start class — most are set up together in class. Here when you need them.",
+    optional: true,
+    steps: [
+      {
+        id: "claude",
+        title: "Claude Code (optional, needs your own paid plan)",
+        body:
+          "Not required and not provided by the course — instruction focuses on Codex. It needs its own paid plan (Pro, $20/mo; no free tier). If your free Codex options run out, this is an alternative to a $20/month ChatGPT plan — though the ChatGPT plan comes with more generous Codex usage.",
+        commands: [
+          {
+            code:
+              os === "windows"
+                ? "irm https://claude.ai/install.ps1 | iex"
+                : "curl -fsSL https://claude.ai/install.sh | bash",
+            caption: "Install Claude Code",
+          },
+        ],
+        explain:
+          "After installing, run claude inside your project folder to start it, and claude doctor to check its health. Ask it to explain an error, plan before editing, or review changes.",
+      },
+      {
+        id: "postgres",
+        title: "PostgreSQL database",
+        body:
+          "The course Python packages already let you connect to a PostgreSQL database (installed by uv sync). For a database on your own machine, install a local server:",
+        commands: [
+          {
+            code:
+              os === "mac"
+                ? "brew install postgresql@16\nbrew services start postgresql@16"
+                : os === "windows"
+                ? "winget install --id PostgreSQL.PostgreSQL.16 -e"
+                : "sudo apt install -y postgresql",
+            caption: "Local PostgreSQL server (optional)",
+          },
+        ],
+        explain:
+          "When connecting from Python with SQLAlchemy, use a URL that starts with postgresql+psycopg:// (not just postgresql://) — otherwise it looks for the old psycopg2 driver and fails.",
+      },
+      {
+        id: "supabase",
+        title: "Supabase (free hosted database) — recommended for the team project",
+        body:
+          "Supabase gives your team a free PostgreSQL database in the cloud, so your deployed app can read and write data without anyone running a server. Set up together in class; here's the short version.",
+        link: { href: "https://supabase.com/dashboard", text: "Open the Supabase dashboard" },
+        explain:
+          "Sign in with GitHub → New project (pick a strong database password and save it). In the project: Connect → copy the connection string. In Python, swap the prefix to postgresql+psycopg:// and connect with SQLAlchemy. Keep the password out of your code — put it in a .env file (already git-ignored in the course project).",
+        note:
+          "Use the connection string's password, never the service-role key, from app code. Share the project with teammates under Project Settings → Team.",
+      },
+      {
+        id: "deploy",
+        title: "Deploy your app (team project)",
+        body:
+          "The team project must be a live, deployed app. Two free options, both set up in class: Streamlit Community Cloud (share.streamlit.io) and Hugging Face Spaces (huggingface.co/spaces). Both deploy straight from a GitHub repo.",
+      },
+      {
+        id: "node",
+        title: "Node.js (only if you add JavaScript / Next.js work)",
+        body:
+          "Nothing in the core setup needs Node. If a later project uses JavaScript, install the current LTS:",
+        commands: [
+          {
+            code:
+              os === "mac"
+                ? "brew install node"
+                : os === "windows"
+                ? "winget install --id OpenJS.NodeJS.LTS -e"
+                : "# Use a version manager like fnm — see the Help page",
+          },
+        ],
+      },
+    ],
+  };
 }

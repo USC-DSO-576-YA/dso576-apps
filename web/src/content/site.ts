@@ -5,16 +5,16 @@
 export const COURSE = "DSO-576";
 export const COURSE_TITLE = "Python and Agentic Coding for Business Analytics";
 
-// The shared, week-1 PUBLIC course repo students clone in the setup account
-// step (weekly course repos live in hw_weeks.clone_repo and show on /hw). This
-// is the ONE repo used before /hw is unlocked, so it must be PUBLIC for the
-// first two weeks (plan §2.3) — a student without an access code still clones it.
-// CONFIRM/UPDATE these THREE constants before the term starts: point them at
-// the real week-1 onboarding repo (e.g. "USC-DSO-576-PS/01-onboard"). The
-// values below are a placeholder from the prior term.
-export const REPO_URL = "https://github.com/pengshi-usc/dso576-unit1-envision-read";
-export const REPO_CLONE = "https://github.com/pengshi-usc/dso576-unit1-envision-read.git";
-export const REPO_FOLDER = "dso576-unit1-envision-read";
+// The PUBLIC setup TEST repo students clone during setup (Stage 6) to prove
+// their toolchain works: clone → `uv sync` → `uv run hello.py` (prints the
+// SUCCESS line) → `bash check_setup.sh` (PASS/FAIL per tool). It exists ONLY to
+// test the toolchain — it carries NO course material. Real course material is
+// per-section and comes from the HW page (hw_weeks.clone_repo), never here.
+// This repo is verified working; no per-term "CONFIRM" step remains.
+export const SETUP_TEST_REPO = "pengshi-usc/dso576-setup-test";
+export const SETUP_TEST_REPO_URL = `https://github.com/${SETUP_TEST_REPO}`;
+export const SETUP_TEST_REPO_CLONE = `${SETUP_TEST_REPO_URL}.git`;
+export const SETUP_TEST_FOLDER = "dso576-setup-test";
 
 // USC Brightspace — home of the Pre-Course Survey (preferred name, background,
 // project preferences, GitHub username; plan §6). Deep-linking the survey is

@@ -425,8 +425,7 @@
   font-size: 18px;
   letter-spacing: -0.002em;
 }
-.setup-area .step2 .lead2,
-.setup-area .account-clone .lead2 {
+.setup-area .step2 .lead2 {
   margin: 0 0 9px;
   color: var(--muted);
   font-size: 15.5px;

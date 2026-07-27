@@ -129,12 +129,12 @@ export function Pathway({ os }: { os: OS }) {
   }
 
   function jumpToAccount() {
-    const idx = walkStages.findIndex((s) => s.id === "python-ai");
+    const idx = walkStages.findIndex((s) => s.id === "course-material");
     if (idx >= 0 && isUnlocked(idx)) {
-      setOpen("python-ai");
+      setOpen("course-material");
       requestAnimationFrame(() =>
         document
-          .getElementById("ch-python-ai")
+          .getElementById("ch-course-material")
           ?.scrollIntoView({ behavior: "smooth", block: "start" })
       );
     }
@@ -264,8 +264,10 @@ export function Pathway({ os }: { os: OS }) {
                       </>
                     ) : (
                       <p className="muted" style={{ marginTop: 14 }}>
-                        That&apos;s everything. Bookmark this page — the{" "}
-                        <Link href="/help">Help page</Link> stays useful all semester.
+                        That&apos;s everything — you&apos;re done with setup. Optional{" "}
+                        <Link href="/setup/extras">add-ons</Link> are here when you need
+                        them. Bookmark this page — the <Link href="/help">Help page</Link>{" "}
+                        stays useful all semester.
                       </p>
                     )}
                   </div>
@@ -289,7 +291,8 @@ export function Pathway({ os }: { os: OS }) {
             </section>
           ))}
           <p className="muted end-note">
-            Done? Bookmark this page — the <Link href="/help">Help page</Link> stays useful all
+            Done? Optional <Link href="/setup/extras">add-ons</Link> are here when you need them.
+            Bookmark this page — the <Link href="/help">Help page</Link> stays useful all
             semester.
           </p>
         </div>

@@ -214,6 +214,29 @@
   }
 }
 
+/* Stepwise clone block: one captioned, copyable command line per step. */
+.hw-area .hw-cmdline {
+  margin: 8px 0;
+}
+.hw-area .hw-cmdline-cap {
+  font-size: var(--fs-2);
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.hw-area .hw-cmdline-box {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+.hw-area .hw-cmdline-box .hw-cmd {
+  flex: 1 1 auto;
+  margin: 0;
+}
+.hw-area .hw-cmdline-copy {
+  flex: 0 0 auto;
+  align-self: center;
+}
+
 /* Shared course-repo links (View on GitHub / Download ZIP) + private-week note. */
 .hw-area .hw-repo-links {
   display: flex;

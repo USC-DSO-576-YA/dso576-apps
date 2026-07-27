@@ -16,32 +16,36 @@ export default function OnboardingComplete({
       <div className="done-badge" aria-hidden="true">
         ✓
       </div>
-      <h2 className="done-title">You&apos;re all set!</h2>
+      <h2 className="done-title">You&apos;re done with setup!</h2>
       {signedIn ? (
         <p className="done-lead">
-          Your laptop is ready for DSO-576. To sign in again, use your{" "}
-          <b>access code</b> — it&apos;s in your USC email (subject &ldquo;DSO-576
-          access code&rdquo;), and it&apos;s all you need all semester.
+          Your laptop is ready for DSO-576. Each week, the repo to clone and what&apos;s
+          due live on the <a href="/hw">HW page</a> — that&apos;s your home base. To sign
+          in again, use your <b>access code</b> from your USC email (subject
+          &ldquo;DSO-576 access code&rdquo;).
         </p>
       ) : (
         <p className="done-lead">
-          Your laptop is ready for DSO-576. When your <b>access code</b> arrives by USC email
-          (subject &ldquo;DSO-576 access code&rdquo;), sign in to open the practice quiz and
-          in-class work — you don&apos;t need it to have finished setup.
+          Your laptop is ready for DSO-576. Each week, the repo to clone and what&apos;s
+          due live on the <a href="/hw">HW page</a> — that&apos;s your home base. When your{" "}
+          <b>access code</b> arrives by USC email (subject &ldquo;DSO-576 access code&rdquo;),
+          sign in to open the practice quiz and in-class work.
         </p>
       )}
 
       <div className="done-actions">
-        <a className="btn btn-primary btn-lg" href="/quiz">
-          Open the Practice Quiz →
+        <a className="btn btn-primary btn-lg" href="/hw">
+          Go to the HW page →
         </a>
-        <a className="btn btn-lg" href="/class">
-          Open In-Class Work →
+        <a className="btn btn-lg" href="/quiz">
+          Open the Practice Quiz →
         </a>
       </div>
 
       <p className="done-foot">
-        Bookmark this site — the <a href="/help">Help page</a> stays useful all semester.
+        Want more? <a href="/setup/extras">Optional add-ons</a> (Claude Code, a database,
+        deploying your app) — you&apos;re already done with setup. Bookmark this site — the{" "}
+        <a href="/help">Help page</a> stays useful all semester.
       </p>
     </section>
   );

@@ -37,13 +37,19 @@ const HW = {
 };
 
 describe("HomeworkView WeekView", () => {
-  it("shows the clone command, a GitHub link, a Download-ZIP link and the private-week note", async () => {
+  it("shows the stepwise clone block, a GitHub link, a Download-ZIP link and the private-week note", async () => {
     await act(async () => root!.render(<WeekView hw={HW} dueText={null} />));
     const text = host!.textContent ?? "";
 
+    // Stepwise hand-holding: cd into the course folder, pwd check, clone, cd in,
+    // open in VS Code.
+    expect(text).toContain("cd ~/dso576");
+    expect(text).toContain("/dso576"); // the pwd check
     // Clone command uses the shared repo's clone URL (no per-student name).
     expect(text).toContain("git clone https://github.com/USC-DSO-576-YA/03-frame.git");
-    expect(text).toContain("Copy clone command");
+    // cd into the repo folder derived from clone_repo, then open in VS Code.
+    expect(text).toContain("cd 03-frame");
+    expect(text).toContain("code .");
 
     const links = Array.from(host!.querySelectorAll("a")).map((a) => a.getAttribute("href"));
     expect(links).toContain("https://github.com/USC-DSO-576-YA/03-frame"); // View on GitHub

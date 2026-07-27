@@ -140,6 +140,8 @@ vi.mock("../db", () => ({
 // Import AFTER the mock is registered (core/sections shares it).
 import {
   WEEK_COUNT,
+  WEEK_SLUGS,
+  weekSlug,
   repoLinks,
   ensureDefaultWeeks,
   listWeeks,
@@ -187,6 +189,23 @@ beforeEach(() => {
       section("debug", null, false),
     ],
   };
+});
+
+describe("WEEK_SLUGS (canonical module slugs)", () => {
+  it("is 1-indexed, covers weeks 1..13, and each slug is NN-name matching its number", () => {
+    for (let n = 1; n <= WEEK_COUNT; n++) {
+      const slug = weekSlug(n);
+      expect(slug).toBeTruthy();
+      expect(slug).toBe(WEEK_SLUGS[n]);
+      expect(slug!.startsWith(String(n).padStart(2, "0") + "-")).toBe(true);
+    }
+    // Week 1 + a mid-term slug are the finalized names (course_contents/modules).
+    expect(weekSlug(1)).toBe("01-onboard");
+    expect(weekSlug(3)).toBe("03-frame");
+    // Week 14 (14-rehearse) is listed for completeness; nothing beyond it.
+    expect(weekSlug(14)).toBe("14-rehearse");
+    expect(weekSlug(15)).toBeNull();
+  });
 });
 
 describe("repoLinks (clone-URL helper)", () => {

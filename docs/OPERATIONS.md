@@ -97,9 +97,20 @@ clone. There is no per-student provisioning (that subsystem was deleted).
 **Edit the week** — `/admin` → **Homework** → section → expand the week
 (1–13; rows exist with sensible defaults): **clone repo** (`ORG/REPO`; blank =
 manual/CLI week), instructions (markdown), due items. **Copy to my other
-sections** clones one week's config across your sections. `/hw` shows the clone
-command + GitHub link + Download-ZIP link + instructions + due items.
+sections** clones one week's config across your sections. `/hw` renders a
+stepwise copy-paste block (`cd ~/dso576` → `pwd` check → `git clone …` →
+`cd <repo>` → `code .`) + GitHub link + Download-ZIP link + instructions + due
+items.
 
+- **Conventional repo name = the week's slug.** Week N's repo is
+  conventionally `<org>/<slug>` — the slug list is `WEEK_SLUGS` in
+  `web/src/lib/hw/homework.ts` (source of truth: `../course_contents/modules/`,
+  e.g. week 3 → `03-frame`). The admin repo field shows a per-week placeholder
+  (`e.g. USC-DSO-576-PS/03-frame`) + a hint; nothing is auto-filled.
+- **Week-1 repos already exist** (empty placeholders): `USC-DSO-576-PS/01-onboard`
+  and `USC-DSO-576-YA/01-onboard`, and `hw_weeks.clone_repo` for quiz 1 is set
+  on all 5 sections. For each future week, create the `<org>/<slug>` repo and
+  set its `clone_repo` in the Homework tab (PS sections → PS org, YA → YA org).
 - Weeks 1–2 are **public** repos (any student can clone/download); from the
   **flip** (~week 3) the course repos are **private** and students must be in
   the org — see §8.
@@ -179,12 +190,15 @@ quarantine for the `DSO-576 access code` email).
 ### 4.5 Brightspace items + the public setup pathway
 
 - **`/setup` is fully PUBLIC and code-optional.** Students can complete the whole
-  laptop-setup pathway — including cloning the **week-1 public course repo** — the
-  moment the term site is up, *before* any access code has been delivered. Sign-in
-  is offered on the setup account step but never required; the code is only needed
-  later for the practice quiz and in-class work. (Confirm the week-1 public repo
-  constants in `web/src/content/site.ts` — `REPO_URL`/`REPO_CLONE`/`REPO_FOLDER` —
-  point at the real onboarding repo before term.)
+  laptop-setup pathway the moment the term site is up, *before* any access code
+  has been delivered. Sign-in is offered on the setup "Sign in & find your course
+  material" chapter but never required; the code is only needed later for the
+  practice quiz and in-class work. Setup does NOT clone a course repo — Stage 6
+  clones the **public setup TEST repo** `pengshi-usc/dso576-setup-test`
+  (`SETUP_TEST_REPO` in `web/src/content/site.ts`) purely to prove the toolchain
+  (`uv sync` → `uv run hello.py` → `bash check_setup.sh`). That repo already
+  **exists and is verified** — no per-term "CONFIRM the repo constant" step
+  remains. Real course material is per-section and lives on `/hw`.
 - **Create the Pre-Course Survey on Brightspace** (the one survey that replaces
   the old in-app profile + the separate GitHub-username survey). It collects each
   student's **preferred name and background, project preferences, and GitHub

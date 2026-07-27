@@ -59,42 +59,71 @@ export function formatDueBefore(wallClock: string | null): string | null {
   return `${dayText}, ${hour12}:${min} ${ampm}`;
 }
 
-/**
- * The week block: the shared course repo (clone command + copy button +
- * View-on-GitHub + Download-ZIP), the instructions, the private-week note, and
- * the week's due items. Pure/presentational — exported for the render test.
- */
-export function WeekView({ hw, dueText }: { hw: HomeworkWeek; dueText: string | null }) {
-  const [copied, setCopied] = useState(false);
-  const cloneCmd = hw.links ? `git clone ${hw.links.clone_url}` : null;
+/** Repo folder name (the `cd` target after cloning) from an "owner/repo" or a
+ *  clone URL — the last path segment, minus any trailing ".git". Null-safe. */
+function repoFolderName(cloneRepo: string | null): string | null {
+  if (!cloneRepo) return null;
+  const cleaned = cloneRepo.trim().replace(/\.git$/i, "").replace(/\/+$/, "");
+  const seg = cleaned.split("/").pop();
+  return seg || null;
+}
 
-  const copyClone = async () => {
-    if (!cloneCmd) return;
+/** One copyable command line (caption + code + copy button), styled like the
+ *  setup pathway's command blocks but local to /hw (component-layer boundary
+ *  keeps hw/ from importing setup/). */
+function CmdLine({ caption, code }: { caption: string; code: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
     try {
-      await navigator.clipboard.writeText(cloneCmd);
+      await navigator.clipboard.writeText(code);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1600);
     } catch {
       /* the command is visible on screen anyway */
     }
   };
+  return (
+    <div className="hw-cmdline">
+      <div className="hw-cmdline-cap">{caption}</div>
+      <div className="hw-cmdline-box">
+        <pre className="hw-cmd">
+          <code>{code}</code>
+        </pre>
+        <button type="button" className="btn hw-cmdline-copy" onClick={() => void copy()}>
+          {copied ? "Copied ✓" : "Copy"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The week block: the shared course repo as a stepwise copy-paste block
+ * (cd into ~/dso576 → clone → cd in → open in VS Code) with View-on-GitHub +
+ * Download-ZIP links, the instructions, the private-week note, and the week's
+ * due items. Pure/presentational — exported for the render test.
+ */
+export function WeekView({ hw, dueText }: { hw: HomeworkWeek; dueText: string | null }) {
+  const repoFolder = repoFolderName(hw.clone_repo);
 
   return (
     <ol className="hw-checklist">
       <li className="card hw-step">
         <h2>1 · This week&rsquo;s repo</h2>
-        {hw.links ? (
+        {hw.links && repoFolder ? (
           <>
             <p>
-              Clone this week&rsquo;s course repo (or pull it if you already have it):
+              Clone this week&rsquo;s course repo into your <code>dso576</code> folder — copy
+              each line, top to bottom (already have it? just run the last two to open it):
             </p>
-            <pre className="hw-cmd">
-              <code>{cloneCmd}</code>
-            </pre>
+            <CmdLine caption="Go to your course folder:" code="cd ~/dso576" />
+            <p className="hw-note">
+              Check: <code>pwd</code> should print a path that ends in <code>/dso576</code>.
+            </p>
+            <CmdLine caption="Clone this week's repo:" code={`git clone ${hw.links.clone_url}`} />
+            <CmdLine caption="Step into it:" code={`cd ${repoFolder}`} />
+            <CmdLine caption="Open it in VS Code:" code="code ." />
             <div className="hw-repo-links">
-              <button type="button" className="btn" onClick={() => void copyClone()}>
-                {copied ? "Copied ✓" : "Copy clone command"}
-              </button>
               <a href={hw.links.github_url} target="_blank" rel="noreferrer">
                 View on GitHub
               </a>

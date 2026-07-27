@@ -21,6 +21,38 @@ import { canActOnSection, type AdminScope } from "../core/sections";
 /** Homework weeks mirror the 13 quizzes. */
 export const WEEK_COUNT = 13;
 
+/**
+ * Canonical week slugs, 1-indexed by week / quiz number.
+ *
+ * SOURCE OF TRUTH: `../course_contents/modules/` (each `NN-slug` folder — the
+ * finalized module list). A slug is ALSO the conventional course-repo name for
+ * that week, so week N's repo is conventionally `<org>/<slug>` (e.g. week 3 →
+ * `USC-DSO-576-PS/03-frame`). Keep this in sync with that directory. Weeks
+ * 1–13 map to quizzes; week 14 (`14-rehearse`) has no quiz but is listed for
+ * completeness.
+ */
+export const WEEK_SLUGS: Record<number, string> = {
+  1: "01-onboard",
+  2: "02-trace",
+  3: "03-frame",
+  4: "04-unpack",
+  5: "05-encode",
+  6: "06-analyze",
+  7: "07-connect",
+  8: "08-architect",
+  9: "09-audit",
+  10: "10-test",
+  11: "11-prove",
+  12: "12-refactor",
+  13: "13-iterate",
+  14: "14-rehearse",
+};
+
+/** The conventional slug (= conventional repo name) for a given week, or null. */
+export function weekSlug(quizNumber: number): string | null {
+  return WEEK_SLUGS[quizNumber] ?? null;
+}
+
 /** The clone/GitHub/ZIP links for a shared course repo (plan §2.3/§4.4). */
 export interface RepoLinks {
   github_url: string; // https://github.com/<owner>/<repo>

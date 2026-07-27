@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useApiGet } from "@/components/shared/useApiGet";
+import { weekSlug } from "@/lib/hw/homework";
 
 // The admin Homework tab (plan §2.3/§4.4): section picker (scope-filtered
 // server-side by GET /api/admin/hw) → the 13-week grid. Each week edits the
@@ -207,9 +208,15 @@ export default function AdminHomework({ scope }: { scope: string }) {
                     <input
                       type="text"
                       value={draft.clone_repo}
-                      placeholder="USC-DSO-576-PS/03-frame"
+                      placeholder={`e.g. USC-DSO-576-PS/${weekSlug(n) ?? "<slug-for-that-week>"}`}
                       onChange={(e) => setDraft(n, { clone_repo: e.target.value })}
                     />
+                    {weekSlug(n) && (
+                      <small className="admin-week-hint">
+                        Week {n}&rsquo;s conventional repo name is the slug{" "}
+                        <code>{weekSlug(n)}</code> — so <code>{`<org>/${weekSlug(n)}`}</code>.
+                      </small>
+                    )}
                   </label>
                   <label>
                     Instructions (markdown, shown on /hw)

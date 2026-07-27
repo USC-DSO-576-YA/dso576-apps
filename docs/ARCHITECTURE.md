@@ -153,9 +153,10 @@ Overview tab (`POST /api/admin/settings/landing`, any admin scope; a benign
 identity-free global). This is Peng's 2026-07-27 amendment of plan §4.8,
 recreating the old enrollment-phase landing with a date window plus an admin
 override, in place of the deleted `enrollment_open` flag. `/setup` itself is
-fully public and code-optional (clone the week-1 public repo without an access
-code; sign-in is offered, never required). Signed-in students land on `/hw`,
-instructors on `/admin`.
+fully public and code-optional (finish the whole pathway — including cloning the
+public setup TEST repo to prove the toolchain — without an access code; sign-in
+is offered, never required). Signed-in students land on `/hw`, instructors on
+`/admin`.
 
 Every API route's first line is a guard (`requireStudent` / `requireAdmin`),
 wrapped in `guard()` from `lib/http.ts` which maps `HttpError` → JSON errors.

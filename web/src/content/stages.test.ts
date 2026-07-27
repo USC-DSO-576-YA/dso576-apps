@@ -49,27 +49,51 @@ describe("setup stages content", () => {
     expect(blob).not.toContain("create your private repo");
   });
 
-  it("the account step is code-OPTIONAL (setup is public; Peng 2026-07-27)", () => {
-    const account = getStages("mac")
-      .flatMap((s) => s.steps)
-      .find((st) => st.id === "account")!;
+  it("the account step is code-OPTIONAL and lives in the course-material stage (Peng 2026-07-27)", () => {
+    const stage = getStages("mac").find((s) => s.id === "course-material")!;
+    const account = stage.steps.find((st) => st.id === "account")!;
     expect(account.widget).toBe("account");
     // Copy must make clear you can proceed WITHOUT a code (no hard sign-in gate).
     expect(account.body?.toLowerCase()).toContain("without an access code");
+    // The account/sign-in step is NEVER a required (essential) step.
+    expect(account.essential).not.toBe(true);
   });
 
   it.each(["mac", "windows", "linux"] as OS[])(
-    "includes a Pre-Course Survey stage near GitHub-account setup (%s)",
+    "the Pre-Course Survey is the LAST required stage (Peng 2026-07-27) (%s)",
     (os) => {
       const stages = getStages(os);
       const surveyIdx = stages.findIndex((s) => s.id === "pre-course-survey");
-      const githubIdx = stages.findIndex((s) => s.id === "github-account");
-      expect(surveyIdx).toBeGreaterThan(-1);
-      // Placed right after creating the GitHub account (it collects the username).
-      expect(surveyIdx).toBe(githubIdx + 1);
+      expect(surveyIdx).toBe(stages.length - 1); // dead last
       const blob = JSON.stringify(stages[surveyIdx]).toLowerCase();
       expect(blob).toContain("pre-course survey");
       expect(blob).toContain("github username");
+    }
+  );
+
+  it.each(["mac", "windows", "linux"] as OS[])(
+    "stage 6 clones the PUBLIC setup TEST repo (not a course repo) and stage 7 runs the check script (%s)",
+    (os) => {
+      const stages = getStages(os);
+      const py = stages.find((s) => s.id === "python-ai")!;
+      const toolchain = py.steps.find((st) => st.id === "course-toolchain")!;
+      const blob = JSON.stringify(toolchain).toLowerCase();
+      expect(blob).toContain("dso576-setup-test");
+      expect(blob).toContain("uv sync");
+      expect(blob).toContain("uv run hello.py");
+      const verify = stages.find((s) => s.id === "verify")!;
+      expect(JSON.stringify(verify).toLowerCase()).toContain("check_setup.sh");
+    }
+  );
+
+  it.each(["mac", "windows", "linux"] as OS[])(
+    "the required stepper has NO optional stage; extras are off-path (%s)",
+    (os) => {
+      const stages = getStages(os);
+      expect(stages.some((s) => s.optional)).toBe(false);
+      // Stage 2 makes the ~/dso576 course folder (an early hands-on step).
+      const terminal = stages.find((s) => s.id === "terminal")!;
+      expect(terminal.steps.some((st) => st.id === "make-folder")).toBe(true);
     }
   );
 });

@@ -39,7 +39,7 @@ export interface Step {
 export interface Stage {
   /** Stable id used in the URL hash and progress storage. */
   id: string;
-  /** Display number: 0..6, or a string for extras. */
+  /** Display number: 1..9 for the required pathway, or a string for extras. */
   num: number | string;
   title: string;
   /** One-line plain intro for the chapter. */
