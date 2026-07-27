@@ -926,6 +926,82 @@ export async function forceReevaluate(
   return { ok: true, eval_status: "failed", feedback_markdown: null };
 }
 
+export type ClearAnswerResult =
+  | { ok: true }
+  | { ok: false; error: "not_found" | "not_evaluable" };
+
+/**
+ * PII scrub (plan §2.4): CLEAR one student's open-part answers for a committed
+ * item. The order matters — openAnswersHash is computed from the STORED answers
+ * BEFORE clearing, so the matching eval_cache row can be deleted (safe even if
+ * shared by an identical answer: it's a cache, a re-eval refills). Then the
+ * AI feedback (ai_evaluation) is removed and the open-part answers are blanked,
+ * while the row and its `is_committed` flag are KEPT so participation credit
+ * survives. Auto-part answers/grades are untouched.
+ */
+export async function clearOpenAnswers(
+  accountId: string,
+  questionId: string
+): Promise<ClearAnswerResult> {
+  const db = getServiceClient();
+  const { data: q, error: qErr } = await db
+    .from("questions")
+    .select("module_id, parts")
+    .eq("id", questionId)
+    .maybeSingle();
+  if (qErr) throw qErr;
+  const question = q as { module_id: string; parts: PartConfig[] } | null;
+  if (!question) return { ok: false, error: "not_found" };
+  if (!hasAsyncEval(question.parts)) return { ok: false, error: "not_evaluable" };
+
+  const attempt = await getAttempt(accountId, question.module_id);
+  if (!attempt) return { ok: false, error: "not_found" };
+
+  const { data: item, error: iErr } = await db
+    .from("attempt_items")
+    .select("answers, is_committed")
+    .eq("attempt_id", attempt.id)
+    .eq("question_id", questionId)
+    .maybeSingle();
+  if (iErr) throw iErr;
+  const row = item as {
+    answers: Record<string, PartAnswer> | null;
+    is_committed: boolean;
+  } | null;
+  if (!row) return { ok: false, error: "not_found" };
+
+  const answers = row.answers ?? {};
+  const openAnswers = collectOpenAnswers(question.parts, answers);
+  if (Object.keys(openAnswers).length === 0) return { ok: false, error: "not_evaluable" };
+
+  // Hash the stored open answers FIRST, then delete the matching cache row.
+  const hash = openAnswersHash(openAnswers);
+  const { error: dErr } = await db
+    .from("eval_cache")
+    .delete()
+    .eq("question_id", questionId)
+    .eq("answer_hash", hash);
+  if (dErr) throw dErr;
+
+  // Blank the open-part answers (keep auto-part answers + the committed flag).
+  const openIds = new Set(
+    question.parts.filter((p) => partKindSpec(p.kind).grade === undefined).map((p) => p.id)
+  );
+  const blanked: Record<string, PartAnswer> = {};
+  for (const [id, val] of Object.entries(answers)) {
+    if (!openIds.has(id)) blanked[id] = val;
+  }
+
+  const { error: uErr } = await db
+    .from("attempt_items")
+    .update({ answers: blanked, ai_evaluation: null, ai_model: null, ai_evaluated_at: null })
+    .eq("attempt_id", attempt.id)
+    .eq("question_id", questionId);
+  if (uErr) throw uErr;
+
+  return { ok: true };
+}
+
 /** Read just one item's reveal (GET /api/quiz/evaluation polling). */
 export async function getItemReveal(
   attempt: AttemptRow,

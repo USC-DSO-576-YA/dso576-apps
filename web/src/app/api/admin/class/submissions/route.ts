@@ -7,7 +7,7 @@ import {
   listSubmissionsWithAccounts,
   listSectionAccounts,
 } from "@/lib/class/sessions";
-import { effectiveSubmittedAt } from "@/lib/class/live";
+import { effectiveSubmitted } from "@/lib/class/live";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,6 +43,7 @@ export async function GET(req: NextRequest) {
       opened_at: session.opened_at,
       closes_at: session.closes_at,
       closed_at: session.closed_at,
+      is_warmup: session.is_warmup,
       // Admin-only endpoint: MCQ choices + the correct answer power the live
       // tally here (never exposed on student routes).
       fields: session.fields.map((f) => ({
@@ -59,17 +60,15 @@ export async function GET(req: NextRequest) {
       // (listSectionAccounts already excludes preview students).
       submissions: subs.map((s) => ({
         account_id: s.account_id,
-        student_name: s.student_name,
-        email: s.email,
+        handle: s.handle,
         is_preview: s.is_preview,
         responses: s.responses,
-        submitted: effectiveSubmittedAt(s, session, now) != null,
-        updated_at: s.updated_at,
+        submitted: effectiveSubmitted(s, session, now),
       })),
       submitted_count: subs.filter((s) => !s.is_preview).length,
       non_submitters: roster
         .filter((r) => !submitterIds.has(r.id))
-        .map((r) => ({ account_id: r.id, name: r.name, email: r.email })),
+        .map((r) => ({ account_id: r.id, handle: r.handle })),
       roster_count: roster.length,
     });
   });

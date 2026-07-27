@@ -203,7 +203,7 @@ export default function AdminHomework({ scope }: { scope: string }) {
               {expanded && draft && (
                 <div className="admin-week-body">
                   <label>
-                    Course repo (org/name — the shared repo students clone)
+                    Course repo (org/name)
                     <input
                       type="text"
                       value={draft.clone_repo}

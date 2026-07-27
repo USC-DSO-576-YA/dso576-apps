@@ -1,43 +1,32 @@
-// Pure CSV builder for per-session export. RFC-4180 quoting + Excel/Sheets
-// formula-injection guarding. Timestamps render in America/Los_Angeles (the
-// course timezone). MCQ answers render as the chosen choice's text, and an
-// mcq_score column is added only when the snapshot has gradable MCQ fields.
-//
-// Ported from in_class_work_app/web/src/lib/csv.ts, EXTENDED for the
-// consolidation (plan §10 phase 3): the legacy `cohort` column is replaced by
-// explicit `section` + `instructor` columns (filter chain: submission → session
-// → section_id → sections.instructor_id), and student identity comes from the
-// students join (SubmissionWithAccount) instead of denormalized columns.
+// Pure CSV builder for per-session export (plan §4.5 / §5): HANDLE-keyed,
+// date-only, and the `submitted` boolean instead of submitted_at/updated_at
+// timestamps (an account-linked export carries no time-of-day — plan §2.5).
+// RFC-4180 quoting + Excel/Sheets formula-injection guarding. MCQ answers
+// render as the chosen choice's text; an mcq_score column is added only when
+// the snapshot has gradable MCQ fields. No name/email columns — the join key to
+// the OneDrive mapping is the handle.
 
 import { escapeCsv } from "../core/csv";
-import { effectiveSubmittedAt } from "./live";
+import { effectiveSubmitted } from "./live";
 import { scoreMcq } from "./questions";
 import type { SubmissionWithAccount } from "./sessions";
 import type { QuestionField, SessionRow } from "./types";
 
 const TZ = "America/Los_Angeles";
 
-function fmtTs(iso: string | null): string {
-  if (!iso) return "";
+/** A session's opened_at rendered as a Pacific DATE ("YYYY-MM-DD"). */
+function fmtDate(iso: string): string {
   const t = Date.parse(iso);
   if (Number.isNaN(t)) return "";
-  // e.g. "2026-09-01 14:32:05 PDT"
-  const parts = new Intl.DateTimeFormat("en-CA", {
+  return new Intl.DateTimeFormat("en-CA", {
     timeZone: TZ,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-    timeZoneName: "short",
-  }).formatToParts(new Date(t));
-  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
-  return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}:${get("second")} ${get("timeZoneName")}`;
+  }).format(new Date(t));
 }
 
-// The escaper itself lives in core/csv.ts (shared with the roster export);
+// The escaper itself lives in core/csv.ts (shared with the accounts export);
 // re-exported here for existing importers/tests.
 export { escapeCsv };
 
@@ -48,24 +37,24 @@ export interface CsvSectionInfo {
 }
 
 export function buildSessionCsv(
-  session: Pick<SessionRow, "fields" | "closes_at" | "closed_at">,
+  session: Pick<SessionRow, "fields" | "closes_at" | "closed_at" | "opened_at">,
   sectionInfo: CsvSectionInfo,
   submissions: SubmissionWithAccount[],
   now: number
 ): string {
   const fields = session.fields as QuestionField[];
   const hasScore = fields.some((f) => f.type === "mcq" && f.correct_choice);
+  const date = fmtDate(session.opened_at);
 
   const header = [
-    "student_name",
+    "handle",
     "account_id",
-    "email",
     "section",
     "instructor",
     ...fields.map((f) => f.label),
     ...(hasScore ? ["mcq_score"] : []),
-    "submitted_at",
-    "updated_at",
+    "submitted",
+    "date",
   ];
 
   const choiceText = (f: QuestionField, val: string): string => {
@@ -76,9 +65,8 @@ export function buildSessionCsv(
 
   const rows = submissions.map((sub) => {
     const cells: string[] = [
-      sub.student_name,
+      sub.handle,
       sub.account_id,
-      sub.email ?? "",
       sectionInfo.section_label,
       sectionInfo.instructor_name ?? "",
     ];
@@ -90,8 +78,8 @@ export function buildSessionCsv(
       const s = scoreMcq(fields, sub.responses ?? {});
       cells.push(s ? `${s.correct}/${s.total}` : "");
     }
-    cells.push(fmtTs(effectiveSubmittedAt(sub, session, now)));
-    cells.push(fmtTs(sub.updated_at));
+    cells.push(effectiveSubmitted(sub, session, now) ? "true" : "false");
+    cells.push(date);
     return cells;
   });
 

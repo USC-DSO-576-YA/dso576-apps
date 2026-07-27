@@ -1,31 +1,26 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import EnrollmentPanel from "./accounts/EnrollmentPanel";
 import AddAccountCard from "./accounts/AddAccountCard";
-import ImportCard from "./accounts/ImportCard";
 import AccountRow from "./accounts/AccountRow";
 import { CHIP_DEFS, atRiskSignals, checkinRank, isAtRisk } from "./accounts/helpers";
 import type { RosterRow, SectionInfo } from "./accounts/types";
 
-// Re-exported so the professor-facing contract test (AccountsTab.test.ts) keeps
-// pinning the warning at the tab's public surface.
+// Re-exported so the professor-facing contract test keeps pinning the warning
+// at the tab's public surface.
 export { SECTION_MOVE_WARNING } from "./accounts/AccountRow";
 
-// The admin Roster tab (plan §6 "Roster upkeep" + the participation
-// decision): per-section, scope-filtered table with TWO plain sortable
-// participation columns (In-class rate · current-quiz committed — NO
-// composite score), latest check-in dot (🔴 struggling sorts to top),
-// masked access codes with Reveal/Copy/Re-mint, inline edit (GitHub username
-// changes live HERE and only here — admin-only), add student (+ code),
-// per-section re-runnable CSV import with a report, CSV export, filter
-// chips, and the per-section ENROLLMENT LOCK toggle (phase 1 ↔ phase 2).
-// Row names link to the office-hours dossier (/admin/account/[id]).
-// The pieces live in ./roster/ (panels, row, code cell, helpers, types).
+// The admin Accounts tab (plan §4.5). The app is pseudonymous: a per-section,
+// scope-filtered table of HANDLE · section · latest check-in · participation ×2
+// (in-class rate, current-quiz committed) · chips (Never signed in / Low
+// participation / Struggling). Actions: emergency Add (mint), Reveal / Re-mint
+// (CodeCell), Delete (confirmed drops; refuses preview), section move.
+// Find-by-handle quick-jump + one-click at-risk CSV export. The identity-era
+// roster import, inline name/email/github editing, and enrollment lock are gone.
 
-// "signals" = most at-risk signals first; not a column header — it's the
-// default sort while the At-risk filter is active (a column click overrides).
-type SortKey = "name" | "checkin" | "inclass" | "quiz" | "signals";
+// "signals" = most at-risk signals first; the default sort while the At-risk
+// filter is active (a column click overrides).
+type SortKey = "handle" | "checkin" | "inclass" | "quiz" | "signals";
 
 export default function AccountsTab({ scope }: { scope: string }) {
   const [rows, setRows] = useState<RosterRow[]>([]);
@@ -37,10 +32,10 @@ export default function AccountsTab({ scope }: { scope: string }) {
   const [sectionFilter, setSectionFilter] = useState("all");
   const [chips, setChips] = useState<Set<string>>(new Set());
   const [atRisk, setAtRisk] = useState(false);
-  const [sortKey, setSortKey] = useState<SortKey>("name");
+  const [sortKey, setSortKey] = useState<SortKey>("handle");
   const [sortAsc, setSortAsc] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
-  const [showImport, setShowImport] = useState(false);
+  const [findHandle, setFindHandle] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -75,8 +70,6 @@ export default function AccountsTab({ scope }: { scope: string }) {
       return next;
     });
 
-  // Turning At-risk ON defaults the sort to most-signals-first (triage order);
-  // turning it OFF restores the name sort unless the user picked a column.
   const toggleAtRisk = () =>
     setAtRisk((v) => {
       const next = !v;
@@ -84,7 +77,7 @@ export default function AccountsTab({ scope }: { scope: string }) {
         setSortKey("signals");
         setSortAsc(true);
       } else if (sortKey === "signals") {
-        setSortKey("name");
+        setSortKey("handle");
         setSortAsc(true);
       }
       return next;
@@ -94,7 +87,24 @@ export default function AccountsTab({ scope }: { scope: string }) {
     if (sortKey === key) setSortAsc((a) => !a);
     else {
       setSortKey(key);
-      setSortAsc(true); // checkin asc = struggling first; inclass/quiz asc = least first
+      setSortAsc(true);
+    }
+  };
+
+  // Find-by-handle quick-jump: normalize + match the loaded list, navigate to
+  // that account's dossier (client-side filter is fine per plan §2.4).
+  const jumpToHandle = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = findHandle.trim().toUpperCase().replace(/\s/g, "");
+    if (!q) return;
+    const hit = rows.find((r) => {
+      const h = r.handle.toUpperCase();
+      return h === q || h === `S-${q}` || h.replace("S-", "") === q.replace("S-", "");
+    });
+    if (hit) {
+      window.location.href = `/admin/account/${hit.id}`;
+    } else {
+      setNotice(`No account with handle "${findHandle.trim()}" in the loaded list.`);
     }
   };
 
@@ -110,29 +120,27 @@ export default function AccountsTab({ scope }: { scope: string }) {
     sorted.sort((a, b) => {
       switch (sortKey) {
         case "signals": {
-          // Most concerning signals first; ties alphabetical.
           const d = atRiskSignals(b).length - atRiskSignals(a).length;
           if (d !== 0) return d * dir;
-          return a.name.localeCompare(b.name);
+          return a.handle.localeCompare(b.handle);
         }
         case "checkin": {
           const d = checkinRank(a) - checkinRank(b);
           if (d !== 0) return d * dir;
-          // Same status: newest check-in first.
-          return (b.checkin?.created_at ?? "").localeCompare(a.checkin?.created_at ?? "");
+          return (b.checkin?.created_on ?? "").localeCompare(a.checkin?.created_on ?? "");
         }
         case "inclass": {
           const ar = a.in_class.rate;
           const br = b.in_class.rate;
-          if (ar === null && br === null) return a.name.localeCompare(b.name);
-          if (ar === null) return 1; // no-rate rows sink regardless of direction
+          if (ar === null && br === null) return a.handle.localeCompare(b.handle);
+          if (ar === null) return 1;
           if (br === null) return -1;
           return (ar - br) * dir;
         }
         case "quiz":
           return (a.quiz.committed - b.quiz.committed) * dir;
         default:
-          return a.name.localeCompare(b.name) * dir;
+          return a.handle.localeCompare(b.handle) * dir;
       }
     });
     return sorted;
@@ -148,7 +156,7 @@ export default function AccountsTab({ scope }: { scope: string }) {
   if (loading && rows.length === 0) {
     return (
       <p className="muted" role="status">
-        Loading roster…
+        Loading accounts…
       </p>
     );
   }
@@ -156,7 +164,7 @@ export default function AccountsTab({ scope }: { scope: string }) {
   return (
     <div className="admin-roster">
       <div className="card admin-spread">
-        <h2>Roster</h2>
+        <h2>Accounts</h2>
         <div className="admin-row">
           <label className="admin-inline-label">
             Section{" "}
@@ -169,18 +177,23 @@ export default function AccountsTab({ scope }: { scope: string }) {
               ))}
             </select>
           </label>
+          <form className="admin-inline-label" onSubmit={jumpToHandle}>
+            <input
+              type="text"
+              value={findHandle}
+              onChange={(e) => setFindHandle(e.target.value)}
+              placeholder="Find handle (S-…)"
+              aria-label="find by handle"
+            />
+            <button type="submit" className="btn btn-small">
+              Go
+            </button>
+          </form>
           <button type="button" className="btn btn-small" onClick={() => setShowAdd((v) => !v)}>
-            {showAdd ? "Close add" : "Add student"}
-          </button>
-          <button
-            type="button"
-            className="btn btn-small"
-            onClick={() => setShowImport((v) => !v)}
-          >
-            {showImport ? "Close import" : "Import CSV"}
+            {showAdd ? "Close add" : "Add"}
           </button>
           <a className="btn btn-small" href={exportHref}>
-            Export CSV
+            Export at-risk CSV
           </a>
           <button
             type="button"
@@ -200,8 +213,6 @@ export default function AccountsTab({ scope }: { scope: string }) {
         </p>
       )}
 
-      <EnrollmentPanel sections={sections} onChanged={load} setNotice={setNotice} />
-
       {showAdd && (
         <AddAccountCard
           sections={sections}
@@ -211,23 +222,14 @@ export default function AccountsTab({ scope }: { scope: string }) {
           }}
         />
       )}
-      {showImport && (
-        <ImportCard
-          sections={sections}
-          onImported={async (msg) => {
-            setNotice(msg);
-            await load();
-          }}
-        />
-      )}
 
-      <div className="admin-chips" role="group" aria-label="Roster filters">
+      <div className="admin-chips" role="group" aria-label="Account filters">
         <button
           type="button"
           className={atRisk ? "admin-chip active" : "admin-chip"}
           aria-pressed={atRisk}
           onClick={toggleAtRisk}
-          title="Any concerning signal — struggling check-in, low participation, missing repo / GitHub / code. Sorted most signals first; the row's chips and columns show why."
+          title="Any concerning signal — never signed in, low participation, or a struggling check-in. Sorted most signals first; the row's chips show why."
         >
           At risk <span className="admin-chip-count">{rows.filter(isAtRisk).length}</span>
         </button>
@@ -252,12 +254,10 @@ export default function AccountsTab({ scope }: { scope: string }) {
           <thead>
             <tr>
               <th>
-                <button type="button" className="admin-sort" onClick={() => clickSort("name")}>
-                  Name{arrow("name")}
+                <button type="button" className="admin-sort" onClick={() => clickSort("handle")}>
+                  Handle{arrow("handle")}
                 </button>
               </th>
-              <th>Email</th>
-              <th>GitHub</th>
               <th>Section</th>
               <th>Access code</th>
               <th>
@@ -275,7 +275,7 @@ export default function AccountsTab({ scope }: { scope: string }) {
                   type="button"
                   className="admin-sort"
                   onClick={() => clickSort("inclass")}
-                  title="In-class submissions ÷ sessions held for their section (whole term)"
+                  title="In-class submissions ÷ sessions held for their section (from their enrollment date)"
                 >
                   In-class{arrow("inclass")}
                 </button>
@@ -290,6 +290,7 @@ export default function AccountsTab({ scope }: { scope: string }) {
                   Quiz{arrow("quiz")}
                 </button>
               </th>
+              <th>Chips</th>
               <th></th>
             </tr>
           </thead>
@@ -305,8 +306,8 @@ export default function AccountsTab({ scope }: { scope: string }) {
             ))}
             {visible.length === 0 && (
               <tr>
-                <td colSpan={9} className="muted">
-                  No students match{chips.size > 0 || atRisk ? " the active filters" : ""}.
+                <td colSpan={8} className="muted">
+                  No accounts match{chips.size > 0 || atRisk ? " the active filters" : ""}.
                 </td>
               </tr>
             )}
@@ -314,9 +315,10 @@ export default function AccountsTab({ scope }: { scope: string }) {
         </table>
       </div>
       <p className="muted small admin-formula-note">
-        In-class = submissions ÷ sessions held for the student&apos;s section (whole term; “—”
-        until a section has held a session). Quiz = committed items on that section&apos;s
-        current quiz. Two plain columns by design — no composite score.
+        In-class = non-warm-up submissions ÷ non-warm-up sessions held for the account&apos;s
+        section from their enrollment date (&ldquo;—&rdquo; until a session has been held). Quiz =
+        committed items on that section&apos;s current quiz. Two plain columns by design — no
+        composite score.
       </p>
     </div>
   );

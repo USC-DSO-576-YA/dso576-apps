@@ -4,10 +4,8 @@ import { loadSectionsForApi, loadInstructors } from "@/lib/core/sections";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// GET /api/sections — the section list for the signup form (and admin pickers).
-// Includes REAL sections PLUS the SHARED bucket (instructor_id IS NULL, e.g.
-// debug); the signup form filters to instructor-owned sections, so the
-// null-instructor bucket is naturally excluded from student self-enrollment.
+// GET /api/sections — the section list for admin pickers. Includes REAL
+// sections PLUS the SHARED bucket (instructor_id IS NULL, e.g. debug).
 //
 // Response: { ok: true, instructors: [{ id, name }], sections: RealSection[] }
 export async function GET() {

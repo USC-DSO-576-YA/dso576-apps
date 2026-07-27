@@ -19,7 +19,7 @@ interface Row {
 let tables: Record<string, Row[]> = {};
 let idCounter = 0;
 // Every upsert payload, captured verbatim (T4: the autosave payload must OMIT
-// submitted_at — conflict-update only touches provided columns).
+// `submitted` — conflict-update only touches provided columns).
 let upsertPayloads: Record<string, unknown>[] = [];
 // Every .in() filter, captured verbatim (listSessions must scope its
 // submission-count read to the returned sessions' ids — never a full drain).
@@ -83,7 +83,7 @@ class FakeBuilder {
         Object.assign(existing, this.payload);
         return { data: this.returnRows ? existing : null, error: null };
       }
-      const row: Row = { id: `row-${++idCounter}`, submitted_at: null, ...this.payload } as Row;
+      const row: Row = { id: `row-${++idCounter}`, submitted: false, ...this.payload } as Row;
       this.rows.push(row);
       return { data: this.returnRows ? row : null, error: null };
     }
@@ -185,43 +185,41 @@ describe("openSession — per-section isolation", () => {
 });
 
 describe("upsertSubmission — keyed on (session_id, account_id) (plan §5a)", () => {
-  const now = Date.parse("2026-09-01T12:01:00.000Z");
-
   it("autosave then re-autosave keeps ONE row per (session, student)", async () => {
-    await upsertSubmission({ session_id: "A1", account_id: "stu-1", responses: { r: "a" }, finalize: false, now });
-    const again = await upsertSubmission({ session_id: "A1", account_id: "stu-1", responses: { r: "ab" }, finalize: false, now: now + 1000 });
+    await upsertSubmission({ session_id: "A1", account_id: "stu-1", responses: { r: "a" }, finalize: false });
+    const again = await upsertSubmission({ session_id: "A1", account_id: "stu-1", responses: { r: "ab" }, finalize: false });
 
     expect(tables.icw_submissions).toHaveLength(1);
     expect(again.account_id).toBe("stu-1");
     expect(again.responses).toEqual({ r: "ab" });
-    expect(again.submitted_at).toBeNull(); // never finalized
+    expect(again.submitted).toBe(false); // never finalized
   });
 
   it("different students in the same session get separate rows", async () => {
-    await upsertSubmission({ session_id: "A1", account_id: "stu-1", responses: { r: "a" }, finalize: false, now });
-    await upsertSubmission({ session_id: "A1", account_id: "stu-2", responses: { r: "b" }, finalize: false, now });
+    await upsertSubmission({ session_id: "A1", account_id: "stu-1", responses: { r: "a" }, finalize: false });
+    await upsertSubmission({ session_id: "A1", account_id: "stu-2", responses: { r: "b" }, finalize: false });
     expect(tables.icw_submissions).toHaveLength(2);
   });
 
-  it("a later autosave does NOT clobber an earlier finalize's submitted_at", async () => {
-    const finalized = await upsertSubmission({ session_id: "A1", account_id: "stu-1", responses: { r: "final" }, finalize: true, now });
-    expect(finalized.submitted_at).toBe(new Date(now).toISOString());
+  it("a later autosave does NOT clobber an earlier finalize's submitted flag", async () => {
+    const finalized = await upsertSubmission({ session_id: "A1", account_id: "stu-1", responses: { r: "final" }, finalize: true });
+    expect(finalized.submitted).toBe(true);
 
-    const after = await upsertSubmission({ session_id: "A1", account_id: "stu-1", responses: { r: "final tweak" }, finalize: false, now: now + 5000 });
-    expect(after.submitted_at).toBe(new Date(now).toISOString()); // untouched
+    const after = await upsertSubmission({ session_id: "A1", account_id: "stu-1", responses: { r: "final tweak" }, finalize: false });
+    expect(after.submitted).toBe(true); // untouched
     expect(after.responses).toEqual({ r: "final tweak" });
   });
 
-  it("T4: the autosave upsert payload OMITS submitted_at entirely (never null-clears)", async () => {
-    await upsertSubmission({ session_id: "A1", account_id: "stu-1", responses: { r: "final" }, finalize: true, now });
-    await upsertSubmission({ session_id: "A1", account_id: "stu-1", responses: { r: "tweak" }, finalize: false, now: now + 5000 });
+  it("T4: the autosave upsert payload OMITS `submitted` entirely (never clears a finalize)", async () => {
+    await upsertSubmission({ session_id: "A1", account_id: "stu-1", responses: { r: "final" }, finalize: true });
+    await upsertSubmission({ session_id: "A1", account_id: "stu-1", responses: { r: "tweak" }, finalize: false });
 
     expect(upsertPayloads).toHaveLength(2);
-    // Finalize: submitted_at present and stamped.
-    expect(upsertPayloads[0]).toHaveProperty("submitted_at", new Date(now).toISOString());
-    // Autosave: the KEY must be absent — sending submitted_at: null would
+    // Finalize: `submitted` present and set true.
+    expect(upsertPayloads[0]).toHaveProperty("submitted", true);
+    // Autosave: the KEY must be absent — sending submitted: false would
     // clear a finalize under real conflict-update semantics.
-    expect(Object.keys(upsertPayloads[1])).not.toContain("submitted_at");
+    expect(Object.keys(upsertPayloads[1])).not.toContain("submitted");
   });
 });
 
@@ -275,6 +273,7 @@ describe("preview students in the class area", () => {
     fields: [{ id: "response", type: "text", label: "Your response", required: true }],
     section_id: "mon_wed",
     label: "run-A",
+    is_warmup: false,
     opened_at: "2026-09-01T10:00:00.000Z",
     closes_at: "2026-09-01T10:10:00.000Z",
     closed_at: "2026-09-01T10:10:00.000Z",
@@ -284,22 +283,19 @@ describe("preview students in the class area", () => {
     tables.accounts = [
       {
         id: "stu-real",
-        name: "Ada Lovelace",
-        email: "ada@usc.edu",
+        handle: "ada-real",
         section_id: "mon_wed",
         preview_owner: null,
       },
       {
         id: "stu-prev",
-        name: "Peng (preview)",
-        email: null,
+        handle: "peng-preview",
         section_id: "mon_wed",
         preview_owner: "ps",
       },
       {
         id: "stu-other",
-        name: "Bea Other",
-        email: "bea@usc.edu",
+        handle: "bea-other",
         section_id: "ya_a",
         preview_owner: null,
       },
@@ -311,7 +307,6 @@ describe("preview students in the class area", () => {
         instructor_id: "ps",
         meeting_days: "mon_wed",
         meeting_time: "12:30",
-        enrollment_open: true,
         instructors: { name: "Peng Shi", github_org: null },
       },
     ];
@@ -321,18 +316,16 @@ describe("preview students in the class area", () => {
         session_id: "A1",
         account_id: "stu-real",
         responses: { response: "real answer" },
-        submitted_at: "2026-09-01T10:05:00.000Z",
-        updated_at: "2026-09-01T10:05:00.000Z",
-        accounts: { name: "Ada Lovelace", email: "ada@usc.edu", preview_owner: null },
+        submitted: true,
+        accounts: { handle: "ada-real", preview_owner: null },
       },
       {
         id: "sub-prev",
         session_id: "A1",
         account_id: "stu-prev",
         responses: { response: "preview answer" },
-        submitted_at: "2026-09-01T10:06:00.000Z",
-        updated_at: "2026-09-01T10:06:00.000Z",
-        accounts: { name: "Peng (preview)", email: null, preview_owner: "ps" },
+        submitted: true,
+        accounts: { handle: "peng-preview", preview_owner: "ps" },
       },
     ];
   });
@@ -347,16 +340,16 @@ describe("preview students in the class area", () => {
     const real = subs.find((s) => s.account_id === "stu-real")!;
     const prev = subs.find((s) => s.account_id === "stu-prev")!;
     expect(real.is_preview).toBe(false);
-    expect(real.student_name).toBe("Ada Lovelace");
+    expect(real.handle).toBe("ada-real");
     expect(prev.is_preview).toBe(true); // shown in the monitor, marked
-    expect(prev.student_name).toBe("Peng (preview)");
+    expect(prev.handle).toBe("peng-preview");
   });
 
   it("exportSessionCsv EXCLUDES preview rows (grading artifact — counted nowhere)", async () => {
     const csv = await exportSessionCsv(SESSION, Date.parse("2026-09-01T11:00:00.000Z"));
-    expect(csv).toContain("Ada Lovelace");
+    expect(csv).toContain("ada-real");
     expect(csv).toContain("real answer");
-    expect(csv).not.toContain("Peng (preview)");
+    expect(csv).not.toContain("peng-preview");
     expect(csv).not.toContain("preview answer");
     // Section + instructor columns still resolve for the kept rows.
     expect(csv).toContain("Peng — Mon/Wed 12:30pm");

@@ -2,31 +2,33 @@ import { NextRequest } from "next/server";
 import { json, errorJson, guard } from "@/lib/http";
 import { requireAdmin } from "@/lib/auth/session";
 import { canActOnSection } from "@/lib/core/sections";
-import { getProvisionableStudent, listReposForStudent } from "@/lib/core/github";
-import { listCheckins } from "@/lib/me/checkins";
-import { listPastAttempts } from "@/lib/quiz/attempt";
+import { getAccountForAdmin, setInstructorNote } from "@/lib/core/accounts";
+import { listCheckins, accountForCheckin, redactCheckin } from "@/lib/me/checkins";
+import { listPastAttempts, clearOpenAnswers } from "@/lib/quiz/attempt";
 import { assertNoNeverClient } from "@/lib/quiz/strip";
 import { committedByAccountModule, currentModuleBySection } from "@/lib/quiz/participation";
-import { listAccountHistory } from "@/lib/class/sessions";
-import { inClassRate, loadClassParticipation } from "@/lib/class/participation";
+import {
+  listAccountHistory,
+  accountForSubmission,
+  redactSubmission,
+} from "@/lib/class/sessions";
+import { countHeldForAccount, inClassRate, loadClassParticipation } from "@/lib/class/participation";
 import { pickLatestAttempt } from "./dossier";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// GET /api/admin/account/:id — the office-hours DOSSIER (plan §4/§6).
+// GET /api/admin/account/:id — the office-hours DOSSIER (plan §4.5).
 //
 // THIS ROUTE is where the dossier is assembled, on purpose: it needs lib/me
-// (profile + check-ins) AND lib/quiz (past attempts) AND lib/class (in-class
-// responses, which naturally include the end-of-session reflections) AND
-// core/github (repos). Feature areas must never import each other (the layer
-// guard), so the cross-area composition lives here in the route layer and
-// lib/me stays pure.
+// (check-ins) AND lib/quiz (past attempts) AND lib/class (in-class responses,
+// which include the end-of-session reflections). Feature areas must never
+// import each other (the layer guard), so the cross-area composition lives here.
 //
-// requireAdmin is the FIRST line; the student's section is scope-checked
-// (ps/ya see their own sections; a sectionless/off-roster student is treated
-// like the shared bucket — visible to any instructor). The quiz items come
-// from listPastAttempts, whose reveal columns never include the rubric —
+// The app is pseudonymous — the dossier is keyed and titled by the account's
+// public HANDLE (no name/email/github). requireAdmin is the FIRST line; the
+// account's section is scope-checked (a sectionless account is shared — visible
+// to any instructor). Quiz reveal columns never include the rubric —
 // assertNoNeverClient re-checks the whole payload before it leaves.
 
 export async function GET(
@@ -37,56 +39,51 @@ export async function GET(
     const admin = requireAdmin(req);
     const { id } = await ctx.params;
 
-    const student = await getProvisionableStudent(id);
-    if (!student) return errorJson("not_found", 404);
+    const account = await getAccountForAdmin(id);
+    if (!account) return errorJson("not_found", 404);
 
-    // Scope: the student's section must be actionable by this admin. A NULL
-    // section (off-roster/debug-created) is shared — any instructor may view.
-    if (student.section_id && !(await canActOnSection(admin.scope, student.section_id))) {
+    if (account.section_id && !(await canActOnSection(admin.scope, account.section_id))) {
       return errorJson("forbidden", 403);
     }
 
     const now = Date.now();
-    const [checkins, attempts, classHistory, repos, classPart, committed, moduleBySection] =
+    const [checkins, attempts, classHistory, classPart, committed, moduleBySection] =
       await Promise.all([
-        listCheckins(student.id, 100),
-        listPastAttempts(student.id),
-        listAccountHistory(student.id, now),
-        listReposForStudent(student.id),
-        loadClassParticipation([student.id]),
-        committedByAccountModule([student.id]),
+        listCheckins(account.id, 100),
+        listPastAttempts(account.id),
+        listAccountHistory(account.id, now),
+        loadClassParticipation([account.id]),
+        committedByAccountModule([account.id]),
         currentModuleBySection(),
       ]);
 
-    // The SAME whole-term participation numbers as the Roster tab (route-layer
-    // composition — the quiz/class areas never import each other).
-    const held = student.section_id
-      ? classPart.held_by_section.get(student.section_id) ?? 0
+    // The SAME whole-term participation numbers as the Accounts tab (route-layer
+    // composition — the quiz/class areas never import each other). In-class held
+    // is late-enrollee-fair (non-warmup sessions on/after created_on).
+    const held = countHeldForAccount(classPart.sessions, account.section_id, account.created_on);
+    const submitted = account.section_id
+      ? classPart.submitted_by_account.get(account.id)?.get(account.section_id) ?? 0
       : 0;
-    const submitted = student.section_id
-      ? classPart.submitted_by_account.get(student.id)?.get(student.section_id) ?? 0
-      : 0;
-    const currentQuiz = student.section_id
-      ? moduleBySection.get(student.section_id) ?? null
+    const currentQuiz = account.section_id
+      ? moduleBySection.get(account.section_id) ?? null
       : null;
     const currentQuizCommitted = currentQuiz
-      ? committed.get(student.id)?.get(currentQuiz.module_id) ?? 0
+      ? committed.get(account.id)?.get(currentQuiz.module_id) ?? 0
       : 0;
 
     const latest = pickLatestAttempt(attempts);
     const payload = {
       ok: true,
-      student: {
-        id: student.id,
-        name: student.name,
-        email: student.email,
-        section_id: student.section_id,
-        github_username: student.github_username,
+      account: {
+        id: account.id,
+        handle: account.handle,
+        section_id: account.section_id,
+        created_on: account.created_on,
+        first_login_on: account.first_login_on,
+        instructor_note: account.instructor_note,
       },
       checkins,
       quiz: {
-        // Per-attempt summary for the whole term + the latest attempt in full
-        // (committed answers + AI feedback; the rubric never leaves the server).
         attempts: attempts.map((a) => ({
           quiz_number: a.module.quiz_number,
           label: a.module.label,
@@ -99,22 +96,10 @@ export async function GET(
         latest,
       },
       class_history: classHistory,
-      repos: repos.map((r) => ({
-        kind: r.kind,
-        repo_full_name: r.repo_full_name,
-        repo_url: r.repo_url,
-        github_username: r.github_username,
-        status: r.status,
-        error: r.error,
-      })),
       participation: {
         quiz_attempts: attempts.length,
         quiz_items_committed: attempts.reduce((n, a) => n + a.pool_committed, 0),
         class_submissions: classHistory.length,
-        // Whole-term Roster-tab numbers: in-class rate = submissions ÷ sessions
-        // held for the student's section; quiz = committed items on the
-        // section's CURRENT quiz. null rate/current_quiz = no sessions held yet
-        // / no section / no active quiz (the UI shows "—").
         in_class: { submitted, held, rate: inClassRate(submitted, held) },
         current_quiz: currentQuiz
           ? {
@@ -123,11 +108,70 @@ export async function GET(
               required: currentQuiz.required_count,
             }
           : null,
-        note: "In-class and current-quiz numbers match the Roster tab columns.",
+        note: "In-class and current-quiz numbers match the Accounts tab columns.",
       },
     };
 
     assertNoNeverClient(payload); // rubric must never reach even an admin page
     return json(payload);
+  });
+}
+
+// POST /api/admin/account/:id — dossier mutations (plan §2.4 / §4.5), keyed by
+// `action`. requireAdmin FIRST; the account's section is scope-checked before
+// any write. All redactions are content-clears that KEEP the row + its
+// participation flags (never row-delete).
+//   { action: "note", note }              — save/clear the instructor note
+//   { action: "redact_checkin", checkin_id }      — blank a check-in message
+//   { action: "redact_submission", submission_id } — blank a submission's responses
+//   { action: "clear_answer", question_id }        — clear open-part answers + AI feedback
+export async function POST(
+  req: NextRequest,
+  ctx: { params: Promise<{ id: string }> }
+) {
+  return guard(async () => {
+    const admin = requireAdmin(req);
+    const { id } = await ctx.params;
+    const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+    const action = typeof body?.action === "string" ? body.action : "";
+
+    const account = await getAccountForAdmin(id);
+    if (!account) return errorJson("not_found", 404);
+    if (account.section_id && !(await canActOnSection(admin.scope, account.section_id))) {
+      return errorJson("forbidden", 403);
+    }
+
+    switch (action) {
+      case "note": {
+        const note = await setInstructorNote(admin.scope, id, body?.note ?? null);
+        return json({ ok: true, instructor_note: note });
+      }
+      case "redact_checkin": {
+        const checkinId = body?.checkin_id;
+        if (checkinId === undefined || checkinId === null) return errorJson("bad_request", 400);
+        // The check-in must belong to THIS (in-scope) account.
+        if ((await accountForCheckin(checkinId as string | number)) !== id) {
+          return errorJson("not_found", 404);
+        }
+        await redactCheckin(checkinId as string | number);
+        return json({ ok: true });
+      }
+      case "redact_submission": {
+        const subId = typeof body?.submission_id === "string" ? body.submission_id : "";
+        if (!subId) return errorJson("bad_request", 400);
+        if ((await accountForSubmission(subId)) !== id) return errorJson("not_found", 404);
+        await redactSubmission(subId);
+        return json({ ok: true });
+      }
+      case "clear_answer": {
+        const questionId = typeof body?.question_id === "string" ? body.question_id : "";
+        if (!questionId) return errorJson("bad_request", 400);
+        const r = await clearOpenAnswers(id, questionId);
+        if (!r.ok) return errorJson(r.error, r.error === "not_found" ? 404 : 400);
+        return json({ ok: true });
+      }
+      default:
+        return errorJson("bad_action", 400);
+    }
   });
 }

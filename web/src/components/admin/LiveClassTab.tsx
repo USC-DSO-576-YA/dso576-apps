@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import McqTally from "./McqTally";
 import LaunchCard from "./LaunchCard";
 import SessionsCard from "./SessionsCard";
+import CopyHandle from "./CopyHandle";
 import { fmtRemaining, useLiveCountdown, useServerClock } from "@/components/shared/useServerClock";
 import {
   defaultRunLabel,
@@ -35,6 +36,7 @@ export default function LiveClassTab({ scope }: { scope: string }) {
   const [launchMinutes, setLaunchMinutes] = useState<number>(5);
   const [launchLabel, setLaunchLabel] = useState<string>("");
   const [launchTitle, setLaunchTitle] = useState<string>("In-class response");
+  const [launchWarmup, setLaunchWarmup] = useState<boolean>(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [loadErr, setLoadErr] = useState(false);
   const live = state?.live ?? null;
@@ -115,6 +117,7 @@ export default function LiveClassTab({ scope }: { scope: string }) {
 
   const beginLaunch = (target: LaunchTarget) => {
     setNotice(null);
+    setLaunchWarmup(false);
     if (target.mode === "question") {
       setLaunchMinutes(target.question.default_minutes);
       setLaunchLabel(defaultRunLabel(target.question.slug));
@@ -145,6 +148,7 @@ export default function LiveClassTab({ scope }: { scope: string }) {
             question_id: launch.question.id,
             minutes: launchMinutes,
             label: launchLabel.trim(),
+            warmup: launchWarmup,
           }
         : {
             section_id: selectedSection,
@@ -152,6 +156,7 @@ export default function LiveClassTab({ scope }: { scope: string }) {
             minutes: launchMinutes,
             label: launchLabel.trim(),
             title: launchTitle.trim(),
+            warmup: launchWarmup,
           };
     const res = await fetch("/api/admin/class/open", {
       method: "POST",
@@ -246,7 +251,10 @@ export default function LiveClassTab({ scope }: { scope: string }) {
       {live ? (
         <div className="card admin-live-card">
           <div className="admin-spread">
-            <h2>● Live: {live.title}</h2>
+            <h2>
+              ● Live: {live.title}
+              {monitor?.is_warmup && <span className="admin-pill warmup">warm-up</span>}
+            </h2>
             <span className={`admin-timer${remaining <= 60000 ? " warning" : ""}`}>
               ⏱ {remaining <= 0 ? "expired" : fmtRemaining(remaining)}
             </span>
@@ -312,7 +320,7 @@ export default function LiveClassTab({ scope }: { scope: string }) {
                   <div className="admin-sub" key={s.account_id}>
                     <div className="admin-spread">
                       <span className="admin-sub-name">
-                        {s.student_name}
+                        <CopyHandle handle={s.handle} />
                         {s.is_preview && <span className="admin-pill preview">preview</span>}
                       </span>
                       <span className="small muted">{s.submitted ? "submitted" : "draft"}</span>
@@ -335,7 +343,12 @@ export default function LiveClassTab({ scope }: { scope: string }) {
               {monitor.non_submitters.length > 0 && (
                 <p className="admin-nonsub small">
                   <strong>Not yet responded ({monitor.non_submitters.length}):</strong>{" "}
-                  {monitor.non_submitters.map((n) => n.name).join(", ")}
+                  {monitor.non_submitters.map((n, i) => (
+                    <span key={n.account_id}>
+                      {i > 0 && ", "}
+                      <CopyHandle handle={n.handle} />
+                    </span>
+                  ))}
                 </p>
               )}
             </div>
@@ -363,6 +376,8 @@ export default function LiveClassTab({ scope }: { scope: string }) {
           setLabel={setLaunchLabel}
           title={launchTitle}
           setTitle={setLaunchTitle}
+          warmup={launchWarmup}
+          setWarmup={setLaunchWarmup}
           onOpen={() => void confirmOpen()}
           onCancel={() => setLaunch(null)}
         />

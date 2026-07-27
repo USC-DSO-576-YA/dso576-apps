@@ -9,7 +9,7 @@ import { getServiceClient } from "../db";
 import { chunk, fetchAllRows } from "../core/chunk";
 import { loadSectionsForApi } from "../core/sections";
 import { buildSessionCsv, type CsvSectionInfo } from "./csv";
-import { effectiveSubmittedAt, isLive } from "./live";
+import { effectiveSubmitted, isLive } from "./live";
 import { toClientFields } from "./questions";
 import type { ClientField, QuestionRow, SessionRow, SubmissionRow } from "./types";
 
@@ -24,6 +24,7 @@ function rowToSession(r: Record<string, unknown>): SessionRow {
     fields: (r.fields as SessionRow["fields"]) ?? [],
     section_id: String(r.section_id),
     label: r.label ? String(r.label) : null,
+    is_warmup: Boolean(r.is_warmup),
     opened_at: String(r.opened_at),
     closes_at: String(r.closes_at),
     closed_at: r.closed_at ? String(r.closed_at) : null,
@@ -37,9 +38,7 @@ function rowToSubmission(r: Record<string, unknown>): SubmissionRow {
     session_id: String(r.session_id),
     account_id: String(r.account_id),
     responses: (r.responses as Record<string, string>) ?? {},
-    submitted_at: r.submitted_at ? String(r.submitted_at) : null,
-    updated_at: String(r.updated_at),
-    created_at: r.created_at ? String(r.created_at) : undefined,
+    submitted: Boolean(r.submitted),
   };
 }
 
@@ -100,7 +99,8 @@ export async function openSession(
   minutes: number,
   now: number,
   sectionId: string,
-  label: string | null = null
+  label: string | null = null,
+  isWarmup = false
 ): Promise<SessionRow> {
   if (!sectionId) throw new Error("section_required");
   const db = getServiceClient();
@@ -127,6 +127,7 @@ export async function openSession(
       fields: question.fields,
       section_id: sectionId,
       label: label && label.trim() ? label.trim() : null,
+      is_warmup: isWarmup,
       opened_at: nowIso,
       closes_at: closesIso,
     })
@@ -169,13 +170,13 @@ export async function closeOpenSession(now: number, sectionId: string): Promise<
     .select("*")
     .single();
   if (error) throw new Error(error.message);
-  // Tidiness: stamp drafts so submitted_at is materialized (grading also derives
-  // this via effectiveSubmittedAt, so this is belt-and-suspenders).
+  // Tidiness: materialize the `submitted` boolean on drafts (grading also
+  // derives this via effectiveSubmitted, so this is belt-and-suspenders).
   await db
     .from("icw_submissions")
-    .update({ submitted_at: nowIso })
+    .update({ submitted: true })
     .eq("session_id", row.id)
-    .is("submitted_at", null);
+    .eq("submitted", false);
   return rowToSession(data);
 }
 
@@ -242,44 +243,42 @@ export async function listSubmissions(sessionId: string): Promise<SubmissionRow[
     .from("icw_submissions")
     .select("*")
     .eq("session_id", sessionId)
-    .order("updated_at", { ascending: true });
+    .order("id", { ascending: true });
   if (error) throw new Error(error.message);
   return (data ?? []).map(rowToSubmission);
 }
 
-/** A submission joined to its student (for grading/CSV export — phase 7 admin). */
+/** A submission joined to its account (for the monitor / CSV export). */
 export interface SubmissionWithAccount extends SubmissionRow {
-  student_name: string;
-  email: string | null;
-  /** Preview students' submissions are SHOWN in the live monitor (marked with
+  handle: string;
+  /** Preview accounts' submissions are SHOWN in the live monitor (marked with
    *  a "(preview)" pill) but excluded from the tally, counts, and the CSV. */
   is_preview: boolean;
 }
 
 /**
- * Submissions for a session joined to `students` (name + email + the preview
- * flag). Submissions carry only account_id now; grading views and the CSV
- * export join here. A dangling student (shouldn't happen — FK cascade) falls
- * back to the id.
+ * Submissions for a session joined to `accounts` (public handle + the preview
+ * flag). Submissions carry only account_id; the monitor and CSV export join
+ * here. Ordered by id (no timestamp). A dangling account (shouldn't happen —
+ * FK cascade) falls back to the id.
  */
 export async function listSubmissionsWithAccounts(sessionId: string): Promise<SubmissionWithAccount[]> {
   const db = getServiceClient();
   const { data, error } = await db
     .from("icw_submissions")
-    .select("*, accounts(name, email, preview_owner)")
+    .select("*, accounts(handle, preview_owner)")
     .eq("session_id", sessionId)
-    .order("updated_at", { ascending: true });
+    .order("id", { ascending: true });
   if (error) throw new Error(error.message);
   return (data ?? []).map((r) => {
     const rec = r as Record<string, unknown>;
-    const student = rec.accounts as
-      | { name?: unknown; email?: unknown; preview_owner?: unknown }
+    const account = rec.accounts as
+      | { handle?: unknown; preview_owner?: unknown }
       | null;
     return {
       ...rowToSubmission(rec),
-      student_name: typeof student?.name === "string" ? student.name : String(rec.account_id),
-      email: typeof student?.email === "string" ? student.email : null,
-      is_preview: (student?.preview_owner ?? null) !== null,
+      handle: typeof account?.handle === "string" ? account.handle : String(rec.account_id),
+      is_preview: (account?.preview_owner ?? null) !== null,
     };
   });
 }
@@ -287,31 +286,28 @@ export async function listSubmissionsWithAccounts(sessionId: string): Promise<Su
 /** A roster row for the live monitor's non-submitters list. */
 export interface RosterAccount {
   id: string;
-  name: string;
-  email: string | null;
+  handle: string;
 }
 
 /**
- * The section's roster (students.section_id = sectionId), name-ordered. The
+ * The section's roster (accounts.section_id = sectionId), handle-ordered. The
  * live monitor subtracts submitters from this to list who hasn't submitted.
- * PREVIEW students are excluded — they never count in "N of M responded" and
- * never appear as non-submitters. (Full roster management is the admin Roster
- * tab — phase 7b; this is a read.)
+ * PREVIEW accounts are excluded — they never count in "N of M responded" and
+ * never appear as non-submitters.
  */
 export async function listSectionAccounts(sectionId: string): Promise<RosterAccount[]> {
   const db = getServiceClient();
   const { data, error } = await db
     .from("accounts")
-    .select("id, name, email, preview_owner")
+    .select("id, handle, preview_owner")
     .eq("section_id", sectionId)
-    .order("name", { ascending: true });
+    .order("handle", { ascending: true });
   if (error) throw new Error(error.message);
   return (data ?? [])
     .filter((r) => ((r as { preview_owner?: unknown }).preview_owner ?? null) === null)
     .map((r) => ({
       id: String((r as { id: unknown }).id),
-      name: String((r as { name: unknown }).name),
-      email: typeof (r as { email?: unknown }).email === "string" ? String((r as { email: unknown }).email) : null,
+      handle: String((r as { handle: unknown }).handle),
     }));
 }
 
@@ -336,22 +332,20 @@ export interface UpsertSubmissionInput {
   account_id: string;
   responses: Record<string, string>;
   finalize: boolean;
-  now: number;
 }
 
 /** Upsert the student's submission, keyed on (session_id, account_id). */
 export async function upsertSubmission(input: UpsertSubmissionInput): Promise<SubmissionRow> {
   const db = getServiceClient();
-  const nowIso = new Date(input.now).toISOString();
   const row: Record<string, unknown> = {
     session_id: input.session_id,
     account_id: input.account_id,
     responses: input.responses,
-    updated_at: nowIso,
   };
-  // Only set submitted_at on explicit finalize, so autosaves don't clobber an
-  // earlier finalize (omitted columns aren't touched on conflict-update).
-  if (input.finalize) row.submitted_at = nowIso;
+  // Only set `submitted` on explicit finalize, so autosaves never clobber an
+  // earlier finalize back to draft (columns omitted from the payload aren't
+  // touched on the conflict-update).
+  if (input.finalize) row.submitted = true;
 
   const { data, error } = await db
     .from("icw_submissions")
@@ -384,27 +378,58 @@ export async function exportSessionCsv(session: SessionRow, now: number): Promis
 }
 
 // ---------------------------------------------------------------------------
+// PII scrub (plan §2.4): redact = content-clear, never row-delete — blank the
+// submission `responses` jsonb but KEEP the row + its `submitted` flag, so
+// redaction never costs participation credit. Dossier per-row action; the ROUTE
+// layer scope-checks the owning account first.
+// ---------------------------------------------------------------------------
+
+/** Which account owns a submission (route-layer scope check before redacting). */
+export async function accountForSubmission(submissionId: string): Promise<string | null> {
+  const db = getServiceClient();
+  const { data, error } = await db
+    .from("icw_submissions")
+    .select("account_id")
+    .eq("id", submissionId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as { account_id?: string } | null)?.account_id ?? null;
+}
+
+/** Blank one submission's responses (keeps the row + submitted flag). */
+export async function redactSubmission(submissionId: string): Promise<void> {
+  const db = getServiceClient();
+  const { error } = await db
+    .from("icw_submissions")
+    .update({ responses: {} })
+    .eq("id", submissionId);
+  if (error) throw new Error(error.message);
+}
+
+// ---------------------------------------------------------------------------
 // Student history (powers GET /api/class/history and the /me page, plan §3).
 // ---------------------------------------------------------------------------
 
 /** One past in-class submission, rendered client-safe (fields stripped). */
 export interface AccountHistoryItem {
+  submission_id: string; // the icw_submissions row id (dossier per-row redact)
   session_id: string;
   title: string;
   label: string | null;
+  is_warmup: boolean;
   opened_at: string;
   closes_at: string;
   closed_at: string | null;
   fields: ClientField[];
   responses: Record<string, string>;
-  submitted_at: string | null; // effective (explicit submit or auto-submit at close)
-  updated_at: string;
+  submitted: boolean; // effective (explicit submit or auto-finalize at close)
 }
 
 /**
- * The student's past submissions joined to their sessions, newest first.
- * `submitted_at` is the effective grading timestamp (explicit submit wins;
- * an unsubmitted draft counts once its session ended; null only while live).
+ * The student's past submissions joined to their sessions, newest first (by the
+ * session's kept opened_at). `submitted` is the effective state — an explicit
+ * submit wins; an unsubmitted draft counts once its session ended; false only
+ * while still live.
  */
 export async function listAccountHistory(
   accountId: string,
@@ -425,16 +450,17 @@ export async function listAccountHistory(
     const session = rowToSession(sessRec);
     const sub = rowToSubmission(rec);
     items.push({
+      submission_id: sub.id,
       session_id: session.id,
       title: session.question_title,
       label: session.label,
+      is_warmup: session.is_warmup,
       opened_at: session.opened_at,
       closes_at: session.closes_at,
       closed_at: session.closed_at,
       fields: toClientFields(session.fields),
       responses: sub.responses,
-      submitted_at: effectiveSubmittedAt(sub, session, now),
-      updated_at: sub.updated_at,
+      submitted: effectiveSubmitted(sub, session, now),
     });
   }
   items.sort((a, b) => (a.opened_at < b.opened_at ? 1 : -1));

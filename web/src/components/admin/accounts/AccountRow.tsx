@@ -2,17 +2,19 @@
 
 import { useState } from "react";
 import CodeCell from "./CodeCell";
-import { checkinDot, errorText, fmtAge, fmtRate } from "./helpers";
+import CopyHandle from "../CopyHandle";
+import { CHIP_DEFS, checkinDot, errorText, fmtDate, fmtRate } from "./helpers";
 import type { RosterRow, SectionInfo } from "./types";
 
-// One roster row: view + inline edit + code cell.
+// One Accounts-tab row: handle (click-to-copy + dossier link), section (move for
+// super-admin), code cell, latest check-in, participation ×2, chips, Delete.
+// The app is pseudonymous — there is no name/email/github to edit; section move
+// and Delete (confirmed drops) are the only mutations here.
 
-// Shown inline (NOT window.confirm) before a section move is saved — the move
-// has real side effects the admin must acknowledge. Exported for tests.
+// Shown inline (NOT window.confirm) before a section move is saved.
 export const SECTION_MOVE_WARNING =
-  "Moving sections: participation is recomputed against the new section's sessions; " +
-  "their current quiz follows the new section's schedule; any provisioned repo stays " +
-  "in the old org — re-provision if the sections belong to different instructors.";
+  "Moving sections: participation is recomputed against the new section's sessions, " +
+  "and their current quiz follows the new section's schedule.";
 
 export default function AccountRow({
   row,
@@ -25,10 +27,6 @@ export default function AccountRow({
   sections: SectionInfo[];
   onChanged: () => Promise<void>;
 }) {
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(row.name);
-  const [email, setEmail] = useState(row.email ?? "");
-  const [github, setGithub] = useState(row.github_username ?? "");
   const [section, setSection] = useState(row.section_id ?? "");
   const [busy, setBusy] = useState(false);
   const [rowErr, setRowErr] = useState<string | null>(null);
@@ -37,9 +35,7 @@ export default function AccountRow({
   const canMoveSection = scope === "all";
   const movingSection = canMoveSection && Boolean(section) && section !== row.section_id;
 
-  const save = async () => {
-    // A section move needs an explicit inline confirmation first: the first
-    // Save click arms it (shows the side effects), the second one saves.
+  const saveMove = async () => {
     if (movingSection && !confirmingMove) {
       setConfirmingMove(true);
       return;
@@ -47,21 +43,13 @@ export default function AccountRow({
     setBusy(true);
     setRowErr(null);
     try {
-      const patch: Record<string, unknown> = {
-        id: row.id,
-        name,
-        email: email.trim() || null,
-        github_username: github.trim() || null,
-      };
-      if (movingSection) patch.section_id = section;
       const res = await fetch("/api/admin/accounts/account", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(patch),
+        body: JSON.stringify({ id: row.id, section_id: section }),
       });
       const body = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
       if (!res.ok || !body?.ok) throw new Error(body?.error ?? "save_failed");
-      setEditing(false);
       setConfirmingMove(false);
       await onChanged();
     } catch (e) {
@@ -71,116 +59,69 @@ export default function AccountRow({
     }
   };
 
-  if (editing) {
-    return (
-      <tr className="admin-editing">
-        <td>
-          <input value={name} onChange={(e) => setName(e.target.value)} aria-label="name" />
-        </td>
-        <td>
-          <input value={email} onChange={(e) => setEmail(e.target.value)} aria-label="email" />
-        </td>
-        <td>
-          <input
-            value={github}
-            onChange={(e) => setGithub(e.target.value)}
-            aria-label="github username"
-            placeholder="github"
-          />
-        </td>
-        <td>
-          {canMoveSection ? (
-            <select
-              value={section}
-              onChange={(e) => {
-                setSection(e.target.value);
-                setConfirmingMove(false); // a different target re-arms the confirm
-              }}
-              aria-label="section"
-            >
-              {!row.section_id && <option value="">(none)</option>}
-              {sections.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <span className="small">{row.section_label ?? "—"}</span>
-          )}
-        </td>
-        <td colSpan={4}>
-          {rowErr && <span className="admin-error small">{errorText(rowErr)}</span>}
-          {confirmingMove && !rowErr && (
-            <span className="admin-error small" role="alert">
-              {SECTION_MOVE_WARNING}
-            </span>
-          )}
-        </td>
-        <td className="admin-actions">
-          <button type="button" className="btn btn-primary btn-small" onClick={save} disabled={busy}>
-            {busy ? "…" : confirmingMove ? "Confirm move & save" : "Save"}
-          </button>
-          <button
-            type="button"
-            className="btn btn-small"
-            onClick={() => {
-              setEditing(false);
-              setConfirmingMove(false);
-            }}
-            disabled={busy}
-          >
-            Cancel
-          </button>
-        </td>
-      </tr>
-    );
-  }
+  const del = async () => {
+    if (
+      !window.confirm(
+        `Delete ${row.handle}? This is for CONFIRMED DROPS only and cascades all of their work. This cannot be undone.`
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    setRowErr(null);
+    try {
+      const res = await fetch("/api/admin/accounts/account", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: row.id }),
+      });
+      const body = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!res.ok || !body?.ok) throw new Error(body?.error ?? "delete_failed");
+      await onChanged();
+    } catch (e) {
+      setRowErr(e instanceof Error ? e.message : "delete_failed");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const dot = checkinDot(row.checkin?.status);
+  const chips = CHIP_DEFS.filter((c) => c.test(row));
+
   return (
     <tr className={row.checkin?.status === "struggling" ? "admin-row-struggling" : undefined}>
       <td>
-        <a href={`/admin/account/${row.id}`} className="admin-student-link">
-          {row.name}
+        <CopyHandle handle={row.handle} />{" "}
+        <a href={`/admin/account/${row.id}`} className="admin-student-link" title="Open dossier">
+          →
         </a>
-        {!row.on_roster && (
-          <span className="admin-flag" title="in the DB but absent from the imported roster">
-            off-roster
+        {row.first_login_on === null && (
+          <span className="admin-flag" title="first_login_on IS NULL — code not yet used">
+            never signed in
           </span>
         )}
       </td>
-      <td className="small">{row.email ?? "—"}</td>
       <td className="small">
-        {row.github_username ? (
-          <a href={`https://github.com/${row.github_username}`} target="_blank" rel="noreferrer">
-            {row.github_username}
-          </a>
+        {canMoveSection ? (
+          <select
+            value={section}
+            onChange={(e) => {
+              setSection(e.target.value);
+              setConfirmingMove(false);
+            }}
+            aria-label="section"
+          >
+            {!row.section_id && <option value="">(none)</option>}
+            {sections.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </select>
         ) : (
-          "—"
+          row.section_label ?? "—"
         )}
-        {row.repo_url ? (
-          <a
-            className="admin-repo-ok"
-            href={row.repo_url}
-            target="_blank"
-            rel="noreferrer"
-            title={`onboarding repo: ${row.repo_status ?? ""}`}
-          >
-            {" "}
-            ⎇
-          </a>
-        ) : row.repo_status === "error" ? (
-          <span
-            className="admin-repo-bad"
-            title={`repo provisioning error: ${row.repo_error ?? "see the provision report"}`}
-          >
-            {" "}
-            ⚠
-          </span>
-        ) : null}
       </td>
-      <td className="small">{row.section_label ?? "—"}</td>
       <td>
         <CodeCell accountId={row.id} hasCode={row.has_code} />
       </td>
@@ -188,7 +129,7 @@ export default function AccountRow({
         <span className={`admin-dot ${dot.cls}`} title={dot.label} aria-label={dot.label}>
           {dot.glyph}
         </span>{" "}
-        {row.checkin ? fmtAge(row.checkin.created_at) : "—"}
+        {row.checkin ? fmtDate(row.checkin.created_on) : "—"}
       </td>
       <td className="small" title={`${row.in_class.submitted} of ${row.in_class.held} sessions`}>
         {fmtRate(row)}
@@ -204,10 +145,39 @@ export default function AccountRow({
           </span>
         )}
       </td>
+      <td className="small admin-row-chips">
+        {chips.map((c) => (
+          <span key={c.id} className={`admin-chip-badge chip-${c.id}`}>
+            {c.label}
+          </span>
+        ))}
+        {(row.instructor_note ?? "").trim() && (
+          <span className="admin-chip-badge chip-note" title={row.instructor_note ?? ""}>
+            note
+          </span>
+        )}
+      </td>
       <td className="admin-actions">
-        <button type="button" className="btn btn-small" onClick={() => setEditing(true)}>
-          Edit
+        {movingSection && (
+          <button
+            type="button"
+            className="btn btn-primary btn-small"
+            onClick={saveMove}
+            disabled={busy}
+            title={SECTION_MOVE_WARNING}
+          >
+            {busy ? "…" : confirmingMove ? "Confirm move" : "Move"}
+          </button>
+        )}
+        <button type="button" className="btn btn-small admin-danger" onClick={del} disabled={busy}>
+          Delete
         </button>
+        {confirmingMove && !rowErr && (
+          <span className="admin-error small" role="alert">
+            {SECTION_MOVE_WARNING}
+          </span>
+        )}
+        {rowErr && <span className="admin-error small">{errorText(rowErr)}</span>}
       </td>
     </tr>
   );

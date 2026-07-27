@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { formatCodeForDisplay } from "@/lib/core/identifier";
 import { errorText } from "./helpers";
 import type { SectionInfo } from "./types";
 
-// Add one student (+ minted code shown once).
+// EMERGENCY in-person mint (plan §2.2.7): the ONLY in-app account-creation path.
+// Section picker only — the app is pseudonymous, so there is no name/email/
+// github to type. A random handle + 12-char code are minted and shown once.
 
 export default function AddAccountCard({
   sections,
@@ -13,12 +16,10 @@ export default function AddAccountCard({
   sections: SectionInfo[];
   onDone: (msg: string) => Promise<void>;
 }) {
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [github, setGithub] = useState("");
   const [section, setSection] = useState(sections[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [minted, setMinted] = useState<{ handle: string; code: string } | null>(null);
 
   useEffect(() => {
     if (!section && sections.length > 0) setSection(sections[0].id);
@@ -32,23 +33,21 @@ export default function AddAccountCard({
       const res = await fetch("/api/admin/accounts/account", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          email: email.trim() || null,
-          section_id: section,
-          github_username: github.trim() || null,
-        }),
+        body: JSON.stringify({ section_id: section }),
       });
       const body = (await res.json().catch(() => null)) as {
         ok?: boolean;
+        handle?: string;
         code?: string;
         error?: string;
       } | null;
-      if (!res.ok || !body?.ok) throw new Error(body?.error ?? "add_failed");
-      setName("");
-      setEmail("");
-      setGithub("");
-      await onDone(`Added ${name.trim()} — access code ${body.code} (copy it now; it shows masked from here on).`);
+      if (!res.ok || !body?.ok || !body.handle || !body.code) {
+        throw new Error(body?.error ?? "add_failed");
+      }
+      setMinted({ handle: body.handle, code: body.code });
+      await onDone(
+        `Minted ${body.handle} — code ${formatCodeForDisplay(body.code)}. Record this student in the mapping file now.`
+      );
     } catch (e2) {
       setErr(e2 instanceof Error ? e2.message : "add_failed");
     } finally {
@@ -58,41 +57,34 @@ export default function AddAccountCard({
 
   return (
     <form className="card admin-addcard" onSubmit={submit}>
-      <h3>Add student</h3>
+      <h3>Emergency in-person mint</h3>
+      <p className="small muted">
+        Record the student in the mapping file immediately — the next{" "}
+        <code>mint_accounts.py --sync</code> will flag unmapped accounts. Bulk
+        creation is the offline minter, not this button.
+      </p>
       <div className="admin-row">
-        <input
-          type="text"
-          placeholder="Full name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          required
-          aria-label="name"
-        />
-        <input
-          type="email"
-          placeholder="Email (optional)"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          aria-label="email"
-        />
-        <input
-          type="text"
-          placeholder="GitHub (optional)"
-          value={github}
-          onChange={(e) => setGithub(e.target.value)}
-          aria-label="github username"
-        />
-        <select value={section} onChange={(e) => setSection(e.target.value)} aria-label="section">
-          {sections.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.label}
-            </option>
-          ))}
-        </select>
+        <label className="admin-inline-label">
+          Section{" "}
+          <select value={section} onChange={(e) => setSection(e.target.value)} aria-label="section">
+            {sections.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </label>
         <button type="submit" className="btn btn-primary btn-small" disabled={busy || !section}>
-          {busy ? "Adding…" : "Add + mint code"}
+          {busy ? "Minting…" : "Mint account + code"}
         </button>
       </div>
+      {minted && (
+        <p className="admin-notice" role="status">
+          <strong>{minted.handle}</strong> — code{" "}
+          <code>{formatCodeForDisplay(minted.code)}</code> (copy it now; it shows
+          masked from here on).
+        </p>
+      )}
       {err && <p className="admin-error">{errorText(err)}</p>}
     </form>
   );

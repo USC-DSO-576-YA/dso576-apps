@@ -3,28 +3,32 @@
 import { useState } from "react";
 import PromptView from "@/components/shared/PromptView";
 import PartList from "@/components/shared/quiz-parts/PartView";
+import CopyHandle from "./CopyHandle";
 import { useApiGet } from "@/components/shared/useApiGet";
 import { CHECKIN_LABELS, type CheckinStatus } from "@/lib/me/limits";
 import { formatWhen } from "@/components/shared/format";
 import { quizHeading } from "@/lib/quiz/quizzes";
 import type { ClientItem } from "@/lib/quiz/types";
 
-// The office-hours dossier (plan §6): one student's check-in history
+// The office-hours dossier (plan §4.5): one account's check-in history
 // (struggling highlighted), latest quiz answers + AI feedback, in-class
-// responses (incl. end-of-session reflections), repos, and the whole-term
-// participation numbers (same as the Roster tab columns). Reached from the
-// Roster tab click-through or by URL (/admin/account/<id>).
+// responses (incl. end-of-session reflections), and the whole-term
+// participation numbers. Pseudonymous — titled by the account's public HANDLE.
+// PII-scrub affordances (plan §2.4): per-row Redact (content-clear, keeps the
+// row + participation credit) on check-ins + in-class responses, Clear-answer
+// on open quiz parts, and the instructor-note editor.
 
 interface Dossier {
   ok?: boolean;
-  student: {
+  account: {
     id: string;
-    name: string;
-    email: string | null;
+    handle: string;
     section_id: string | null;
-    github_username: string | null;
+    created_on: string | null;
+    first_login_on: string | null;
+    instructor_note: string | null;
   };
-  checkins: { status: CheckinStatus; message?: string; created_on: string }[];
+  checkins: { id: number; status: CheckinStatus; message?: string; created_on: string }[];
   quiz: {
     attempts: {
       quiz_number: number;
@@ -35,19 +39,19 @@ interface Dossier {
       pool_size: number;
       last_committed_at: string | null;
     }[];
-    // Canonical parts-model client items — rendered via the SAME shared
-    // per-part reveal components as /quiz and /me (no parallel switch).
     latest: {
       module: { quiz_number: number; label: string };
       items: ClientItem[];
     } | null;
   };
   class_history: {
+    submission_id: string;
     session_id: string;
     title: string;
     label: string | null;
+    is_warmup: boolean;
     opened_at: string;
-    submitted_at: string | null;
+    submitted: boolean;
     fields: {
       id: string;
       type: "text" | "mcq" | "code";
@@ -55,13 +59,6 @@ interface Dossier {
       choices: { id: string; text: string }[] | null;
     }[];
     responses: Record<string, string>;
-  }[];
-  repos: {
-    kind: string;
-    repo_full_name: string;
-    repo_url: string;
-    status: string;
-    error: string | null;
   }[];
   participation: {
     quiz_attempts: number;
@@ -80,6 +77,17 @@ type State =
   | { s: "not_found" }
   | { s: "error" }
   | { s: "ok"; d: Dossier };
+
+/** POST one dossier mutation (note / redactions / clear-answer). */
+async function postAction(accountId: string, body: Record<string, unknown>): Promise<boolean> {
+  const res = await fetch(`/api/admin/account/${encodeURIComponent(accountId)}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const b = (await res.json().catch(() => null)) as { ok?: boolean } | null;
+  return Boolean(res.ok && b?.ok);
+}
 
 export default function AccountDossier({ accountId }: { accountId: string }) {
   const dossierQ = useApiGet<Dossier>(`/api/admin/account/${encodeURIComponent(accountId)}`);
@@ -116,16 +124,16 @@ export default function AccountDossier({ accountId }: { accountId: string }) {
     return (
       <div className="card">
         <h1>Not your section</h1>
-        <p>This student is in another instructor&rsquo;s section.</p>
+        <p>This account is in another instructor&rsquo;s section.</p>
       </div>
     );
   }
   if (state.s === "not_found") {
     return (
       <div className="card">
-        <h1>Student not found</h1>
+        <h1>Account not found</h1>
         <p>
-          No student with this id. Back to the <a href="/admin">admin console</a>.
+          No account with this id. Back to the <a href="/admin">admin console</a>.
         </p>
       </div>
     );
@@ -141,8 +149,6 @@ export default function AccountDossier({ accountId }: { accountId: string }) {
 
   const d = state.d;
 
-  // Patch one item's eval state after a force re-eval so the card updates
-  // without a reload.
   const patchEval = (
     questionId: string,
     evalStatus: "done" | "failed",
@@ -174,33 +180,64 @@ export default function AccountDossier({ accountId }: { accountId: string }) {
     });
   };
 
+  const redactCheckin = async (checkinId: number) => {
+    if (!window.confirm("Clear this check-in's message? The row and status stay (participation is unaffected).")) return;
+    if (await postAction(accountId, { action: "redact_checkin", checkin_id: checkinId })) {
+      dossierQ.setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              checkins: prev.checkins.map((c) =>
+                c.id === checkinId ? { ...c, message: undefined } : c
+              ),
+            }
+          : prev
+      );
+    }
+  };
+
+  const redactSubmission = async (submissionId: string) => {
+    if (!window.confirm("Clear this in-class response? The row and its submitted credit stay.")) return;
+    if (await postAction(accountId, { action: "redact_submission", submission_id: submissionId })) {
+      dossierQ.setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              class_history: prev.class_history.map((s) =>
+                s.submission_id === submissionId ? { ...s, responses: {} } : s
+              ),
+            }
+          : prev
+      );
+    }
+  };
+
   return (
     <>
       <div className="admin-head">
-        <h1>{d.student.name}</h1>
+        <h1>
+          <CopyHandle handle={d.account.handle} />
+        </h1>
         <a className="btn-link" href="/admin">
           ← Admin console
         </a>
       </div>
       <p className="dossier-who">
-        {d.student.email ?? "no email (debug student)"}
-        {d.student.section_id ? <> · section {d.student.section_id}</> : <> · no section</>}
-        {d.student.github_username ? (
-          <>
-            {" "}
-            · GitHub{" "}
-            <a
-              href={`https://github.com/${d.student.github_username}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {d.student.github_username}
-            </a>
-          </>
-        ) : (
-          <> · no GitHub username</>
-        )}
+        {d.account.section_id ? <>section {d.account.section_id}</> : <>no section</>}
+        {" · "}
+        {d.account.first_login_on ? `first login ${d.account.first_login_on}` : "never signed in"}
+        {d.account.created_on ? <> · enrolled {d.account.created_on}</> : null}
       </p>
+
+      <NoteEditor
+        accountId={accountId}
+        initial={d.account.instructor_note ?? ""}
+        onSaved={(note) =>
+          dossierQ.setData((prev) =>
+            prev ? { ...prev, account: { ...prev.account, instructor_note: note } } : prev
+          )
+        }
+      />
 
       <section className="card dossier-card" aria-label="Check-ins">
         <h2>Check-ins</h2>
@@ -208,9 +245,9 @@ export default function AccountDossier({ accountId }: { accountId: string }) {
           <p className="muted">No check-ins yet.</p>
         ) : (
           <ul className="dossier-checkins">
-            {d.checkins.map((c, i) => (
+            {d.checkins.map((c) => (
               <li
-                key={`${c.created_on}-${i}`}
+                key={c.id}
                 className={c.status === "struggling" ? "checkin struggling" : "checkin"}
               >
                 <span className={`me-status-dot ${c.status}`} aria-hidden="true" />
@@ -219,6 +256,15 @@ export default function AccountDossier({ accountId }: { accountId: string }) {
                   {c.message ? <> — {c.message}</> : null}
                 </span>
                 <span className="dossier-when">{formatWhen(c.created_on)}</span>
+                {c.message ? (
+                  <button
+                    type="button"
+                    className="btn btn-small admin-redact"
+                    onClick={() => void redactCheckin(c.id)}
+                  >
+                    Redact
+                  </button>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -231,7 +277,6 @@ export default function AccountDossier({ accountId }: { accountId: string }) {
           {d.quiz.latest ? (
             <>
               {" "}
-              {/* quizHeading de-dupes labels that already start "Quiz N — ". */}
               — {quizHeading(d.quiz.latest.module.quiz_number, d.quiz.latest.module.label)}
             </>
           ) : null}
@@ -257,7 +302,7 @@ export default function AccountDossier({ accountId }: { accountId: string }) {
               key={it.question.id}
               item={it}
               n={i + 1}
-              accountId={d.student.id}
+              accountId={d.account.id}
               onEvalDone={patchEval}
             />
           ))
@@ -270,13 +315,14 @@ export default function AccountDossier({ accountId }: { accountId: string }) {
           <p className="muted">No in-class submissions yet.</p>
         ) : (
           d.class_history.map((s) => (
-            <details key={s.session_id} className="me-history-item">
+            <details key={s.submission_id} className="me-history-item">
               <summary>
                 <strong>{s.title}</strong>
                 <span className="me-history-meta">
                   {s.label ? <>{s.label} · </> : null}
                   {formatWhen(s.opened_at)}
-                  {s.submitted_at ? " · submitted" : " · draft"}
+                  {s.is_warmup ? " · warm-up" : ""}
+                  {s.submitted ? " · submitted" : " · draft"}
                 </span>
               </summary>
               {s.fields.map((f) => {
@@ -285,7 +331,6 @@ export default function AccountDossier({ accountId }: { accountId: string }) {
                 return (
                   <div key={f.id} className="me-class-field">
                     <p className="dossier-kicker">{f.label}</p>
-                    {/* Code drafts render as a mono block (typed Python). */}
                     {f.type === "code" && raw ? (
                       <pre className="class-code-resp">{raw}</pre>
                     ) : (
@@ -296,31 +341,15 @@ export default function AccountDossier({ accountId }: { accountId: string }) {
                   </div>
                 );
               })}
+              <button
+                type="button"
+                className="btn btn-small admin-redact"
+                onClick={() => void redactSubmission(s.submission_id)}
+              >
+                Redact response
+              </button>
             </details>
           ))
-        )}
-      </section>
-
-      <section className="card dossier-card" aria-label="Repos">
-        <h2>Repos</h2>
-        {d.repos.length === 0 ? (
-          <p className="muted">
-            {d.student.email
-              ? "No repos provisioned yet."
-              : "Debug student (no USC email) — non-provisionable."}
-          </p>
-        ) : (
-          <ul className="me-repos">
-            {d.repos.map((r) => (
-              <li key={r.kind}>
-                <a href={r.repo_url} target="_blank" rel="noreferrer">
-                  <code>{r.repo_full_name}</code>
-                </a>{" "}
-                · {r.status}
-                {r.error ? <span className="dossier-repo-error"> — {r.error}</span> : null}
-              </li>
-            ))}
-          </ul>
         )}
       </section>
 
@@ -350,10 +379,58 @@ export default function AccountDossier({ accountId }: { accountId: string }) {
   );
 }
 
-/** One latest-quiz item: parts-era badges (§4 — bare Correct/Incorrect ONLY
- *  for auto-only questions, "Auto parts n/m" + open status otherwise) and the
- *  SAME shared per-part reveal components as /quiz and /me. Exported for the
- *  parts-era history render test. */
+/** Instructor note editor (plan §2.4): textarea + save; the hint is verbatim. */
+function NoteEditor({
+  accountId,
+  initial,
+  onSaved,
+}: {
+  accountId: string;
+  initial: string;
+  onSaved: (note: string | null) => void;
+}) {
+  const [note, setNote] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  const save = async () => {
+    setBusy(true);
+    setSaved(false);
+    const ok = await postAction(accountId, { action: "note", note });
+    setBusy(false);
+    if (ok) {
+      setSaved(true);
+      onSaved(note.trim() ? note.trim() : null);
+      setTimeout(() => setSaved(false), 1500);
+    }
+  };
+
+  return (
+    <section className="card dossier-card" aria-label="Instructor note">
+      <h2>Instructor note</h2>
+      <p className="small muted">
+        Handles only — no names; this text is stored outside USC systems.
+      </p>
+      <textarea
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        rows={3}
+        aria-label="instructor note"
+        placeholder="A note shown to this student on /me…"
+      />
+      <div className="admin-row">
+        <button type="button" className="btn btn-small btn-primary" onClick={save} disabled={busy}>
+          {busy ? "Saving…" : "Save note"}
+        </button>
+        {saved && <span className="me-verdict good">Saved</span>}
+      </div>
+    </section>
+  );
+}
+
+/** One latest-quiz item: parts-era badges + the SAME shared per-part reveal
+ *  components as /quiz and /me, plus Re-evaluate and Clear-answer (redaction)
+ *  for open-part questions. Exported for the parts-era history render test. */
 export function DossierQuizItem({
   item,
   n,
@@ -391,17 +468,16 @@ export function DossierQuizItem({
               <span className="me-verdict">AI feedback pending</span>
             )}
             <ReevaluateButton accountId={accountId} questionId={q.id} onDone={onEvalDone} />
+            <ClearAnswerButton accountId={accountId} questionId={q.id} />
           </>
         )}
       </p>
       <details>
         <summary>Prompt</summary>
-        {/* .qcontent: fenced code blocks scroll in place (quiz.css). */}
         <div className="qcontent">
           <PromptView text={q.prompt} />
         </div>
       </details>
-      {/* Same shared per-part components as /quiz and /me (no parallel switch). */}
       <PartList qid={q.id} parts={q.parts} answers={item.answers} reveal={r} />
       {r?.ai_evaluation?.feedback_markdown && (
         <details>
@@ -415,11 +491,6 @@ export function DossierQuizItem({
   );
 }
 
-/**
- * Force re-run of one open answer's AI feedback (POST /api/admin/quiz/evaluate
- * — deletes the eval_cache row and re-grades). Shows a spinner while grading
- * and a done/failed chip after; onDone patches the dossier card in place.
- */
 function ReevaluateButton({
   accountId,
   questionId,
@@ -471,5 +542,29 @@ function ReevaluateButton({
       {note === "done" && <span className="me-verdict good">Re-evaluated</span>}
       {note === "failed" && <span className="me-verdict bad">Eval failed</span>}
     </>
+  );
+}
+
+/** Clear-answer redaction (plan §2.4): deletes the eval_cache row + AI feedback
+ *  and blanks the open-part answers while KEEPING participation credit. */
+function ClearAnswerButton({ accountId, questionId }: { accountId: string; questionId: string }) {
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+
+  const run = async () => {
+    if (!window.confirm("Clear this student's open answer + AI feedback? The committed credit stays. This is for scrubbing accidental personal details.")) return;
+    setBusy(true);
+    const ok = await postAction(accountId, { action: "clear_answer", question_id: questionId });
+    setBusy(false);
+    if (ok) {
+      setDone(true);
+      window.location.reload();
+    }
+  };
+
+  return (
+    <button type="button" className="btn btn-small admin-redact" disabled={busy || done} onClick={run}>
+      {busy ? "Clearing…" : "Clear answer"}
+    </button>
   );
 }

@@ -19,6 +19,8 @@ export default function LaunchCard({
   setLabel,
   title,
   setTitle,
+  warmup,
+  setWarmup,
   onOpen,
   onCancel,
 }: {
@@ -31,6 +33,8 @@ export default function LaunchCard({
   setLabel: (s: string) => void;
   title: string;
   setTitle: (s: string) => void;
+  warmup: boolean;
+  setWarmup: (b: boolean) => void;
   onOpen: () => void;
   onCancel: () => void;
 }) {
@@ -144,6 +148,20 @@ export default function LaunchCard({
         />
         <span className="muted small">min</span>
       </div>
+
+      <label className="admin-warmup-toggle">
+        <input
+          type="checkbox"
+          checked={warmup}
+          onChange={(e) => setWarmup(e.target.checked)}
+        />{" "}
+        Warm-up (doesn&apos;t count)
+      </label>
+      <p className="small muted">
+        A warm-up question is excluded from participation on both sides — the
+        held count and the submission count. Open session 1 as a warm-up so
+        students without a code yet aren&apos;t penalized.
+      </p>
 
       <div className="admin-row">
         <button

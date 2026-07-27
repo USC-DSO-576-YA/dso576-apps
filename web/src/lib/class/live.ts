@@ -29,18 +29,19 @@ export function sessionEnded(
 }
 
 /**
- * The submitted_at to use for grading. Explicit submit wins; otherwise, once the
- * session has ended, the latest autosaved draft counts as auto-submitted at its
- * updated_at. Returns null only while the session is still live and unsubmitted.
+ * Effective SUBMITTED state (plan §2.5): an explicit final submit wins;
+ * otherwise, once the session has ended, an autosaved draft counts as
+ * auto-submitted (session-closed auto-finalize). Still-live unsubmitted drafts
+ * are false. Replaces the old effectiveSubmittedAt timestamp — submissions no
+ * longer carry any time-of-day.
  */
-export function effectiveSubmittedAt(
-  submission: Pick<SubmissionRow, "submitted_at" | "updated_at">,
+export function effectiveSubmitted(
+  submission: Pick<SubmissionRow, "submitted">,
   session: Pick<SessionRow, "closes_at" | "closed_at">,
   now: number
-): string | null {
-  if (submission.submitted_at) return submission.submitted_at;
-  if (sessionEnded(session, now)) return submission.updated_at;
-  return null;
+): boolean {
+  if (submission.submitted) return true;
+  return sessionEnded(session, now);
 }
 
 /** Can a submit/autosave write be accepted right now? */

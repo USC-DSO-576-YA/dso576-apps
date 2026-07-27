@@ -35,7 +35,6 @@ export interface SectionInfo {
   github_org: string | null;
   meeting_days: string | null;
   meeting_time: string | null;
-  enrollment_open: boolean;
 }
 
 const DAYS_LABEL: Record<string, string> = {

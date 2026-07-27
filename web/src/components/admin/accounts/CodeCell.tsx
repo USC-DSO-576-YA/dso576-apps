@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { formatCodeForDisplay } from "@/lib/core/identifier";
 import { MASK } from "./helpers";
 
 // Masked access-code cell: Reveal/Mint · Copy · Hide · Re-mint. Raw codes are
@@ -52,7 +53,7 @@ export default function CodeCell({ accountId, hasCode }: { accountId: string; ha
 
   return (
     <span className="admin-codecell">
-      <code>{code ?? (hasCode ? MASK : "—")}</code>
+      <code>{code ? formatCodeForDisplay(code) : hasCode ? MASK : "—"}</code>
       {code ? (
         <>
           <button type="button" className="btn btn-small" onClick={copy}>

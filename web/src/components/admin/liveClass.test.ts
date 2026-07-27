@@ -25,12 +25,10 @@ describe("buildSessionDigest (the Sessions-table reflection digest)", () => {
   ): Monitor["submissions"][number] {
     return {
       account_id: "s1",
-      student_name: "Ada",
-      email: null,
+      handle: "ada",
       is_preview: false,
       responses: {},
       submitted: true,
-      updated_at: "2026-07-07T17:00:00.000Z",
       ...over,
     };
   }
@@ -46,26 +44,26 @@ describe("buildSessionDigest (the Sessions-table reflection digest)", () => {
     },
   ];
 
-  it("keeps only TEXT fields, sorts answers newest first, and drops blanks", () => {
+  it("keeps only TEXT fields, presents server order reversed (newest first), and drops blanks", () => {
     const digest = buildSessionDigest({
       fields: FIELDS,
       submissions: [
         sub({
           account_id: "s1",
-          student_name: "Ada",
+          handle: "ada",
           responses: { interesting: "pandas joins", confusing: "  " },
-          updated_at: "2026-07-07T17:00:00.000Z",
         }),
         sub({
           account_id: "s2",
-          student_name: "Grace",
+          handle: "grace",
           responses: { interesting: "list comprehensions", pick: "a" },
-          updated_at: "2026-07-07T17:05:00.000Z",
         }),
       ],
     });
     expect(digest.map((f) => f.id)).toEqual(["interesting", "confusing"]); // no MCQ
-    expect(digest[0].answers.map((a) => a.student_name)).toEqual(["Grace", "Ada"]); // newest first
+    // Submissions carry no timestamp — server order (id asc) reversed, so the
+    // last-submitted row leads.
+    expect(digest[0].answers.map((a) => a.handle)).toEqual(["grace", "ada"]);
     expect(digest[1].answers).toEqual([]); // whitespace-only answer dropped
     expect(digest[1].count).toBe(0);
   });
@@ -94,10 +92,9 @@ describe("buildSessionDigest (the Sessions-table reflection digest)", () => {
         sub({ account_id: "s1", responses: { interesting: "real answer" } }),
         sub({
           account_id: "s-prev",
-          student_name: "Peng (preview)",
+          handle: "peng-preview",
           is_preview: true,
           responses: { interesting: "instructor testing" },
-          updated_at: "2026-07-07T18:00:00.000Z",
         }),
       ],
     });

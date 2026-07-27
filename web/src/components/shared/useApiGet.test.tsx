@@ -253,7 +253,7 @@ describe("useApiGet", () => {
 
 const ME = {
   ok: true,
-  identity: { name: "Jane Trojan", email: "jt@usc.edu", section_id: "mon_wed" },
+  identity: { handle: "S-JANE12", section_id: "mon_wed" },
   section_label: "Mon/Wed 2pm",
   active_quiz: { quiz_number: 3, heading: "Quiz 3 — Loops" },
 };
@@ -265,7 +265,7 @@ describe("useAccountAuth", () => {
     expect(result.current.loading).toBe(true);
     await settle();
     expect(fetchMock).toHaveBeenCalledWith("/api/auth/me", { cache: "no-store" });
-    expect(result.current.identity?.name).toBe("Jane Trojan");
+    expect(result.current.identity?.handle).toBe("S-JANE12");
     expect(result.current.sectionLabel).toBe("Mon/Wed 2pm");
     expect(result.current.activeQuiz?.quiz_number).toBe(3);
     expect(result.current.signedOut).toBe(false);
@@ -311,6 +311,6 @@ describe("useAccountAuth", () => {
       await result.current.retry();
     });
     expect(result.current.signedOut).toBe(false);
-    expect(result.current.identity?.name).toBe("Jane Trojan");
+    expect(result.current.identity?.handle).toBe("S-JANE12");
   });
 });

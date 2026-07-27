@@ -17,7 +17,6 @@ export interface RealSection {
   github_org: string | null; // joined from instructors
   meeting_days: string | null; // e.g. 'mon_wed'; null for shared/debug
   meeting_time: string | null; // 'HH:MM' Pacific
-  enrollment_open: boolean;
 }
 
 interface SectionJoinRow {
@@ -26,12 +25,13 @@ interface SectionJoinRow {
   instructor_id: string | null;
   meeting_days: string | null;
   meeting_time: string | null;
-  enrollment_open: boolean | null;
   instructors: { name: string | null; github_org: string | null } | null;
 }
 
+// enrollment_open is gone (no signup to gate — plan §4.8). The section list is
+// kept for admin pickers only.
 const SECTION_SELECT =
-  "id, label, instructor_id, meeting_days, meeting_time, enrollment_open, instructors(name, github_org)";
+  "id, label, instructor_id, meeting_days, meeting_time, instructors(name, github_org)";
 
 function mapSectionRow(s: SectionJoinRow): RealSection {
   return {
@@ -42,7 +42,6 @@ function mapSectionRow(s: SectionJoinRow): RealSection {
     github_org: s.instructors?.github_org ?? null,
     meeting_days: s.meeting_days ?? null,
     meeting_time: s.meeting_time ?? null,
-    enrollment_open: s.enrollment_open ?? true,
   };
 }
 

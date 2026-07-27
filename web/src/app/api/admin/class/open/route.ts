@@ -45,7 +45,9 @@ export async function POST(req: NextRequest) {
       minutes?: unknown;
       label?: unknown;
       title?: unknown;
+      warmup?: unknown;
     } | null;
+    const isWarmup = body?.warmup === true;
 
     const sectionId = typeof body?.section_id === "string" ? body.section_id : "";
     if (!sectionId) return errorJson("section_required", 400);
@@ -74,7 +76,8 @@ export async function POST(req: NextRequest) {
         Math.round(minutes),
         Date.now(),
         sectionId,
-        label || null
+        label || null,
+        isWarmup
       );
       return json({
         ok: true,
@@ -83,6 +86,7 @@ export async function POST(req: NextRequest) {
           section_id: session.section_id,
           title: session.question_title,
           label: session.label,
+          is_warmup: session.is_warmup,
           opened_at: session.opened_at,
           closes_at: session.closes_at,
         },

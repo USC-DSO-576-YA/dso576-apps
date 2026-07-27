@@ -2,8 +2,10 @@ import { scopedSections, type RealSection } from "@/lib/core/sections";
 import { listRosterAccounts, type RosterAccount } from "@/lib/core/accounts";
 import type { AdminScope } from "@/lib/core/sections";
 import {
+  countHeldForAccount,
   inClassRate,
   loadClassParticipation,
+  type SessionMeta,
 } from "@/lib/class/participation";
 import {
   committedByAccountModule,
@@ -12,17 +14,16 @@ import {
 } from "@/lib/quiz/participation";
 import { latestCheckins, type CheckinFeedRow } from "@/lib/me/checkins";
 
-// Roster assembly (plan §6). THIS FILE is where the cross-area composition
-// happens, on purpose — the same pattern as the phase-6 dossier route: the
-// roster row needs core (students/codes/repos) AND lib/class (in-class rate)
-// AND lib/quiz (current-quiz committed) AND lib/me (latest check-in), and
-// feature areas must never import each other (the layer guard). route.ts and
-// export/route.ts both call assembleRoster; the participation math itself is
-// the pure buildRosterRows below (unit-tested in participation.test.ts).
+// Accounts-tab assembly (plan §4.5). THIS FILE is where the cross-area
+// composition happens, on purpose — the row needs core (accounts/codes) AND
+// lib/class (in-class rate) AND lib/quiz (current-quiz committed) AND lib/me
+// (latest check-in), and feature areas must never import each other (the layer
+// guard). route.ts and export/route.ts both call assembleRoster; the
+// participation math is the pure buildRosterRows below (unit-tested).
 //
-// DECIDED (plan §6): TWO plain sortable columns, NO composite score —
-//   In-class = submissions ÷ sessions held for their section (whole term;
-//              zero-sessions guard → null, shown as "—")
+// TWO plain sortable columns, NO composite score:
+//   In-class = non-warmup submissions ÷ non-warmup sessions held for their
+//              section on/after created_on (late-enrollee fairness; zero → null)
 //   Quiz     = committed items on the section's CURRENT quiz (vs required)
 
 export interface RosterApiRow extends RosterAccount {
@@ -31,7 +32,7 @@ export interface RosterApiRow extends RosterAccount {
   checkin: {
     status: string;
     message: string | null;
-    created_at: string;
+    created_on: string;
   } | null;
   in_class: {
     submitted: number;
@@ -50,15 +51,14 @@ export interface RosterSectionInfo {
   label: string;
   instructor_id: string | null;
   instructor_name: string | null;
-  enrollment_open: boolean;
   current_quiz: number | null;
 }
 
 /** Pure participation merge — both columns, incl. the zero-sessions guard. */
 export function buildRosterRows(
-  students: RosterAccount[],
+  accounts: RosterAccount[],
   sections: RealSection[],
-  heldBySection: Map<string, number>,
+  sessions: SessionMeta[],
   submittedByAccount: Map<string, Map<string, number>>,
   currentModule: Map<string, SectionQuizInfo | null>,
   committedByAccount: Map<string, Map<string, number>>,
@@ -67,9 +67,9 @@ export function buildRosterRows(
   const sectionById = new Map(sections.map((s) => [s.id, s]));
   const checkinByAccount = new Map(checkins.map((c) => [c.account_id, c]));
 
-  return students.map((st) => {
+  return accounts.map((st) => {
     const section = st.section_id ? sectionById.get(st.section_id) ?? null : null;
-    const held = st.section_id ? heldBySection.get(st.section_id) ?? 0 : 0;
+    const held = countHeldForAccount(sessions, st.section_id, st.created_on);
     const submitted = st.section_id
       ? submittedByAccount.get(st.id)?.get(st.section_id) ?? 0
       : 0;
@@ -87,7 +87,7 @@ export function buildRosterRows(
         ? {
             status: checkin.status,
             message: checkin.message,
-            created_at: checkin.created_at,
+            created_on: checkin.created_on,
           }
         : null,
       in_class: { submitted, held, rate: inClassRate(submitted, held) },
@@ -108,8 +108,8 @@ export interface AssembledRoster {
 /** The scope-filtered roster with participation + check-in summaries. */
 export async function assembleRoster(scope: AdminScope): Promise<AssembledRoster> {
   const sections = await scopedSections(scope);
-  const students = await listRosterAccounts(scope);
-  const accountIds = students.map((s) => s.id);
+  const accounts = await listRosterAccounts(scope);
+  const accountIds = accounts.map((s) => s.id);
 
   const [classPart, committed, currentModule, checkins] = await Promise.all([
     loadClassParticipation(accountIds),
@@ -119,9 +119,9 @@ export async function assembleRoster(scope: AdminScope): Promise<AssembledRoster
   ]);
 
   const rows = buildRosterRows(
-    students,
+    accounts,
     sections,
-    classPart.held_by_section,
+    classPart.sessions,
     classPart.submitted_by_account,
     currentModule,
     committed,
@@ -134,7 +134,6 @@ export async function assembleRoster(scope: AdminScope): Promise<AssembledRoster
       label: s.label,
       instructor_id: s.instructor_id,
       instructor_name: s.instructor_name,
-      enrollment_open: s.enrollment_open,
       current_quiz: currentModule.get(s.id)?.quiz_number ?? null,
     })),
     rows,

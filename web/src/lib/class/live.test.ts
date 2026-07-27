@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   isLive,
   sessionEnded,
-  effectiveSubmittedAt,
+  effectiveSubmitted,
   canAccept,
   validateSubmission,
   SUBMIT_GRACE_MS,
@@ -48,22 +48,19 @@ describe("isLive", () => {
   });
 });
 
-describe("sessionEnded / effectiveSubmittedAt", () => {
+describe("sessionEnded / effectiveSubmitted", () => {
   it("ended once past closes_at", () => {
     expect(sessionEnded(session(), closeMs)).toBe(true);
     expect(sessionEnded(session(), T0)).toBe(false);
   });
-  it("explicit submitted_at always wins", () => {
-    const sub = { submitted_at: "2026-09-01T18:03:00Z", updated_at: "2026-09-01T18:04:00Z" };
-    expect(effectiveSubmittedAt(sub, session(), T0)).toBe("2026-09-01T18:03:00Z");
+  it("an explicit final submit always wins (even while still live)", () => {
+    expect(effectiveSubmitted({ submitted: true }, session(), T0)).toBe(true);
   });
-  it("auto-submits a draft once the session has ended (uses updated_at)", () => {
-    const sub = { submitted_at: null, updated_at: "2026-09-01T18:04:30Z" };
-    expect(effectiveSubmittedAt(sub, session(), closeMs + 10)).toBe("2026-09-01T18:04:30Z");
+  it("auto-submits an unsubmitted draft once the session has ended", () => {
+    expect(effectiveSubmitted({ submitted: false }, session(), closeMs + 10)).toBe(true);
   });
-  it("returns null for an unsubmitted draft while still live", () => {
-    const sub = { submitted_at: null, updated_at: "2026-09-01T18:01:00Z" };
-    expect(effectiveSubmittedAt(sub, session(), T0)).toBeNull();
+  it("returns false for an unsubmitted draft while still live", () => {
+    expect(effectiveSubmitted({ submitted: false }, session(), T0)).toBe(false);
   });
 });
 

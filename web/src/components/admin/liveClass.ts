@@ -27,6 +27,7 @@ export interface SessionItem {
   section_id: string;
   title: string;
   label: string | null;
+  is_warmup: boolean;
   opened_at: string;
   closed_at: string | null;
   live: boolean;
@@ -46,18 +47,17 @@ export interface MonitorField {
 export interface Monitor {
   fields: MonitorField[];
   section_id: string;
+  is_warmup: boolean; // badge the monitor "warm-up (doesn't count)"
   submissions: {
     account_id: string;
-    student_name: string;
-    email: string | null;
+    handle: string;
     is_preview: boolean; // shown with a "(preview)" pill; excluded from counts/tally
     responses: Record<string, string>;
     submitted: boolean;
-    updated_at: string;
   }[];
   submitted_count: number; // server-side: excludes preview submissions
-  non_submitters: { account_id: string; name: string; email: string | null }[];
-  roster_count: number; // server-side: excludes preview students
+  non_submitters: { account_id: string; handle: string }[];
+  roster_count: number; // server-side: excludes preview accounts
 }
 
 // --- Session digest (SessionsCard's expandable "Responses" view) -------------
@@ -69,35 +69,33 @@ export interface Monitor {
 
 export interface DigestAnswer {
   account_id: string;
-  student_name: string;
+  handle: string;
   is_preview: boolean;
   text: string;
-  updated_at: string;
 }
 export interface DigestField {
   id: string;
   label: string;
   type: string; // "text" | "code" — code answers render as a mono block
-  answers: DigestAnswer[]; // newest first; blanks dropped
+  answers: DigestAnswer[]; // server order (id asc); blanks dropped
   count: number; // non-preview answers only
 }
 
 export function buildSessionDigest(
   monitor: Pick<Monitor, "fields" | "submissions">
 ): DigestField[] {
-  const subs = [...monitor.submissions].sort((a, b) =>
-    b.updated_at.localeCompare(a.updated_at)
-  );
+  // Submissions carry no timestamp now (plan §2.5) — present in server order
+  // (icw_submissions.id asc), reversed so the most recent submitters lead.
+  const subs = [...monitor.submissions].reverse();
   return monitor.fields
     .filter((f) => f.type === "text" || f.type === "code")
     .map((f) => {
       const answers = subs
         .map((s) => ({
           account_id: s.account_id,
-          student_name: s.student_name,
+          handle: s.handle,
           is_preview: s.is_preview,
           text: (s.responses[f.id] ?? "").trim(),
-          updated_at: s.updated_at,
         }))
         .filter((a) => a.text !== "");
       return {

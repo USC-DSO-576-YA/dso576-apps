@@ -25,6 +25,7 @@ export async function GET(req: NextRequest) {
         title: s.question_title,
         slug: s.question_slug,
         label: s.label,
+        is_warmup: s.is_warmup,
         opened_at: s.opened_at,
         closes_at: s.closes_at,
         closed_at: s.closed_at,

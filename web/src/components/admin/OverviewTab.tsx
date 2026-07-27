@@ -3,7 +3,7 @@
 import { useApiGet } from "@/components/shared/useApiGet";
 
 // The admin Overview tab (plan §6): headline counts (students · sections with
-// their enrollment lock state + current quiz · sessions today), the
+// their current quiz · sessions today), the
 // CHECK-INS FEED (latest check-in per student, newest first, scope-filtered,
 // struggling highlighted), the OPS-HEALTH card (advance-sections heartbeat,
 // last quiz changes, schedule-unresolvable warning — a dead cron or missed
@@ -13,7 +13,6 @@ interface OverviewSection {
   id: string;
   label: string;
   instructor_name: string | null;
-  enrollment_open: boolean;
   current_quiz: number | null;
   account_count: number;
 }
@@ -121,9 +120,7 @@ export default function OverviewTab({
         </div>
         <div className="card admin-stat">
           <div className="admin-stat-num">{data.sections.length}</div>
-          <div className="admin-stat-label">
-            sections · {data.sections.filter((s) => s.enrollment_open).length} enrolling
-          </div>
+          <div className="admin-stat-label">sections</div>
         </div>
         <div className="card admin-stat">
           <div className="admin-stat-num">{data.sessions_today}</div>
@@ -151,7 +148,6 @@ export default function OverviewTab({
               <th>Instructor</th>
               <th>Students</th>
               <th>Current quiz</th>
-              <th>Enrollment</th>
             </tr>
           </thead>
           <tbody>
@@ -161,15 +157,6 @@ export default function OverviewTab({
                 <td className="small">{s.instructor_name ?? "—"}</td>
                 <td>{s.account_count}</td>
                 <td>{s.current_quiz === null ? "—" : `Quiz ${s.current_quiz}`}</td>
-                <td>
-                  <span
-                    className={
-                      s.enrollment_open ? "admin-pill enroll-open" : "admin-pill enroll-locked"
-                    }
-                  >
-                    {s.enrollment_open ? "Open — phase 1" : "Locked — phase 2"}
-                  </span>
-                </td>
               </tr>
             ))}
           </tbody>
@@ -276,7 +263,7 @@ export default function OverviewTab({
         <button type="button" className="card admin-pointer" onClick={() => onGoTo("Accounts")}>
           <strong>Accounts →</strong>
           <span className="muted small">
-            participation columns, codes, GitHub fixes, CSV import/export, enrollment lock
+            participation columns, codes, CSV export
           </span>
         </button>
         <button type="button" className="card admin-pointer" onClick={() => onGoTo("Live Class")}>

@@ -74,7 +74,7 @@ beforeEach(() => {
 describe("loadClassParticipation — preview submissions count nowhere", () => {
   it("drops preview-student submissions even when their id is passed in", async () => {
     const part = await loadClassParticipation(["stu-real", "stu-prev"]);
-    expect(part.held_by_section.get("mon_wed")).toBe(2); // sessions still count
+    expect(part.sessions).toHaveLength(2); // sessions still returned (held is per-account)
     expect(part.submitted_by_account.get("stu-real")?.get("mon_wed")).toBe(1);
     expect(part.submitted_by_account.has("stu-prev")).toBe(false);
   });

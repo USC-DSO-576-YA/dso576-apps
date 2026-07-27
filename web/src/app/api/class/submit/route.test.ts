@@ -56,9 +56,8 @@ beforeEach(() => {
   getOpenSessionRowMock.mockResolvedValue(liveSession());
   upsertSubmissionMock.mockReset();
   upsertSubmissionMock.mockImplementation(
-    async (input: { responses: Record<string, string> }) => ({
-      submitted_at: null,
-      updated_at: "2026-07-07T00:00:00Z",
+    async (input: { responses: Record<string, string>; finalize?: boolean }) => ({
+      submitted: input.finalize === true,
       responses: input.responses,
     })
   );

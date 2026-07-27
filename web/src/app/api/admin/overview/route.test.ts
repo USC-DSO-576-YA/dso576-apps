@@ -76,7 +76,6 @@ beforeEach(() => {
       label: "YA — A",
       instructor_id: "ya",
       instructor_name: "Yeganeh",
-      enrollment_open: true,
     },
   ]);
   scopedSectionIdsMock.mockReset().mockResolvedValue(["ya_a"]);
@@ -155,7 +154,6 @@ describe("GET /api/admin/overview", () => {
         id: "ya_a",
         label: "YA — A",
         instructor_name: "Yeganeh",
-        enrollment_open: true,
         current_quiz: 2,
         account_count: 2,
       },

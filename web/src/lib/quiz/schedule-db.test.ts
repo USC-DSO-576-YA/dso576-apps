@@ -28,7 +28,6 @@ const section = (over: Partial<RealSection>): RealSection => ({
   github_org: null,
   meeting_days: "mon_wed",
   meeting_time: "12:30",
-  enrollment_open: false,
   ...over,
 });
 

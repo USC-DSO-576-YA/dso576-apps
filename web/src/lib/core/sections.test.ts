@@ -17,7 +17,6 @@ const REAL_ROW = {
   instructor_id: "ps",
   meeting_days: "mon_wed",
   meeting_time: "10:00",
-  enrollment_open: true,
   instructors: { name: "Peng", github_org: "USC-DSO-576-PS" },
 };
 const SHARED_ROW = {
@@ -26,7 +25,6 @@ const SHARED_ROW = {
   instructor_id: null,
   meeting_days: null,
   meeting_time: null,
-  enrollment_open: true,
   instructors: null,
 };
 
@@ -152,7 +150,6 @@ describe("canActOnSection (write gate; queries the sections TABLE directly)", ()
     is_real: false,
     meeting_days: "mon_wed",
     meeting_time: "10:00",
-    enrollment_open: false,
     instructors: { name: "Peng", github_org: "USC-DSO-576-PS" },
   };
   const TABLE = [REAL_ROW, SHARED_ROW, RETIRED_ROW];

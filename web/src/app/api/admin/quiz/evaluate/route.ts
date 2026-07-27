@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { json, errorJson, guard } from "@/lib/http";
 import { requireAdmin } from "@/lib/auth/session";
 import { canActOnSection } from "@/lib/core/sections";
-import { getProvisionableStudent } from "@/lib/core/github";
+import { getAccountForAdmin } from "@/lib/core/accounts";
 import { forceReevaluate } from "@/lib/quiz/attempt";
 import { assertNoNeverClient } from "@/lib/quiz/strip";
 
@@ -31,13 +31,13 @@ export async function POST(req: NextRequest) {
     const questionId = typeof body?.question_id === "string" ? body.question_id : "";
     if (!accountId || !questionId) return errorJson("bad_request", 400);
 
-    const student = await getProvisionableStudent(accountId);
-    if (!student) return errorJson("not_found", 404);
-    if (student.section_id && !(await canActOnSection(admin.scope, student.section_id))) {
+    const account = await getAccountForAdmin(accountId);
+    if (!account) return errorJson("not_found", 404);
+    if (account.section_id && !(await canActOnSection(admin.scope, account.section_id))) {
       return errorJson("forbidden", 403);
     }
 
-    const r = await forceReevaluate(student.id, questionId);
+    const r = await forceReevaluate(account.id, questionId);
     if (!r.ok) return errorJson(r.error, r.error === "not_found" ? 404 : 400);
 
     const payload = {

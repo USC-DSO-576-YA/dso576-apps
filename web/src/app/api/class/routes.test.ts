@@ -56,7 +56,7 @@ beforeEach(() => {
   getSessionMock.mockReset().mockResolvedValue({ id: "sess-1" });
   getSubmissionByAccountMock
     .mockReset()
-    .mockResolvedValue({ responses: { response: "hi" }, submitted_at: "2026-07-07T18:01:00Z" });
+    .mockResolvedValue({ responses: { response: "hi" }, submitted: true });
 });
 
 describe("GET /api/class/live", () => {

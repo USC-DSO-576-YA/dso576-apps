@@ -38,8 +38,9 @@ const fields: QuestionField[] = [
   },
 ];
 
-const session: Pick<SessionRow, "fields" | "closes_at" | "closed_at"> = {
+const session: Pick<SessionRow, "fields" | "closes_at" | "closed_at" | "opened_at"> = {
   fields,
+  opened_at: "2026-09-01T18:00:00Z",
   closes_at: "2026-09-01T18:05:00Z",
   closed_at: null,
 };
@@ -53,12 +54,10 @@ const sub = (over: Partial<SubmissionWithAccount>): SubmissionWithAccount => ({
   id: "s1",
   session_id: "sess",
   account_id: "123",
-  student_name: "Ava Martinez",
-  email: "ava@usc.edu",
+  handle: "ava-martinez",
   is_preview: false,
   responses: { interesting: "loops", q: "b" },
-  submitted_at: null,
-  updated_at: "2026-09-01T18:04:30Z",
+  submitted: false,
   ...over,
 });
 
@@ -69,7 +68,7 @@ describe("buildSessionCsv", () => {
     const csv = buildSessionCsv(session, sectionInfo, [sub({})], after);
     const header = csv.split("\r\n")[0];
     expect(header).toBe(
-      "student_name,account_id,email,section,instructor,Most interesting,Predict,mcq_score,submitted_at,updated_at"
+      "handle,account_id,section,instructor,Most interesting,Predict,mcq_score,submitted,date"
     );
   });
 
@@ -83,7 +82,8 @@ describe("buildSessionCsv", () => {
   it("leaves instructor blank for a shared/debug section (no instructor)", () => {
     const csv = buildSessionCsv(session, { section_label: "Debug", instructor_name: null }, [sub({})], after);
     const row = csv.split("\r\n")[1];
-    expect(row.split(",")[4]).toBe("");
+    // handle(0), account_id(1), section(2), instructor(3)
+    expect(row.split(",")[3]).toBe("");
   });
 
   it("renders MCQ as choice text and auto-scores it", () => {
@@ -95,11 +95,12 @@ describe("buildSessionCsv", () => {
   });
 
   it("counts an unsubmitted draft as auto-submitted once the session ended", () => {
-    const csv = buildSessionCsv(session, sectionInfo, [sub({ submitted_at: null })], after);
+    const csv = buildSessionCsv(session, sectionInfo, [sub({ submitted: false })], after);
     const row = csv.split("\r\n")[1];
-    // submitted_at column is non-empty (derived from updated_at)
+    // the `submitted` column (second-to-last, before `date`) reads "true"
+    // once the session has ended, even for an unsubmitted draft
     const cols = row.split(",");
-    expect(cols[cols.length - 2]).not.toBe("");
+    expect(cols[cols.length - 2]).toBe("true");
   });
 
   it("omits the mcq_score column when no gradable MCQ exists", () => {
@@ -109,7 +110,7 @@ describe("buildSessionCsv", () => {
     };
     const csv = buildSessionCsv(textOnly, sectionInfo, [sub({ responses: { interesting: "x" } })], after);
     expect(csv.split("\r\n")[0]).toBe(
-      "student_name,account_id,email,section,instructor,Most interesting,submitted_at,updated_at"
+      "handle,account_id,section,instructor,Most interesting,submitted,date"
     );
   });
 

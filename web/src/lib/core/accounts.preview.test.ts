@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// PREVIEW-student exclusion from the roster (2026-07-07 preview mode; the
-// pure-logic roster tests live in roster.test.ts and stay DB-free). Peng's
-// rule: preview students are counted NOWHERE — they must never appear in
-// listRosterAccounts, whose ids feed the Roster tab, the CSV export, the
-// overview student counts, AND both participation loaders.
+// PREVIEW-account exclusion from the Accounts roster. Peng's rule: preview
+// accounts are counted NOWHERE — they must never appear in listRosterAccounts,
+// whose ids feed the Accounts tab, the at-risk CSV, the overview counts, AND
+// both participation loaders. The app is pseudonymous: rows carry a handle, no
+// name/email/github.
 
 interface QueryCall {
   table: string;
@@ -42,25 +42,23 @@ vi.mock("../db", () => ({
 import { listRosterAccounts } from "./accounts";
 
 const REAL = {
-  id: "stu-real",
-  name: "Ada Lovelace",
-  email: "ada@usc.edu",
+  id: "acc-real",
+  handle: "S-AAA111",
   section_id: "mon_wed",
-  github_username: "ada-l",
-  on_roster: true,
-  created_at: "2026-07-01T00:00:00Z",
+  created_on: "2026-07-01",
+  first_login_on: "2026-07-02",
+  instructor_note: null,
   preview_owner: null,
   access_codes: { id: "ac-1" },
 };
 
 const PREVIEW = {
-  id: "stu-prev",
-  name: "Peng (preview)",
-  email: null,
+  id: "acc-prev",
+  handle: "S-PREVWP",
   section_id: "mon_wed", // parked in a REAL section — still excluded
-  github_username: null,
-  on_roster: true,
-  created_at: "2026-07-07T00:00:00Z",
+  created_on: "2026-07-07",
+  first_login_on: null,
+  instructor_note: null,
   preview_owner: "ps",
   access_codes: { id: "ac-prev" },
 };
@@ -72,7 +70,6 @@ const SECTIONS = [
     instructor_id: "ps",
     meeting_days: "mon_wed",
     meeting_time: "12:30",
-    enrollment_open: true,
     instructors: { name: "Peng Shi", github_org: null },
   },
 ];
@@ -81,19 +78,20 @@ beforeEach(() => {
   resolver = (call) => {
     if (call.table === "accounts") return { data: [REAL, PREVIEW] };
     if (call.table === "sections") return { data: SECTIONS };
-    if (call.table === "cw_repos") return { data: [] };
     return { data: null };
   };
 });
 
-describe("listRosterAccounts excludes preview students (counted NOWHERE)", () => {
+describe("listRosterAccounts excludes preview accounts (counted NOWHERE)", () => {
   it("super-admin roster: the preview row never appears", async () => {
     const rows = await listRosterAccounts("all");
-    expect(rows.map((r) => r.id)).toEqual(["stu-real"]);
+    expect(rows.map((r) => r.id)).toEqual(["acc-real"]);
+    expect(rows[0].handle).toBe("S-AAA111");
+    expect(rows[0].has_code).toBe(true);
   });
 
-  it("owning instructor's roster: their OWN preview student is excluded too", async () => {
+  it("owning instructor's roster: their OWN preview account is excluded too", async () => {
     const rows = await listRosterAccounts("ps");
-    expect(rows.map((r) => r.id)).toEqual(["stu-real"]);
+    expect(rows.map((r) => r.id)).toEqual(["acc-real"]);
   });
 });

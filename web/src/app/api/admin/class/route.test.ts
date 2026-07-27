@@ -93,6 +93,7 @@ function sessionRow(over: Record<string, unknown> = {}) {
     fields: QUESTION.fields,
     section_id: "ya_a",
     label: "06-25-reflection",
+    is_warmup: false,
     opened_at: "2026-07-06T17:00:00.000Z",
     closes_at: new Date(Date.now() + 5 * 60_000).toISOString(),
     closed_at: null,
@@ -115,7 +116,7 @@ beforeEach(() => {
   listSessionsMock.mockReset().mockResolvedValue([]);
   listSubsWithAccountsMock.mockReset().mockResolvedValue([]);
   listSectionAccountsMock.mockReset().mockResolvedValue([]);
-  exportSessionCsvMock.mockReset().mockResolvedValue("student_name\r\n");
+  exportSessionCsvMock.mockReset().mockResolvedValue("handle\r\n");
   listQuestionsMock.mockReset().mockResolvedValue([QUESTION]);
   getQuestionMock.mockReset().mockResolvedValue(QUESTION);
 });
@@ -233,7 +234,7 @@ describe("open → extend → close flow (mocked DB)", () => {
     expect(r.status).toBe(200);
     const body = await r.json();
     expect(getQuestionMock).toHaveBeenCalledWith("q1");
-    expect(openSessionMock).toHaveBeenCalledWith(QUESTION, 7, expect.any(Number), "ya_a", "run-1");
+    expect(openSessionMock).toHaveBeenCalledWith(QUESTION, 7, expect.any(Number), "ya_a", "run-1", false);
     expect(body.session).toMatchObject({ session_id: "s1", section_id: "ya_a" });
   });
 
@@ -344,29 +345,27 @@ describe("GET /api/admin/class/submissions (live monitor)", () => {
         id: "sub1",
         session_id: "s1",
         account_id: "stu1",
-        student_name: "Ada",
-        email: "ada@usc.edu",
+        handle: "ada",
+        is_preview: false,
         responses: { pick: "a" },
-        submitted_at: "2026-07-06T17:01:00.000Z",
-        updated_at: "2026-07-06T17:01:00.000Z",
+        submitted: true,
       },
     ]);
     listSectionAccountsMock.mockResolvedValue([
-      { id: "stu1", name: "Ada", email: "ada@usc.edu" },
-      { id: "stu2", name: "Grace", email: "grace@usc.edu" },
+      { id: "stu1", handle: "ada" },
+      { id: "stu2", handle: "grace" },
     ]);
 
     const r = await SUBMISSIONS(get("/api/admin/class/submissions?session=s1"));
     expect(r.status).toBe(200);
     const body = await r.json();
     expect(listSectionAccountsMock).toHaveBeenCalledWith("ya_a");
+    expect(body.is_warmup).toBe(false);
     expect(body.fields[0].correct_choice).toBe("a");
-    expect(body.submissions[0]).toMatchObject({ student_name: "Ada", submitted: true });
+    expect(body.submissions[0]).toMatchObject({ handle: "ada", submitted: true });
     expect(body.submitted_count).toBe(1);
     expect(body.roster_count).toBe(2);
-    expect(body.non_submitters).toEqual([
-      { account_id: "stu2", name: "Grace", email: "grace@usc.edu" },
-    ]);
+    expect(body.non_submitters).toEqual([{ account_id: "stu2", handle: "grace" }]);
   });
 
   it("unknown session → 404", async () => {
@@ -382,30 +381,24 @@ describe("GET /api/admin/class/submissions (live monitor)", () => {
         id: "sub1",
         session_id: "s1",
         account_id: "stu1",
-        student_name: "Ada",
-        email: "ada@usc.edu",
+        handle: "ada",
         is_preview: false,
         responses: { response: "real" },
-        submitted_at: "2026-07-06T17:01:00.000Z",
-        updated_at: "2026-07-06T17:01:00.000Z",
+        submitted: true,
       },
       {
         id: "sub-prev",
         session_id: "s1",
         account_id: "stu-prev",
-        student_name: "Peng (preview)",
-        email: null,
+        handle: "peng-preview",
         is_preview: true,
         responses: { response: "instructor testing" },
-        submitted_at: "2026-07-06T17:02:00.000Z",
-        updated_at: "2026-07-06T17:02:00.000Z",
+        submitted: true,
       },
     ]);
     // listSectionAccounts itself already excludes preview students (covered in
     // lib/class/sessions.test.ts) — the roster here is real students only.
-    listSectionAccountsMock.mockResolvedValue([
-      { id: "stu1", name: "Ada", email: "ada@usc.edu" },
-    ]);
+    listSectionAccountsMock.mockResolvedValue([{ id: "stu1", handle: "ada" }]);
 
     const r = await SUBMISSIONS(get("/api/admin/class/submissions?session=s1"));
     const body = await r.json();
@@ -413,7 +406,7 @@ describe("GET /api/admin/class/submissions (live monitor)", () => {
     const prev = body.submissions.find(
       (s: { account_id: string }) => s.account_id === "stu-prev"
     );
-    expect(prev).toMatchObject({ student_name: "Peng (preview)", is_preview: true });
+    expect(prev).toMatchObject({ handle: "peng-preview", is_preview: true });
     // …but counted nowhere: "1 of 1 responded", no preview non-submitter noise.
     expect(body.submitted_count).toBe(1);
     expect(body.roster_count).toBe(1);
@@ -424,7 +417,7 @@ describe("GET /api/admin/class/submissions (live monitor)", () => {
 describe("GET /api/admin/class/export (CSV)", () => {
   it("streams exportSessionCsv's content as a CSV attachment named after the run label", async () => {
     exportSessionCsvMock.mockResolvedValue(
-      "student_name,account_id,email,section,instructor\r\nAda,stu1,ada@usc.edu,Section A,Yeganeh\r\n"
+      "handle,account_id,section,instructor\r\nada,stu1,Section A,Yeganeh\r\n"
     );
     const r = await EXPORT(get("/api/admin/class/export?session=s1"));
     expect(r.status).toBe(200);
@@ -433,7 +426,7 @@ describe("GET /api/admin/class/export (CSV)", () => {
       'attachment; filename="06-25-reflection.csv"'
     );
     const text = await r.text();
-    expect(text).toContain("Ada,stu1,ada@usc.edu,Section A,Yeganeh");
+    expect(text).toContain("ada,stu1,Section A,Yeganeh");
     expect(exportSessionCsvMock).toHaveBeenCalledWith(
       expect.objectContaining({ id: "s1" }),
       expect.any(Number)

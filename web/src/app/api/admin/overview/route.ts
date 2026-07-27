@@ -13,8 +13,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // GET /api/admin/overview — the Overview tab's one read (plan §6):
-//   - headline counts: students, sections (with enrollment lock state +
-//     current quiz), sessions held today (Pacific)
+//   - headline counts: students, sections (with current quiz), sessions held
+//     today (Pacific)
 //   - the CHECK-INS FEED: latest check-in per student (who/status/message/
 //     when), newest first, scope-filtered (lib/me.latestCheckins), struggling
 //     highlighted client-side
@@ -71,7 +71,6 @@ export async function GET(req: NextRequest) {
         id: s.id,
         label: s.label,
         instructor_name: s.instructor_name,
-        enrollment_open: s.enrollment_open,
         current_quiz: currentModule.get(s.id)?.quiz_number ?? null,
         account_count: countBySection.get(s.id) ?? 0,
       })),

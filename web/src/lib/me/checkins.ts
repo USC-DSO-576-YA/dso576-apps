@@ -22,6 +22,7 @@ export { CHECKIN_STATUSES, CHECKIN_MESSAGE_MAX };
 export type { CheckinStatus };
 
 export interface Checkin {
+  id: number; // bigserial PK (dossier per-row redact keys on it)
   status: CheckinStatus;
   message?: string;
   created_on: string; // Pacific DATE ("YYYY-MM-DD") — no time-of-day
@@ -30,6 +31,7 @@ export interface Checkin {
 function rowToCheckin(r: Record<string, unknown>): Checkin {
   const message = typeof r.message === "string" && r.message ? r.message : undefined;
   return {
+    id: Number(r.id),
     status: r.status as CheckinStatus,
     ...(message ? { message } : {}),
     created_on: String(r.created_on),
@@ -100,12 +102,11 @@ export async function lastCheckinOn(accountId: string): Promise<string | null> {
 
 export interface CheckinFeedRow {
   account_id: string;
-  name: string;
-  email: string | null;
+  handle: string;
   section_id: string | null;
   status: CheckinStatus;
   message: string | null;
-  created_at: string; // date value; the admin field rename is a wave-4 polish
+  created_on: string; // Pacific DATE ("YYYY-MM-DD")
 }
 
 interface CheckinJoinRow {
@@ -114,8 +115,7 @@ interface CheckinJoinRow {
   message: string | null;
   created_on: string;
   accounts: {
-    name: string | null;
-    email: string | null;
+    handle: string | null;
     section_id: string | null;
     preview_owner?: string | null;
   } | null;
@@ -139,7 +139,7 @@ export async function latestCheckins(scope: AdminScope): Promise<CheckinFeedRow[
   const { data, error } = await db
     .from("account_checkins")
     .select(
-      "account_id, status, message, created_on, accounts(name, email, section_id, preview_owner)"
+      "account_id, status, message, created_on, accounts(handle, section_id, preview_owner)"
     )
     .order("id", { ascending: false })
     .limit(FEED_SCAN_LIMIT);
@@ -159,13 +159,43 @@ export async function latestCheckins(scope: AdminScope): Promise<CheckinFeedRow[
     }
     out.push({
       account_id: raw.account_id,
-      name: raw.accounts?.name ?? raw.account_id,
-      email: raw.accounts?.email ?? null,
+      handle: raw.accounts?.handle ?? raw.account_id,
       section_id: sectionId,
       status: raw.status as CheckinStatus,
       message: raw.message ?? null,
-      created_at: raw.created_on,
+      created_on: raw.created_on,
     });
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// PII scrub (FERPA remediation, plan §2.4): redact = content-clear, never
+// row-delete — blank the check-in `message` while keeping the row + status, so
+// redaction never costs the student participation credit. Dossier per-row
+// action; the ROUTE layer scope-checks the owning account first.
+// ---------------------------------------------------------------------------
+
+/** Clear one check-in's free-text message (keeps the row + status). */
+export async function redactCheckin(checkinId: number | string): Promise<void> {
+  const db = getServiceClient();
+  const { error } = await db
+    .from("account_checkins")
+    .update({ message: null })
+    .eq("id", checkinId);
+  if (error) throw new Error(error.message);
+}
+
+/** Which account owns a check-in (route-layer scope check before redacting). */
+export async function accountForCheckin(
+  checkinId: number | string
+): Promise<string | null> {
+  const db = getServiceClient();
+  const { data, error } = await db
+    .from("account_checkins")
+    .select("account_id")
+    .eq("id", checkinId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as { account_id?: string } | null)?.account_id ?? null;
 }

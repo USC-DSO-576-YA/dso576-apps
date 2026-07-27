@@ -14,7 +14,7 @@ vi.mock("@/lib/core/sections", () => ({
 import { GET } from "./route";
 
 const SECTIONS = [
-  { id: "mon_wed", label: "Mon/Wed", instructor_id: "ps", enrollment_open: true },
+  { id: "mon_wed", label: "Mon/Wed", instructor_id: "ps" },
 ];
 const INSTRUCTORS = [{ id: "ps", name: "Peng Shi" }];
 

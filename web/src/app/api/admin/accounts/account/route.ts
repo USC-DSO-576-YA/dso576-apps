@@ -3,26 +3,25 @@ import { json, errorJson, guard } from "@/lib/http";
 import { requireAdmin } from "@/lib/auth/session";
 import { canActOnSection } from "@/lib/core/sections";
 import { mintAccount } from "@/lib/core/identity";
-import { updateAccount } from "@/lib/core/accounts";
+import { updateAccountSection, deleteAccount } from "@/lib/core/accounts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Admin account writes (FERPA de-identification plan §2.2.7 / §4.1). The app is
+// Admin account writes (FERPA de-identification plan §2.2.7 / §4.5). The app is
 // pseudonymous: NO identity fields (name/email/github) are accepted anywhere.
 //
-//   POST  /api/admin/accounts/account  { section_id }
-//         → EMERGENCY hand-mint (in-person add): create a pseudonymous account
-//           (random handle) in a scoped section + mint its 12-char code. The
-//           RAW code + handle are returned once so the instructor can hand them
-//           over. (The full Accounts-tab UX — the mapping-record reminder etc.
-//           — lands in a later wave; bulk creation is offline mint_accounts.py.)
-//   PATCH /api/admin/accounts/account  { id, section_id }
-//         → section move only (super-admin scope, lib-enforced). Identity edits
-//           no longer exist.
+//   POST   { section_id }  → EMERGENCY hand-mint (in-person add): create a
+//          pseudonymous account (random handle) in a scoped section + mint its
+//          12-char code. The RAW code + handle are returned once so the
+//          instructor can hand them over. The student MUST be recorded in the
+//          mapping file immediately (UI copy) — the next mint_accounts.py --sync
+//          flags unmapped accounts.
+//   PATCH  { id, section_id } → section move only (super-admin scope, enforced).
+//   DELETE { id }          → delete a CONFIRMED DROP (cascades). REFUSES the two
+//          preview accounts (preview_owner IS NOT NULL → 400).
 //
-// requireAdmin is the FIRST line of both verbs; per-section scope is enforced
-// here (POST) / in core/accounts (PATCH).
+// requireAdmin is the FIRST line of every verb; per-section scope is enforced.
 
 export async function POST(req: NextRequest) {
   return guard(async () => {
@@ -43,11 +42,21 @@ export async function PATCH(req: NextRequest) {
     const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
     const accountId = typeof body?.id === "string" ? body.id : "";
     if (!accountId) return errorJson("bad_request", 400);
+    if (!(body && "section_id" in body)) return errorJson("bad_request", 400);
 
-    // Section move is the only remaining edit (scope-gated in core/accounts).
-    await updateAccount(admin.scope, accountId, {
-      ...(body && "section_id" in body ? { section_id: body.section_id } : {}),
-    });
+    await updateAccountSection(admin.scope, accountId, body.section_id);
+    return json({ ok: true });
+  });
+}
+
+export async function DELETE(req: NextRequest) {
+  return guard(async () => {
+    const admin = requireAdmin(req);
+    const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+    const accountId = typeof body?.id === "string" ? body.id : "";
+    if (!accountId) return errorJson("bad_request", 400);
+
+    await deleteAccount(admin.scope, accountId);
     return json({ ok: true });
   });
 }

@@ -19,8 +19,8 @@ vi.mock("@/lib/core/sections", () => ({
 }));
 
 const getAccountMock = vi.fn();
-vi.mock("@/lib/core/github", () => ({
-  getProvisionableStudent: (id: string) => getAccountMock(id),
+vi.mock("@/lib/core/accounts", () => ({
+  getAccountForAdmin: (id: string) => getAccountMock(id),
 }));
 
 const forceReevaluateMock = vi.fn();
@@ -40,10 +40,12 @@ function post(body: unknown) {
 
 const STUDENT = {
   id: "st1",
-  name: "Ada",
-  email: "ada@usc.edu",
+  handle: "S-ADA234",
   section_id: "mon_wed",
-  github_username: null,
+  created_on: null,
+  first_login_on: null,
+  instructor_note: null,
+  is_preview: false,
 };
 
 beforeEach(() => {

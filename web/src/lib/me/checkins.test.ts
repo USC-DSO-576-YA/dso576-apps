@@ -138,8 +138,7 @@ function seedCheckin(
   status: string,
   createdOn: string,
   account: {
-    name: string;
-    email: string | null;
+    handle: string;
     section_id: string | null;
     preview_owner?: string | null;
   },
@@ -200,7 +199,7 @@ describe("addCheckin (validation, plan §4.3)", () => {
 });
 
 describe("listCheckins / lastCheckinOn (id-desc ordering)", () => {
-  const stu = { name: "A", email: null, section_id: "mon_wed" };
+  const stu = { handle: "a-handle", section_id: "mon_wed" };
 
   it("returns newest first BY ID (not by date), capped at the limit", async () => {
     // Same date on every row — ordering must come from the bigserial id, so a
@@ -226,10 +225,10 @@ describe("listCheckins / lastCheckinOn (id-desc ordering)", () => {
 });
 
 describe("latestCheckins (admin feed)", () => {
-  const ps1 = { name: "Pat", email: "pat@usc.edu", section_id: "mon_wed" };
-  const ya1 = { name: "Yas", email: "yas@usc.edu", section_id: "ya_a" };
-  const dbg = { name: "Debug Dana", email: null, section_id: "debug" };
-  const off = { name: "Off Roster", email: null, section_id: null };
+  const ps1 = { handle: "pat", section_id: "mon_wed" };
+  const ya1 = { handle: "yas", section_id: "ya_a" };
+  const dbg = { handle: "debug-dana", section_id: "debug" };
+  const off = { handle: "off-roster", section_id: null };
 
   beforeEach(() => {
     seedCheckin("stu-ps", "struggling", "2026-06-01", ps1, "old + rough");
@@ -244,7 +243,8 @@ describe("latestCheckins (admin feed)", () => {
     const ps = feed.find((r) => r.account_id === "stu-ps")!;
     expect(ps.status).toBe("going_well");
     expect(ps.message).toBe("better now");
-    expect(ps.created_at).toBe("2026-06-20"); // created_on surfaced under the feed key
+    expect(ps.created_on).toBe("2026-06-20"); // date-only feed key
+    expect(ps.handle).toBe("pat"); // handle join (no name/email)
     expect(feed.filter((r) => r.account_id === "stu-ps")).toHaveLength(1);
   });
 
@@ -259,8 +259,7 @@ describe("latestCheckins (admin feed)", () => {
 
   it("PREVIEW accounts' check-ins never reach the feed (any scope)", async () => {
     seedCheckin("stu-prev", "struggling", "2026-06-30", {
-      name: "Peng (preview)",
-      email: null,
+      handle: "peng-preview",
       section_id: "mon_wed",
       preview_owner: "ps",
     });

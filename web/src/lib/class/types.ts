@@ -62,6 +62,8 @@ export interface QuestionImport {
 
 // A session row (the live-question state). `fields` is the snapshot (may carry
 // correct_choice — server-side only; stripped before reaching students).
+// icw_sessions is an instructor-action row, so its clock timestamps
+// (opened_at/closes_at/closed_at) are KEPT by the de-identification (plan §2.5).
 export interface SessionRow {
   id: string;
   question_id: string | null;
@@ -72,19 +74,22 @@ export interface SessionRow {
   fields: QuestionField[];
   section_id: string; // the section this run belongs to (NOT NULL in DB)
   label: string | null;
+  is_warmup: boolean; // "warm-up (doesn't count)" — excluded from participation
   opened_at: string;
   closes_at: string;
   closed_at: string | null;
   created_at?: string;
 }
 
-// NEW icw_submissions shape (plan §5a): one row per (session, student).
+// icw_submissions shape after de-identification (migration 202614): a bigserial
+// `id` and a `submitted` boolean replace the submitted_at/updated_at/created_at
+// timestamps (an account-linked row carries no time-of-day — plan §2.5).
+// Draft-vs-submitted derives from the boolean + the session close (whose clock
+// lives on icw_sessions). History/draft ordering is by id.
 export interface SubmissionRow {
   id: string;
   session_id: string;
   account_id: string;
   responses: Record<string, string>;
-  submitted_at: string | null;
-  updated_at: string;
-  created_at?: string;
+  submitted: boolean;
 }

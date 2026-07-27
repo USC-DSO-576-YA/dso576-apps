@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useState } from "react";
+import CopyHandle from "./CopyHandle";
 import { buildSessionDigest, type Monitor, type SessionItem } from "./liveClass";
 
 // Past sessions + per-session CSV export (split out of LiveClassTab.tsx).
@@ -65,7 +66,7 @@ function Digest({ sessionId }: { sessionId: string }) {
               {/* Code answers render as a mono block (typed Python). */}
               {f.type === "code" ? <pre className="class-code-resp">{a.text}</pre> : a.text}{" "}
               <span className="muted small">
-                — {a.student_name}
+                — <CopyHandle handle={a.handle} />
                 {a.is_preview && <span className="admin-pill preview">preview</span>}
               </span>
             </div>
@@ -115,6 +116,7 @@ export default function SessionsCard({
                     <td>
                       {new Date(s.opened_at).toLocaleString()}
                       {s.live && <span className="admin-pill live">live</span>}
+                      {s.is_warmup && <span className="admin-pill warmup">warm-up</span>}
                     </td>
                     <td>{sectionLabelById.get(s.section_id) ?? s.section_id}</td>
                     <td>{s.label ? <code>{s.label}</code> : <span className="muted">—</span>}</td>

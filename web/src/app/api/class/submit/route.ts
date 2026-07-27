@@ -53,13 +53,11 @@ export async function POST(req: NextRequest) {
       account_id: identity.account_id,
       responses: v.responses,
       finalize: v.finalize,
-      now,
     });
 
     return json({
       ok: true,
-      finalized: saved.submitted_at != null,
-      saved_at: saved.updated_at,
+      finalized: saved.submitted,
       responses: saved.responses,
     });
   });

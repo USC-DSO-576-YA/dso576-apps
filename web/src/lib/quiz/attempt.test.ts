@@ -99,6 +99,7 @@ import {
   clearFailedEvaluation,
   retryFailedEvaluation,
   forceReevaluate,
+  clearOpenAnswers,
   type AttemptRow,
 } from "./attempt";
 import { promptVersion } from "./llm";
@@ -115,10 +116,10 @@ beforeEach(() => {
 const identity: AccountIdentity = {
   access_code_id: "ac1",
   account_id: "st1",
-  name: "Ada",
-  email: "ada@usc.edu",
+  handle: "S-ADA234",
   section_id: "mon_wed",
   active_module_id: "m3",
+  instructor_note: null,
   is_preview: false,
 };
 
@@ -953,5 +954,50 @@ describe("forceReevaluate (admin force re-eval)", () => {
     expect(await forceReevaluate("st1", "q2")).toEqual({ ok: false, error: "not_evaluable" });
     expect(calls.some((c) => c.op === "delete")).toBe(false);
     expect(gradeMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("clearOpenAnswers (PII scrub — hash-before-clear, credit kept)", () => {
+  it("deletes the eval_cache row keyed by the STORED answers' hash BEFORE blanking, keeps is_committed + auto answers", async () => {
+    resolver = (call) => {
+      if (call.table === "questions") return { data: { module_id: "m1", parts: PARTS_HYBRID } };
+      if (call.table === "attempts") return { data: { id: "at1", account_id: "st1", module_id: "m1" } };
+      if (call.table === "attempt_items" && call.op === "select") {
+        return { data: { answers: EVAL_ITEM_ROW.answers, is_committed: true } };
+      }
+      if (call.table === "eval_cache" && call.op === "delete") return { data: [] };
+      if (call.table === "attempt_items" && call.op === "update") return { data: [] };
+      throw new Error(`unexpected ${call.table} ${call.op}`);
+    };
+
+    const r = await clearOpenAnswers("st1", "q2");
+    expect(r).toEqual({ ok: true });
+
+    // The cache delete uses the hash of the STORED open answers — proving it was
+    // computed BEFORE the blanking UPDATE (which runs afterward).
+    const del = calls.find((c) => c.table === "eval_cache" && c.op === "delete")!;
+    expect(del.filters).toEqual({
+      question_id: "q2",
+      answer_hash: openAnswersHash(EVAL_OPEN_ANSWERS),
+    });
+    const update = calls.find((c) => c.table === "attempt_items" && c.op === "update")!;
+    expect(calls.indexOf(del)).toBeLessThan(calls.indexOf(update));
+
+    // The open part (c) is blanked; the AUTO parts (a, b) are KEPT, and the
+    // is_committed flag is NOT touched (participation credit survives).
+    const vals = update.values as Record<string, unknown>;
+    expect(vals.answers).toEqual({ a: "o1", b: { x_val: "10" } });
+    expect(vals.ai_evaluation).toBeNull();
+    expect(vals.ai_model).toBeNull();
+    expect("is_committed" in vals).toBe(false);
+  });
+
+  it("auto-only question -> not_evaluable; no open answers -> not_evaluable (no delete)", async () => {
+    resolver = (call) => {
+      if (call.table === "questions") return { data: { module_id: "m1", parts: PARTS_AUTO } };
+      throw new Error(`unexpected ${call.table}`);
+    };
+    expect(await clearOpenAnswers("st1", "q1")).toEqual({ ok: false, error: "not_evaluable" });
+    expect(calls.some((c) => c.op === "delete")).toBe(false);
   });
 });

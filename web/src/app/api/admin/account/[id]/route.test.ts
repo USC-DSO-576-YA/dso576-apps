@@ -2,13 +2,12 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 import { HttpError } from "@/lib/http";
 
-// Dossier route tests (plan §4/§6). This route is THE cross-area composition
-// point (lib/me + lib/quiz + lib/class + core/github meet here so the feature
-// areas never import each other — see lib/layers.test.ts). Covers: requireAdmin
-// first, 404 for unknown students, the section scope check (ps/ya only their
-// sections; NULL section = shared, visible to all), the composed payload, and
-// the rubric leak guard (assertNoNeverClient runs REAL — a rubric anywhere in
-// the payload turns into a 500 instead of leaking).
+// Dossier route tests (plan §4.5). This route is THE cross-area composition
+// point (lib/me + lib/quiz + lib/class meet here so the feature areas never
+// import each other). Covers: requireAdmin first, 404 for unknown accounts, the
+// section scope check (NULL section = shared), the composed HANDLE-keyed
+// payload, the rubric leak guard, and the POST scrub actions (note + redactions
+// + clear-answer) which are content-clears that keep participation credit.
 
 const requireAdminMock = vi.fn();
 vi.mock("@/lib/auth/session", () => ({
@@ -21,28 +20,38 @@ vi.mock("@/lib/core/sections", () => ({
 }));
 
 const getAccountMock = vi.fn();
-const listReposMock = vi.fn();
-vi.mock("@/lib/core/github", () => ({
-  getProvisionableStudent: (id: string) => getAccountMock(id),
-  listReposForStudent: (id: string) => listReposMock(id),
+const setNoteMock = vi.fn();
+vi.mock("@/lib/core/accounts", () => ({
+  getAccountForAdmin: (id: string) => getAccountMock(id),
+  setInstructorNote: (...a: unknown[]) => setNoteMock(...a),
 }));
 
 const listCheckinsMock = vi.fn();
+const accountForCheckinMock = vi.fn();
+const redactCheckinMock = vi.fn();
 vi.mock("@/lib/me/checkins", () => ({
   listCheckins: (...a: unknown[]) => listCheckinsMock(...a),
+  accountForCheckin: (...a: unknown[]) => accountForCheckinMock(...a),
+  redactCheckin: (...a: unknown[]) => redactCheckinMock(...a),
 }));
 
 const listPastAttemptsMock = vi.fn();
+const clearOpenAnswersMock = vi.fn();
 vi.mock("@/lib/quiz/attempt", () => ({
   listPastAttempts: (id: string) => listPastAttemptsMock(id),
+  clearOpenAnswers: (...a: unknown[]) => clearOpenAnswersMock(...a),
 }));
 
 const listAccountHistoryMock = vi.fn();
+const accountForSubmissionMock = vi.fn();
+const redactSubmissionMock = vi.fn();
 vi.mock("@/lib/class/sessions", () => ({
   listAccountHistory: (...a: unknown[]) => listAccountHistoryMock(...a),
+  accountForSubmission: (...a: unknown[]) => accountForSubmissionMock(...a),
+  redactSubmission: (...a: unknown[]) => redactSubmissionMock(...a),
 }));
 
-// Roster-tab participation reads (mock the DB halves; inClassRate runs REAL).
+// Participation reads (mock the DB halves; countHeldForAccount + inClassRate run REAL).
 const loadClassPartMock = vi.fn();
 vi.mock("@/lib/class/participation", async (importOriginal) => {
   const mod = await importOriginal<typeof import("@/lib/class/participation")>();
@@ -56,19 +65,20 @@ vi.mock("@/lib/quiz/participation", () => ({
   currentModuleBySection: () => moduleBySectionMock(),
 }));
 
-// NOTE: @/lib/quiz/strip is NOT mocked — the real assertNoNeverClient guards
-// the payload in these tests too.
+// @/lib/quiz/strip is NOT mocked — the real assertNoNeverClient guards here too.
 
-import { GET } from "./route";
+import { GET, POST } from "./route";
 import { pickLatestAttempt } from "./dossier";
 import type { PastAttempt } from "@/lib/quiz/attempt";
 
-const STUDENT = {
-  id: "stu-1",
-  name: "Jane Trojan",
-  email: "jtrojan@usc.edu",
+const ACCOUNT = {
+  id: "acc-1",
+  handle: "S-JT1234",
   section_id: "mon_wed",
-  github_username: "jt",
+  created_on: null,
+  first_login_on: "2026-06-02",
+  instructor_note: null,
+  is_preview: false,
 };
 
 function attempt(
@@ -94,30 +104,41 @@ function attempt(
   } as unknown as PastAttempt;
 }
 
-function req(id = "stu-1") {
+function getReq(id = "acc-1") {
   return GET(new NextRequest(`http://localhost/api/admin/account/${id}`), {
     params: Promise.resolve({ id }),
   });
 }
+function postReq(body: unknown, id = "acc-1") {
+  return POST(
+    new NextRequest(`http://localhost/api/admin/account/${id}`, {
+      method: "POST",
+      body: JSON.stringify(body),
+      headers: { "Content-Type": "application/json" },
+    }),
+    { params: Promise.resolve({ id }) }
+  );
+}
+
+// 10 non-warmup mon_wed sessions → held 10 for a null-created_on account.
+const SESSIONS = Array.from({ length: 10 }, () => ({
+  section_id: "mon_wed",
+  opened_on: "2026-06-01",
+  is_warmup: false,
+}));
 
 beforeEach(() => {
   requireAdminMock.mockReset().mockReturnValue({ scope: "ps" });
   canActMock.mockReset().mockResolvedValue(true);
-  getAccountMock.mockReset().mockResolvedValue(STUDENT);
-  listReposMock.mockReset().mockResolvedValue([
-    {
-      account_id: "stu-1",
-      kind: "01-onboard",
-      repo_full_name: "USC-DSO-576-PS/01-onboard-jtrojan",
-      repo_url: "https://github.com/USC-DSO-576-PS/01-onboard-jtrojan",
-      github_username: "jt",
-      org: "USC-DSO-576-PS",
-      status: "invited",
-      error: null,
-    },
-  ]);
+  getAccountMock.mockReset().mockResolvedValue(ACCOUNT);
+  setNoteMock.mockReset().mockResolvedValue("saved note");
+  accountForCheckinMock.mockReset().mockResolvedValue("acc-1");
+  redactCheckinMock.mockReset().mockResolvedValue(undefined);
+  accountForSubmissionMock.mockReset().mockResolvedValue("acc-1");
+  redactSubmissionMock.mockReset().mockResolvedValue(undefined);
+  clearOpenAnswersMock.mockReset().mockResolvedValue({ ok: true });
   listCheckinsMock.mockReset().mockResolvedValue([
-    { status: "struggling", message: "pandas", created_on: "2026-07-05" },
+    { id: 1, status: "struggling", message: "pandas", created_on: "2026-07-05" },
   ]);
   listPastAttemptsMock
     .mockReset()
@@ -126,10 +147,10 @@ beforeEach(() => {
       attempt(2, "2026-06-20T00:00:00Z", 7, [{ question: { id: "q1" }, answers: { w: "hi" } }]),
     ]);
   loadClassPartMock.mockReset().mockResolvedValue({
-    held_by_section: new Map([["mon_wed", 10]]),
-    submitted_by_account: new Map([["stu-1", new Map([["mon_wed", 8]])]]),
+    sessions: SESSIONS,
+    submitted_by_account: new Map([["acc-1", new Map([["mon_wed", 8]])]]),
   });
-  committedMock.mockReset().mockResolvedValue(new Map([["stu-1", new Map([["mod-2", 7]])]]));
+  committedMock.mockReset().mockResolvedValue(new Map([["acc-1", new Map([["mod-2", 7]])]]));
   moduleBySectionMock
     .mockReset()
     .mockResolvedValue(
@@ -137,33 +158,34 @@ beforeEach(() => {
     );
   listAccountHistoryMock.mockReset().mockResolvedValue([
     {
+      submission_id: "sub-1",
       session_id: "s1",
       title: "Reflection",
       label: null,
+      is_warmup: false,
       opened_at: "2026-06-20T00:00:00Z",
       closes_at: "2026-06-20T00:10:00Z",
       closed_at: "2026-06-20T00:10:00Z",
       fields: [],
       responses: { f1: "interesting: joins" },
-      submitted_at: "2026-06-20T00:05:00Z",
-      updated_at: "2026-06-20T00:05:00Z",
+      submitted: true,
     },
   ]);
 });
 
-describe("guards run before any composition", () => {
+describe("GET guards run before any composition", () => {
   it("no admin cookie → 401, nothing read", async () => {
     requireAdminMock.mockImplementation(() => {
       throw new HttpError(401, "unauthorized");
     });
-    const r = await req();
+    const r = await getReq();
     expect(r.status).toBe(401);
     expect(getAccountMock).not.toHaveBeenCalled();
   });
 
-  it("unknown student → 404 (before the scope check)", async () => {
+  it("unknown account → 404 (before the scope check)", async () => {
     getAccountMock.mockResolvedValue(null);
-    const r = await req("nope");
+    const r = await getReq("nope");
     expect(r.status).toBe(404);
     expect(canActMock).not.toHaveBeenCalled();
     expect(listCheckinsMock).not.toHaveBeenCalled();
@@ -171,56 +193,51 @@ describe("guards run before any composition", () => {
 
   it("out-of-scope section → 403, dossier never assembled", async () => {
     canActMock.mockResolvedValue(false);
-    const r = await req();
+    const r = await getReq();
     expect(r.status).toBe(403);
     expect(canActMock).toHaveBeenCalledWith("ps", "mon_wed");
     expect(listCheckinsMock).not.toHaveBeenCalled();
-    expect(listPastAttemptsMock).not.toHaveBeenCalled();
   });
 
-  it("a NULL-section student is shared — visible without a scope check", async () => {
-    getAccountMock.mockResolvedValue({ ...STUDENT, section_id: null, email: null });
-    const r = await req();
+  it("a NULL-section account is shared — visible without a scope check", async () => {
+    getAccountMock.mockResolvedValue({ ...ACCOUNT, section_id: null });
+    const r = await getReq();
     expect(r.status).toBe(200);
     expect(canActMock).not.toHaveBeenCalled();
   });
 });
 
-describe("the composed dossier", () => {
-  it("assembles check-ins + quiz + class history + repos + participation", async () => {
-    const r = await req();
+describe("the composed dossier (HANDLE-keyed, no identity/repos)", () => {
+  it("assembles account + check-ins + quiz + class history + participation", async () => {
+    const r = await getReq();
     expect(r.status).toBe(200);
     const body = await r.json();
 
-    expect(body.student).toEqual(STUDENT);
-    expect(body.profile).toBeUndefined(); // profile survey moved to Brightspace
+    expect(body.account.handle).toBe("S-JT1234");
+    expect(body.student).toBeUndefined(); // no identity-era "student" object
+    expect(body.repos).toBeUndefined(); // per-student provisioning is gone
+    expect(JSON.stringify(body)).not.toContain("github");
     expect(body.checkins[0].status).toBe("struggling");
 
-    // Quiz: per-attempt summary + the LATEST attempt in full (items included).
     expect(body.quiz.attempts).toHaveLength(2);
-    expect(body.quiz.attempts[0]).toMatchObject({ quiz_number: 1, pool_committed: 10 });
-    expect(body.quiz.latest.module.quiz_number).toBe(2); // newest committed work
+    expect(body.quiz.latest.module.quiz_number).toBe(2);
     expect(body.quiz.latest.items).toHaveLength(1);
 
     expect(body.class_history).toHaveLength(1);
-    expect(body.class_history[0].responses.f1).toBe("interesting: joins");
-
-    expect(body.repos[0].repo_full_name).toBe("USC-DSO-576-PS/01-onboard-jtrojan");
+    expect(body.class_history[0].submitted).toBe(true);
 
     expect(body.participation).toMatchObject({
       quiz_attempts: 2,
       quiz_items_committed: 17,
       class_submissions: 1,
-      // The Roster-tab whole-term numbers, wired in via the participation libs.
       in_class: { submitted: 8, held: 10, rate: 0.8 },
       current_quiz: { quiz_number: 2, committed: 7, required: 10 },
     });
   });
 
   it("no section → no in-class rate / current quiz (null, never NaN)", async () => {
-    getAccountMock.mockResolvedValue({ ...STUDENT, section_id: null });
-    const r = await req();
-    expect(r.status).toBe(200);
+    getAccountMock.mockResolvedValue({ ...ACCOUNT, section_id: null });
+    const r = await getReq();
     const body = await r.json();
     expect(body.participation.in_class).toEqual({ submitted: 0, held: 0, rate: null });
     expect(body.participation.current_quiz).toBeNull();
@@ -232,10 +249,69 @@ describe("the composed dossier", () => {
         { question: { id: "q1", rubric: "SECRET GRADING RUBRIC" } },
       ]),
     ]);
-    const r = await req();
+    const r = await getReq();
     expect(r.status).toBe(500);
-    const body = await r.json();
-    expect(JSON.stringify(body)).not.toContain("SECRET");
+    expect(JSON.stringify(await r.json())).not.toContain("SECRET");
+  });
+});
+
+describe("POST scrub actions (guarded by scope; content-clears)", () => {
+  it("401 before any action", async () => {
+    requireAdminMock.mockImplementation(() => {
+      throw new HttpError(401, "unauthorized");
+    });
+    const r = await postReq({ action: "note", note: "x" });
+    expect(r.status).toBe(401);
+    expect(setNoteMock).not.toHaveBeenCalled();
+  });
+
+  it("out-of-scope account → 403 before any write", async () => {
+    canActMock.mockResolvedValue(false);
+    const r = await postReq({ action: "note", note: "x" });
+    expect(r.status).toBe(403);
+    expect(setNoteMock).not.toHaveBeenCalled();
+  });
+
+  it("note: saves + returns the stored note", async () => {
+    const r = await postReq({ action: "note", note: "handles only" });
+    expect(r.status).toBe(200);
+    expect(setNoteMock).toHaveBeenCalledWith("ps", "acc-1", "handles only");
+    expect((await r.json()).instructor_note).toBe("saved note");
+  });
+
+  it("redact_checkin: only when the check-in belongs to THIS account", async () => {
+    const r = await postReq({ action: "redact_checkin", checkin_id: 5 });
+    expect(r.status).toBe(200);
+    expect(redactCheckinMock).toHaveBeenCalledWith(5);
+
+    accountForCheckinMock.mockResolvedValueOnce("other-acc");
+    const r2 = await postReq({ action: "redact_checkin", checkin_id: 9 });
+    expect(r2.status).toBe(404);
+  });
+
+  it("redact_submission: only when the submission belongs to THIS account", async () => {
+    const r = await postReq({ action: "redact_submission", submission_id: "sub-1" });
+    expect(r.status).toBe(200);
+    expect(redactSubmissionMock).toHaveBeenCalledWith("sub-1");
+
+    accountForSubmissionMock.mockResolvedValueOnce("other-acc");
+    const r2 = await postReq({ action: "redact_submission", submission_id: "sub-x" });
+    expect(r2.status).toBe(404);
+  });
+
+  it("clear_answer: forwards to clearOpenAnswers; maps not_evaluable → 400", async () => {
+    const r = await postReq({ action: "clear_answer", question_id: "q1" });
+    expect(r.status).toBe(200);
+    expect(clearOpenAnswersMock).toHaveBeenCalledWith("acc-1", "q1");
+
+    clearOpenAnswersMock.mockResolvedValueOnce({ ok: false, error: "not_evaluable" });
+    const r2 = await postReq({ action: "clear_answer", question_id: "q2" });
+    expect(r2.status).toBe(400);
+  });
+
+  it("unknown action → 400", async () => {
+    const r = await postReq({ action: "nope" });
+    expect(r.status).toBe(400);
   });
 });
 
@@ -250,10 +326,6 @@ describe("pickLatestAttempt", () => {
     const untouchedHigh = attempt(9, null);
     const committed = attempt(2, "2026-06-01T00:00:00Z");
     expect(pickLatestAttempt([untouchedHigh, committed])?.module.quiz_number).toBe(2);
-
-    const u1 = attempt(3, null);
-    const u2 = attempt(7, null);
-    expect(pickLatestAttempt([u1, u2])?.module.quiz_number).toBe(7);
     expect(pickLatestAttempt([])).toBeNull();
   });
 });

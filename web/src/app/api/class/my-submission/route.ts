@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
       ok: true,
       found: true,
       responses: sub.responses,
-      submitted: sub.submitted_at != null,
+      submitted: sub.submitted,
     });
   });
 }
