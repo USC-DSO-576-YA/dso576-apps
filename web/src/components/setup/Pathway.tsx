@@ -291,11 +291,9 @@ export function Pathway({ os }: { os: OS }) {
               ))}
             </section>
           ))}
-          <p className="muted end-note">
-            Done? Optional <Link href="/setup/extras">add-ons</Link> are here when you need them.
-            Bookmark this page — the <Link href="/help">Help page</Link> stays useful all
-            semester.
-          </p>
+          {/* Same finish line as walk mode — incl. the prominent
+              "other installs you'll probably need" card (both modes need it). */}
+          <OnboardingComplete signedIn={me !== null} />
         </div>
       )}
 

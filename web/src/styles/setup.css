@@ -919,3 +919,14 @@
     min-height: var(--tap-target);
   }
 }
+
+/* The extras CTA must be unmissable (Peng: "more visible button") — full-width
+   primary button inside the card, both modes end on it. */
+.setup-area .extras-card .btn {
+  display: block;
+  width: 100%;
+  text-align: center;
+  padding: 12px 18px;
+  font-size: 16px;
+  font-weight: 700;
+}
