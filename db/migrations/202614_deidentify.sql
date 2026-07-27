@@ -66,7 +66,9 @@
 -- Down-migration: 202614_deidentify_down.sql (dev-safety only — identity
 -- columns come back NULLABLE; wiped rows are gone either way).
 --
--- applied: NOT YET
+-- applied: 2026-07-27 (live Supabase; wipe pre-authorized — only the two
+--          preview rows existed. check_rls.py + check_deident.py passed
+--          against live immediately after.)
 -- =============================================================================
 
 begin;
