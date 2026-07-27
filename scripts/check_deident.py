@@ -5,16 +5,21 @@ identifiable student data and no time-of-day on account-linked rows.
 Three invariants, using the shared enforced table set (deident_tables.py):
 
   (a) NO IDENTITY COLUMNS on ANY public base table — the strictest read: the
-      whole schema is swept for column names matching name% / email% /
-      github% / usc%, with a small allowlist of the known-good
-      (instructors.*, cron_health.name). A new `name`/`email` column anywhere
-      is the exact class of regression this catches.
+      whole schema is swept for column names any of whose SEGMENTS (split on
+      non-alphanumerics + camelCase) is an identity term (name/first/last/
+      email/github/usc/phone/dob/contact/...), with a small allowlist of the
+      known-good (instructors.*, cron_health.*, accounts.first_login_on). A new
+      `name`/`email`/`phone` column anywhere is the exact regression this catches.
 
   (b) NO TIME-OF-DAY COLUMNS (timestamp/timestamptz/time types) on the
       ENFORCED SET (the inbound FK closure of accounts ∪ {eval_cache}) — those
       rows are account-linked and store at most a Pacific DATE. `sections` /
       `modules` / `icw_sessions` keep their timestamps by design and are NOT in
       the set.
+
+  (d) NO ACCOUNT-LINKING COLUMN (account_id/handle) on a BASE TABLE OUTSIDE the
+      enforced closure — such a table is account-linked but lacks a declared FK
+      to accounts, so it never enters the closure and would escape (a)/(b).
 
   (c) The export_responses VIEW's column list equals the exact allowlist
       (migration 202614 step 15) — a leaked name/email/committed_at would show
@@ -32,15 +37,38 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import re
 
 from deident_tables import enforced_tables_from_db
 
-# --- (a) identity-column patterns + allowlist ------------------------------
-# LIKE-style prefixes: a column whose lowercased name starts with one of these
-# is an identity column unless allowlisted.
-IDENTITY_PREFIXES = ("name", "email", "github", "usc")
+# --- (a) identity-column vocabulary + allowlist ----------------------------
+# A column is an identity column if ANY of its name SEGMENTS (the name split on
+# non-alphanumerics AND camelCase humps, lowercased) is one of these terms. This
+# is word/segment matching, NOT prefix or naive substring: `surname` matches
+# only because it is listed, not because it "contains" name; `session_label`,
+# `question_title`, `feedback_markdown`, `handle` do NOT match. `full` is
+# deliberately omitted (too noisy alone) — `full_name` is caught by `name`.
+IDENTITY_TERMS = frozenset({
+    "name", "first", "last", "surname", "given", "legal", "preferred",
+    "student", "email", "mail", "github", "usc", "phone", "address",
+    "dob", "birth", "ssn", "contact",
+})
 # (table, column) allowlist; column "*" = the whole table is exempt.
-IDENTITY_ALLOWLIST = frozenset({("instructors", "*"), ("cron_health", "name")})
+#   instructors.*   — the ONE table that carries staff identity by design.
+#   cron_health.*   — ops table (name/last_status/last_success_at are not PII).
+#   accounts.first_login_on — a DATE, not identity; `first` is only banned for
+#                             identity fields like first_name.
+IDENTITY_ALLOWLIST = frozenset({
+    ("instructors", "*"),
+    ("cron_health", "*"),
+    ("accounts", "first_login_on"),
+})
+
+# --- (d) account-linking columns (the closure blind-spot guard) -------------
+# A BASE TABLE that carries one of these but is OUTSIDE the enforced FK closure
+# is account-linked WITHOUT a declared FK to accounts — the exact regression
+# that would silently escape both the identity and time-of-day sweeps.
+ACCOUNT_LINK_COLUMNS = frozenset({"account_id", "handle"})
 
 # --- (c) the exact export_responses column list (migration 202614 step 15) --
 EXPORT_RESPONSES_COLS = [
@@ -76,15 +104,36 @@ def _is_allowlisted(table: str, column: str) -> bool:
     return (table, "*") in IDENTITY_ALLOWLIST or (table, column) in IDENTITY_ALLOWLIST
 
 
+def _segments(column: str) -> set[str]:
+    """Split a column name into lowercased segments on non-alphanumeric
+    separators AND camelCase humps: `first_login_on` -> {first, login, on};
+    `githubUsername` -> {github, username}; `full_name` -> {full, name}."""
+    spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", column)
+    return {p.lower() for p in re.split(r"[^A-Za-z0-9]+", spaced) if p}
+
+
 def find_identity_offenders(columns: list[tuple[str, str, str]]) -> list[tuple[str, str]]:
-    """PURE: (table, column) rows whose column name looks like identity data
-    and is not allowlisted. `columns` are (table, column, data_type)."""
+    """PURE: (table, column) rows whose column name has a SEGMENT matching an
+    identity term and is not allowlisted. `columns` are (table, column, dtype)."""
     offenders: list[tuple[str, str]] = []
     for table, column, _dtype in columns:
-        low = column.lower()
-        if any(low.startswith(p) for p in IDENTITY_PREFIXES) and not _is_allowlisted(table, column):
+        if _segments(column) & IDENTITY_TERMS and not _is_allowlisted(table, column):
             offenders.append((table, column))
     return offenders
+
+
+def find_unlinked_account_offenders(
+    columns: list[tuple[str, str, str]], enforced: set[str]
+) -> list[tuple[str, str]]:
+    """PURE: (table, column) rows on a BASE TABLE OUTSIDE the enforced closure
+    that carry an account-linking column (account_id/handle). Such a table is
+    account-linked but has no declared FK reaching accounts, so it never entered
+    the closure and escapes the identity/time sweeps."""
+    return [
+        (table, column)
+        for table, column, _dtype in columns
+        if table not in enforced and column in ACCOUNT_LINK_COLUMNS
+    ]
 
 
 def find_time_offenders(
@@ -125,8 +174,13 @@ def run_checks(conn) -> list[str]:
 
     ident = find_identity_offenders(columns)
     if ident:
-        failures.append("IDENTITY COLUMNS found (name%/email%/github%/usc%):")
+        failures.append(f"IDENTITY COLUMNS found (segment in {sorted(IDENTITY_TERMS)}):")
         failures += [f"  - {t}.{c}" for t, c in ident]
+
+    unlinked = find_unlinked_account_offenders(columns, enforced)
+    if unlinked:
+        failures.append("account-linked table without declared FK to accounts:")
+        failures += [f"  - {t}.{c}" for t, c in unlinked]
 
     times = find_time_offenders(columns, enforced)
     if times:

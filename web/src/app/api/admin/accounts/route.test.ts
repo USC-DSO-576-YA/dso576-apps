@@ -27,13 +27,11 @@ const updateSectionMock = vi.fn();
 const deleteAccountMock = vi.fn();
 const revealCodeMock = vi.fn();
 const remintCodeMock = vi.fn();
-const codesByAccountMock = vi.fn();
 vi.mock("@/lib/core/accounts", () => ({
   updateAccountSection: (...a: unknown[]) => updateSectionMock(...a),
   deleteAccount: (...a: unknown[]) => deleteAccountMock(...a),
   revealCode: (...a: unknown[]) => revealCodeMock(...a),
   remintCode: (...a: unknown[]) => remintCodeMock(...a),
-  codesByAccount: (...a: unknown[]) => codesByAccountMock(...a),
   toCsv: (
     columns: { header: string; get: (r: unknown) => unknown }[],
     rows: unknown[]
@@ -90,7 +88,6 @@ beforeEach(() => {
   deleteAccountMock.mockReset().mockResolvedValue(undefined);
   revealCodeMock.mockReset().mockResolvedValue("ABCD2345EFGH");
   remintCodeMock.mockReset().mockResolvedValue("WXYZ6789JKLM");
-  codesByAccountMock.mockReset().mockResolvedValue(new Map([["s1", "ABCD2345EFGH"]]));
   assembleMock.mockReset().mockResolvedValue({ sections: [], rows: [SAMPLE_ROW] });
 });
 

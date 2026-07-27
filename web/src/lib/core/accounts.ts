@@ -137,22 +137,6 @@ export async function getAccountForAdmin(accountId: string): Promise<AdminAccoun
   };
 }
 
-/** Raw access codes for a set of accounts (CSV export / emailing codes only). */
-export async function codesByAccount(accountIds: string[]): Promise<Map<string, string>> {
-  const out = new Map<string, string>();
-  if (accountIds.length === 0) return out;
-  const db = getServiceClient();
-  const { data, error } = await db
-    .from("access_codes")
-    .select("account_id, code")
-    .in("account_id", accountIds);
-  if (error) throw new Error(error.message);
-  for (const r of data ?? []) {
-    out.set(String((r as { account_id: unknown }).account_id), String((r as { code: unknown }).code));
-  }
-  return out;
-}
-
 // ---------------------------------------------------------------------------
 // Section move (admin/script only, mirroring official enrollment — plan §2.2.10).
 // ---------------------------------------------------------------------------

@@ -40,10 +40,12 @@ export async function GET(
     const { id } = await ctx.params;
 
     const account = await getAccountForAdmin(id);
+    // An out-of-scope account (exists, but not in this instructor's sections)
+    // returns the SAME 404 not_found as a nonexistent one — a 403 would confirm
+    // the id exists (an enumeration oracle across instructors). Plan §4.5.
     if (!account) return errorJson("not_found", 404);
-
     if (account.section_id && !(await canActOnSection(admin.scope, account.section_id))) {
-      return errorJson("forbidden", 403);
+      return errorJson("not_found", 404);
     }
 
     const now = Date.now();
@@ -136,9 +138,11 @@ export async function POST(
     const action = typeof body?.action === "string" ? body.action : "";
 
     const account = await getAccountForAdmin(id);
+    // Out-of-scope == nonexistent (same 404) so a mutation attempt cannot
+    // confirm another instructor's account id exists. Plan §4.5.
     if (!account) return errorJson("not_found", 404);
     if (account.section_id && !(await canActOnSection(admin.scope, account.section_id))) {
-      return errorJson("forbidden", 403);
+      return errorJson("not_found", 404);
     }
 
     switch (action) {

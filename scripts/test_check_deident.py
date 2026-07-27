@@ -77,6 +77,40 @@ def test_identity_offenders_flag_name_email_github_usc() -> None:
     }
 
 
+def test_identity_offenders_flag_wider_vocabulary() -> None:
+    """The wider word/segment vocabulary catches these identity columns."""
+    cols = [
+        ("accounts", "full_name", "text"),
+        ("accounts", "student_name", "text"),
+        ("accounts", "phone", "text"),
+        ("accounts", "dob", "date"),
+        ("accounts", "contact_info", "text"),
+        ("accounts", "preferred_name", "text"),
+    ]
+    assert set(cd.find_identity_offenders(cols)) == {
+        ("accounts", "full_name"), ("accounts", "student_name"),
+        ("accounts", "phone"), ("accounts", "dob"),
+        ("accounts", "contact_info"), ("accounts", "preferred_name"),
+    }
+
+
+def test_identity_offenders_do_not_flag_lookalikes() -> None:
+    """Legitimate columns whose names merely resemble a term are NOT flagged:
+    first_login_on (allowlisted DATE), created_on, handle, section_id."""
+    cols = [
+        ("accounts", "first_login_on", "date"),   # allowlisted date, not identity
+        ("accounts", "created_on", "date"),
+        ("accounts", "handle", "text"),
+        ("accounts", "section_id", "uuid"),
+        ("cron_health", "last_status", "text"),   # cron_health.* allowlisted
+        ("cron_health", "last_success_at", "timestamptz"),
+        ("attempts", "session_label", "text"),
+        ("questions", "question_title", "text"),
+        ("questions", "feedback_markdown", "text"),
+    ]
+    assert cd.find_identity_offenders(cols) == []
+
+
 def test_identity_allowlist_exempts_instructors_and_cron_health() -> None:
     cols = [
         ("instructors", "name", "text"),
@@ -94,6 +128,35 @@ def test_identity_clean_schema_has_no_offenders() -> None:
         ("account_checkins", "message", "text"),
     ]
     assert cd.find_identity_offenders(cols) == []
+
+
+# ------------------------------------------------- closure blind-spot (m4)
+
+def test_unlinked_account_table_is_flagged() -> None:
+    """A base table OUTSIDE the enforced closure that carries account_id/handle
+    is account-linked without a declared FK — the closure blind spot."""
+    enforced = dt.enforced_tables(EDGES)
+    cols = [
+        ("orphan_notes", "account_id", "uuid"),   # outside closure -> offender
+        ("orphan_log", "handle", "text"),         # outside closure -> offender
+        ("attempts", "account_id", "uuid"),       # in closure -> fine
+        ("accounts", "handle", "text"),           # the root -> fine
+        ("sections", "instructor_id", "uuid"),    # outbound, no link col -> fine
+    ]
+    assert set(cd.find_unlinked_account_offenders(cols, enforced)) == {
+        ("orphan_notes", "account_id"), ("orphan_log", "handle"),
+    }
+
+
+def test_unlinked_account_none_when_all_linked() -> None:
+    enforced = dt.enforced_tables(EDGES)
+    cols = [
+        ("accounts", "handle", "text"),
+        ("access_codes", "account_id", "uuid"),
+        ("attempts", "account_id", "uuid"),
+        ("sections", "instructor_id", "uuid"),
+    ]
+    assert cd.find_unlinked_account_offenders(cols, enforced) == []
 
 
 # --------------------------------------------------------------- time-of-day

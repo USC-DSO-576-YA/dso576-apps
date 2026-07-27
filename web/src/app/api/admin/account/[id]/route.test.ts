@@ -191,10 +191,18 @@ describe("GET guards run before any composition", () => {
     expect(listCheckinsMock).not.toHaveBeenCalled();
   });
 
-  it("out-of-scope section → 403, dossier never assembled", async () => {
+  it("out-of-scope account → SAME 404 as nonexistent (no enumeration oracle)", async () => {
+    // The body for a nonexistent id.
+    getAccountMock.mockResolvedValueOnce(null);
+    const notFound = await getReq("nope");
+    const notFoundBody = await notFound.json();
+    expect(notFound.status).toBe(404);
+
+    // An out-of-scope (exists, wrong section) id must be indistinguishable.
     canActMock.mockResolvedValue(false);
     const r = await getReq();
-    expect(r.status).toBe(403);
+    expect(r.status).toBe(404);
+    expect(await r.json()).toEqual(notFoundBody);
     expect(canActMock).toHaveBeenCalledWith("ps", "mon_wed");
     expect(listCheckinsMock).not.toHaveBeenCalled();
   });
@@ -265,10 +273,16 @@ describe("POST scrub actions (guarded by scope; content-clears)", () => {
     expect(setNoteMock).not.toHaveBeenCalled();
   });
 
-  it("out-of-scope account → 403 before any write", async () => {
+  it("out-of-scope account → SAME 404 as nonexistent, before any write", async () => {
+    getAccountMock.mockResolvedValueOnce(null);
+    const notFound = await postReq({ action: "note", note: "x" });
+    const notFoundBody = await notFound.json();
+    expect(notFound.status).toBe(404);
+
     canActMock.mockResolvedValue(false);
     const r = await postReq({ action: "note", note: "x" });
-    expect(r.status).toBe(403);
+    expect(r.status).toBe(404);
+    expect(await r.json()).toEqual(notFoundBody);
     expect(setNoteMock).not.toHaveBeenCalled();
   });
 
