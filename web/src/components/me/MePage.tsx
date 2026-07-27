@@ -153,9 +153,7 @@ export default function MePage() {
         <h1>My page</h1>
         {identity && (
           <p className="me-who">
-            {identity.name}
-            {/* Debug students have no email — the name stands alone (§5d). */}
-            {identity.email ? <> · {identity.email}</> : null}
+            {identity.handle}
             {sectionLabel ? <> · {sectionLabel}</> : null}
           </p>
         )}

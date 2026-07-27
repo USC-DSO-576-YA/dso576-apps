@@ -9,7 +9,7 @@ import type { PreviewAccount } from "@/lib/core/preview";
 export interface PreviewStateBody {
   owner: string;
   account_id: string;
-  name: string;
+  handle: string;
   section_id: string | null;
   section_label: string | null;
   /** Quiz override (pinned_module_id) as a quiz number; null = follow section. */
@@ -32,7 +32,7 @@ export async function assemblePreviewState(
   return {
     owner: student.preview_owner,
     account_id: student.account_id,
-    name: student.name,
+    handle: student.handle,
     section_id: student.section_id,
     section_label: student.section_label,
     pinned_quiz_number: pinnedQuiz,

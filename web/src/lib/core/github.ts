@@ -1,5 +1,17 @@
 import { getServiceClient } from "../db";
-import { uscId } from "./identity";
+
+// Student id for repo names = the USC email local-part (before the @), lowercased
+// and made repo-name-safe. "John.Doe@usc.edu" -> "john-doe". Relocated here from
+// the identity layer during FERPA de-identification (the app no longer stores
+// email; this whole per-student GitHub subsystem is removed in a later wave, but
+// until then it owns its own uscId).
+function uscId(email: string): string {
+  const local = email.split("@")[0] ?? "";
+  return local
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
 
 // GitHub provisioning (consolidation plan §4 core layer). Ported from
 // course_website lib/github.ts (REST wrappers) + lib/provision.ts (idempotent

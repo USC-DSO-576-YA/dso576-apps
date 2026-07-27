@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import fixtures from "./fixtures/identifier-fixtures.json";
 
 // ---------------------------------------------------------------------------
 // Fake supabase client. Tests NEVER touch the live DB — every query lands in a
@@ -8,8 +9,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 interface QueryCall {
   table: string;
-  op: "select" | "insert";
+  op: "select" | "insert" | "update" | "delete";
   filters: Record<string, unknown>;
+  isNull: string[];
   values?: Record<string, unknown>;
   columns?: string;
 }
@@ -23,7 +25,7 @@ let resolver: (call: QueryCall) => QueryResult;
 const calls: QueryCall[] = [];
 
 function makeBuilder(table: string) {
-  const call: QueryCall = { table, op: "select", filters: {} };
+  const call: QueryCall = { table, op: "select", filters: {}, isNull: [] };
   const resolve = () => {
     calls.push(call);
     return { data: null, error: null, ...resolver(call) };
@@ -38,19 +40,26 @@ function makeBuilder(table: string) {
       call.values = values;
       return b;
     },
+    update(values: Record<string, unknown>) {
+      call.op = "update";
+      call.values = values;
+      return b;
+    },
+    delete() {
+      call.op = "delete";
+      return b;
+    },
     eq(k: string, v: unknown) {
       call.filters[k] = v;
       return b;
     },
-    or() {
-      return b;
-    },
-    order() {
+    is(k: string, _v: unknown) {
+      call.isNull.push(k);
       return b;
     },
     maybeSingle: async () => resolve(),
     single: async () => resolve(),
-    // Awaiting the builder directly (insert without .select()).
+    // Awaiting the builder directly (insert/update without .select()).
     then(onF: (v: QueryResult) => unknown, onR?: (e: unknown) => unknown) {
       return Promise.resolve(resolve()).then(onF, onR);
     },
@@ -63,16 +72,19 @@ vi.mock("../db", () => ({
 }));
 
 import {
-  uscId,
-  normalizeEmail,
-  normalizeGithub,
-  GH_RE,
+  CODE_ALPHABET,
+  CODE_LENGTH,
+  HANDLE_PREFIX,
+  HANDLE_BODY_LENGTH,
   generateCode,
-  signupAccount,
+  generateHandle,
+  classifyIdentifierInput,
+  formatCodeForDisplay,
   resolveAccountByCode,
   resolveAccountById,
-  resolveAccountByEmailGithub,
   getCodeById,
+  mintAccount,
+  markFirstLogin,
 } from "./identity";
 
 beforeEach(() => {
@@ -81,303 +93,170 @@ beforeEach(() => {
 });
 
 // ---------------------------------------------------------------------------
-// Pure helpers.
+// classifyIdentifierInput — driven by the SHARED cross-language fixture so the
+// TS and Python (scripts/mint_accounts.py) implementations cannot drift. The
+// vectors ARE the contract.
 // ---------------------------------------------------------------------------
 
-describe("uscId (ported from course_website github.ts)", () => {
-  it("lowercases the email local part and collapses non-alphanumerics", () => {
-    expect(uscId("John.Doe@usc.edu")).toBe("john-doe");
-    expect(uscId("PENG@usc.edu")).toBe("peng");
-    expect(uscId("a_b.c@usc.edu")).toBe("a-b-c");
+describe("classifyIdentifierInput (fixture vectors)", () => {
+  it("agrees with the fixture constants", () => {
+    expect(CODE_ALPHABET).toBe(fixtures.alphabet);
+    expect(CODE_LENGTH).toBe(fixtures.code_length);
+    expect(HANDLE_PREFIX).toBe(fixtures.handle_prefix);
+    expect(HANDLE_BODY_LENGTH).toBe(fixtures.handle_body_length);
   });
 
-  it("collapses runs and trims leading/trailing hyphens", () => {
-    expect(uscId("j..__doe@usc.edu")).toBe("j-doe");
-    expect(uscId("-x-@usc.edu")).toBe("x");
-  });
-
-  it("returns empty for a degenerate local part", () => {
-    expect(uscId("@usc.edu")).toBe("");
-    expect(uscId("")).toBe("");
-  });
+  for (const vec of fixtures.classify_vectors) {
+    it(`classifies ${JSON.stringify(vec.input)} → ${vec.kind}`, () => {
+      const result = classifyIdentifierInput(vec.input);
+      expect(result.kind).toBe(vec.kind);
+      if (vec.kind === "code" || vec.kind === "handle") {
+        expect(result).toEqual({ kind: vec.kind, value: vec.value });
+      } else if (vec.kind === "invalid_chars") {
+        expect(result).toEqual({ kind: "invalid_chars", bad_chars: vec.bad_chars });
+      } else {
+        expect(result).toEqual({ kind: "wrong_shape" });
+      }
+    });
+  }
 });
 
-describe("normalization helpers", () => {
-  it("normalizeEmail lowercases + trims", () => {
-    expect(normalizeEmail("  John.Doe@USC.edu ")).toBe("john.doe@usc.edu");
-  });
+// ---------------------------------------------------------------------------
+// Generators + display.
+// ---------------------------------------------------------------------------
 
-  it("normalizeGithub trims and strips a leading @", () => {
-    expect(normalizeGithub(" @OctoCat ")).toBe("OctoCat");
-    expect(normalizeGithub("octocat")).toBe("octocat");
-  });
+describe("generateCode / generateHandle", () => {
+  const CODE_RE = /^[23456789ABCDEFGHJKMNPQRSTVWXYZ]{12}$/;
+  const HANDLE_RE = /^S-[23456789ABCDEFGHJKMNPQRSTVWXYZ]{6}$/;
 
-  it("normalizeGithub extracts the username from a pasted profile URL", () => {
-    expect(normalizeGithub("https://github.com/octocat")).toBe("octocat");
-    expect(normalizeGithub("https://github.com/OctoCat/")).toBe("OctoCat");
-    expect(normalizeGithub("https://github.com/octocat?tab=repositories")).toBe("octocat");
-    expect(normalizeGithub("https://github.com/octocat/my-repo")).toBe("octocat");
-    expect(normalizeGithub("http://www.github.com/octocat")).toBe("octocat");
-    expect(normalizeGithub("github.com/octocat")).toBe("octocat");
-    expect(normalizeGithub(" https://github.com/@octocat ")).toBe("octocat");
-  });
-
-  it("normalizeGithub leaves non-URL garbage for GH_RE to reject", () => {
-    // An email or a bare URL shell passes through and then FAILS validation —
-    // the student gets bad_github, never a mangled username.
-    expect(GH_RE.test(normalizeGithub("jtrojan@usc.edu"))).toBe(false);
-    expect(GH_RE.test(normalizeGithub("https://github.com/"))).toBe(false);
-    expect(GH_RE.test(normalizeGithub("https://gitlab.com/octocat"))).toBe(false);
-    // …while a clean paste stays valid.
-    expect(GH_RE.test(normalizeGithub("https://github.com/octocat"))).toBe(true);
-  });
-
-  it("GH_RE enforces GitHub's username format", () => {
-    for (const ok of ["octocat", "a", "a-b", "A1-B2-c3", "x".repeat(39)]) {
-      expect(GH_RE.test(ok)).toBe(true);
-    }
-    for (const bad of ["-a", "a-", "a--b", "x".repeat(40), "a b", "", "a_b"]) {
-      expect(GH_RE.test(bad)).toBe(false);
-    }
-  });
-});
-
-describe("generateCode", () => {
-  it("mints 8 chars from the unambiguous alphabet", () => {
+  it("mints 12-char codes and S- handles from the unambiguous alphabet", () => {
     for (let i = 0; i < 50; i++) {
-      expect(generateCode()).toMatch(/^[23456789ABCDEFGHJKMNPQRSTVWXYZ]{8}$/);
+      expect(generateCode()).toMatch(CODE_RE);
+      expect(generateHandle()).toMatch(HANDLE_RE);
+    }
+  });
+
+  it("every generated handle passes its own classifier as a handle", () => {
+    for (let i = 0; i < 20; i++) {
+      const h = generateHandle();
+      const c = classifyIdentifierInput(h);
+      expect(c.kind).toBe("handle");
+      if (c.kind === "handle") expect(c.value).toBe(h);
     }
   });
 });
 
+describe("formatCodeForDisplay", () => {
+  it("groups a 12-char code as XXXX-XXXX-XXXX", () => {
+    expect(formatCodeForDisplay("ABCDEFGHJKMN")).toBe("ABCD-EFGH-JKMN");
+    expect(formatCodeForDisplay("abcd-efgh-jkmn")).toBe("ABCD-EFGH-JKMN");
+  });
+});
+
 // ---------------------------------------------------------------------------
-// resolveAccountByCode.
+// resolveAccountByCode / resolveAccountById → the AccountIdentity (handle +
+// instructor_note + is_preview; NEVER name/email/github).
 // ---------------------------------------------------------------------------
+
+const JOIN_ROW = {
+  id: "ac1",
+  accounts: {
+    id: "st1",
+    handle: "S-K4M7X2",
+    section_id: "mon_wed",
+    pinned_module_id: null,
+    preview_owner: null,
+    instructor_note: "See me at office hours.",
+    sections: { current_module_id: "m3" },
+  },
+};
 
 describe("resolveAccountByCode", () => {
-  it("trims + uppercases the code and maps the join to an identity", async () => {
+  it("trims + uppercases the code and maps the join to a handle identity", async () => {
     resolver = (call) => {
       expect(call.table).toBe("access_codes");
-      expect(call.filters.code).toBe("WFG5DBNF");
-      return {
-        data: {
-          id: "ac1",
-          accounts: {
-            id: "st1",
-            name: "Jo Doe",
-            email: "jo@usc.edu",
-            section_id: "mon_wed",
-            pinned_module_id: null,
-            sections: { current_module_id: "m3" },
-          },
-        },
-      };
+      expect(call.filters.code).toBe("ABCDEFGHJKMN");
+      return { data: JOIN_ROW };
     };
-    const identity = await resolveAccountByCode("  wfg5dbnf ");
+    const identity = await resolveAccountByCode("  abcdefghjkmn ");
     expect(identity).toEqual({
       access_code_id: "ac1",
       account_id: "st1",
-      name: "Jo Doe",
-      email: "jo@usc.edu",
+      handle: "S-K4M7X2",
       section_id: "mon_wed",
       active_module_id: "m3",
+      instructor_note: "See me at office hours.",
       is_preview: false,
     });
+    // No identity fields ever appear on the object.
+    expect(identity && "name" in identity).toBe(false);
+    expect(identity && "email" in identity).toBe(false);
   });
 
   it("the quiz pin wins over the section's current module", async () => {
     resolver = () => ({
       data: {
-        id: "ac1",
-        accounts: {
-          id: "st1",
-          name: "Pinned",
-          email: null,
-          section_id: "mon_wed",
-          pinned_module_id: "m-pin",
-          sections: { current_module_id: "m3" },
-        },
+        ...JOIN_ROW,
+        accounts: { ...JOIN_ROW.accounts, pinned_module_id: "m-pin" },
       },
     });
-    const identity = await resolveAccountByCode("AAAA2222");
+    const identity = await resolveAccountByCode("ABCDEFGHJKMN");
     expect(identity?.active_module_id).toBe("m-pin");
-    expect(identity?.email).toBeNull();
   });
 
-  it("carries is_preview=true for a preview student (preview_owner set)", async () => {
+  it("carries is_preview=true for a preview account (preview_owner set)", async () => {
     resolver = () => ({
       data: {
-        id: "ac-prev",
-        accounts: {
-          id: "st-prev",
-          name: "Peng (preview)",
-          email: null,
-          section_id: "mon_wed",
-          pinned_module_id: null,
-          preview_owner: "ps",
-          sections: { current_module_id: "m3" },
-        },
+        ...JOIN_ROW,
+        accounts: { ...JOIN_ROW.accounts, handle: "S-PREVWP", preview_owner: "ps" },
       },
     });
-    const identity = await resolveAccountByCode("AAAA2222");
+    const identity = await resolveAccountByCode("ABCDEFGHJKMN");
     expect(identity?.is_preview).toBe(true);
-    expect(identity?.active_module_id).toBe("m3");
+    expect(identity?.handle).toBe("S-PREVWP");
   });
 
   it("returns null for an unknown or empty code", async () => {
     resolver = () => ({ data: null });
-    expect(await resolveAccountByCode("NOPE9999")).toBeNull();
+    expect(await resolveAccountByCode("NOPE99999999")).toBeNull();
     expect(await resolveAccountByCode("   ")).toBeNull();
   });
 });
 
-// ---------------------------------------------------------------------------
-// resolveAccountByEmailGithub — normalization, exact match, roster lock.
-// ---------------------------------------------------------------------------
-
-const OPEN_STUDENT = {
-  id: "st1",
-  name: "Jo Doe",
-  email: "jo.doe@usc.edu",
-  section_id: "mon_wed",
-  github_username: "OctoCat",
-  pinned_module_id: null,
-  sections: { enrollment_open: true, current_module_id: "m3" },
-};
-
-function emailGithubResolver(student: unknown, codeRow: unknown = { id: "ac1", code: "WFG5DBNF" }) {
-  return (call: QueryCall): QueryResult => {
-    if (call.table === "accounts") return { data: student };
-    if (call.table === "access_codes" && call.op === "select") return { data: codeRow };
-    return { data: null };
-  };
-}
-
-describe("resolveAccountByEmailGithub", () => {
-  it("normalizes the email (lowercase+trim) and the github handle (@-strip), matches case-insensitively", async () => {
+describe("resolveAccountById (session resolver)", () => {
+  it("keys the lookup by access_codes.id and maps to the handle identity", async () => {
     resolver = (call) => {
-      if (call.table === "accounts") {
-        expect(call.filters.email).toBe("jo.doe@usc.edu"); // normalized before query
-        return { data: OPEN_STUDENT };
-      }
-      return { data: { id: "ac1", code: "WFG5DBNF" } };
+      expect(call.table).toBe("access_codes");
+      expect(call.filters.id).toBe("ac-123");
+      return { data: { ...JOIN_ROW, id: "ac-123" } };
     };
-    const result = await resolveAccountByEmailGithub("  Jo.Doe@USC.edu ", "@octocat");
-    expect(result.status).toBe("ok");
-    if (result.status === "ok") {
-      expect(result.identity).toEqual({
-        access_code_id: "ac1",
-        account_id: "st1",
-        name: "Jo Doe",
-        email: "jo.doe@usc.edu",
-        section_id: "mon_wed",
-        active_module_id: "m3",
-        is_preview: false,
-      });
-    }
+    const identity = await resolveAccountById("ac-123");
+    expect(identity?.access_code_id).toBe("ac-123");
+    expect(identity?.handle).toBe("S-K4M7X2");
+    expect(identity?.instructor_note).toBe("See me at office hours.");
   });
 
-  it("NEVER matches a preview student (assert on top of their NULL email)", async () => {
-    // Even if a preview row somehow matched the email query, the guard answers
-    // not_found before the phase gate or the GitHub half can run.
-    resolver = emailGithubResolver({ ...OPEN_STUDENT, preview_owner: "ps" });
-    const result = await resolveAccountByEmailGithub("jo.doe@usc.edu", "octocat");
-    expect(result.status).toBe("not_found");
-    // No code row was minted for the preview student on this path.
-    expect(calls.some((c) => c.table === "access_codes")).toBe(false);
-  });
-
-  it("requires an EXACT (normalized) github match — near misses are not_found", async () => {
-    resolver = emailGithubResolver(OPEN_STUDENT);
-    expect((await resolveAccountByEmailGithub("jo.doe@usc.edu", "octocat2")).status).toBe("not_found");
-    expect((await resolveAccountByEmailGithub("jo.doe@usc.edu", "octoca")).status).toBe("not_found");
-  });
-
-  it("a student with NO linked github never matches", async () => {
-    resolver = emailGithubResolver({ ...OPEN_STUDENT, github_username: null });
-    expect((await resolveAccountByEmailGithub("jo.doe@usc.edu", "octocat")).status).toBe("not_found");
-  });
-
-  it("unknown email or empty inputs are not_found (and empty inputs never query)", async () => {
-    resolver = () => ({ data: null });
-    expect((await resolveAccountByEmailGithub("who@usc.edu", "octocat")).status).toBe("not_found");
-    calls.length = 0;
-    expect((await resolveAccountByEmailGithub("", "octocat")).status).toBe("not_found");
-    expect((await resolveAccountByEmailGithub("jo.doe@usc.edu", "  ")).status).toBe("not_found");
+  it("returns null (no DB call) for a blank id", async () => {
+    expect(await resolveAccountById("   ")).toBeNull();
     expect(calls).toHaveLength(0);
-  });
-
-  it("returns roster_locked once the section's enrollment_open = false", async () => {
-    resolver = emailGithubResolver({
-      ...OPEN_STUDENT,
-      sections: { enrollment_open: false, current_module_id: "m3" },
-    });
-    const result = await resolveAccountByEmailGithub("jo.doe@usc.edu", "octocat");
-    expect(result.status).toBe("roster_locked");
-  });
-
-  it("returns roster_locked for a student with no section (nothing open)", async () => {
-    resolver = emailGithubResolver({ ...OPEN_STUDENT, section_id: null, sections: null });
-    const result = await resolveAccountByEmailGithub("jo.doe@usc.edu", "octocat");
-    expect(result.status).toBe("roster_locked");
-  });
-
-  it("the lock wins even when the github would NOT have matched (a locked roster never confirms a pair)", async () => {
-    resolver = emailGithubResolver({
-      ...OPEN_STUDENT,
-      github_username: "SomeoneElse",
-      sections: { enrollment_open: false, current_module_id: null },
-    });
-    const result = await resolveAccountByEmailGithub("jo.doe@usc.edu", "octocat");
-    expect(result.status).toBe("roster_locked");
   });
 });
 
 // ---------------------------------------------------------------------------
-// signupAccount — THE one signup fn.
+// mintAccount — the ONE in-app creation path (random handle, code mint, retry).
 // ---------------------------------------------------------------------------
 
-const OPEN_SECTION = {
-  id: "mon_wed",
-  enrollment_open: true,
-  current_module_id: "m3",
-  is_real: true,
-};
-
-const GOOD_INPUT = {
-  name: "Jo Doe",
-  email: "Jo.Doe@USC.edu",
-  section_id: "mon_wed",
-  github_username: "@OctoCat",
-};
-
-describe("signupAccount", () => {
-  it("REJECTS an already-registered email (no silent relink — plan §3)", async () => {
+describe("mintAccount", () => {
+  it("inserts an account (handle + section_id, no identity) and mints a code", async () => {
     resolver = (call) => {
-      if (call.table === "sections") return { data: OPEN_SECTION };
-      if (call.table === "accounts" && call.op === "select") return { data: { id: "st-existing" } };
-      throw new Error(`unexpected query: ${call.table}/${call.op}`);
-    };
-    const result = await signupAccount(GOOD_INPUT);
-    expect(result).toEqual({ ok: false, error: "email_exists" });
-    // Crucially: no insert ever happened.
-    expect(calls.some((c) => c.op === "insert")).toBe(false);
-  });
-
-  it("creates the student + mints a code on the happy path (normalized values stored)", async () => {
-    resolver = (call) => {
-      if (call.table === "sections") return { data: OPEN_SECTION };
-      if (call.table === "accounts" && call.op === "select") return { data: null };
       if (call.table === "accounts" && call.op === "insert") {
-        expect(call.values).toMatchObject({
-          name: "Jo Doe",
-          email: "jo.doe@usc.edu", // normalized
-          section_id: "mon_wed",
-          github_username: "OctoCat", // @ stripped
-        });
-        return {
-          data: { id: "st-new", name: "Jo Doe", email: "jo.doe@usc.edu", section_id: "mon_wed" },
-        };
+        expect(call.values?.section_id).toBe("mon_wed");
+        expect(typeof call.values?.handle).toBe("string");
+        expect(call.values?.handle).toMatch(/^S-[23456789ABCDEFGHJKMNPQRSTVWXYZ]{6}$/);
+        // No identity fields are ever inserted.
+        expect("name" in (call.values ?? {})).toBe(false);
+        expect("email" in (call.values ?? {})).toBe(false);
+        return { data: { id: "st-new", handle: call.values?.handle } };
       }
       if (call.table === "access_codes" && call.op === "select") return { data: null };
       if (call.table === "access_codes" && call.op === "insert") {
@@ -385,130 +264,68 @@ describe("signupAccount", () => {
       }
       return { data: null };
     };
-    const result = await signupAccount(GOOD_INPUT);
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.code).toMatch(/^[23456789ABCDEFGHJKMNPQRSTVWXYZ]{8}$/);
-      expect(result.identity).toEqual({
-        access_code_id: "ac-new",
-        account_id: "st-new",
-        name: "Jo Doe",
-        email: "jo.doe@usc.edu",
-        section_id: "mon_wed",
-        active_module_id: "m3",
-        is_preview: false, // signup can never create a preview student
-      });
-    }
+    const out = await mintAccount({ section_id: "mon_wed" });
+    expect(out.id).toBe("st-new");
+    expect(out.handle).toMatch(/^S-[23456789ABCDEFGHJKMNPQRSTVWXYZ]{6}$/);
+    expect(out.code).toMatch(/^[23456789ABCDEFGHJKMNPQRSTVWXYZ]{12}$/);
   });
 
-  it("validates inputs before touching the roster", async () => {
-    resolver = () => {
-      throw new Error("no query expected for invalid input");
-    };
-    expect(await signupAccount({ ...GOOD_INPUT, name: "J" })).toEqual({ ok: false, error: "bad_name" });
-    expect(await signupAccount({ ...GOOD_INPUT, email: "jo@gmail.com" })).toEqual({ ok: false, error: "bad_email" });
-    expect(await signupAccount({ ...GOOD_INPUT, github_username: "-nope-" })).toEqual({ ok: false, error: "bad_github" });
-    expect(await signupAccount({ ...GOOD_INPUT, section_id: "" })).toEqual({ ok: false, error: "bad_section" });
-    expect(await signupAccount({})).toEqual({ ok: false, error: "bad_name" });
-  });
-
-  it("rejects a closed section (enrollment_closed) and unknown/debug sections (bad_section)", async () => {
+  it("retries on a duplicate-handle unique violation", async () => {
+    let inserts = 0;
     resolver = (call) => {
-      if (call.table === "sections") {
-        return { data: { ...OPEN_SECTION, enrollment_open: false } };
+      if (call.table === "accounts" && call.op === "insert") {
+        inserts += 1;
+        if (inserts === 1) {
+          return { data: null, error: { message: "duplicate key value", code: "23505" } };
+        }
+        return { data: { id: "st2", handle: call.values?.handle } };
+      }
+      if (call.table === "access_codes" && call.op === "select") return { data: null };
+      if (call.table === "access_codes" && call.op === "insert") {
+        return { data: { id: "ac2", code: call.values?.code } };
       }
       return { data: null };
     };
-    expect(await signupAccount(GOOD_INPUT)).toEqual({ ok: false, error: "enrollment_closed" });
-
-    resolver = () => ({ data: null }); // unknown section
-    expect(await signupAccount(GOOD_INPUT)).toEqual({ ok: false, error: "bad_section" });
-
-    resolver = (call) =>
-      call.table === "sections" ? { data: { ...OPEN_SECTION, is_real: false } } : { data: null };
-    expect(await signupAccount(GOOD_INPUT)).toEqual({ ok: false, error: "bad_section" });
-  });
-
-  it("maps a lost unique race to email_exists / github_taken", async () => {
-    const withInsertError = (error: { message: string; code?: string; details?: string }) =>
-      (call: QueryCall): QueryResult => {
-        if (call.table === "sections") return { data: OPEN_SECTION };
-        if (call.table === "accounts" && call.op === "select") return { data: null };
-        if (call.table === "accounts" && call.op === "insert") return { data: null, error };
-        return { data: null };
-      };
-
-    resolver = withInsertError({
-      message: "duplicate key value violates unique constraint",
-      code: "23505",
-      details: 'Key (email)=("jo.doe@usc.edu") already exists.',
-    });
-    expect(await signupAccount(GOOD_INPUT)).toEqual({ ok: false, error: "email_exists" });
-
-    resolver = withInsertError({
-      message: "duplicate key value violates unique constraint students_github_idx",
-      code: "23505",
-    });
-    expect(await signupAccount(GOOD_INPUT)).toEqual({ ok: false, error: "github_taken" });
+    const out = await mintAccount({ section_id: null });
+    expect(inserts).toBe(2);
+    expect(out.id).toBe("st2");
   });
 });
 
 // ---------------------------------------------------------------------------
-// getCodeById.
+// markFirstLogin — set once (guarded by is-null), never on the blank id.
+// ---------------------------------------------------------------------------
+
+describe("markFirstLogin", () => {
+  it("updates accounts.first_login_on for the id, gated on first_login_on IS NULL", async () => {
+    resolver = () => ({ data: null, error: null });
+    await markFirstLogin("st-1");
+    const update = calls.find((c) => c.table === "accounts" && c.op === "update");
+    expect(update).toBeTruthy();
+    expect(update!.filters.id).toBe("st-1");
+    // The IS NULL guard is what makes it a no-op on a second login.
+    expect(update!.isNull).toContain("first_login_on");
+    expect(String(update!.values?.first_login_on)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("no query for a blank id", async () => {
+    await markFirstLogin("   ");
+    expect(calls).toHaveLength(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// getCodeById — the sanctioned own-code read.
 // ---------------------------------------------------------------------------
 
 describe("getCodeById", () => {
   it("returns the raw code for an id, null when unknown or blank", async () => {
     resolver = (call) => {
       expect(call.table).toBe("access_codes");
-      return call.filters.id === "ac1" ? { data: { code: "WFG5DBNF" } } : { data: null };
+      return call.filters.id === "ac1" ? { data: { code: "ABCDEFGHJKMN" } } : { data: null };
     };
-    expect(await getCodeById("ac1")).toBe("WFG5DBNF");
+    expect(await getCodeById("ac1")).toBe("ABCDEFGHJKMN");
     expect(await getCodeById("nope")).toBeNull();
     expect(await getCodeById("   ")).toBeNull();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// resolveAccountById — the session resolver (the dso_session cookie carries
-// only the access_code_id, never the raw code). Ported from the old quiz app's
-// attempt.test.ts.
-// ---------------------------------------------------------------------------
-
-describe("resolveAccountById (session resolver)", () => {
-  it("keys the lookup by access_codes.id and maps to the identity shape", async () => {
-    resolver = (call) => {
-      expect(call.table).toBe("access_codes");
-      expect(call.filters.id).toBe("ac-123");
-      return {
-        data: {
-          id: "ac-123",
-          accounts: {
-            id: "stu-9",
-            name: "Ada",
-            email: "ada@usc.edu",
-            section_id: "mon_wed",
-            pinned_module_id: null,
-            sections: { current_module_id: "mod-1" },
-          },
-        },
-      };
-    };
-    const identity = await resolveAccountById("ac-123");
-    expect(identity).not.toBeNull();
-    expect(identity!.access_code_id).toBe("ac-123");
-    expect(identity!.account_id).toBe("stu-9");
-    expect(identity!.section_id).toBe("mon_wed");
-    expect(identity!.active_module_id).toBe("mod-1");
-  });
-
-  it("returns null for an unknown id", async () => {
-    resolver = () => ({ data: null });
-    expect(await resolveAccountById("nope")).toBeNull();
-  });
-
-  it("returns null (no DB call) for a blank id", async () => {
-    expect(await resolveAccountById("   ")).toBeNull();
-    expect(calls).toHaveLength(0);
   });
 });

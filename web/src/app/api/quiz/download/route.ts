@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
     assertNoPreCommitLeaks(state.items); // uncommitted items carry no key material
 
     const md = buildDownloadMarkdown({
-      studentName: identity.name,
+      studentName: identity.handle,
       moduleSlug: ctx.module.slug,
       moduleLabel: ctx.module.label,
       quizNumber: ctx.module.quiz_number,
@@ -33,7 +33,7 @@ export async function GET(req: NextRequest) {
     });
 
     const suffix = ctx.attempt.id.slice(0, 4);
-    const filename = `${ctx.module.slug}-${slugifyName(identity.name)}-${suffix}.md`;
+    const filename = `${ctx.module.slug}-${slugifyName(identity.handle)}-${suffix}.md`;
 
     return new NextResponse(md, {
       status: 200,

@@ -1,12 +1,7 @@
 import { getServiceClient } from "../db";
 import { HttpError } from "../http";
 import { escapeCsv } from "./csv";
-import {
-  GH_RE,
-  ensurePersonalCode,
-  normalizeEmail,
-  normalizeGithub,
-} from "./identity";
+import { ensurePersonalCode } from "./identity";
 import {
   SUPER_ADMIN,
   canActOnSection,
@@ -14,6 +9,23 @@ import {
   type AdminScope,
 } from "./sections";
 import { ONBOARDING_KIND, repairReposForUsernameChange } from "./github";
+
+// TRANSITIONAL identity helpers (FERPA de-identification): the app no longer
+// stores name/email/github, and the identity layer (core/identity.ts) DROPPED
+// these normalizers. The admin roster-CSV import + inline-edit machinery below
+// is itself deleted in the Accounts-tab wave; until then it is decoupled from
+// the identity layer by keeping the string helpers local (no route reaches this
+// identity-editing code — the admin add path mints a pseudonymous account).
+const GH_RE = /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/;
+function normalizeEmail(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+function normalizeGithub(raw: string): string {
+  let s = raw.trim();
+  const url = s.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/?#\s]+)/i);
+  if (url) s = url[1];
+  return s.replace(/^@/, "");
+}
 
 // core/accounts.ts (plan §4 core layer: "students, codes") — the admin Roster
 // tab's reads/writes on the CORE tables only: students, access_codes,

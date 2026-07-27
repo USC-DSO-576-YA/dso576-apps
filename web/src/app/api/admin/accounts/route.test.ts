@@ -22,6 +22,11 @@ vi.mock("@/lib/core/sections", () => ({
   canActOnSection: (scope: string, id: string) => canActMock(scope, id),
 }));
 
+const mintAccountMock = vi.fn();
+vi.mock("@/lib/core/identity", () => ({
+  mintAccount: (...a: unknown[]) => mintAccountMock(...a),
+}));
+
 const addAccountMock = vi.fn();
 const updateAccountMock = vi.fn();
 const revealCodeMock = vi.fn();
@@ -92,6 +97,7 @@ const SAMPLE_ROW = {
 beforeEach(() => {
   requireAdminMock.mockReset().mockReturnValue({ scope: "ps" });
   canActMock.mockReset().mockResolvedValue(true);
+  mintAccountMock.mockReset().mockResolvedValue({ id: "s9", handle: "S-ABC234", code: "ABCD2345EFGH" });
   addAccountMock.mockReset().mockResolvedValue({ id: "s9", code: "ABCD2345" });
   updateAccountMock.mockReset().mockResolvedValue(undefined);
   revealCodeMock.mockReset().mockResolvedValue("ABCD2345");
@@ -150,42 +156,50 @@ describe("GET /api/admin/accounts", () => {
 });
 
 describe("POST/PATCH /api/admin/accounts/account", () => {
-  it("add forwards scope + fields and returns the minted code once", async () => {
+  it("EMERGENCY add mints a pseudonymous account (section only, NO identity) + returns code/handle once", async () => {
     const r = await ADD(
       jsonReq("/api/admin/accounts/account", "POST", {
+        // identity fields are ignored — the app is pseudonymous
         name: "New Kid",
         email: "kid@usc.edu",
         section_id: "mon_wed",
       })
     );
     expect(r.status).toBe(200);
-    expect(addAccountMock).toHaveBeenCalledWith("ps", {
-      name: "New Kid",
-      email: "kid@usc.edu",
-      section_id: "mon_wed",
-      github_username: undefined,
-    });
-    expect((await r.json()).code).toBe("ABCD2345");
+    expect(canActMock).toHaveBeenCalledWith("ps", "mon_wed");
+    // Only the section reaches the mint path — never name/email/github.
+    expect(mintAccountMock).toHaveBeenCalledWith({ section_id: "mon_wed" });
+    const body = await r.json();
+    expect(body.code).toBe("ABCD2345EFGH");
+    expect(body.handle).toBe("S-ABC234");
   });
 
-  it("PATCH forwards the github edit through the ADMIN-ONLY path", async () => {
+  it("add refuses an out-of-scope section (403) before minting", async () => {
+    canActMock.mockResolvedValue(false);
+    const r = await ADD(
+      jsonReq("/api/admin/accounts/account", "POST", { section_id: "other" })
+    );
+    expect(r.status).toBe(403);
+    expect(mintAccountMock).not.toHaveBeenCalled();
+  });
+
+  it("PATCH forwards ONLY a section move (identity edits no longer exist)", async () => {
     const r = await EDIT(
-      jsonReq("/api/admin/accounts/account", "PATCH", { id: "s1", github_username: "new-gh" })
+      jsonReq("/api/admin/accounts/account", "PATCH", {
+        id: "s1",
+        section_id: "ya_a",
+        github_username: "new-gh", // ignored — never forwarded
+      })
     );
     expect(r.status).toBe(200);
-    expect(updateAccountMock).toHaveBeenCalledWith("ps", "s1", { github_username: "new-gh" });
+    expect(updateAccountMock).toHaveBeenCalledWith("ps", "s1", { section_id: "ya_a" });
   });
 
-  it("lib validation (GH_RE) and scope rejections surface as their codes", async () => {
-    updateAccountMock.mockRejectedValueOnce(new HttpError(400, "bad_github"));
-    let r = await EDIT(
-      jsonReq("/api/admin/accounts/account", "PATCH", { id: "s1", github_username: "-bad" })
-    );
-    expect(r.status).toBe(400);
-    expect(await r.json()).toEqual({ error: "bad_github" });
-
+  it("scope rejections on a section move surface as their codes", async () => {
     updateAccountMock.mockRejectedValueOnce(new HttpError(403, "forbidden"));
-    r = await EDIT(jsonReq("/api/admin/accounts/account", "PATCH", { id: "sX", name: "A B" }));
+    const r = await EDIT(
+      jsonReq("/api/admin/accounts/account", "PATCH", { id: "sX", section_id: "ya_a" })
+    );
     expect(r.status).toBe(403);
   });
 

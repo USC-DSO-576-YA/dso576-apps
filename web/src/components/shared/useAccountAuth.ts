@@ -9,9 +9,9 @@ import { useApiGet, type ApiGetError } from "./useApiGet";
 // no page ever trusts a stale "signed in" after a failed re-check.
 
 export interface AccountMeIdentity {
-  name: string;
-  email: string | null;
+  handle: string;
   section_id: string | null;
+  instructor_note?: string | null;
   is_preview?: boolean;
 }
 

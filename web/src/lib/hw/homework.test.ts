@@ -180,10 +180,10 @@ function identity(over: Partial<AccountIdentity> = {}): AccountIdentity {
   return {
     access_code_id: "ac-1",
     account_id: "stu-1",
-    name: "Jane Trojan",
-    email: "jtrojan@usc.edu",
+    handle: "S-K4M7X2",
     section_id: "mon_wed",
     active_module_id: "mod-3",
+    instructor_note: null,
     is_preview: false,
     ...over,
   };
@@ -312,13 +312,15 @@ describe("ensureDefaultWeeks (idempotent init, plan §4 [R])", () => {
 });
 
 describe("getHomeworkForAccount (§5d edge states + repo_url join)", () => {
-  it("resolves the ACTIVE week from modules.quiz_number and personalizes the repo name", async () => {
+  it("resolves the ACTIVE week from modules.quiz_number (repo name is a placeholder post-de-identification)", async () => {
     const hw = await getHomeworkForAccount(identity());
     expect(hw).not.toBeNull();
     expect(hw!.quiz_number).toBe(3);
     expect(hw!.section_id).toBe("mon_wed");
     expect(hw!.repo_prefix).toBe("03-frame");
-    expect(hw!.repo_name).toBe("03-frame-jtrojan");
+    // The app no longer stores email, so no per-student USC id is derived — the
+    // repo name is a placeholder until the shared-clone-repo rework (plan §2.3).
+    expect(hw!.repo_name).toBe("03-frame-<your-usc-id>");
     expect(hw!.repo_url).toBeNull(); // not yet provisioned
     expect(hw!.due_items).toEqual(["Practice Quiz 3"]);
   });
@@ -371,9 +373,9 @@ describe("getHomeworkForAccount (§5d edge states + repo_url join)", () => {
     expect(await getHomeworkForAccount(identity({ active_module_id: "mod-gone" }))).toBeNull();
   });
 
-  it("debug student (NULL email) gets a placeholder repo name, not a crash", async () => {
+  it("repo name is a placeholder for any account, not a crash", async () => {
     const hw = await getHomeworkForAccount(
-      identity({ email: null, section_id: "debug", active_module_id: "mod-3" })
+      identity({ section_id: "debug", active_module_id: "mod-3" })
     );
     expect(hw).not.toBeNull();
     expect(hw!.repo_name).toBe("03-frame-<your-usc-id>");

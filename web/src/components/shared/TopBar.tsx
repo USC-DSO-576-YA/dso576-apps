@@ -119,7 +119,7 @@ export default function TopBar() {
     window.location.assign("/");
   };
 
-  const whoLabel = identity ? identity.email ?? identity.name : null;
+  const whoLabel = identity ? identity.handle : null;
   // The PREVIEW banner shows on every student page while the session cookie
   // belongs to a preview student — but never over the admin console itself.
   const showPreviewBanner =
@@ -175,7 +175,7 @@ export default function TopBar() {
                  links/buttons are the simpler correct semantics). */
               <div className="menu" role="group" aria-label="Account">
                 <div className="menu-head">
-                  <div className="menu-name">{identity.name}</div>
+                  <div className="menu-name">{identity.handle}</div>
                   {sectionLabel && <div className="menu-section">{sectionLabel}</div>}
                 </div>
                 <a className="menu-item" href="/profile">

@@ -40,10 +40,11 @@ import { POST as CHECKIN_POST } from "./checkin/route";
 const IDENTITY = {
   access_code_id: "ac-1",
   account_id: "stu-1",
-  name: "Jane Trojan",
-  email: "jtrojan@usc.edu",
+  handle: "S-K4M7X2",
   section_id: "mon_wed",
   active_module_id: "mod-3",
+  instructor_note: null,
+  is_preview: false,
 };
 
 const PROFILE = {
@@ -128,12 +129,11 @@ describe("GET /api/me/profile", () => {
     ]);
   });
 
-  it("debug student (NULL email) → provisionable false (§5d note)", async () => {
-    requireAccountMock.mockResolvedValue({ ...IDENTITY, email: null });
+  it("provisionable stays true post-de-identification (no email signal to gate on)", async () => {
     listCheckinsMock.mockResolvedValue([]);
     const r = await PROFILE_GET(get("/api/me/profile"));
     const body = await r.json();
-    expect(body.provisionable).toBe(false);
+    expect(body.provisionable).toBe(true);
     expect(body.last_checkin_at).toBeNull();
   });
 });

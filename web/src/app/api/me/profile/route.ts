@@ -48,7 +48,11 @@ export async function GET(req: NextRequest) {
       checkins,
       last_checkin_at: checkins[0]?.created_at ?? null,
       repos,
-      provisionable: identity.email !== null,
+      // FERPA de-identification: the app stores no email, so the old
+      // "has USC email → provisionable" signal is gone. The per-student repo
+      // subsystem is reworked to shared clone repos in a later wave (plan §2.3);
+      // until then this stays true (no misleading "debug account" note on /me).
+      provisionable: true,
     });
   });
 }

@@ -32,7 +32,7 @@ export function Pathway({ os }: { os: OS }) {
   // Signed-in state comes from /api/auth/me (a failed check just renders the
   // signed-out bar); refreshMe re-checks after the account step signs up.
   const { identity, sectionLabel, retry: refreshMe } = useAccountAuth();
-  const me = identity ? { name: identity.name, sectionLabel } : null;
+  const me = identity ? { name: identity.handle, sectionLabel } : null;
 
   const key = (stageId: string, stepId: string) => `${stageId}/${stepId}`;
 

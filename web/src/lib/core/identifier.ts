@@ -1,0 +1,113 @@
+// THE identifier layer (FERPA de-identification plan §2.1). PURE — no server
+// imports (no node:crypto, no db) — so BOTH the server (identity.ts minting +
+// login) AND client components (SignInCard, the admin Accounts UI) can import
+// it. The single source of truth for the account HANDLE (public pseudonym) and
+// ACCESS CODE (secret credential) lives in
+// src/lib/core/fixtures/identifier-fixtures.json; this file MUST agree with
+// every `classify_vectors` entry there (identity.test.ts pins that), and the
+// Python minter (scripts/mint_accounts.py) mirrors the same fixture.
+//
+// Handle  = `S-` + 6 chars of the alphabet   (public; shown on /me + admin)
+// Code    = 12 chars of the alphabet          (secret; login only, XXXX-XXXX-XXXX)
+// Alphabet = 30 unambiguous symbols (no 0/O/1/I/L/U).
+
+/** 30 unambiguous symbols — matches the fixture + the SQL/pgcrypto minter. */
+export const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
+export const CODE_LENGTH = 12;
+export const HANDLE_PREFIX = "S-";
+export const HANDLE_BODY_LENGTH = 6;
+
+/** The verbatim guidance copy for an entry containing an excluded character. */
+export const BAD_CHARS_MESSAGE =
+  "codes never contain 0, O, 1, I, L or U — check for a misread.";
+
+// ---------------------------------------------------------------------------
+// Generation (crypto). Uses the Web Crypto API (globalThis.crypto) — present
+// on Node 18+ and every browser — with rejection sampling so the 30-symbol
+// draw has NO modulo bias. Only the server actually calls these; keeping them
+// here (import-free) means the module stays client-safe.
+// ---------------------------------------------------------------------------
+
+function randomChars(n: number): string {
+  // Largest multiple of 30 that fits in a byte (240); reject bytes ≥ it.
+  const limit = Math.floor(256 / CODE_ALPHABET.length) * CODE_ALPHABET.length;
+  const out: string[] = [];
+  const buf = new Uint8Array(1);
+  while (out.length < n) {
+    globalThis.crypto.getRandomValues(buf);
+    const b = buf[0];
+    if (b >= limit) continue;
+    out.push(CODE_ALPHABET[b % CODE_ALPHABET.length]);
+  }
+  return out.join("");
+}
+
+/** A fresh 12-char access code (uniqueness enforced by the DB unique index). */
+export function generateCode(): string {
+  return randomChars(CODE_LENGTH);
+}
+
+/** A fresh `S-XXXXXX` handle (uniqueness enforced by the DB unique index). */
+export function generateHandle(): string {
+  return HANDLE_PREFIX + randomChars(HANDLE_BODY_LENGTH);
+}
+
+// ---------------------------------------------------------------------------
+// Classification (the shared normalization spec). See the fixture's _comment
+// for the authoritative rules; the vectors are the contract.
+// ---------------------------------------------------------------------------
+
+export type IdentifierClass =
+  | { kind: "code"; value: string }
+  | { kind: "handle"; value: string }
+  | { kind: "invalid_chars"; bad_chars: string }
+  | { kind: "wrong_shape" };
+
+/**
+ * Normalize + classify a hand-entered identifier:
+ *   1. trim, uppercase, strip ALL spaces and dashes  → `stripped`
+ *   2. any char outside the alphabet → invalid_chars (offenders deduped, in
+ *      input order) — REJECTION, never a confusable mapping (the excluded
+ *      chars can't appear in stored values, so mapping onto them is meaningless)
+ *   3. length 12 → code (value = stripped)
+ *   4. handle shapes (body = 6 alphabet chars; prefix tolerance):
+ *        len 6            → body = stripped        (a leading S is a BODY char)
+ *        len 7, starts S  → body = stripped[1:]
+ *        len 8, starts SS → body = stripped[2:]    (doubled prefix)
+ *      → handle (value = `S-` + body)
+ *   5. anything else → wrong_shape
+ * Login accepts ONLY kind=code; the client uses kind=handle / invalid_chars to
+ * show the "that's your handle" / bad-character hints (the server stays uniform).
+ */
+export function classifyIdentifierInput(raw: string): IdentifierClass {
+  const stripped = raw.trim().toUpperCase().replace(/[\s-]/g, "");
+
+  const bad: string[] = [];
+  const seen = new Set<string>();
+  for (const ch of stripped) {
+    if (!CODE_ALPHABET.includes(ch) && !seen.has(ch)) {
+      seen.add(ch);
+      bad.push(ch);
+    }
+  }
+  if (bad.length > 0) return { kind: "invalid_chars", bad_chars: bad.join("") };
+
+  if (stripped.length === CODE_LENGTH) return { kind: "code", value: stripped };
+
+  let body: string | null = null;
+  if (stripped.length === HANDLE_BODY_LENGTH) body = stripped;
+  else if (stripped.length === HANDLE_BODY_LENGTH + 1 && stripped.startsWith("S")) {
+    body = stripped.slice(1);
+  } else if (stripped.length === HANDLE_BODY_LENGTH + 2 && stripped.startsWith("SS")) {
+    body = stripped.slice(2);
+  }
+  if (body !== null) return { kind: "handle", value: HANDLE_PREFIX + body };
+
+  return { kind: "wrong_shape" };
+}
+
+/** Group a 12-char code as `XXXX-XXXX-XXXX` for display (input is normalized). */
+export function formatCodeForDisplay(code: string): string {
+  const c = code.trim().toUpperCase().replace(/[\s-]/g, "");
+  return c.replace(/(.{4})(?=.)/g, "$1-");
+}

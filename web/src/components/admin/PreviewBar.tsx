@@ -21,7 +21,7 @@ interface SectionOption {
 
 interface PreviewState {
   owner: string;
-  name: string;
+  handle: string;
   section_id: string | null;
   section_label: string | null;
   pinned_quiz_number: number | null;
@@ -143,7 +143,7 @@ export default function PreviewBar({ scope }: { scope: string }) {
   };
 
   const stateLine = state
-    ? `${state.name}: ${state.section_label ?? "no section"} · ${
+    ? `${state.handle}: ${state.section_label ?? "no section"} · ${
         state.pinned_quiz_number !== null
           ? `Quiz ${state.pinned_quiz_number} (override)`
           : state.section_quiz_number !== null

@@ -45,7 +45,7 @@ import { POST as RESET } from "./reset/route";
 
 const PS_STUDENT = {
   account_id: "stu-prev-ps",
-  name: "Peng (preview)",
+  handle: "S-PREVWP",
   preview_owner: "ps",
   section_id: "mon_wed",
   pinned_module_id: null,
@@ -56,7 +56,7 @@ const PS_STUDENT = {
 const YA_STUDENT = {
   ...PS_STUDENT,
   account_id: "stu-prev-ya",
-  name: "Yeganeh (preview)",
+  handle: "S-PREVWY",
   preview_owner: "ya",
 };
 
@@ -83,7 +83,7 @@ beforeEach(() => {
   resolveAccountByCodeMock.mockReset().mockResolvedValue({
     access_code_id: "ac-prev",
     account_id: "stu-prev-ps",
-    name: "Peng (preview)",
+    handle: "S-PREVWP",
     email: null,
     section_id: "mon_wed",
     active_module_id: "m3",
@@ -171,7 +171,7 @@ describe("GET /api/admin/preview — the current-state read", () => {
       ok: true,
       owner: "ps",
       account_id: "stu-prev-ps",
-      name: "Peng (preview)",
+      handle: "S-PREVWP",
       section_id: "mon_wed",
       section_label: "Peng — Mon/Wed 12:30pm",
       pinned_quiz_number: 7,
@@ -264,7 +264,7 @@ describe("POST /api/admin/preview — 'Start preview'", () => {
     resolveAccountByCodeMock.mockResolvedValue({
       access_code_id: "ac-prev-ya",
       account_id: "stu-prev-ya",
-      name: "Yeganeh (preview)",
+      handle: "S-PREVWY",
       email: null,
       section_id: "mon_wed",
       active_module_id: "m3",

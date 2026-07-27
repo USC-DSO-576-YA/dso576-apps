@@ -28,7 +28,7 @@ export const isPreviewOwner: (v: unknown) => v is PreviewOwner = isInstructorId;
 
 export interface PreviewAccount {
   account_id: string;
-  name: string;
+  handle: string;
   preview_owner: PreviewOwner;
   section_id: string | null;
   pinned_module_id: string | null; // null = follow the section's current quiz
@@ -38,7 +38,7 @@ export interface PreviewAccount {
 
 interface PreviewJoinRow {
   id: string;
-  name: string;
+  handle: string;
   preview_owner: PreviewOwner;
   section_id: string | null;
   pinned_module_id: string | null;
@@ -46,12 +46,12 @@ interface PreviewJoinRow {
 }
 
 const PREVIEW_SELECT =
-  "id, name, preview_owner, section_id, pinned_module_id, sections(label, current_module_id)";
+  "id, handle, preview_owner, section_id, pinned_module_id, sections(label, current_module_id)";
 
 function toPreviewAccount(row: PreviewJoinRow): PreviewAccount {
   return {
     account_id: row.id,
-    name: row.name,
+    handle: row.handle,
     preview_owner: row.preview_owner,
     section_id: row.section_id ?? null,
     pinned_module_id: row.pinned_module_id ?? null,

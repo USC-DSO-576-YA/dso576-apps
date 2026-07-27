@@ -234,7 +234,7 @@ function toClientItem(r: ItemJoinRow, requiredCount: number): ClientItem {
 export async function getAttemptState(
   attempt: AttemptRow,
   mod: ModuleRow,
-  student: { name: string; section_id: string | null }
+  student: { handle: string; section_id: string | null }
 ): Promise<AttemptState> {
   const db = getServiceClient();
   const { data, error } = await db
@@ -255,7 +255,9 @@ export async function getAttemptState(
   const poolCommitted = rows.filter((r) => r.is_committed).length;
 
   return {
-    student_name: student.name,
+    // FERPA de-identification: this carries the pseudonymous HANDLE now, never a
+    // real name (the field name is kept until the /quiz restyle wave).
+    student_name: student.handle,
     section_id: student.section_id,
     module: toClientModule(mod),
     items,

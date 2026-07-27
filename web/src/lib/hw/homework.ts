@@ -1,12 +1,11 @@
 import { getServiceClient } from "../db";
 import { HttpError } from "../http";
-import { uscId, type AccountIdentity } from "../core/identity";
+import { type AccountIdentity } from "../core/identity";
 import { canActOnSection, type AdminScope } from "../core/sections";
 import {
   ONBOARDING_KIND,
   MODULE_SLUGS,
   provisionRepo,
-  studentRepoName,
   getRepo,
   type ProvisionableStudent,
   type RepoCoords,
@@ -195,9 +194,10 @@ export async function getHomeworkForAccount(
   const week = await getWeekRow(identity.section_id, quizNumber);
   if (!week) return null;
 
-  const repo_name = identity.email
-    ? studentRepoName(week.repo_prefix, uscId(identity.email))
-    : `${week.repo_prefix}-<your-usc-id>`; // debug student: no email → no USC id
+  // FERPA de-identification: the app stores no email, so no per-student USC id
+  // is derived here. The per-student repo name is a placeholder until the GitHub
+  // subsystem is reworked to shared per-week clone repos (plan §2.3, later wave).
+  const repo_name = `${week.repo_prefix}-<your-usc-id>`;
 
   // The GitHub link comes from cw_repos (kind = the week's prefix) and stays
   // null until the repo is actually provisioned (status invited).

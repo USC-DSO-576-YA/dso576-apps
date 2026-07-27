@@ -68,7 +68,7 @@ import { INSTRUCTOR_IDS } from "./instructors";
 
 const PS_ROW = {
   id: "stu-prev-ps",
-  name: "Peng (preview)",
+  handle: "S-PREVWP",
   preview_owner: "ps",
   section_id: "mon_wed",
   pinned_module_id: "m-pin",
@@ -105,7 +105,7 @@ describe("getPreviewAccount", () => {
     const s = await getPreviewAccount("ps");
     expect(s).toEqual({
       account_id: "stu-prev-ps",
-      name: "Peng (preview)",
+      handle: "S-PREVWP",
       preview_owner: "ps",
       section_id: "mon_wed",
       pinned_module_id: "m-pin",

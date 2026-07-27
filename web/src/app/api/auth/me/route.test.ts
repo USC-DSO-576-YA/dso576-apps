@@ -32,10 +32,10 @@ import { GET } from "./route";
 const IDENTITY = {
   access_code_id: "ac-1",
   account_id: "stu-1",
-  name: "Jane Trojan",
-  email: "jtrojan@usc.edu",
+  handle: "S-K4M7X2",
   section_id: "mon_wed",
   active_module_id: "mod-3",
+  instructor_note: "See me at office hours.",
   is_preview: false,
 };
 
@@ -60,11 +60,17 @@ describe("GET /api/auth/me", () => {
     expect(getSectionLabelMock).not.toHaveBeenCalled();
   });
 
-  it("carries the full identity INCLUDING is_preview=false for a real student", async () => {
+  it("carries the full identity INCLUDING is_preview + the instructor-note text; NO identity fields", async () => {
     const d = await (await GET(req())).json();
     expect(d.ok).toBe(true);
     expect(d.identity).toEqual(IDENTITY);
     expect(d.identity.is_preview).toBe(false);
+    // The instructor note text reaches /me (it's the student's own account, §4.1).
+    expect(d.identity.instructor_note).toBe("See me at office hours.");
+    // The handle replaces name/email — no identity fields anywhere in the payload.
+    expect(d.identity.handle).toBe("S-K4M7X2");
+    expect("name" in d.identity).toBe(false);
+    expect("email" in d.identity).toBe(false);
     expect(d.section_label).toBe("Peng — Mon/Wed 12:30pm");
     expect(d.active_quiz).toEqual({ quiz_number: 3, heading: "Quiz 3 — Loops" });
   });
@@ -111,12 +117,11 @@ describe("GET /api/auth/me", () => {
     requireAccountMock.mockResolvedValue({
       ...IDENTITY,
       account_id: "stu-prev",
-      name: "Peng (preview)",
-      email: null,
+      handle: "S-PREVWP",
       is_preview: true,
     });
     const d = await (await GET(req())).json();
     expect(d.identity.is_preview).toBe(true);
-    expect(d.identity.name).toBe("Peng (preview)");
+    expect(d.identity.handle).toBe("S-PREVWP");
   });
 });
