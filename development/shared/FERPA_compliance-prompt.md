@@ -138,8 +138,10 @@ legitimate alternative to weigh). Don't invent artificial constraints.
 
 ## Review protocol (Peng's instruction)
 
-After drafting, the plan is reviewed by **five agents**, iterating **up to
-5 loops** with all five until each is satisfied:
+After drafting, the plan is reviewed by **five agents**, iterating until
+each is satisfied — **up to 10 rounds total** (extended from 5 by Peng on
+2026-07-26 because the design pivoted mid-review; "want to do this
+right"):
 
 1. **FERPA compliance** — audit residual identifiability/linkability of the
    architecture (Supabase, Vercel, GitHub, OpenRouter, logs, backups).
