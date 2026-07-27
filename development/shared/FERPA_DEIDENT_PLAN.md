@@ -592,46 +592,39 @@ work; confirm-gated + `--dry-run`.
   with informed notice.) Each instructor checks their own sections'
   weekly artifacts. No handle-linking item; no content zips
   (GitHub-only distribution, §2.3).
-- **Syllabus** (`course_contents`) — the FERPA-researched language set
-  (round-2 FERPA review; guidance-anchored):
-  1. **Course-tools notice (accurate: pseudonymous, NOT "anonymous")**:
-     the practice app runs on non-USC cloud services (hosting,
-     database, AI feedback); your account is a random handle + code —
-     the app stores no name, email, USC ID, or GitHub username; what it
-     does store (practice answers, auto-grades, AI feedback, in-class
-     responses, check-in status — dates only, never times); only USC
-     systems, kept by your instructor, hold the list connecting handles
-     to people; all identifiable coursework, submissions, and grades
-     live in Brightspace.
-  2. **Access codes**: delivered from my USC email only ("nobody will
-     ever ask you to send your code to anyone"); treat like a password;
-     you're responsible for activity under your account; sharing it is
-     an academic-integrity violation; lost-code path.
-  3. **Voluntary disclosure**: don't put your or **any classmate's**
-     name/personal details in answers or check-ins; anything volunteered
-     is your choice, not required; **"if you accidentally include
-     personal details, tell me and the entry will be deleted."**
-  4. **AI-feedback disclosure**: open-ended practice answers are sent to
-     a third-party AI service for feedback **with no identifier of any
-     kind** — it cannot know whose answer it is (also why no personal
-     details in answers).
-  5. **Participation flexibility (insurance framing, not
-     indifference)**: "participation IS part of your grade and is
-     tracked through the app; participation *grades* are recorded in
-     Brightspace; the app keeps no backups by design — if a technical
-     failure ever loses a week's data, everyone receives full
-     participation credit for that week."
-  6. **GitHub**: using git/GitHub is a course learning requirement — a
-     free account is required; a course-only/pseudonymous account is
-     explicitly fine; usernames are collected only through Brightspace,
-     never the app; org member list is visible to fellow course members
-     (normal cohort visibility); members removed at term end; all graded
-     work is submitted on Brightspace.
-  7. **Data lifecycle + rights pointer**: all app records deleted within
-     [window] after final grades; your FERPA rights in your actual
-     education records (Brightspace, registrar) — see USC's FERPA page
-     (arr.usc.edu); questions about this course's data practices → ask
-     me.
+- **Syllabus** (`course_contents`) — **COMPACT set (Peng, 2026-07-26:
+  disclose what's needed, don't over-emphasize; FERPA imposes no
+  syllabus-disclosure duty here — the compliance work is done by the
+  architecture and the recorded §1.2 determination, and USC's annual
+  FERPA notice covers student rights).** The lines live in their
+  natural syllabus sections, not a privacy section:
+  - **Course Tools ¶** (~5 sentences): "We use a course web app for
+    practice quizzes and in-class questions. It is pseudonymous by
+    design: your account is a random handle + access code, and the app
+    stores no names, emails, or IDs — I keep the only list connecting
+    handles to students, in USC systems. Treat your access code like a
+    password; you are responsible for all activity on your account, and
+    sharing it is an academic-integrity violation. Open-ended answers
+    get AI-generated feedback; answers are sent to the AI service with
+    no identifier. Don't include personal details in answers or
+    check-ins (tell me if you do by accident and I'll remove it); all
+    app data is deleted after the term."
+  - **Grading section, one sentence**: "Participation is part of your
+    grade, tracked through the app and recorded in Brightspace; if a
+    technical failure ever loses a week's data, everyone receives full
+    participation credit for that week."
+  - **Course Materials section**: "Working with git/GitHub is part of
+    the course — you need a free GitHub account (an account created
+    just for this course is fine). Course repos are private after week
+    2; you'll accept an invitation to the course GitHub organization
+    (members can see each other's usernames)."
+  - Dropped from the syllabus (not from compliance): the what-is-stored
+    enumeration, the FERPA-rights pointer, the anti-phishing line, the
+    standalone org-visibility item — the fuller org-visibility +
+    pseudonymous-account notice lives at the **point of collection**
+    (the username survey text, above), which is where it matters.
+    "Accurate, never 'anonymous'" (round-2 FERPA finding) is preserved:
+    the ¶ says *pseudonymous* and names the instructor's mapping.
 
 ## 7. New invariants + structural enforcement
 
