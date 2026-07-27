@@ -69,19 +69,20 @@ in; per-student-repo/"timestamped" contradictions fixed; both syllabi rebuilt.
 
 ## Residue cleanup
 
-Done: Vercel stale deployments (28 identity-era deployments removed; only
-current prod remains), Vercel GITHUB_* env vars (all environments), log
-drains verified absent, local scripts/out/ artifacts deleted, db-backup.yml
-deleted from the repo.
-
-Blocked by the tool permission layer (needs Peng to run — see the final
-report): deleting the old per-student GitHub repos in the two orgs, and the
-20 db-backup Actions artifacts on pengshi-usc/dso576-apps (these artifacts
-are the old DB dumps — the highest-value deletion).
+ALL DONE (completed 2026-07-27 with Peng's explicit authorization):
+Vercel stale deployments (28 identity-era + legacy-project deployments
+removed; only current prod remains), the three empty legacy Vercel projects
+deleted by Peng (dso-576, quiz-project, dso576-apps), Vercel GITHUB_* env
+vars (all environments), log drains verified absent, local scripts/out/
+artifacts deleted, db-backup.yml deleted from the repo, all 20 db-backup
+Actions artifacts (the old DB dumps) deleted, all 6 per-student/test
+provisioning repos deleted (PS org keeps only 01-onboard-template +
+example-assignment as potential week-1 seeds; YA org is empty), and the
+dead GITHUB_PAT revoked by Peng at the source.
 
 ## Notes / accepted state
 
-- `GITHUB_PAT` in `.env` is dead (API rejects it) — remove; the only GitHub
+- `GITHUB_PAT` is revoked and removed from the env files; the only GitHub
   token the pipeline ever needs now is a short-lived `GITHUB_INVITE_TOKEN`
   for invite waves (local only, never in Vercel).
 - `SESSION_SECRET` exists only in one Vercel environment (production);
