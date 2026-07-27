@@ -212,6 +212,12 @@ export default function HomeworkView() {
     return (
       <>
         <h1>Homework</h1>
+        {/* New students land here from `/` after week 1 — point them at the
+            public, code-optional setup pathway before the sign-in card. */}
+        <a className="hw-setup-pointer" href="/setup">
+          <strong>New to the course? Start with Setup →</strong>
+          <span>Get your laptop ready and clone this week&rsquo;s project — no code needed.</span>
+        </a>
         <p className="lede">Sign in to see this week&rsquo;s repo and due items.</p>
         <SignInCard onSignedIn={() => void load()} />
       </>

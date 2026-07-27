@@ -5,11 +5,22 @@
 export const COURSE = "DSO-576";
 export const COURSE_TITLE = "Python and Agentic Coding for Business Analytics";
 
-// The shared course repo students clone in the setup Stage 5 account step
-// (weekly course repos live in hw_weeks.clone_repo and show on /hw).
+// The shared, week-1 PUBLIC course repo students clone in the setup account
+// step (weekly course repos live in hw_weeks.clone_repo and show on /hw). This
+// is the ONE repo used before /hw is unlocked, so it must be PUBLIC for the
+// first two weeks (plan §2.3) — a student without an access code still clones it.
+// CONFIRM/UPDATE these THREE constants before the term starts: point them at
+// the real week-1 onboarding repo (e.g. "USC-DSO-576-PS/01-onboard"). The
+// values below are a placeholder from the prior term.
 export const REPO_URL = "https://github.com/pengshi-usc/dso576-unit1-envision-read";
 export const REPO_CLONE = "https://github.com/pengshi-usc/dso576-unit1-envision-read.git";
 export const REPO_FOLDER = "dso576-unit1-envision-read";
+
+// USC Brightspace — home of the Pre-Course Survey (preferred name, background,
+// project preferences, GitHub username; plan §6). Deep-linking the survey is
+// per-term/per-instance, so we link the stable Brightspace home and tell the
+// student to open "the Pre-Course Survey" there. CONFIRM before term.
+export const BRIGHTSPACE_URL = "https://brightspace.usc.edu";
 
 // Help / escalation contacts (from the syllabus).
 export const HELPDESK_PHONE = "(213) 740-3000";

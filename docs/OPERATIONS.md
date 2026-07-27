@@ -70,6 +70,25 @@ quiz automatically (same `current_module_id`).
 Schedule changes: edit `data/quiz_schedule.csv` → `uv run seed_core.py`
 (idempotent; never touches current quizzes).
 
+## 2a. Signed-out landing page control
+
+Where a **signed-out** visitor lands at `/` (signed-in students go to `/hw`,
+instructors to `/admin` — this knob never affects them). Set it in `/admin` →
+**Overview** → *Landing page (signed out)*. Three options (any instructor scope
+may set it — it's a benign global):
+
+- **Auto** (default) — `/setup` through **week 1**, then `/hw` from week 2. The
+  cutover date is `SETUP_LANDING_UNTIL_ISO` in `web/src/lib/core/term.ts` (bump
+  it with the rest of the term config each year). The control shows what Auto
+  resolves to today.
+- **Setup** — force every signed-out visitor to the public setup guide. Use it
+  if you open enrollment early or want the setup pathway front-and-center longer.
+- **Homework** — force `/hw` (with its inline sign-in card). Use it once the
+  class is past onboarding and you want returning students to land on the hub.
+
+Stored in `app_settings.landing_mode` (no deploy needed; takes effect on the
+next `/` visit). `/setup` and `/hw` stay reachable by direct URL in every mode.
+
 ## 3. Homework week: edit + clone repo
 
 Distribution is **clone-only** — each week has ONE shared course repo students
@@ -157,6 +176,26 @@ never uploaded elsewhere**.
 Email the class: "bring your code — you'll use it in lecture 1" (and check junk/
 quarantine for the `DSO-576 access code` email).
 
+### 4.5 Brightspace items + the public setup pathway
+
+- **`/setup` is fully PUBLIC and code-optional.** Students can complete the whole
+  laptop-setup pathway — including cloning the **week-1 public course repo** — the
+  moment the term site is up, *before* any access code has been delivered. Sign-in
+  is offered on the setup account step but never required; the code is only needed
+  later for the practice quiz and in-class work. (Confirm the week-1 public repo
+  constants in `web/src/content/site.ts` — `REPO_URL`/`REPO_CLONE`/`REPO_FOLDER` —
+  point at the real onboarding repo before term.)
+- **Create the Pre-Course Survey on Brightspace** (the one survey that replaces
+  the old in-app profile + the separate GitHub-username survey). It collects each
+  student's **preferred name and background, project preferences, and GitHub
+  username** (the username drives the org invites at the week-3 flip, §9). The
+  setup guide's "Answer the Pre-Course Survey" stage points students at it, so
+  it must exist before the site goes live. Keep it named **"Pre-Course Survey"**
+  everywhere (setup guide, `/help`, this runbook). Confirm the Brightspace link in
+  `site.ts` (`BRIGHTSPACE_URL`) — it points at the Brightspace home by default.
+- Other pre-term Brightspace items are unchanged (per-week Complete/Incomplete
+  artifact assignments; §9).
+
 ## 5. Day-1 checklist
 
 - [ ] Bring this section's **unclaimed card pack** to lecture 1; claim point
@@ -204,11 +243,15 @@ uv run mint_accounts.py --roster ROSTER.csv --mapping MAPPING.csv --sync --apply
 
 ## 7. Lost codes desk
 
-- **Signed in anywhere** → student opens `/me` → **Reveal** → Copy.
+The app **never shows a student their access code** (Peng, 2026-07-27) — there
+is no in-app self-reveal. Recovery is one of two paths:
+
+- **The student searches their USC email** for "DSO-576 access code" (junk /
+  quarantine included; newest wins).
 - **Otherwise** the student asks their instructor (in person / from their USC
-  email): lookup sheet → Accounts tab → **Reveal** (masked by default) or
-  **Re-mint** (confirm — the old code AND any session cookie built on it die
-  instantly). Instructors handle their own sections.
+  email): lookup sheet → Accounts tab → **Reveal** (masked by default — the only
+  place a code is ever displayed) or **Re-mint** (confirm — the old code AND any
+  session cookie built on it die instantly). Instructors handle their own sections.
 - **Emergency in-person add** (a student with no account at all): Accounts tab
   → **Add** (emergency mint). The UI copy says to **record the student in the
   mapping immediately**; the next `--sync` reconciliation hard-stops if you
@@ -238,20 +281,21 @@ control (a course-only/pseudonymous GitHub account is explicitly fine).
 
 ### Weeks 1–2 (drive readiness through the graded rhythm)
 
-- Due items include "create your GitHub account" and "submit the GitHub-username
-  survey" (authored text, zero code).
+- Due items include "create your GitHub account" and "submit the **Pre-Course
+  Survey**" (which carries the GitHub username — §4.5; authored text, zero code).
 - The **week-2 graded Brightspace artifact IS the GitHub-readiness evidence**
   (e.g. a screenshot of a fork / `git remote -v`; Complete/Incomplete) — it
   assesses the git objective AND verifies account + git use ≥1 week before the
   flip.
 - **Survey non-submitter chase comes FROM BRIGHTSPACE** — `github_invites.py`'s
-  chase list only sees students who submitted a username; the never-submitted
-  cohort must be found in Brightspace's non-completion view.
+  chase list only sees students who submitted a username in the Pre-Course
+  Survey; the never-submitted cohort must be found in Brightspace's
+  non-completion view.
 
 ### The flip (~week 3, on a week boundary)
 
-≥2 weeks' runway; the username survey is due before the flip; released public
-weeks stay public through their due date. Run the invite waves from the USC
+≥2 weeks' runway; the Pre-Course Survey (carrying the GitHub username) is due
+before the flip; released public weeks stay public through their due date. Run the invite waves from the USC
 laptop (needs `GITHUB_INVITE_TOKEN` — a fine-grained PAT with org-members
 admin; never the DB):
 
@@ -299,12 +343,13 @@ check-in / reflection — theirs or a classmate's:
 
 ## 11. Office hours + the targeted-request caution
 
-- **Office-hours flow**: the student opens `/me` and reads their **handle** off
-  the account card; you **find-by-handle** on the Accounts tab → dossier
-  (check-in history, latest quiz answers + AI feedback + re-evaluate, in-class
-  history incl. reflections, participation, instructor-note editor). The
-  instructor-note editor carries the hint "handles only — no names; this text
-  is stored outside USC systems."
+- **Office-hours flow**: the student never has to show you anything — they don't
+  see their own handle. You identify them from your **paper lookup table**
+  (name↔handle) and **find-by-handle** on the Accounts tab → dossier (check-in
+  history, latest quiz answers + AI feedback + re-evaluate, in-class history
+  incl. reflections, participation, instructor-note editor). The instructor-note
+  editor carries the hint "handles only — no names; this text is stored outside
+  USC systems."
 - **Targeted-request caution** (plan §1.2 operational corollary): the
   de-identification determination holds only because no outside party can map a
   handle to a person. **Never fulfill a request like "show me S-XXXXXX's work"

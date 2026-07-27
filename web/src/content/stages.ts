@@ -1,5 +1,5 @@
 import type { Stage } from "./types";
-import { OS, OS_LABEL } from "./site";
+import { OS, OS_LABEL, BRIGHTSPACE_URL } from "./site";
 
 // Build the full guided pathway for a given operating system.
 // All OS-conditional content is resolved here so the UI just renders.
@@ -280,8 +280,27 @@ export function getStages(os: OS): Stage[] {
 
     // ===================== STAGE 3 =====================
     {
-      id: "github-education",
+      id: "pre-course-survey",
       num: 3,
+      title: "Answer the Pre-Course Survey",
+      intro: "A ~5-minute Brightspace survey — do it early.",
+      steps: [
+        {
+          id: "survey",
+          title: "Complete the Pre-Course Survey on Brightspace",
+          body:
+            "On Brightspace, open the Pre-Course Survey and complete it (~5 minutes). It collects your preferred name and background, your project preferences, and your GitHub username — which is how you get access to the course repos after week 2.",
+          link: { href: BRIGHTSPACE_URL, text: "Open Brightspace" },
+          note:
+            "Give the same GitHub username you created in the previous step. Submitting this early means your repo access is ready before the week-2 flip to private repos.",
+        },
+      ],
+    },
+
+    // ===================== STAGE 4 =====================
+    {
+      id: "github-education",
+      num: 4,
       title: "Claim your free student AI benefits",
       intro:
         "Two free student offers: GitHub Education (free Copilot completions) and $100 of OpenAI Codex credits. Claim both now — they can approve in the background.",
@@ -334,10 +353,10 @@ export function getStages(os: OS): Stage[] {
       ],
     },
 
-    // ===================== STAGE 4 =====================
+    // ===================== STAGE 5 =====================
     {
       id: "core-software",
-      num: 4,
+      num: 5,
       title: "Install the core software",
       intro: `Install VS Code, git, and the GitHub tool. This is the only chapter that may ask for a password. Use the ${term}.`,
       steps: [
@@ -373,10 +392,10 @@ export function getStages(os: OS): Stage[] {
       ],
     },
 
-    // ===================== STAGE 5 =====================
+    // ===================== STAGE 6 =====================
     {
       id: "python-ai",
-      num: 5,
+      num: 6,
       title: "Set up Python and your AI tools",
       intro: "No password needed from here on. All copy-and-paste.",
       steps: [
@@ -406,9 +425,9 @@ export function getStages(os: OS): Stage[] {
         },
         {
           id: "account",
-          title: "Sign in and get this week's project",
+          title: "Get this week's project",
           body:
-            "Sign in to the course app with the access code from your USC email (subject \"DSO-576 access code\") — accounts are set up for you, so there's nothing to create. Then make a dso576 folder — your home for every week's repo — clone this week's course repo into it, and install every Python package the course uses.",
+            "You can do this now even without an access code — setup works whether or not your code has arrived yet. Make a dso576 folder — your home for every week's repo — clone this week's PUBLIC course repo into it, and install every Python package the course uses. Have your code already (from your USC email, subject \"DSO-576 access code\")? Sign in below to save your quiz and in-class work.",
           widget: "account",
           whatYouSee:
             "uv sync lists installed packages and ends with no error (first run takes a few minutes). Check this off only after uv sync finishes.",
@@ -426,10 +445,10 @@ export function getStages(os: OS): Stage[] {
       ],
     },
 
-    // ===================== STAGE 6 =====================
+    // ===================== STAGE 7 =====================
     {
       id: "verify",
-      num: 6,
+      num: 7,
       title: "Check everything works",
       intro: "Two quick tests. When both pass, you're ready for class.",
       steps: [

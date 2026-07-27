@@ -8,16 +8,17 @@ import { useApiGet } from "@/components/shared/useApiGet";
 import { useAccountAuth } from "@/components/shared/useAccountAuth";
 import { formatWhen } from "@/components/shared/format";
 import PartList from "@/components/shared/quiz-parts/PartView";
-import { MASKED_CODE } from "@/lib/core/identifier";
 import { isTermEndingSoon } from "@/lib/core/term";
 import { CHECKIN_LABELS, CHECKIN_MESSAGE_MAX, type CheckinStatus } from "@/lib/me/limits";
 import { quizHeading } from "@/lib/quiz/quizzes";
 import type { ClientItem } from "@/lib/quiz/types";
 import { upcomingSession, type SessionRef } from "@/lib/hw/currentWeek";
 
-// /me — the student HOME page (FERPA de-identification plan §4.3), in visit
-// order: (1) the ACCOUNT CARD — the public HANDLE (big, copyable) + the secret
-// masked access code with Reveal; (2) an instructor-note banner when set; (3)
+// /me — the student HOME page (FERPA de-identification plan §4.3, as amended
+// by Peng 2026-07-27), in visit order: (1) the ACCOUNT CARD — a quiet
+// where-your-code-lives reminder (students see NEITHER their handle nor their
+// code in-app; both are instructor-side); (2) an instructor-note banner when
+// set; (3)
 // the weekly check-in widget (three statuses + optional note + history, carrying
 // the shared free-text notice); (4) ONE compact week/session reminder line;
 // (5) past progress: quizzes + in-class work. The in-app profile survey and the
@@ -130,17 +131,12 @@ export default function MePage() {
     <>
       <div className="me-head">
         <h1>My page</h1>
-        {identity && (
-          <p className="me-who">
-            {identity.handle}
-            {sectionLabel ? <> · {sectionLabel}</> : null}
-          </p>
-        )}
+        {identity && sectionLabel && <p className="me-who">{sectionLabel}</p>}
       </div>
 
       {error && <p className="me-error">{error}</p>}
 
-      {identity && <AccountCard handle={identity.handle} />}
+      {identity && <AccountCard />}
 
       <InstructorNoteBanner note={identity?.instructor_note ?? null} />
 
@@ -184,83 +180,22 @@ export default function MePage() {
 
 // ---------------------------------------------------------------------------
 /**
- * The account card (plan §4.3): the public HANDLE shown big + click-to-copy
- * with a PUBLIC badge and the purpose sentence, plus the masked secret access
- * code with a Reveal button (fetched on demand via /api/auth/my-code) and a
- * SECRET badge. Handle = username (safe to share); code = password (never).
+ * The account card (plan §4.3 as amended by Peng 2026-07-27): the app shows
+ * students NEITHER identifier. The handle is instructor-side only (admin
+ * console + the instructor's paper lookup table); the access code is never
+ * displayed in-app to anyone (admin has a masked Reveal in the console; the
+ * student's own copy lives in their USC "DSO-576 access code" email). This
+ * card is just the quiet where-things-are reminder.
  */
-export function AccountCard({ handle }: { handle: string }) {
-  const [copied, setCopied] = useState(false);
-  const [code, setCode] = useState<string | null>(null); // transient only
-  const [revealed, setRevealed] = useState(false);
-
-  const copyHandle = async () => {
-    try {
-      await navigator.clipboard.writeText(handle);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    } catch {
-      /* it's visible on screen anyway */
-    }
-  };
-
-  const toggleReveal = async () => {
-    if (revealed) {
-      setRevealed(false);
-      return;
-    }
-    let c = code;
-    if (!c) {
-      try {
-        const r = await fetch("/api/auth/my-code", { cache: "no-store" });
-        if (r.ok) c = ((await r.json()) as { code?: string | null }).code ?? null;
-      } catch {
-        /* ignore */
-      }
-      if (c) setCode(c);
-    }
-    if (c) setRevealed(true);
-  };
-
+export function AccountCard() {
   return (
     <section className="card me-card me-account-card" aria-label="Your account">
-      <div className="me-account-handle">
-        <span className="me-badge public">
-          <span aria-hidden="true">🔓</span> Public
-        </span>
-        <button
-          type="button"
-          className="me-handle-big"
-          onClick={() => void copyHandle()}
-          title="Copy your handle"
-        >
-          {handle}
-          <span className="me-copy-hint">{copied ? "Copied ✓" : "Copy"}</span>
-        </button>
-        <p className="me-sub">
-          This is your name in this app — read it to your instructor at office
-          hours; it&rsquo;s safe to share.
-        </p>
-      </div>
-
-      <div className="me-account-code">
-        <span className="me-badge secret">
-          <span aria-hidden="true">🔒</span> Secret
-        </span>
-        <span className="me-code-label">Access code</span>
-        <span className="me-code-row">
-          <code className="me-code-value">
-            {revealed && code ? code : MASKED_CODE}
-          </code>
-          <button type="button" className="me-code-btn" onClick={() => void toggleReveal()}>
-            {revealed ? "Hide" : "Reveal"}
-          </button>
-        </span>
-        <p className="me-sub">
-          Your password for this app — keep it to yourself. Lost it? It&rsquo;s in
-          your USC email (subject &ldquo;DSO-576 access code&rdquo;).
-        </p>
-      </div>
+      <p className="me-sub">
+        Your access code is your password for this app — it&rsquo;s never
+        shown on screen. Need it? It&rsquo;s in your USC email (subject
+        &ldquo;DSO-576 access code&rdquo;); lost that too? See your
+        instructor after class or email from your USC address for a new one.
+      </p>
     </section>
   );
 }

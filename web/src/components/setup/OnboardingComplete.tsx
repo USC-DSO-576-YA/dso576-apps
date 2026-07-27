@@ -1,101 +1,34 @@
 "use client";
 
-import { useState } from "react";
-import { MASKED_CODE } from "@/lib/core/identifier";
-
 // The reward at the finish line — shown once every key onboarding step is
 // checked off. Ported from course_website; the SSO hand-off buttons became
-// plain internal links (same origin now), and the code is no longer cached in
-// localStorage — it's fetched on [Show]/[Copy] via GET /api/auth/my-code
-// (signed-in students only; the cookie from sign-in is already set).
+// plain internal links (same origin now). The access code is NEVER displayed
+// to a student (Peng, 2026-07-27) — this card only points them back to their
+// USC email for it; the admin console's masked Reveal is the sole code display.
 
 export default function OnboardingComplete({
   signedIn,
 }: {
   signedIn: boolean;
 }) {
-  const [code, setCode] = useState<string | null>(null); // transient only
-  const [revealed, setRevealed] = useState(false);
-  const [copied, setCopied] = useState(false);
-
-  async function fetchCode(): Promise<string | null> {
-    if (code) return code;
-    try {
-      const r = await fetch("/api/auth/my-code", { cache: "no-store" });
-      if (!r.ok) return null;
-      const d = (await r.json()) as { code?: string | null };
-      if (d.code) {
-        setCode(d.code);
-        return d.code;
-      }
-    } catch {
-      /* ignore */
-    }
-    return null;
-  }
-
-  const onShow = async () => {
-    if (revealed) {
-      setRevealed(false);
-      return;
-    }
-    if (await fetchCode()) setRevealed(true);
-  };
-
-  const onCopy = async () => {
-    const c = await fetchCode();
-    if (!c) return;
-    try {
-      await navigator.clipboard.writeText(c);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    } catch {
-      setRevealed(true);
-    }
-  };
-
   return (
     <section className="done-card" aria-label="Setup complete">
       <div className="done-badge" aria-hidden="true">
         ✓
       </div>
       <h2 className="done-title">You&apos;re all set!</h2>
-      <p className="done-lead">
-        Your laptop is ready for DSO-576. Keep one thing handy — your <b>access code</b>. It&apos;s
-        how you sign in here all semester.
-      </p>
-
-      {signedIn && (
-        <div className="done-code">
-          <span className="done-code-label">Your access code</span>
-          <span className="done-code-row">
-            <span
-              className="done-code-value"
-              aria-label={
-                revealed && code
-                  ? `Access code ${code.split("").join(" ")}`
-                  : "Access code hidden"
-              }
-            >
-              {revealed && code ? code : MASKED_CODE}
-            </span>
-            <button
-              type="button"
-              className="done-code-btn"
-              onClick={onShow}
-              aria-pressed={revealed}
-              title="Reveal your access code (fetched securely on demand)"
-            >
-              {revealed ? "Hide" : "Show"}
-            </button>
-            <button type="button" className="done-code-btn primary" onClick={onCopy}>
-              {copied ? "Copied ✓" : "Copy"}
-            </button>
-          </span>
-          <span className="done-code-hint">
-            Also in the top-bar menu whenever you&apos;re signed in.
-          </span>
-        </div>
+      {signedIn ? (
+        <p className="done-lead">
+          Your laptop is ready for DSO-576. To sign in again, use your{" "}
+          <b>access code</b> — it&apos;s in your USC email (subject &ldquo;DSO-576
+          access code&rdquo;), and it&apos;s all you need all semester.
+        </p>
+      ) : (
+        <p className="done-lead">
+          Your laptop is ready for DSO-576. When your <b>access code</b> arrives by USC email
+          (subject &ldquo;DSO-576 access code&rdquo;), sign in to open the practice quiz and
+          in-class work — you don&apos;t need it to have finished setup.
+        </p>
       )}
 
       <div className="done-actions">

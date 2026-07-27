@@ -92,3 +92,31 @@ are the old DB dumps — the highest-value deletion).
   don't exist yet; create them + fill the Homework tab before term.
 - legacy_choice_explanations_snapshot + converter scripts remain pending
   the separate content cutover (unrelated to FERPA).
+
+## Post-cutover amendments (Peng, 2026-07-27, same day)
+
+1. **Landing rule**: `/` signed-out → `/setup` in week 1, `/hw` from week 2
+   (`SETUP_LANDING_UNTIL_ISO` in `core/term.ts`), plus an admin override —
+   `app_settings.landing_mode` ("auto"/"setup"/"hw"), toggled on the Overview
+   tab. New migration `202615_app_settings.sql` (applied to live; 20 tables
+   now). Recreates the old enrollment-phase landing without enrollment_open.
+2. **Public onboarding**: /setup requires no sign-in anywhere (account step
+   optional — "codes arrive by USC email before term"); the week-1 public
+   repo clone command shows to everyone; new Pre-Course Survey stage
+   (Brightspace: preferred name, background, project preferences, GitHub
+   username); /hw signed-out points to /setup.
+3. **Identifier visibility (supersedes plan §2.1 display rules)**: students
+   see NEITHER their handle NOR their access code anywhere in the app — no
+   /me reveal, no top-bar code menu, `/api/auth/my-code` route deleted,
+   `getCodeById` removed. Handles are instructor-side only (admin console,
+   never masked there — not projected; paper lookup table in class); the
+   code's only display is the admin CodeCell masked Reveal. Lost code =
+   USC email ("DSO-576 access code") or instructor re-mint. Residual: the
+   student's own downloaded quiz .md embeds their handle (on-disk only).
+4. **Sign-in card design**: the auth rewrite had left `.signin-lost*`
+   classes unstyled (browser defaults — the "downgrade"); proper secondary
+   tier restored in components.css; dead signup-era CSS removed.
+5. **Calendar sync**: units/due dates updated from course_contents
+   (Unit I +2 sessions; Vision due → Quiz 4; One-shot prompt due → Quiz 8;
+   quiz dates unchanged); applied to live calendar_sessions (155 rows × 5
+   sections).

@@ -1,64 +1,24 @@
 "use client";
 
-import { useState } from "react";
 import { CommandBlock } from "@/components/setup/CommandBlock";
 import SignInCard from "@/components/shared/SignInCard";
 import { useAccountAuth } from "@/components/shared/useAccountAuth";
-import { MASKED_CODE } from "@/lib/core/identifier";
 import { REPO_CLONE, REPO_FOLDER } from "@/content/site";
 
-// The account step inside the setup pathway (FERPA de-identification plan §4.2).
-// /setup NO LONGER creates accounts or provisions per-student repos — the app is
-// pseudonymous and pre-assigned, and students clone a SHARED course repo. This
-// step is a SIGN-IN: the student enters the access code from their USC email
-// (the shared code-only SignInCard). Once signed in it shows where they stand
-// (masked code with Reveal) and the clone command for the course project.
+// The account step inside the setup pathway (FERPA plan §4.2, amended by Peng
+// 2026-07-27: /setup is FULLY PUBLIC and code-optional). /setup NO LONGER
+// creates accounts or provisions per-student repos — the app is pseudonymous
+// and pre-assigned, and students clone a SHARED, week-1 PUBLIC course repo.
+//
+// Sign-in here is OPTIONAL: the clone command (the public course repo) shows to
+// EVERYONE so a student can finish setup before their access code arrives by USC
+// email. Signing in is offered ("Have your code? Sign in now") and, once done,
+// just confirms the session — the app NEVER displays the handle or the access
+// code to a student (Peng, 2026-07-27); the code stays in their USC email.
 
 export function AccountStep({ onAuthChange }: { onAuthChange?: () => void }) {
   const auth = useAccountAuth();
   const signedIn = !auth.loading && !auth.signedOut && auth.identity !== null;
-
-  // Returning students: masked code, revealed on click via /api/auth/my-code.
-  const [revealedCode, setRevealedCode] = useState<string | null>(null);
-  const [copiedCode, setCopiedCode] = useState(false);
-
-  async function copyText(text: string, done: (v: boolean) => void) {
-    try {
-      await navigator.clipboard.writeText(text);
-      done(true);
-      window.setTimeout(() => done(false), 1600);
-    } catch {
-      /* code is visible on screen anyway */
-    }
-  }
-
-  async function toggleReveal() {
-    if (revealedCode) {
-      setRevealedCode(null);
-      return;
-    }
-    try {
-      const r = await fetch("/api/auth/my-code", { cache: "no-store" });
-      if (!r.ok) return;
-      const d = (await r.json()) as { code?: string | null };
-      if (d.code) setRevealedCode(d.code);
-    } catch {
-      /* ignore */
-    }
-  }
-
-  async function copyMyCode() {
-    let c = revealedCode;
-    if (!c) {
-      try {
-        const r = await fetch("/api/auth/my-code", { cache: "no-store" });
-        if (r.ok) c = ((await r.json()) as { code?: string | null }).code ?? null;
-      } catch {
-        /* ignore */
-      }
-    }
-    if (c) copyText(c, setCopiedCode);
-  }
 
   // ---- render ---------------------------------------------------------------
 
@@ -66,58 +26,45 @@ export function AccountStep({ onAuthChange }: { onAuthChange?: () => void }) {
     return <div className="account note">Checking your account…</div>;
   }
 
-  if (!signedIn) {
-    return (
-      <div className="account">
-        <p className="lead2">
-          Sign in with the code from your USC email (subject &ldquo;DSO-576
-          access code&rdquo;) — accounts are set up for you, so there&rsquo;s
-          nothing to create here.
-        </p>
-        <SignInCard
-          onSignedIn={() => {
-            onAuthChange?.();
-            void auth.retry();
-          }}
-        />
-      </div>
-    );
-  }
-
-  // Signed in.
-  const identity = auth.identity!;
   const clone = `mkdir -p dso576 && cd dso576\ngit clone ${REPO_CLONE}\ncd ${REPO_FOLDER}\nuv sync`;
 
   return (
     <div className="account">
-      <ol className="account-steps">
-        <li>Sign in with your access code</li>
-        <li>Clone this week&rsquo;s course repo</li>
-        <li>Run the command below (clone + uv sync)</li>
-      </ol>
-      <div className="account-saved">
-        <p className="account-linked">
-          <b>Signed in:</b> {identity.handle}
-          {auth.sectionLabel ? ` · ${auth.sectionLabel}` : ""}
-        </p>
-
-        <div className="account-code">
-          <span className="account-code-label">Your access code</span>
-          <span className="account-code-row">
-            <code className="account-code-value">{revealedCode ?? MASKED_CODE}</code>
-            <button type="button" className="account-code-btn" onClick={toggleReveal}>
-              {revealedCode ? "Hide" : "Show"}
-            </button>
-            <button type="button" className="account-code-copy" onClick={copyMyCode}>
-              {copiedCode ? "Copied ✓" : "Copy"}
-            </button>
-          </span>
-          <span className="account-code-hint">
-            Fetched securely on demand — it&apos;s never stored in your browser.
-          </span>
+      {signedIn ? (
+        <div className="account-saved">
+          <p className="account-linked">
+            <b>Signed in ✓</b>
+            {auth.sectionLabel ? ` · ${auth.sectionLabel}` : ""}
+          </p>
+          <p className="note">
+            You&rsquo;re all set — your quiz and in-class work will save to your
+            account. Your access code isn&rsquo;t shown here; it stays in your USC
+            email (subject &ldquo;DSO-576 access code&rdquo;) for next time.
+          </p>
         </div>
-      </div>
+      ) : (
+        <div className="account-optional">
+          <p className="lead2">
+            <b>Have your access code?</b> Sign in now to save your quiz and in-class
+            work — accounts are set up for you, so there&rsquo;s nothing to create.
+          </p>
+          <SignInCard
+            onSignedIn={() => {
+              onAuthChange?.();
+              void auth.retry();
+            }}
+          />
+          <p className="note">
+            <b>No code yet? That&rsquo;s fine.</b> Codes arrive by USC email (subject
+            &ldquo;DSO-576 access code&rdquo;) before the term — you can finish setup
+            and clone this week&rsquo;s project below without one. You only need the
+            code later, for the practice quiz and in-class work.
+          </p>
+        </div>
+      )}
 
+      {/* The clone command shows to EVERYONE — this week's repo is public, so
+          setup works with or without a code. */}
       <div className="account-clone">
         <p className="lead2">
           Make a <code>dso576</code> folder — your home for every week&apos;s repo — clone this

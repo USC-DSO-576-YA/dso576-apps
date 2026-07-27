@@ -108,25 +108,6 @@ export async function remintPersonalCode(accountId: string): Promise<string> {
   return ensurePersonalCode(accountId);
 }
 
-/**
- * Fetch the raw access-code string for an access_code_id. Used ONLY to show a
- * signed-in student their OWN code (GET /api/auth/my-code reads their session
- * cookie → id → code) and the admin Reveal path. Never a lookup keyed by
- * anything a stranger controls.
- */
-export async function getCodeById(accessCodeId: string): Promise<string | null> {
-  const db = getServiceClient();
-  const id = accessCodeId.trim();
-  if (!id) return null;
-  const { data, error } = await db
-    .from("access_codes")
-    .select("code")
-    .eq("id", id)
-    .maybeSingle();
-  if (error) throw error;
-  return (data?.code as string | undefined) ?? null;
-}
-
 // ---------------------------------------------------------------------------
 // Minting a whole account (admin emergency Add + parity with mint_accounts.py).
 // ---------------------------------------------------------------------------

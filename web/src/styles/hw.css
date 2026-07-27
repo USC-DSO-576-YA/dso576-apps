@@ -226,3 +226,29 @@
   color: var(--muted);
   font-size: var(--fs-1);
 }
+
+/* Signed-out pointer to the public setup pathway (above the sign-in card). */
+.hw-area .hw-setup-pointer {
+  display: block;
+  margin: 14px 0 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--cardinal);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  text-decoration: none;
+  color: inherit;
+}
+.hw-area .hw-setup-pointer:hover {
+  background: var(--card);
+}
+.hw-area .hw-setup-pointer strong {
+  display: block;
+  color: var(--cardinal);
+}
+.hw-area .hw-setup-pointer span {
+  display: block;
+  margin-top: 3px;
+  font-size: var(--fs-2);
+  color: var(--muted);
+}

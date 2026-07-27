@@ -1,19 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { MASKED_CODE } from "@/lib/core/identifier";
 import PreviewBanner from "./PreviewBanner";
 import { useAccountAuth } from "./useAccountAuth";
 
 // The ONE top bar (plan §3 + /me split): brand · Quiz / Class / HW / Setup /
-// Me tabs · a "Logged in as <handle>" menu (handle + section, fully-masked
-// access code with [Show]/[Copy], Sign out). Signed out: a Sign in button.
-// (The in-app profile survey moved to Brightspace — no "Edit profile" here.)
-//
+// Me tabs · a "Logged in" menu (section label + Sign out). Signed out: a
+// Sign in button. Neither the HANDLE nor the ACCESS CODE ever renders here
+// (Peng, 2026-07-27): both are shoulder-surf-sensitive, and the app shows
+// students neither identifier on ANY surface — the handle is instructor-side
+// only (admin console) and the code lives in the student's USC email.
 // The session cookie is the ONLY session state — no localStorage code caches.
-// The raw code is fetched on demand (GET /api/auth/my-code) when the student
-// clicks Show/Copy, and lives only in transient component state.
 
 const TABS: { label: string; href: string }[] = [
   { label: "Setup", href: "/setup" },
@@ -23,16 +21,10 @@ const TABS: { label: string; href: string }[] = [
   { label: "Me", href: "/me" },
 ];
 
-// Mask length shown before the real code has been fetched.
-const MASK_PLACEHOLDER = MASKED_CODE;
-
 export default function TopBar() {
   const pathname = usePathname();
   const { identity, sectionLabel, activeQuiz, retry: recheckAuth } = useAccountAuth();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [code, setCode] = useState<string | null>(null); // transient only
-  const [revealed, setRevealed] = useState(false);
-  const [copied, setCopied] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   // Re-check the session on every navigation (sign-in/out happens on other
@@ -65,51 +57,6 @@ export default function TopBar() {
     };
   }, [menuOpen]);
 
-  useEffect(() => {
-    if (!menuOpen) {
-      setRevealed(false);
-      setCopied(false);
-      setCode(null); // never keep the raw code around once the menu closes
-    }
-  }, [menuOpen]);
-
-  const fetchCode = useCallback(async (): Promise<string | null> => {
-    if (code) return code;
-    try {
-      const r = await fetch("/api/auth/my-code", { cache: "no-store" });
-      if (!r.ok) return null;
-      const d = (await r.json()) as { code?: string | null };
-      if (d.code) {
-        setCode(d.code);
-        return d.code;
-      }
-    } catch {
-      /* ignore */
-    }
-    return null;
-  }, [code]);
-
-  const onShow = async () => {
-    if (revealed) {
-      setRevealed(false);
-      return;
-    }
-    const c = await fetchCode();
-    if (c) setRevealed(true);
-  };
-
-  const onCopy = async () => {
-    const c = await fetchCode();
-    if (!c) return;
-    try {
-      await navigator.clipboard.writeText(c);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    } catch {
-      setRevealed(true); // clipboard blocked: at least show it
-    }
-  };
-
   const signOut = async () => {
     try {
       await fetch("/api/auth/login", { method: "DELETE" });
@@ -119,7 +66,6 @@ export default function TopBar() {
     window.location.assign("/");
   };
 
-  const whoLabel = identity ? identity.handle : null;
   // The PREVIEW banner shows on every student page while the session cookie
   // belongs to a preview student — but never over the admin console itself.
   const showPreviewBanner =
@@ -164,7 +110,7 @@ export default function TopBar() {
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((o) => !o)}
             >
-              <span className="who-label">Logged in as {whoLabel}</span>
+              <span className="who-label">Logged in</span>
               <span className="caret" aria-hidden="true">
                 ▾
               </span>
@@ -175,31 +121,7 @@ export default function TopBar() {
                  links/buttons are the simpler correct semantics). */
               <div className="menu" role="group" aria-label="Account">
                 <div className="menu-head">
-                  <div className="menu-name">{identity.handle}</div>
                   {sectionLabel && <div className="menu-section">{sectionLabel}</div>}
-                </div>
-                <div className="menu-code">
-                  <span className="code-label">Access code</span>
-                  <code aria-label={revealed ? "Your access code" : "Access code hidden"}>
-                    {revealed && code ? code : MASK_PLACEHOLDER}
-                  </code>
-                  <button
-                    type="button"
-                    className="code-btn"
-                    onClick={onShow}
-                    aria-pressed={revealed}
-                    title="Reveal your access code (fetched securely on demand)"
-                  >
-                    {revealed ? "Hide" : "Show"}
-                  </button>
-                  <button
-                    type="button"
-                    className="code-btn"
-                    onClick={onCopy}
-                    title="Copy your access code to the clipboard"
-                  >
-                    {copied ? "Copied ✓" : "Copy"}
-                  </button>
                 </div>
                 <button type="button" className="menu-item" onClick={signOut}>
                   Sign out

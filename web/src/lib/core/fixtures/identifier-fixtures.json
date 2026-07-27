@@ -23,9 +23,10 @@
     "   -> kind=handle, value='S-'+body. (A 6-char entry starting with S is",
     "   a BODY, not prefix+5 — pinned by the S23456 vector.)",
     "5. anything else -> kind=wrong_shape.",
-    "Sign-in uses only kind=code; kind=handle triggers the that's-your-handle",
-    "guidance ('sign in with the 12-character SECRET code from the same",
-    "email'). Minting retries on the DB unique index in BOTH languages."
+    "Sign-in uses only kind=code; kind=handle triggers the wrong-shape",
+    "guidance ('That looks like a handle, not a code — sign in with the",
+    "12-character access code from your USC email'). Minting retries on the DB",
+    "unique index in BOTH languages."
   ],
   "alphabet": "23456789ABCDEFGHJKMNPQRSTVWXYZ",
   "excluded_chars": "01OILU",

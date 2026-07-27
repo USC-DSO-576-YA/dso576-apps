@@ -11,8 +11,9 @@ is no self-signup. Decision record: `development/shared/FERPA_DEIDENT_PLAN.md`.
 
 - `web/` — THE app (Next.js 15.5.x, Vercel project `dso576` — no hyphen,
   https://dso576.vercel.app). Tests: `cd web && npm test`.
-- `db/` — canonical `schema.sql` (post-`202614_deidentify.sql` end-state: **19
-  tables + 1 view**, pseudonymous) + `migrations/`. `202614_deidentify.sql`
+- `db/` — canonical `schema.sql` (post-`202614_deidentify.sql` +
+  `202615_app_settings.sql` end-state: **20 tables + 1 view**, pseudonymous) +
+  `migrations/`. `202614_deidentify.sql`
   is the FERPA cutover (`students`→`accounts`, identity columns dropped, handle
   added, date-only timestamps, `student_profiles`/`cw_repos` dropped) — treat
   schema.sql as live truth only once its `applied:` marker is stamped.
@@ -66,7 +67,9 @@ is no self-signup. Decision record: `development/shared/FERPA_DEIDENT_PLAN.md`.
   `cron_health` keep clock time). The handle/code spec has ONE source of truth,
   the shared fixture `web/src/lib/core/fixtures/identifier-fixtures.json`
   (TS `identity.ts` ⇄ Python `identifiers.py`). Codes never appear in list
-  payloads; there is no signup surface (login is the only unauthenticated
+  payloads and are never displayed on the student surface (admin CodeCell
+  reveal only); handles never render on the student surface either. There is
+  no signup surface (login is the only unauthenticated
   write); redaction is content-clear, never row-delete (participation credit
   survives); warm-up sessions (`icw_sessions.is_warmup`) are excluded from BOTH
   sides of participation.

@@ -30,13 +30,13 @@ development/  plans + dated work logs (history — not reference docs);
 
 | URL | What | Access |
 |---|---|---|
-| `/` | Smart redirect, no page of its own: student → `/hw`, instructor → `/admin`; **signed out → `/hw`** (with the inline sign-in card) | public |
+| `/` | Smart redirect, no page of its own: student → `/hw`, instructor → `/admin`; **signed out → `/setup` (week 1) then `/hw`**, admin-overridable to force either via the Overview tab (`app_settings.landing_mode`; every gated page also shows the inline sign-in card) | public |
 | `/quiz` | Practice quiz (autosave, commit-to-reveal, auto-graded parts + AI feedback on open parts) | student login |
 | `/class` | In-class live question for the student's section | student login |
 | `/hw` (`/homework` = alias) | This week's checklist: repo to clone + GitHub link, instructions, due items | student login |
 | `/calendar` | Own section's term calendar (current week highlighted) | student login |
-| `/me` | Student home: handle + masked code, check-in first, one-line week/session reminder, then quiz/in-class history | student login |
-| `/setup`, `/setup/[os]` | Laptop-setup pathway (incl. the "create a GitHub account" step) — reached from the code email and `/help`, no longer the default landing | public |
+| `/me` | Student home: an info-only where-your-code-lives reminder (no identifiers shown), check-in first, one-line week/session reminder, then quiz/in-class history | student login |
+| `/setup`, `/setup/[os]` | Laptop-setup pathway — **fully public and code-optional** (create a GitHub account, answer the Pre-Course Survey, clone the week-1 public repo; sign-in is offered, never required). The default signed-out landing in week 1 | public |
 | `/help` | Setup/IT FAQ tab + Glossary tab (incl. "How your account works") | public |
 | `/admin` | Instructor console — tabs: Live Class (default) · Questions · Quizzes · Homework · Accounts · Overview | instructor login |
 | `/admin/account/[id]` | Office-hours dossier for one account | instructor login |
@@ -62,7 +62,8 @@ profile — background/interests move to a Brightspace survey).
 | **Live-class flow** (open/extend/close, submissions, monitor, projector) | `web/src/lib/class/` (`sessions.ts`, `live.ts`, `tally.ts`), routes `web/src/app/api/class/*` + `api/admin/class/*`, UI `StudentLive.tsx` / `LiveClassTab.tsx` / `ProjectorView.tsx` | `web/src/lib/class/*.test.ts`, `web/src/app/api/admin/class/route.test.ts` + `projector/route.test.ts` | [ARCHITECTURE.md](ARCHITECTURE.md), [OPERATIONS.md](OPERATIONS.md) §1 |
 | **Homework weeks** (per-section instructions, clone repo, due items) | Admin UI (Homework tab) — code: `web/src/lib/hw/homework.ts`, routes `web/src/app/api/admin/hw/*` + `api/hw`, UI `AdminHomework.tsx` / `HomeworkView.tsx` (each week has ONE shared `clone_repo` students clone — no per-student provisioning) | `web/src/lib/hw/homework.test.ts`, `web/src/app/api/admin/hw/route.test.ts` | [OPERATIONS.md](OPERATIONS.md) §3 |
 | **Calendar** (dates, units, due notes) | `data/calendar.csv` → `scripts/import_core.py` (per-section replace); read code `web/src/lib/hw/calendar.ts`, `currentWeek.ts`, UI `CalendarView.tsx` | `web/src/lib/hw/calendar.test.ts`, `currentWeek.test.ts` | [OPERATIONS.md](OPERATIONS.md) §19 |
-| **Setup stages** (the laptop-setup pathway copy) | `web/src/content/stages.ts` (+ `site.ts` for repo/course constants), components `web/src/components/setup/` | build + eyeball `/setup/[os]` | [EXTENDING.md](EXTENDING.md) §3 |
+| **Setup stages** (the laptop-setup pathway copy) | `web/src/content/stages.ts` (+ `site.ts` for repo/course/Brightspace constants — `REPO_*`, `BRIGHTSPACE_URL`), components `web/src/components/setup/` (`AccountStep` is code-optional) | build + eyeball `/setup/[os]` | [EXTENDING.md](EXTENDING.md) §3 |
+| **Signed-out landing toggle** (`/` in week 1 → setup, later → hw; force either) | `web/src/lib/core/settings.ts` (`landing_mode`, resolver) + `web/src/app/api/admin/settings/landing/route.ts`, resolved in `web/src/app/page.tsx`, UI = Overview tab control (`OverviewTab.tsx`) | `web/src/lib/core/settings.test.ts`, `web/src/app/api/admin/settings/landing/route.test.ts` | [OPERATIONS.md](OPERATIONS.md) §2a, [DATA_MODEL.md](DATA_MODEL.md) |
 | **Help / glossary copy** | `web/src/content/help.ts` (incl. "How your account works"), `web/src/content/glossary.ts` | build + eyeball `/help` | — |
 | **Check-ins** | `web/src/lib/me/` (`checkins.ts`, `limits.ts`, `nudge.ts`), routes `web/src/app/api/me/*`, UI `MePage.tsx` (/me), `CheckinNudge.tsx` | `web/src/lib/me/*.test.ts`, `web/src/app/api/me/routes.test.ts` | [DATA_MODEL.md](DATA_MODEL.md) |
 | **Accounts** (handles, codes, participation, at-risk) | Admin UI (Accounts tab) — code: `web/src/lib/core/accounts.ts`, routes `web/src/app/api/admin/accounts/*`; accounts are minted offline: `scripts/mint_accounts.py` (in-app Add is emergency-only) | `web/src/lib/core/accounts.test.ts`, `web/src/app/api/admin/accounts/route.test.ts` | [OPERATIONS.md](OPERATIONS.md) |

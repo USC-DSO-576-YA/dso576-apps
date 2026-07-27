@@ -431,14 +431,12 @@
   color: var(--muted);
   font-size: 15.5px;
 }
-.setup-area .step2 .result,
-.setup-area .account-saved .result {
+.setup-area .step2 .result {
   margin: 8px 0 0;
   font-size: 14.5px;
   color: var(--muted);
 }
-.setup-area .step2 .result span,
-.setup-area .account-saved .result span {
+.setup-area .step2 .result span {
   color: var(--good);
   font-weight: 700;
 }
@@ -562,65 +560,12 @@
   color: #b6f0c6;
 }
 
-/* ---------- Account step (signup + provisioning inside Stage 5) ---------- */
+/* ---------- Account step (optional sign-in + clone, in the Python/AI stage) ---------- */
 .setup-area .account {
   margin: 6px 0 2px;
 }
-.setup-area .account-steps {
-  counter-reset: acct;
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 18px;
-  margin: 0 0 12px;
-  padding-left: 0;
-  font-size: 13.5px;
-  color: var(--muted);
-  font-weight: 600;
-}
-.setup-area .account-steps li {
-  counter-increment: acct;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  margin: 0;
-}
-.setup-area .account-steps li::before {
-  content: counter(acct);
-  width: 19px;
-  height: 19px;
-  border-radius: 50%;
-  background: var(--cardinal);
-  color: #fff;
-  font-size: 11px;
-  font-weight: 800;
-  display: grid;
-  place-items: center;
-  line-height: 1;
-}
-.setup-area .account-form {
-  display: grid;
-  gap: 12px;
-  background: linear-gradient(180deg, #fffdf9, var(--panel));
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  padding: 18px;
-  margin-bottom: 12px;
-}
-.setup-area .account-form label {
-  display: grid;
-  gap: 5px;
-  font-size: var(--fs-2);
-  font-weight: 600;
-  margin-bottom: 0;
-}
-.setup-area .account-form .btn {
-  justify-self: start;
-}
-.setup-area .account-hint {
-  margin: 0;
-  font-size: var(--fs-1);
-  color: var(--muted);
+.setup-area .account-optional {
+  margin: 0 0 4px;
 }
 .setup-area .account-saved {
   background: var(--panel);
@@ -635,85 +580,6 @@
 }
 .setup-area .account-linked b {
   color: var(--good);
-}
-.setup-area .account-err {
-  color: var(--bad);
-  font-size: var(--fs-2);
-  margin: 8px 0 0;
-}
-.setup-area .account-saved .result {
-  background: linear-gradient(180deg, #ffffff, var(--gold-soft));
-  border: 1px solid var(--border-strong);
-  border-left: 3px solid var(--gold);
-  border-radius: var(--radius-sm);
-  padding: 12px 15px;
-  margin: 4px 0 10px;
-}
-
-/* Access code shown IN FULL exactly once at signup; masked + reveal-on-click
-   on every later visit (fetched via /api/auth/my-code, never stored). */
-.setup-area .account-code {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  background: linear-gradient(180deg, #ffffff, var(--gold-soft));
-  border: 1px solid var(--border-strong);
-  border-left: 3px solid var(--gold);
-  border-radius: var(--radius-sm);
-  padding: 14px 16px;
-  margin: 4px 0 12px;
-}
-.setup-area .account-code-label {
-  font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-}
-.setup-area .account-code-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.setup-area .account-code-value {
-  font-family: var(--font-mono);
-  font-size: 26px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  color: var(--cardinal);
-  line-height: 1;
-  word-break: break-all;
-}
-.setup-area .account-code-copy,
-.setup-area .account-code-btn {
-  font: inherit;
-  font-size: var(--fs-1);
-  font-weight: 700;
-  cursor: pointer;
-  border-radius: 7px;
-  padding: 6px 14px;
-  transition: background 0.12s ease;
-}
-.setup-area .account-code-copy {
-  border: 1px solid transparent;
-  background: var(--cardinal);
-  color: #fff;
-}
-.setup-area .account-code-copy:hover {
-  background: var(--cardinal-dark);
-}
-.setup-area .account-code-btn {
-  border: 1px solid var(--border-strong);
-  background: var(--card);
-  color: var(--text);
-}
-.setup-area .account-code-btn:hover {
-  background: var(--panel);
-}
-.setup-area .account-code-hint {
-  font-size: var(--fs-1);
-  color: var(--muted);
 }
 
 /* ---------- Completion card ("You're all set") ---------- */
@@ -750,66 +616,6 @@
   margin: 0 auto 18px;
   font-size: 16.5px;
   line-height: 1.55;
-}
-.setup-area .done-code {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  background: var(--card);
-  border: 1px solid var(--border-strong);
-  border-radius: 12px;
-  padding: 14px 18px;
-  margin: 0 auto 20px;
-}
-.setup-area .done-code-label {
-  font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-}
-.setup-area .done-code-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-.setup-area .done-code-value {
-  font-family: var(--font-mono);
-  font-size: 28px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  color: var(--cardinal);
-  line-height: 1;
-}
-.setup-area .done-code-btn {
-  font: inherit;
-  font-size: var(--fs-1);
-  font-weight: 700;
-  cursor: pointer;
-  border-radius: 7px;
-  padding: 6px 12px;
-  border: 1px solid var(--border-strong);
-  background: var(--card);
-  color: var(--text);
-  transition: background 0.12s ease, border-color 0.12s ease;
-}
-.setup-area .done-code-btn:hover {
-  background: var(--panel);
-}
-.setup-area .done-code-btn.primary {
-  background: var(--cardinal);
-  color: #fff;
-  border-color: transparent;
-}
-.setup-area .done-code-btn.primary:hover {
-  background: var(--cardinal-dark);
-}
-.setup-area .done-code-hint {
-  font-size: 12.5px;
-  color: var(--muted);
 }
 .setup-area .done-actions {
   display: flex;

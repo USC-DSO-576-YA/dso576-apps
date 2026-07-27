@@ -5,7 +5,7 @@
 -- (development/shared/CONSOLIDATION_PLAN.md). This file supersedes the three
 -- per-app schema files (practice_quiz_demo/db, in_class_work_app/db,
 -- course_website/db) and reflects the LIVE production database exactly:
--- 19 tables + 1 view, RLS enabled everywhere (16 tables introspected from
+-- 20 tables + 1 view, RLS enabled everywhere (16 tables introspected from
 -- prod 2026-07-06, plus the 4 tables, 2 FKs, the icw_submissions rebuild and
 -- students.preview_owner added by db/migrations/202610_consolidation.sql —
 -- fully applied to live 2026-07-06/07 — plus the quiz parts-model cutover of
@@ -52,7 +52,8 @@
 --   * Enforced structurally by scripts/check_deident.py (+ check_rls.py).
 --
 -- Table families:
---   §1 core         — instructors, sections, accounts, access_codes
+--   §1 core         — instructors, sections, accounts, access_codes,
+--                     app_settings (global runtime knobs, 202615)
 --                     (+ modules, defined early: sections FK-references it)
 --   §2 quiz         — questions, attempts, attempt_items, eval_cache,
 --                     quiz_schedule, cron_health, quiz_change_log,
@@ -169,6 +170,20 @@ create table if not exists access_codes (
   id         uuid primary key default gen_random_uuid(),
   account_id uuid not null unique references accounts(id) on delete cascade,
   code       text not null unique
+);
+
+-- -----------------------------------------------------------------------------
+-- app_settings  (tiny GLOBAL settings store — added by 202615_app_settings.sql)
+--   Name-keyed jsonb runtime knobs toggled from the admin console; the
+--   identity-free successor to the deleted per-section enrollment_open flag.
+--   Known keys: 'landing_mode' — "auto" (date window in lib/core/term.ts:
+--   /setup week 1, /hw after) | "setup" | "hw" (forced). Instructor/system
+--   row: clock time on updated_at is allowed (plan §2.5).
+-- -----------------------------------------------------------------------------
+create table if not exists app_settings (
+  key        text primary key,               -- e.g. 'landing_mode'
+  value      jsonb not null,                 -- setting payload (shape per key)
+  updated_at timestamptz not null default now()
 );
 
 -- =============================================================================
@@ -532,6 +547,7 @@ alter table instructors     enable row level security;
 alter table sections        enable row level security;
 alter table accounts        enable row level security;
 alter table access_codes    enable row level security;
+alter table app_settings    enable row level security;
 
 -- quiz
 alter table modules         enable row level security;

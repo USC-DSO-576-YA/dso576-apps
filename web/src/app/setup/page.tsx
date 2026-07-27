@@ -39,10 +39,11 @@ export default function SetupLanding() {
             <li>A GitHub account, connected to your computer</li>
             <li>VS Code — the editor you&apos;ll write in</li>
             <li>Python and the course&apos;s AI coding assistants, set up for you</li>
-            <li>Your course account, access code, and your own private project repo</li>
+            <li>This week&apos;s course project, cloned and ready to run</li>
           </ul>
           <p className="muted">
-            We walk you through it one step at a time. Pick your computer to start.
+            We walk you through it one step at a time. Pick your computer to start. No
+            access code needed — you can finish setup before yours arrives.
           </p>
         </section>
 

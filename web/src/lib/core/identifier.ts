@@ -7,7 +7,8 @@
 // every `classify_vectors` entry there (identity.test.ts pins that), and the
 // Python minter (scripts/mint_accounts.py) mirrors the same fixture.
 //
-// Handle  = `S-` + 6 chars of the alphabet   (public; shown on /me + admin)
+// Handle  = `S-` + 6 chars of the alphabet   (pseudonym; instructor-side only —
+//                                              admin console, never the student surface)
 // Code    = 12 chars of the alphabet          (secret; login only, XXXX-XXXX-XXXX)
 // Alphabet = 30 unambiguous symbols (no 0/O/1/I/L/U).
 
@@ -32,10 +33,11 @@ export const BAD_CHARS_MESSAGE =
  * "How your account works" article. Kept here (import-free, client-safe) so
  * both surfaces render identical copy.
  */
+// (No in-app self-reveal step: the app never displays the access code to
+// anyone — Peng, 2026-07-27. Recovery = the email, or the instructor.)
 export const LOST_CODE_STEPS: readonly string[] = [
   'Search your USC email for "DSO-576 access code" (check junk/quarantine; if several, use the newest).',
-  "Still signed in on another device? Open /me and tap Reveal.",
-  "Otherwise, see your instructor after class or email from your USC address — a new code takes a minute.",
+  "Can't find it? See your instructor after class or email from your USC address — a new code takes a minute.",
 ];
 
 // ---------------------------------------------------------------------------

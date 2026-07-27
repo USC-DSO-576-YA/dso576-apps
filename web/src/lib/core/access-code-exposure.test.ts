@@ -4,12 +4,13 @@ import path from "node:path";
 
 // Access-code exposure scan (review-gate T3, static half): the raw code lives
 // in access_codes, and ONLY the sanctioned core modules may touch that table —
-// identity.ts (login resolution + minting + the /api/auth/my-code getCodeById)
-// and accounts.ts (admin reveal / re-mint). No route source, component, or
-// other lib file may query it directly, so a new "convenient" code read can't
-// sneak past review — this structurally keeps raw codes out of every list
-// payload (roster/at-risk export, session CSV, monitor), which select only the
-// has_code boolean.
+// identity.ts (login resolution + minting) and accounts.ts (admin reveal /
+// re-mint — the ONLY surface that ever displays a code, masked-with-Reveal in
+// the admin console). No route source, component, or other lib file may query
+// it directly, so a new "convenient" code read can't sneak past review — this
+// structurally keeps raw codes out of every list payload (roster/at-risk
+// export, session CSV, monitor), which select only the has_code boolean, AND
+// off the student surface entirely (the app never shows a student their code).
 
 const SRC_DIR = path.join(__dirname, "..", "..");
 

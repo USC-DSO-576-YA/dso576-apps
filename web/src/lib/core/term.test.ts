@@ -4,6 +4,7 @@ import {
   TERM_START_ISO,
   TERM_END_ISO,
   isTermEndingSoon,
+  isSetupLandingWindow,
 } from "./term";
 import { SCHEDULE } from "../quiz/schedule";
 
@@ -58,5 +59,16 @@ describe("quiz fallback SCHEDULE belongs to the term year", () => {
         ).toBe(String(TERM_FALL_YEAR));
       }
     }
+  });
+});
+
+describe("isSetupLandingWindow (signed-out landing: /setup in week 1, /hw from week 2)", () => {
+  it("is true before the term and through week 1", () => {
+    expect(isSetupLandingWindow(new Date("2026-08-01T12:00:00-07:00"))).toBe(true);
+    expect(isSetupLandingWindow(new Date("2026-08-30T20:00:00-07:00"))).toBe(true);
+  });
+
+  it("is false from the start of week 2 (landing flips to /hw)", () => {
+    expect(isSetupLandingWindow(new Date("2026-08-31T09:00:00-07:00"))).toBe(false);
   });
 });

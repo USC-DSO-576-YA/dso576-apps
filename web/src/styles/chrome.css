@@ -132,10 +132,6 @@
   padding: 6px 16px 10px;
   border-bottom: 1px solid var(--border);
 }
-.topbar .menu .menu-name {
-  font-weight: 700;
-  font-size: var(--fs-3);
-}
 .topbar .menu .menu-section {
   font-size: var(--fs-2);
   color: var(--muted);
@@ -160,45 +156,6 @@
 .topbar .menu a.menu-item:hover,
 .topbar .menu button.menu-item:hover {
   background: var(--panel);
-}
-
-/* Access-code row inside the menu. */
-.topbar .menu .menu-code {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  flex-wrap: wrap;
-}
-.topbar .menu .menu-code .code-label {
-  font-size: var(--fs-1);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.topbar .menu .menu-code code {
-  font-family: var(--font-mono);
-  font-weight: 700;
-  font-size: var(--fs-3);
-  letter-spacing: 0.12em;
-}
-.topbar .menu .menu-code .code-btn {
-  font: inherit;
-  font-size: var(--fs-1);
-  font-weight: 700;
-  cursor: pointer;
-  border-radius: 6px;
-  padding: 6px 10px;
-  min-height: 32px;
-  border: 1px solid var(--border-strong);
-  background: var(--panel);
-  color: var(--text);
-}
-.topbar .menu .menu-code .code-btn:hover {
-  background: var(--gold-soft);
 }
 
 /* Mobile: two rows (brand+session / tabs), 44px targets throughout. */

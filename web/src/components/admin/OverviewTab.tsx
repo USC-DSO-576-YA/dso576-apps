@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useApiGet } from "@/components/shared/useApiGet";
 import { formatWhen } from "@/components/shared/format";
 
@@ -83,6 +84,98 @@ function fmtWhen(iso: string): string {
   }
 }
 
+// The signed-out landing toggle (plan §4.8, Peng 2026-07-27). A benign GLOBAL
+// knob — any admin scope may set it (the route enforces that). Three options;
+// the enum is validated server-side (core/settings.isLandingMode), so the
+// labels here are a UI concern only.
+const LANDING_OPTIONS: { value: "auto" | "setup" | "hw"; label: string; hint: string }[] = [
+  { value: "auto", label: "Auto", hint: "Setup in week 1, then Homework" },
+  { value: "setup", label: "Setup", hint: "Always the setup guide" },
+  { value: "hw", label: "Homework", hint: "Always the weekly hub" },
+];
+
+function LandingControl() {
+  const [mode, setMode] = useState<"auto" | "setup" | "hw" | null>(null);
+  const [autoTo, setAutoTo] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/admin/settings/landing", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { ok?: boolean; mode?: string; auto_resolves_to?: string } | null) => {
+        if (!alive || !d?.ok) return;
+        setMode((d.mode as "auto" | "setup" | "hw") ?? "auto");
+        setAutoTo(d.auto_resolves_to ?? null);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const choose = async (value: "auto" | "setup" | "hw") => {
+    if (busy || value === mode) return;
+    setBusy(true);
+    try {
+      const r = await fetch("/api/admin/settings/landing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: value }),
+      });
+      const d = (await r.json().catch(() => null)) as {
+        ok?: boolean;
+        mode?: string;
+        auto_resolves_to?: string;
+      } | null;
+      if (r.ok && d?.ok) {
+        setMode((d.mode as "auto" | "setup" | "hw") ?? value);
+        setAutoTo(d.auto_resolves_to ?? autoTo);
+      }
+    } catch {
+      /* leave the current selection */
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const autoLabel = autoTo === "/setup" ? "Setup" : autoTo === "/hw" ? "Homework" : "…";
+
+  return (
+    <div className="card admin-landing">
+      <h2>Landing page (signed out)</h2>
+      <p className="muted small">
+        Where a signed-out visitor lands at <code>/</code>. Signed-in students and
+        instructors are unaffected.
+      </p>
+      <div className="admin-seg" role="group" aria-label="Signed-out landing page">
+        {LANDING_OPTIONS.map((opt) => (
+          <button
+            key={opt.value}
+            type="button"
+            className={`admin-seg-btn${mode === opt.value ? " active" : ""}`}
+            aria-pressed={mode === opt.value}
+            disabled={busy || mode === null}
+            onClick={() => void choose(opt.value)}
+            title={opt.hint}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+      <p className="muted small">
+        {mode === null
+          ? "Loading…"
+          : mode === "auto"
+          ? `Auto → today it sends visitors to ${autoLabel}.`
+          : `Forced: every signed-out visitor goes to ${
+              mode === "setup" ? "Setup" : "Homework"
+            }.`}
+      </p>
+    </div>
+  );
+}
+
 function statusMeta(status: string): { label: string; cls: string } {
   switch (status) {
     case "struggling":
@@ -162,6 +255,8 @@ export default function OverviewTab({
           </tbody>
         </table>
       </div>
+
+      <LandingControl />
 
       {data.ops && (
       <div className="card">

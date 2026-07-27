@@ -1,8 +1,10 @@
 # Data model
 
 One Supabase Postgres project. `db/schema.sql` is the canonical record of the
-**19 tables + the `export_responses` view** after the FERPA de-identification
-cutover (`db/migrations/202614_deidentify.sql`). That migration made the app
+**20 tables + the `export_responses` view** after the FERPA de-identification
+cutover (`db/migrations/202614_deidentify.sql`) plus the tiny `app_settings`
+store (`db/migrations/202615_app_settings.sql`). That first migration made the
+app
 **fully pseudonymous**: `students` → `accounts` (identity columns dropped, a
 public `handle` added), `student_checkins` → `account_checkins`,
 `student_profiles` + `cw_repos` DROPPED (the whole per-student GitHub
@@ -73,7 +75,7 @@ handle/code fixture rules. Section moves and drops go through
 `mint_accounts.py --sync` or the admin UI (mirroring official enrollment);
 end-of-term wipe is `scripts/purge_term.py`.
 
-## The 19 live tables
+## The 20 live tables
 
 ### Core (roster & identity)
 
@@ -83,6 +85,7 @@ end-of-term wipe is `scripts/purge_term.py`.
 | `sections` | THE control unit — holds the current quiz for its students | `id` (text PK, e.g. `mon_wed`, `ya_a`), `instructor_id` FK, `current_module_id` FK→modules, `meeting_days`/`meeting_time` (key the schedule; display strings are rendered, never baked into `label`), `is_real` (false = hidden from grades, never auto-advanced). **`enrollment_open` was DROPPED by 202614** (no self-signup to gate) | `seed_core.py` (attributes); cron + Quizzes tab (`current_module_id`) |
 | `accounts` (née `students`) | The one shared roster — the pseudonymous account | `id` uuid PK, `section_id` FK, `handle` (unique, **PUBLIC pseudonym** `S-` + 6 alphabet chars), `pinned_module_id` (quiz pin, wins over section quiz — set by the admin Preview control), `preview_owner` (unique FK→instructors; NULL for everyone, `ps`/`ya` on the two preview accounts), `instructor_note` (dossier-editable, shown on `/me`; handles-only, NULLed at purge), `created_on date` (Pacific; feeds late-enrollee fairness), `first_login_on date` (set once on first login; NULL = "Never signed in"). **No `name`/`email`/`github_username`/`on_roster`/`created_at`** — dropped by 202614 | `mint_accounts.py`, emergency admin Add, Preview control (`section_id`/`pinned_module_id` of preview rows); the app sets `first_login_on` |
 | `access_codes` | ONE per account — the only credential | `account_id` unique FK cascade, `code` unique (**secret 12-char** login code, 30-symbol alphabet, displayed `XXXX-XXXX-XXXX`). Login only; never in list payloads; Reveal is a guarded per-account POST | `mint_accounts.py` mint/re-mint, admin Re-mint, `purge_term.py` (preview re-mint) |
+| `app_settings` | Tiny GLOBAL runtime-knob store (added by `202615_app_settings.sql`) — the identity-free successor to the dropped `enrollment_open` flag | `key` text PK, `value` jsonb, `updated_at` timestamptz. Known key: `landing_mode` (`"auto"`\|`"setup"`\|`"hw"`; missing row = `"auto"`) drives the signed-out `/` landing. **No FK to accounts, no identity** — an instructor/system config row, so clock time on `updated_at` is allowed (plan §2.5) | admin Overview tab → `POST /api/admin/settings/landing` (`web/src/lib/core/settings.ts`) |
 
 ### Quiz
 

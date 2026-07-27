@@ -82,7 +82,6 @@ import {
   formatCodeForDisplay,
   resolveAccountByCode,
   resolveAccountById,
-  getCodeById,
   mintAccount,
   markFirstLogin,
 } from "./identity";
@@ -311,21 +310,5 @@ describe("markFirstLogin", () => {
   it("no query for a blank id", async () => {
     await markFirstLogin("   ");
     expect(calls).toHaveLength(0);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// getCodeById — the sanctioned own-code read.
-// ---------------------------------------------------------------------------
-
-describe("getCodeById", () => {
-  it("returns the raw code for an id, null when unknown or blank", async () => {
-    resolver = (call) => {
-      expect(call.table).toBe("access_codes");
-      return call.filters.id === "ac1" ? { data: { code: "ABCDEFGHJKMN" } } : { data: null };
-    };
-    expect(await getCodeById("ac1")).toBe("ABCDEFGHJKMN");
-    expect(await getCodeById("nope")).toBeNull();
-    expect(await getCodeById("   ")).toBeNull();
   });
 });

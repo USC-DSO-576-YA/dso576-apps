@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {
@@ -124,20 +124,19 @@ function hybridItem(): ClientItem {
   };
 }
 
-describe("MePage AccountCard (plan §4.3)", () => {
-  it("shows the handle big + a copy affordance + PUBLIC and SECRET badges + a masked code", async () => {
-    await act(async () => root!.render(<AccountCard handle="S-K4M7X2" />));
+describe("MePage AccountCard (plan §4.3 as amended 2026-07-27)", () => {
+  it("shows NO identifiers: neither handle nor code, no reveal — just the reminder", async () => {
+    await act(async () => root!.render(<AccountCard />));
     const text = host!.textContent ?? "";
-    // The handle is rendered, with a copy affordance and the purpose sentence.
-    expect(text).toContain("S-K4M7X2");
-    expect(text).toContain("Copy");
-    expect(text).toContain("your name in this app");
-    // One consistent badge pair: Public (handle) vs Secret (code).
-    expect(host!.querySelector(".me-badge.public")).not.toBeNull();
-    expect(host!.querySelector(".me-badge.secret")).not.toBeNull();
-    // The code is masked (bullets) until Reveal is pressed, and Reveal exists.
-    expect(host!.querySelector(".me-code-value")!.textContent).toMatch(/^•+$/);
-    expect(text).toContain("Reveal");
+    // Students see neither identifier in-app (instructor-side only).
+    expect(text).not.toMatch(/S-[2-9A-HJKMNP-Z]{6}/); // no handle-shaped string
+    expect(text).not.toContain("Reveal");
+    expect(text).not.toContain("Copy");
+    expect(host!.querySelector(".me-code-value")).toBeNull();
+    // The reminder says where the code lives.
+    expect(text).toContain("never");
+    expect(text).toContain("DSO-576 access code");
+    expect(text).toContain("instructor");
   });
 });
 

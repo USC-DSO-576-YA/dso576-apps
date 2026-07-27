@@ -53,14 +53,19 @@ messages/rules stay in `quiz/messages.ts` and `StudentLive.tsx`).
 All in `web/src/lib/auth/` + `web/src/lib/core/identity.ts`. An account has
 **two identifiers**, one public, one secret (plan §2.1):
 
-- **Handle** — the PUBLIC pseudonym: `S-` + 6 chars of the 30-symbol
-  unambiguous alphabet (`23456789ABCDEFGHJKMNPQRSTVWXYZ` — no `0/O/1/I/L/U`),
-  e.g. `S-K4M7X2`. It is the account's name everywhere (big on `/me`, in admin,
-  in every export) and the join key to the OneDrive handle↔person mapping. Safe
-  to share.
+- **Handle** — the pseudonym: `S-` + 6 chars of the 30-symbol unambiguous
+  alphabet (`23456789ABCDEFGHJKMNPQRSTVWXYZ` — no `0/O/1/I/L/U`), e.g.
+  `S-K4M7X2`. It is the account's name in **admin** (lists / monitor / dossier)
+  and in every export, and the join key to the OneDrive handle↔person mapping.
+  **Instructor-side only** (Peng, 2026-07-27): it is NEVER rendered on the
+  student surface — the admin view is never projected, and the instructor
+  carries a paper lookup table in class.
 - **Access code** — the SECRET credential: 12 chars of the same alphabet
   (30¹² ≈ 5×10¹⁷), displayed `XXXX-XXXX-XXXX`. **Login only**; never in list
-  payloads; revealed per-account, guarded, instructor-scoped.
+  payloads; **displayed NOWHERE in the app except** the admin console's
+  masked-with-Reveal `CodeCell` (guarded, instructor-scoped). A student who
+  needs their code uses their USC "DSO-576 access code" email or asks the
+  instructor for a re-mint — the app never shows a student their code.
 
 The alphabet, lengths, prefix, reserved preview handles, and every
 normalization/classification test vector live in ONE cross-language fixture
@@ -108,8 +113,8 @@ password-only trial match; instructor rows derived from `INSTRUCTOR_IDS` →
   uppercase, strip spaces/dashes, tolerate a missing/doubled `S-` prefix, then
   **reject any character outside the alphabet** with guidance ("codes never
   contain 0, O, 1, I, L or U — check for a misread"). A length-12 entry is a
-  code; a handle-shaped entry gets the "That's your handle (your public name) —
-  sign in with the 12-character SECRET code" message.
+  code; a handle-shaped entry gets the "That looks like a handle, not a code —
+  sign in with the 12-character access code from your USC email" message.
 - Error space is enumeration-resistant: `ok` / `bad_code` / `rate_limited`.
   Unknown codes all return the SAME `bad_code`; there is no signal about
   whether a code ever existed.
@@ -125,9 +130,13 @@ username). Account creation is offline minting or the emergency admin Add only.
 
 **`GET /api/auth/me`** returns handle + section + quiz label + the
 `instructor_note` **text** (it's the student's own account, so the banner needs
-the text, not just presence). **Own-code display**: the top bar / `/me` shows a
-masked code; the raw code is fetched on click via `GET /api/auth/my-code`
-(session → id → code) and is never stored in the browser.
+the text, not just presence); the handle rides the payload for internal use but
+is never rendered on the student surface. **The app displays the access code
+nowhere on the student surface** (Peng, 2026-07-27): the top bar shows only
+"Logged in" + section, and `/me`'s account card is an info-only reminder
+pointing students to their USC email. The one and only place a raw code is ever
+shown is the admin console's masked-with-Reveal `CodeCell`. There is no
+own-code endpoint on the student surface at all.
 
 ## 3. Route map
 
@@ -135,9 +144,18 @@ Student pages: `/`, `/quiz`, `/class`, `/hw` (+ `/homework` alias),
 `/calendar`, `/me` (home: account card → check-in → week reminder → history),
 `/setup`, `/setup/[os]`, `/help`, plus a custom 404
 (`web/src/app/not-found.tsx`). There is no `/profile`. Admin pages: `/admin`,
-`/admin/account/[id]`. The signed-out landing at `/` sends everyone to `/hw`
-(inline sign-in card first-visible); `/setup` is reached from the code email
-and `/help`, not the default landing.
+`/admin/account/[id]`. The signed-out landing at `/` is resolved by
+`resolveLandingPath(getLandingMode())` (`lib/core/settings.ts`): the global
+`app_settings.landing_mode` knob is `"auto"` (the default) → the phased date
+window `SETUP_LANDING_UNTIL_ISO` in `lib/core/term.ts` (`/setup` through week 1,
+`/hw` from week 2), or `"setup"`/`"hw"` to force one — toggled from the admin
+Overview tab (`POST /api/admin/settings/landing`, any admin scope; a benign
+identity-free global). This is Peng's 2026-07-27 amendment of plan §4.8,
+recreating the old enrollment-phase landing with a date window plus an admin
+override, in place of the deleted `enrollment_open` flag. `/setup` itself is
+fully public and code-optional (clone the week-1 public repo without an access
+code; sign-in is offered, never required). Signed-in students land on `/hw`,
+instructors on `/admin`.
 
 Every API route's first line is a guard (`requireStudent` / `requireAdmin`),
 wrapped in `guard()` from `lib/http.ts` which maps `HttpError` → JSON errors.
@@ -155,7 +173,7 @@ Mutations stay hand-written in their components. New routes must return the
 envelope; new client loads must use the hooks.
 
 **Auth** — `POST/DELETE /api/auth/login` (code only) ·
-`GET /api/auth/me` · `GET /api/auth/my-code` ·
+`GET /api/auth/me` ·
 `POST /api/auth/admin/login|logout` · `GET /api/auth/admin/me` ·
 `GET /api/sections` (public section list for admin pickers — no signup form).
 There is no `signup` route.
@@ -288,7 +306,9 @@ timestamps).
 - **`export_responses` column allowlist** — the view's column list equals an
   explicit allowlist (asserted by `check_deident.py`); a leaked
   name/email/`committed_at` would show up there.
-- **Codes never in list payloads** (above); **the handle/code spec has a single
+- **Codes never in list payloads** (above) **and never displayed on the student
+  surface** (admin `CodeCell` Reveal only); **handles never render on the student
+  surface either** (instructor-side only). **The handle/code spec has a single
   source of truth** — the shared fixture
   `web/src/lib/core/fixtures/identifier-fixtures.json`, consumed by
   `core/identity.ts` (TS) and `scripts/identifiers.py` (Python).

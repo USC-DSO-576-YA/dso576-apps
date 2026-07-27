@@ -13,8 +13,8 @@ export const dynamic = "force-dynamic";
 // display label for the top-bar menu, plus the active quiz's human heading
 // ("Quiz N — Title") so the landing card never prints a raw module UUID.
 // (Route-layer composition: core + lib/quiz meet here, per the layer rules.)
-// NEVER includes the raw access code (that's /api/auth/my-code, fetched only
-// on explicit click).
+// NEVER includes the raw access code — the app never shows a student their code
+// (the admin console's masked Reveal is the only place a code is ever displayed).
 export async function GET(req: NextRequest) {
   return guard(async () => {
     let identity = await requireAccount(req);

@@ -49,11 +49,27 @@ describe("setup stages content", () => {
     expect(blob).not.toContain("create your private repo");
   });
 
-  it("the account step is a sign-in step (accounts are pre-assigned)", () => {
+  it("the account step is code-OPTIONAL (setup is public; Peng 2026-07-27)", () => {
     const account = getStages("mac")
       .flatMap((s) => s.steps)
       .find((st) => st.id === "account")!;
     expect(account.widget).toBe("account");
-    expect(account.body?.toLowerCase()).toContain("sign in to the course app");
+    // Copy must make clear you can proceed WITHOUT a code (no hard sign-in gate).
+    expect(account.body?.toLowerCase()).toContain("without an access code");
   });
+
+  it.each(["mac", "windows", "linux"] as OS[])(
+    "includes a Pre-Course Survey stage near GitHub-account setup (%s)",
+    (os) => {
+      const stages = getStages(os);
+      const surveyIdx = stages.findIndex((s) => s.id === "pre-course-survey");
+      const githubIdx = stages.findIndex((s) => s.id === "github-account");
+      expect(surveyIdx).toBeGreaterThan(-1);
+      // Placed right after creating the GitHub account (it collects the username).
+      expect(surveyIdx).toBe(githubIdx + 1);
+      const blob = JSON.stringify(stages[surveyIdx]).toLowerCase();
+      expect(blob).toContain("pre-course survey");
+      expect(blob).toContain("github username");
+    }
+  );
 });

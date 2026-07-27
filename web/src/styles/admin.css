@@ -1085,3 +1085,38 @@ body.projector-mode .topbar {
     transition: none;
   }
 }
+
+/* ---- Overview: signed-out landing toggle (a benign global knob) ---- */
+.admin-landing .admin-seg {
+  display: inline-flex;
+  gap: 0;
+  margin: 10px 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.admin-seg-btn {
+  border: none;
+  border-left: 1px solid var(--border-strong);
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  font-size: var(--fs-2);
+  padding: 8px 16px;
+  cursor: pointer;
+}
+.admin-seg-btn:first-child {
+  border-left: none;
+}
+.admin-seg-btn:hover:not(:disabled):not(.active) {
+  background: var(--panel);
+}
+.admin-seg-btn.active {
+  background: var(--cardinal);
+  color: #fff;
+}
+.admin-seg-btn:disabled {
+  cursor: default;
+  opacity: 0.7;
+}

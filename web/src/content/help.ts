@@ -20,10 +20,17 @@ export interface HelpEntry {
 export const HELP_ENTRIES: HelpEntry[] = [
   {
     id: "how-your-account-works",
-    title: "How your account works — handle vs. access code",
-    symptom: "What's a handle, and what's my access code?",
+    title: "How your account works",
+    symptom: "What's my access code, and where do I find it?",
     fix:
-      "You have two identifiers. Your HANDLE (like S-K4M7X2) is your public name in this app — it's safe to share, and it's what you read to your instructor at office hours. Your ACCESS CODE is your password: 12 characters, from your USC email (subject \"DSO-576 access code\"). Treat the code like a password and never share it. No names are stored in this app — your handle stands in for your name, and your instructor keeps the only list connecting handles to students.",
+      "You sign in with one thing: your ACCESS CODE — 12 characters, delivered to your USC email (subject \"DSO-576 access code\"). Treat it like a password: keep it to yourself and don't share it. The app never shows your code on screen, so if you lose it, search that email or ask your instructor for a new one. No names are stored in this app — behind the scenes your account is a pseudonym your instructor uses for grading (they may mention it at office hours), but you never need to see or type it. The only thing you use is the code.",
+  },
+  {
+    id: "pre-course-survey",
+    title: "The Pre-Course Survey (on Brightspace)",
+    symptom: "What's the survey the setup guide mentions?",
+    fix:
+      "Early in setup, complete the Pre-Course Survey on Brightspace (~5 minutes). It collects your preferred name and background, your project preferences, and your GitHub username — the username is how you're invited to the course GitHub organization so you can still open the repos after week 2, when they turn private. Use the same GitHub username you created during setup, and submit it early so your access is ready before the flip.",
   },
   {
     id: "lost-access-code",
@@ -135,7 +142,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
     id: "access-code-rejected",
     title: "My access code doesn't work",
     symptom: "Signing in with your code fails.",
-    fix: "Codes aren't case-sensitive, so capitalization isn't the problem — but codes never contain 0, O, 1, I, L or U, so re-check for a misread. If you entered your handle (S-…) by mistake, that's your public name, not your login — sign in with the 12-character code instead. Still stuck? See \"I lost my access code\" above.",
+    fix: "Codes aren't case-sensitive, so capitalization isn't the problem — but codes never contain 0, O, 1, I, L or U, so re-check for a misread. Your code is 12 characters and comes from your USC email (subject \"DSO-576 access code\") — make sure you're entering that, not something shorter. Still stuck? See \"I lost my access code\" above.",
   },
   {
     id: "repo-link-404",

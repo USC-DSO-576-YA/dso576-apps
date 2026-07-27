@@ -23,8 +23,8 @@ const RATE_LIMITED_MESSAGE = "Too many attempts — wait a minute and try again.
 
 const HANDLE_MESSAGE: ReactNode = (
   <>
-    That&rsquo;s your <strong>handle</strong> (your public name). Sign in with the
-    12-character SECRET code from the same email.
+    That looks like a handle, not a code — sign in with the 12-character{" "}
+    <strong>access code</strong> from your USC email.
   </>
 );
 

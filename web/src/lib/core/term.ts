@@ -21,6 +21,22 @@ export const TERM_END_ISO = "2026-12-16";
 /** How many days before TERM_END_ISO the /me download nudge starts showing. */
 export const FINAL_DOWNLOAD_NUDGE_DAYS = 14;
 
+/** Last day (inclusive, Pacific) the signed-out landing at `/` is `/setup`:
+ *  week 1 only — from the start of week 2 it flips to `/hw` (Peng,
+ *  2026-07-27; recreates the old enrollment-phase landing without an
+ *  enrollment_open column). Distinct from the repos-public window (weeks
+ *  1–2) and the GitHub public→private flip (~week 3, plan §2.3). */
+export const SETUP_LANDING_UNTIL_ISO = "2026-08-30";
+
+/**
+ * True while the signed-out landing should be /setup (through the end of the
+ * public-access window). Pure — caller passes `now` for testability.
+ */
+export function isSetupLandingWindow(now: Date = new Date()): boolean {
+  const end = new Date(`${SETUP_LANDING_UNTIL_ISO}T23:59:59-08:00`).getTime();
+  return now.getTime() <= end;
+}
+
 /**
  * True inside the final stretch of the term: within FINAL_DOWNLOAD_NUDGE_DAYS
  * of TERM_END_ISO (inclusive) and not yet past it. Drives the one-line /me

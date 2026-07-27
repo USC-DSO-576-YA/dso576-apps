@@ -67,7 +67,8 @@ describe("SignInCard — code-only sign in", () => {
     setInput("S-K4M7X2");
     await submit();
     expect(errorText()).toContain("handle");
-    expect(errorText()).toContain("SECRET code");
+    expect(errorText()).toContain("not a code");
+    expect(errorText()).toContain("access code");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -90,7 +91,7 @@ describe("SignInCard — code-only sign in", () => {
     expect(errorText()).toContain("wasn't recognized");
   });
 
-  it("the 'No code / lost your code?' panel expands the exact three recovery steps", async () => {
+  it("the 'No code / lost your code?' panel expands the exact recovery steps (no in-app reveal)", async () => {
     await render();
     const toggle = [...host!.querySelectorAll("button")].find((b) =>
       b.textContent!.includes("No code")
@@ -101,10 +102,11 @@ describe("SignInCard — code-only sign in", () => {
     const steps = [...host!.querySelectorAll(".signin-lost-steps li")].map(
       (li) => li.textContent ?? ""
     );
-    expect(steps).toHaveLength(3);
+    expect(steps).toHaveLength(2);
     expect(steps[0]).toContain("DSO-576 access code");
     expect(steps[0]).toContain("junk/quarantine");
-    expect(steps[1]).toContain("Reveal");
-    expect(steps[2]).toContain("your instructor");
+    expect(steps[1]).toContain("your instructor");
+    // The app never displays the code — no self-reveal step may reappear.
+    for (const s of steps) expect(s).not.toContain("Reveal");
   });
 });
