@@ -42,10 +42,41 @@ export default function OnboardingComplete({
         </a>
       </div>
 
+      {/* Optional add-ons — deliberately given a real, visually distinct card so
+          students finish setup knowing these exist and intending to come back
+          (Peng, 2026-07-27). Named concretely, ordered as on /setup/extras. */}
+      <aside className="extras-card" aria-label="Optional add-ons">
+        <h3 className="extras-title">Level up later — worth 15 minutes once you&apos;re settled</h3>
+        <p className="extras-lead">
+          Optional add-ons you&apos;ll likely reach for during the term. Come back when you
+          need them — nothing here blocks starting class.
+        </p>
+        <ul className="extras-list">
+          <li>
+            <b>PostgreSQL</b> — the course database on your own machine (you may already have
+            it from your SQL class).
+          </li>
+          <li>
+            <b>Supabase</b> — a free hosted database for your team project.
+          </li>
+          <li>
+            <b>Vercel</b> — deploy websites fast (optional).
+          </li>
+          <li>
+            <b>Hugging Face Spaces</b> — free hosting for your Streamlit app.
+          </li>
+          <li>
+            <b>Claude Code</b> — a second AI coding agent; you already have Codex, so only if
+            you&apos;re curious.
+          </li>
+        </ul>
+        <a className="btn btn-primary" href="/setup/extras">
+          See the optional add-ons →
+        </a>
+      </aside>
+
       <p className="done-foot">
-        Want more? <a href="/setup/extras">Optional add-ons</a> (Claude Code, a database,
-        deploying your app) — you&apos;re already done with setup. Bookmark this site — the{" "}
-        <a href="/help">Help page</a> stays useful all semester.
+        Bookmark this site — the <a href="/help">Help page</a> stays useful all semester.
       </p>
     </section>
   );

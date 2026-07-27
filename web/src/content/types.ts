@@ -13,6 +13,14 @@ export interface Step {
   title: string;
   /** Short plain-language lead. Kept to a sentence or two. */
   body?: string;
+  /** A one-line WHY/WHAT that always survives condensed ("Show all commands")
+   *  mode. Expert mode drops `body` for command/widget steps, so this is how a
+   *  step stays self-contained there — it renders in place of the dropped body.
+   *  Walk mode shows the fuller `body`, so `why` is expert-only (no redundancy). */
+  why?: string;
+  /** A short scannable list rendered as bullets (e.g. the VS Code extensions).
+   *  Shown in BOTH modes. */
+  list?: string[];
   /** Zero or more copyable command blocks (already resolved for the chosen OS). */
   commands?: Command[];
   /** "What you should see" — expected output, collapsed by default. */

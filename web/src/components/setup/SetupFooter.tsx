@@ -7,6 +7,9 @@ import { COURSE, COURSE_TITLE, HELPDESK_EMAIL, HELPDESK_PHONE } from "@/content/
 export function SetupFooter() {
   return (
     <footer className="setup-footer">
+      <p className="setup-footer-links">
+        <Link href="/setup/extras">Optional add-ons →</Link>
+      </p>
       {COURSE} · {COURSE_TITLE}. Stuck on something not covered
       here? Check the <Link href="/help">Help page</Link>, screenshot the exact
       error and email your instructor, or contact the Marshall HelpDesk:{" "}

@@ -36,9 +36,7 @@ export default function SetupExtrasPage() {
           <div className="kicker">USC Marshall · DSO 576</div>
           <h1>Optional add-ons</h1>
           <p className="lede">
-            <b>Optional — you&rsquo;re already done with setup.</b> You don&rsquo;t need any
-            of these to start class; most are set up together in class. They&rsquo;re here
-            when you need them.
+            <b>Optional — you&rsquo;re already done with setup.</b> {extras.intro}
           </p>
         </section>
 
@@ -61,10 +59,15 @@ export default function SetupExtrasPage() {
 
         <div className="flow">
           <section className="chapter">
-            {extras.steps.map((step) => (
+            {extras.steps.map((step, i) => (
               <div key={step.id} className="step2">
                 <div className="step2-top">
-                  <h4>{step.title}</h4>
+                  <h4>
+                    <span className="extras-num" aria-hidden="true">
+                      {i + 1}
+                    </span>
+                    {step.title}
+                  </h4>
                 </div>
                 {step.body && <p className="lead2">{step.body}</p>}
 

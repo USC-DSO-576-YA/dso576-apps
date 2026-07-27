@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getStages } from "./stages";
+import { getStages, getExtras } from "./stages";
 import { OS } from "./site";
 
 // Expert ("Show all commands") mode drops beginnerOnly stages/steps and the
@@ -8,6 +8,8 @@ import { OS } from "./site";
 // its title — a bare header with no content reads as a non-sequitur.
 function expertContent(step: {
   body?: string;
+  why?: string;
+  list?: unknown[];
   commands?: unknown[];
   whatYouSee?: string;
   didntWork?: string;
@@ -16,7 +18,15 @@ function expertContent(step: {
   widget?: string;
 }): boolean {
   if (step.commands?.length || step.widget) return true;
-  return Boolean(step.body || step.link || step.note || step.whatYouSee || step.didntWork);
+  return Boolean(
+    step.body ||
+      step.why ||
+      step.list?.length ||
+      step.link ||
+      step.note ||
+      step.whatYouSee ||
+      step.didntWork
+  );
 }
 
 describe("setup stages content", () => {
@@ -60,14 +70,72 @@ describe("setup stages content", () => {
   });
 
   it.each(["mac", "windows", "linux"] as OS[])(
-    "the Pre-Course Survey is the LAST required stage (Peng 2026-07-27) (%s)",
+    "the Pre-Course Survey comes right after the GitHub account, and course-material is the finish line (Peng 2026-07-27) (%s)",
     (os) => {
       const stages = getStages(os);
+      const ghIdx = stages.findIndex((s) => s.id === "github-account");
       const surveyIdx = stages.findIndex((s) => s.id === "pre-course-survey");
-      expect(surveyIdx).toBe(stages.length - 1); // dead last
+      // Survey moved early (easy to forget at the end); it sits right after the
+      // GitHub account, which is where the username it asks for was just made.
+      expect(surveyIdx).toBe(ghIdx + 1);
+      // The flow ends on the /hw home-base pointer — "they end with /hw, done".
+      expect(stages[stages.length - 1].id).toBe("course-material");
       const blob = JSON.stringify(stages[surveyIdx]).toLowerCase();
       expect(blob).toContain("pre-course survey");
       expect(blob).toContain("github username");
+    }
+  );
+
+  it.each(["mac", "windows", "linux"] as OS[])(
+    "condensed mode is self-contained: every expert-visible command/widget step carries a title + a why or descriptive body (%s)",
+    (os) => {
+      // In expert ("Show all commands") mode, `body` is dropped for steps with
+      // commands/widget — so each such step must carry a one-line `why` (Peng,
+      // 2026-07-27) OR a title that already states the action (install steps).
+      const installish = /install|update|check|run|sign in|clone|prove/i;
+      const missing = getStages(os)
+        .filter((s) => !s.beginnerOnly)
+        .flatMap((s) =>
+          s.steps
+            .filter((st) => !st.beginnerOnly && (st.commands?.length || st.widget))
+            .filter((st) => !st.why && !installish.test(st.title))
+            .map((st) => `${s.id}/${st.id}`)
+        );
+      expect(missing).toEqual([]);
+    }
+  );
+
+  it("the ChatGPT-personal step explains WHY (self-contained in both modes)", () => {
+    const step = getStages("mac")
+      .find((s) => s.id === "github-education")!
+      .steps.find((st) => st.id === "chatgpt-personal")!;
+    const body = step.body!.toLowerCase();
+    expect(body).toContain("$100");
+    expect(body).toContain("separate"); // separate from the USC Edu account
+    expect(body).toContain("edu");
+  });
+
+  it("the VS Code extensions step names every extension + publisher", () => {
+    const step = getStages("mac")
+      .find((s) => s.id === "python-ai")!
+      .steps.find((st) => st.id === "extensions")!;
+    const list = (step.list ?? []).join(" | ");
+    for (const name of ["Python", "Jupyter", "GitHub Copilot", "Codex", "Excel Viewer"]) {
+      expect(list).toContain(name);
+    }
+    for (const pub of ["Microsoft", "GitHub", "OpenAI", "MESCIUS"]) {
+      expect(list).toContain(pub);
+    }
+  });
+
+  it.each(["mac", "windows", "linux"] as OS[])(
+    "no student-facing command uses '&&' (plain one-command-per-line blocks) (%s)",
+    (os) => {
+      const codes: string[] = [];
+      for (const s of [...getStages(os), getExtras(os)]) {
+        for (const st of s.steps) for (const c of st.commands ?? []) codes.push(c.code);
+      }
+      expect(codes.some((c) => c.includes("&&"))).toBe(false);
     }
   );
 

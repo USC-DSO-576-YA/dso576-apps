@@ -114,15 +114,14 @@ export function WeekView({ hw, dueText }: { hw: HomeworkWeek; dueText: string | 
           <>
             <p>
               Clone this week&rsquo;s course repo into your <code>dso576</code> folder — copy
-              each line, top to bottom (already have it? just run the last two to open it):
+              each block, top to bottom (already have it? just run the last block to open it):
             </p>
             <CmdLine caption="Go to your course folder:" code="cd ~/dso576" />
             <p className="hw-note">
               Check: <code>pwd</code> should print a path that ends in <code>/dso576</code>.
             </p>
             <CmdLine caption="Clone this week's repo:" code={`git clone ${hw.links.clone_url}`} />
-            <CmdLine caption="Step into it:" code={`cd ${repoFolder}`} />
-            <CmdLine caption="Open it in VS Code:" code="code ." />
+            <CmdLine caption="Step into it and open it in VS Code:" code={`cd ${repoFolder}\ncode .`} />
             <div className="hw-repo-links">
               <a href={hw.links.github_url} target="_blank" rel="noreferrer">
                 View on GitHub

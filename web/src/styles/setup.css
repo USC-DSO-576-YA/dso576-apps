@@ -435,6 +435,35 @@
   font-size: 14.5px;
   color: var(--muted);
 }
+/* A short scannable list inside a step (e.g. the VS Code extensions). */
+.setup-area .step2 .step-list {
+  margin: 2px 0 10px;
+  padding-left: 20px;
+  font-size: 15.5px;
+  line-height: 1.55;
+}
+.setup-area .step2 .step-list li {
+  margin: 2px 0;
+}
+/* Per-chapter intro line in expert ("Show all commands") mode. */
+.setup-area .chapter-intro {
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+/* Numbered badge for each optional add-on on /setup/extras. */
+.setup-area .extras-num {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5em;
+  height: 1.5em;
+  margin-right: 9px;
+  border-radius: 50%;
+  background: var(--gold-soft);
+  color: var(--cardinal);
+  font-size: 13px;
+  font-weight: 800;
+  vertical-align: middle;
+}
 .setup-area .step2 .result span {
   color: var(--good);
   font-weight: 700;
@@ -633,6 +662,40 @@
   margin: 0;
 }
 
+/* ---------- Optional add-ons card (completion screen + a prompt to return) ---------- */
+.setup-area .extras-card {
+  text-align: left;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  border-left: 4px solid var(--gold);
+  border-radius: var(--radius);
+  padding: 20px 22px;
+  margin: 4px auto 18px;
+  max-width: 560px;
+}
+.setup-area .extras-title {
+  margin: 0 0 6px;
+  font-size: 18px;
+  font-weight: 700;
+}
+.setup-area .extras-lead {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: var(--fs-2);
+}
+.setup-area .extras-list {
+  margin: 0 0 16px;
+  padding-left: 20px;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.setup-area .extras-list li {
+  margin: 5px 0;
+}
+.setup-area .extras-list b {
+  color: var(--text);
+}
+
 /* ---------- Footer (setup + help escalation) ---------- */
 .setup-area .setup-footer,
 .help-area .setup-footer {
@@ -642,6 +705,11 @@
   border-top: 1px solid var(--border);
   color: var(--muted);
   font-size: var(--fs-2);
+}
+.setup-area .setup-footer-links,
+.help-area .setup-footer-links {
+  margin: 0 0 10px;
+  font-weight: 600;
 }
 
 /* ---------- Help area (/help): tabs, search, entries, glossary ---------- */

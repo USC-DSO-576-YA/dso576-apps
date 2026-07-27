@@ -285,6 +285,7 @@ export function Pathway({ os }: { os: OS }) {
                 <span className="cnum">{stage.num}</span>
                 <h2>{stage.title}</h2>
               </div>
+              {stage.intro && <p className="chapter-intro muted">{stage.intro}</p>}
               {visibleSteps(stage, true).map((step) => (
                 <StepView key={step.id} step={step} expert={true} onAuthChange={refreshMe} />
               ))}
@@ -322,6 +323,11 @@ function StepView({
   // that have commands, but kept for command-less steps (account setups,
   // sign-ins) — otherwise those render as bare headers with no guidance.
   const showBody = Boolean(step.body) && (!expert || (!step.commands?.length && !step.widget));
+  // Self-containment in condensed ("Show all commands") mode: when the fuller
+  // `body` is dropped, show the one-line `why` in its place so no step reads as
+  // a non-sequitur (Peng, 2026-07-27). Walk mode always shows `body`, so `why`
+  // only ever surfaces in expert mode — no redundancy.
+  const showWhy = expert && !showBody && Boolean(step.why);
   return (
     <div className={`step2${showCheck && checked ? " done" : ""}`}>
       <div className="step2-top">
@@ -338,7 +344,16 @@ function StepView({
           </button>
         )}
       </div>
+      {showWhy && <p className="lead2">{step.why}</p>}
       {showBody && <p className="lead2">{step.body}</p>}
+
+      {step.list && step.list.length > 0 && (
+        <ul className="step-list">
+          {step.list.map((it) => (
+            <li key={it}>{it}</li>
+          ))}
+        </ul>
+      )}
 
       {step.commands?.map((c, i) => (
         <CommandBlock key={i} cmd={c} />
