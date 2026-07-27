@@ -3,12 +3,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { useApiGet } from "@/components/shared/useApiGet";
 
-// The admin Homework tab (plan §6): section picker (scope-filtered server-side
-// by GET /api/admin/hw) → the 13-week grid. Each week edits repo_prefix /
-// template_repo / instructions_md / due_items (PATCH), copies to the same
-// instructor's other sections (POST /copy), and provisions repos per §6a
-// (POST /provision) with a per-student status report incl. skipped. Defaults
-// are auto-created on first view (the GET runs ensureDefaultWeeks).
+// The admin Homework tab (plan §2.3/§4.4): section picker (scope-filtered
+// server-side by GET /api/admin/hw) → the 13-week grid. Each week edits the
+// shared course repo (clone_repo) / instructions_md / due_items (PATCH), and
+// copies to the same instructor's other sections (POST /copy). Per-student
+// GitHub provisioning is GONE (de-identification) — students clone one shared
+// repo per week. Defaults are auto-created on first view.
+// (Fuller polish of this tab is wave 4.)
 
 interface Section {
   id: string;
@@ -20,46 +21,20 @@ interface Section {
 interface WeekRow {
   section_id: string;
   quiz_number: number;
-  repo_prefix: string;
-  template_repo: string | null;
+  clone_repo: string | null;
   instructions_md: string;
   due_items: string[];
 }
 
-interface ProvisionRow {
-  account_id: string;
-  name: string;
-  email: string | null;
-  status: string;
-  repo_full_name: string | null;
-  repo_url: string | null;
-  error: string | null;
-}
-
-interface ProvisionReport {
-  repo_prefix: string;
-  total: number;
-  invited: number;
-  skipped: number;
-  errors: number;
-  note: string | null;
-  results: ProvisionRow[];
-  /** Chunked API: false while unprovisioned students remain (keep calling). */
-  done: boolean;
-  remaining: number;
-}
-
 interface WeekDraft {
-  repo_prefix: string;
-  template_repo: string;
+  clone_repo: string;
   instructions_md: string;
   due_items: string; // textarea, one per line
 }
 
 function toDraft(w: WeekRow): WeekDraft {
   return {
-    repo_prefix: w.repo_prefix,
-    template_repo: w.template_repo ?? "",
+    clone_repo: w.clone_repo ?? "",
     instructions_md: w.instructions_md,
     due_items: w.due_items.join("\n"),
   };
@@ -71,7 +46,6 @@ export default function AdminHomework({ scope }: { scope: string }) {
   const [open, setOpen] = useState<number | null>(null);
   const [busyWeek, setBusyWeek] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [report, setReport] = useState<{ week: number; data: ProvisionReport } | null>(null);
 
   // Section list (scope-filtered by the API), then the picked section's weeks.
   const sectionsQ = useApiGet<{ ok?: boolean; sections?: Section[] }>("/api/admin/hw");
@@ -95,7 +69,6 @@ export default function AdminHomework({ scope }: { scope: string }) {
 
   const pickSection = (id: string) => {
     setNotice(null);
-    setReport(null);
     setOpen(null);
     setSectionId(id); // the weeks hook refetches on the url change
   };
@@ -137,8 +110,7 @@ export default function AdminHomework({ scope }: { scope: string }) {
           section_id: sectionId,
           quiz_number: n,
           patch: {
-            repo_prefix: draft.repo_prefix,
-            template_repo: draft.template_repo.trim() || null,
+            clone_repo: draft.clone_repo.trim() || null,
             instructions_md: draft.instructions_md,
             due_items: draft.due_items
               .split("\n")
@@ -186,78 +158,6 @@ export default function AdminHomework({ scope }: { scope: string }) {
     }
   };
 
-  const provision = async (n: number) => {
-    const label = current?.label ?? sectionId;
-    if (
-      !window.confirm(
-        `Provision week ${String(n).padStart(2, "0")} repos for every student in ${label}? ` +
-          "Students who already have this week's repo are skipped."
-      )
-    ) {
-      return;
-    }
-    setBusyWeek(n);
-    setNotice(null);
-    setReport(null);
-    try {
-      // The API is CHUNKED (≤15 unprovisioned students per call, so a big
-      // section can't outlast one serverless invocation) — loop until done,
-      // accumulating per-student rows. A student invited in an earlier chunk
-      // reports "skipped" in later ones; keep the invited row (that's what
-      // THIS click did).
-      const merged = new Map<string, ProvisionRow>();
-      let last: ProvisionReport | null = null;
-      for (;;) {
-        const res = await fetch("/api/admin/hw/provision", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ section_id: sectionId, quiz_number: n }),
-        });
-        const d = (await res.json().catch(() => null)) as
-          | (ProvisionReport & { ok?: boolean; error?: string })
-          | null;
-        if (!res.ok || !d?.ok) {
-          if (d?.error === "no_template") {
-            setNotice(
-              `Week ${n} has no template repo — set one in the grid first (or use the offline script for manual weeks).`
-            );
-          } else {
-            setNotice(`Provisioning week ${n} failed (${d?.error ?? res.status}).`);
-          }
-          return;
-        }
-        for (const r of d.results) {
-          const prev = merged.get(r.account_id);
-          if (!prev || prev.status !== "invited") merged.set(r.account_id, r);
-        }
-        last = d;
-        if (d.done) break;
-        setNotice(
-          `Provisioning week ${n}: ${merged.size}/${merged.size + d.remaining} students processed…`
-        );
-      }
-      const results = [...merged.values()].sort((a, b) => a.name.localeCompare(b.name));
-      setNotice(null);
-      setReport({
-        week: n,
-        data: {
-          ...last!,
-          total: results.length,
-          invited: results.filter((r) => r.status === "invited").length,
-          skipped: results.filter((r) => r.status === "skipped").length,
-          errors: results.filter((r) => r.status === "error").length,
-          results,
-          done: true,
-          remaining: 0,
-        },
-      });
-    } catch {
-      setNotice(`Provisioning week ${n} failed — network problem.`);
-    } finally {
-      setBusyWeek(null);
-    }
-  };
-
   return (
     <div className="admin-hw">
       <div className="admin-controls">
@@ -295,33 +195,22 @@ export default function AdminHomework({ scope }: { scope: string }) {
                 onClick={() => setOpen(expanded ? null : n)}
               >
                 <span className="admin-week-num">Week {n}</span>
-                <code className="admin-week-prefix">{w.repo_prefix}</code>
-                <span className="admin-week-template">
-                  {w.template_repo ?? "no template (manual/CLI week)"}
-                </span>
+                <code className="admin-week-prefix">
+                  {w.clone_repo ?? "no repo set"}
+                </code>
                 <span className="admin-week-due">{w.due_items.join(" · ")}</span>
               </button>
               {expanded && draft && (
                 <div className="admin-week-body">
-                  <div className="admin-field-row">
-                    <label>
-                      Repo prefix
-                      <input
-                        type="text"
-                        value={draft.repo_prefix}
-                        onChange={(e) => setDraft(n, { repo_prefix: e.target.value })}
-                      />
-                    </label>
-                    <label>
-                      Template repo (org/name; blank = manual/CLI week)
-                      <input
-                        type="text"
-                        value={draft.template_repo}
-                        placeholder="USC-DSO-576-PS/02-template"
-                        onChange={(e) => setDraft(n, { template_repo: e.target.value })}
-                      />
-                    </label>
-                  </div>
+                  <label>
+                    Course repo (org/name — the shared repo students clone)
+                    <input
+                      type="text"
+                      value={draft.clone_repo}
+                      placeholder="USC-DSO-576-PS/03-frame"
+                      onChange={(e) => setDraft(n, { clone_repo: e.target.value })}
+                    />
+                  </label>
                   <label>
                     Instructions (markdown, shown on /hw)
                     <textarea
@@ -360,54 +249,7 @@ export default function AdminHomework({ scope }: { scope: string }) {
                     >
                       Copy to my other sections
                     </button>
-                    <button
-                      type="button"
-                      className="btn admin-provision-btn"
-                      disabled={busyWeek === n}
-                      onClick={() => void provision(n)}
-                    >
-                      Provision week {String(n).padStart(2, "0")}
-                    </button>
                   </div>
-
-                  {report?.week === n && (
-                    <div className="admin-report">
-                      <h3>
-                        Provisioning report — {report.data.invited} invited ·{" "}
-                        {report.data.skipped} skipped · {report.data.errors} errors (of{" "}
-                        {report.data.total})
-                      </h3>
-                      {report.data.note && <p className="admin-note">{report.data.note}</p>}
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>Student</th>
-                            <th>Status</th>
-                            <th>Repo</th>
-                            <th>Error</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {report.data.results.map((r) => (
-                            <tr key={r.account_id} className={`report-${r.status}`}>
-                              <td>{r.name}</td>
-                              <td>{r.status}</td>
-                              <td>
-                                {r.repo_url ? (
-                                  <a href={r.repo_url} target="_blank" rel="noreferrer">
-                                    {r.repo_full_name}
-                                  </a>
-                                ) : (
-                                  r.repo_full_name ?? "—"
-                                )}
-                              </td>
-                              <td>{r.error ?? ""}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
                 </div>
               )}
             </div>

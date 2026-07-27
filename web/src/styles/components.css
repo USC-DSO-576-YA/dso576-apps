@@ -412,3 +412,15 @@
   padding: 8px 10px;
   margin: 4px 0 0;
 }
+
+/* Shared free-text privacy notice (FreeTextNotice) — plan §4.7. Compact,
+   non-blocking; used on /me check-in, /quiz open parts, and in-class forms. */
+.freetext-notice {
+  margin: 8px 0;
+  padding: 8px 10px;
+  font-size: var(--fs-1);
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}

@@ -22,17 +22,14 @@ vi.mock("@/lib/core/sections", () => ({
 const listWeeksMock = vi.fn();
 const upsertMock = vi.fn();
 const copyMock = vi.fn();
-const provisionMock = vi.fn();
 vi.mock("@/lib/hw/homework", () => ({
   listWeeks: (...a: unknown[]) => listWeeksMock(...a),
   upsertHomeworkWeek: (...a: unknown[]) => upsertMock(...a),
   copyHomeworkWeek: (...a: unknown[]) => copyMock(...a),
-  provisionSectionWeek: (...a: unknown[]) => provisionMock(...a),
 }));
 
 import { GET, PATCH } from "./route";
 import { POST as COPY } from "./copy/route";
-import { POST as PROVISION } from "./provision/route";
 
 function get(url: string) {
   return new NextRequest(`http://localhost${url}`);
@@ -53,7 +50,6 @@ beforeEach(() => {
   listWeeksMock.mockReset().mockResolvedValue([{ quiz_number: 1 }]);
   upsertMock.mockReset().mockResolvedValue(undefined);
   copyMock.mockReset().mockResolvedValue(undefined);
-  provisionMock.mockReset().mockResolvedValue({ total: 0, results: [] });
 });
 
 describe("requireAdmin is the FIRST line of every verb", () => {
@@ -65,7 +61,6 @@ describe("requireAdmin is the FIRST line of every verb", () => {
       GET(get("/api/admin/hw?section=ya_a")),
       PATCH(jsonReq("/api/admin/hw", "PATCH", { section_id: "ya_a", quiz_number: 1, patch: {} })),
       COPY(jsonReq("/api/admin/hw/copy", "POST", { from_section: "ya_a", to_sections: ["ya_b"], quiz_number: 1 })),
-      PROVISION(jsonReq("/api/admin/hw/provision", "POST", { section_id: "ya_a", quiz_number: 1 })),
     ]);
     for (const r of responses) {
       expect(r.status).toBe(401);
@@ -74,7 +69,6 @@ describe("requireAdmin is the FIRST line of every verb", () => {
     expect(listWeeksMock).not.toHaveBeenCalled();
     expect(upsertMock).not.toHaveBeenCalled();
     expect(copyMock).not.toHaveBeenCalled();
-    expect(provisionMock).not.toHaveBeenCalled();
   });
 });
 
@@ -110,11 +104,13 @@ describe("PATCH /api/admin/hw", () => {
       jsonReq("/api/admin/hw", "PATCH", {
         section_id: "ya_a",
         quiz_number: 3,
-        patch: { repo_prefix: "03-x" },
+        patch: { clone_repo: "USC-DSO-576-YA/03-frame" },
       })
     );
     expect(r.status).toBe(200);
-    expect(upsertMock).toHaveBeenCalledWith("ya", "ya_a", 3, { repo_prefix: "03-x" });
+    expect(upsertMock).toHaveBeenCalledWith("ya", "ya_a", 3, {
+      clone_repo: "USC-DSO-576-YA/03-frame",
+    });
   });
 
   it("a lib scope rejection surfaces as 403", async () => {
@@ -133,7 +129,7 @@ describe("PATCH /api/admin/hw", () => {
   });
 });
 
-describe("POST /api/admin/hw/copy + /provision", () => {
+describe("POST /api/admin/hw/copy", () => {
   it("copy forwards scope + args", async () => {
     const r = await COPY(
       jsonReq("/api/admin/hw/copy", "POST", {
@@ -144,39 +140,5 @@ describe("POST /api/admin/hw/copy + /provision", () => {
     );
     expect(r.status).toBe(200);
     expect(copyMock).toHaveBeenCalledWith("ya", "ya_a", ["ya_b", "ya_c"], 5);
-  });
-
-  it("provision forwards scope + the 15-student chunk limit and returns the report", async () => {
-    provisionMock.mockResolvedValue({
-      section_id: "ya_a",
-      quiz_number: 2,
-      total: 2,
-      invited: 1,
-      skipped: 1,
-      errors: 0,
-      note: null,
-      results: [{ name: "A", status: "invited" }, { name: "B", status: "skipped" }],
-      done: false,
-      remaining: 3,
-    });
-    const r = await PROVISION(
-      jsonReq("/api/admin/hw/provision", "POST", { section_id: "ya_a", quiz_number: 2 })
-    );
-    expect(r.status).toBe(200);
-    const body = await r.json();
-    expect(provisionMock).toHaveBeenCalledWith("ya", "ya_a", 2, { limit: 15 });
-    expect(body.results).toHaveLength(2);
-    expect(body.skipped).toBe(1);
-    // done/remaining pass through so the admin client can keep looping.
-    expect(body.done).toBe(false);
-    expect(body.remaining).toBe(3);
-  });
-
-  it("provision scope rejection from the lib → 403", async () => {
-    provisionMock.mockRejectedValue(new HttpError(403, "forbidden"));
-    const r = await PROVISION(
-      jsonReq("/api/admin/hw/provision", "POST", { section_id: "mon_wed", quiz_number: 2 })
-    );
-    expect(r.status).toBe(403);
   });
 });

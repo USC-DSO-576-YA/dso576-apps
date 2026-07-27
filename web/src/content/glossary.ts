@@ -6,6 +6,8 @@ export interface Term {
 }
 
 export const GLOSSARY: Term[] = [
+  { term: "Handle", def: "Your public name in the course app (like S-K4M7X2). It's safe to share — read it to your instructor at office hours. No names are stored in this app; your handle stands in for your name." },
+  { term: "Access code", def: "Your password for the course app — 12 characters, from your USC email (subject \"DSO-576 access code\"). Keep it to yourself; never share it." },
   { term: "Terminal", def: "A window where you type commands instead of clicking. On Windows it's called PowerShell." },
   { term: "Command line / CLI", def: "Another name for working in the terminal by typing commands." },
   { term: "Command", def: "A single line of text you paste and run in the terminal." },

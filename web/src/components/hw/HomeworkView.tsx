@@ -7,23 +7,32 @@ import SignInCard from "@/components/shared/SignInCard";
 import CheckinNudge from "@/components/shared/CheckinNudge";
 import { checkinStale } from "@/lib/me/nudge";
 
-// /hw client (plan §3): this week's checklist — the repo to clone (linked on
-// GitHub once provisioned, plain expected name + "not yet created" note
-// before, §5d), how to push, and the week's due items. The calendar link sits
-// at the top. Signed out → the shared inline SignInCard (URL never changes).
+// /hw client (FERPA de-identification plan §2.3/§4.4): this week's shared COURSE
+// repo — clone command + View-on-GitHub + Download-ZIP — plus the week's
+// instructions and due items. The per-student GitHub provisioning subsystem is
+// gone: every student in a section clones the SAME repo (hw_weeks.clone_repo).
+// The calendar link sits at the top. Signed out → the shared inline SignInCard.
+
+interface RepoLinks {
+  github_url: string;
+  clone_url: string;
+  zip_url: string;
+}
 
 interface HomeworkWeek {
   section_id: string;
   quiz_number: number;
-  repo_prefix: string;
-  repo_name: string;
-  repo_url: string | null;
-  template_repo: string | null;
+  clone_repo: string | null;
+  links: RepoLinks | null;
   instructions_md: string;
   due_items: string[];
 }
 
 type AuthState = "loading" | "signin" | "authed";
+
+// The subtle note shown on EVERY week (private repos are the norm after week 2).
+const PRIVATE_WEEK_NOTE =
+  "Repo or ZIP not loading? You must be signed in to GitHub and have accepted your org invite (github.com/notifications) — still stuck? email your instructor.";
 
 /**
  * Format the route-composed `hw_due_before` Pacific wall-clock string
@@ -50,13 +59,86 @@ export function formatDueBefore(wallClock: string | null): string | null {
   return `${dayText}, ${hour12}:${min} ${ampm}`;
 }
 
-/** Plain text inside a react-markdown node's children (for the empty-code check). */
-function textOf(children: React.ReactNode): string {
-  if (children == null) return "";
-  if (Array.isArray(children)) return children.map(textOf).join("");
-  return typeof children === "string" || typeof children === "number"
-    ? String(children)
-    : "";
+/**
+ * The week block: the shared course repo (clone command + copy button +
+ * View-on-GitHub + Download-ZIP), the instructions, the private-week note, and
+ * the week's due items. Pure/presentational — exported for the render test.
+ */
+export function WeekView({ hw, dueText }: { hw: HomeworkWeek; dueText: string | null }) {
+  const [copied, setCopied] = useState(false);
+  const cloneCmd = hw.links ? `git clone ${hw.links.clone_url}` : null;
+
+  const copyClone = async () => {
+    if (!cloneCmd) return;
+    try {
+      await navigator.clipboard.writeText(cloneCmd);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      /* the command is visible on screen anyway */
+    }
+  };
+
+  return (
+    <ol className="hw-checklist">
+      <li className="card hw-step">
+        <h2>1 · This week&rsquo;s repo</h2>
+        {hw.links ? (
+          <>
+            <p>
+              Clone this week&rsquo;s course repo (or pull it if you already have it):
+            </p>
+            <pre className="hw-cmd">
+              <code>{cloneCmd}</code>
+            </pre>
+            <div className="hw-repo-links">
+              <button type="button" className="btn" onClick={() => void copyClone()}>
+                {copied ? "Copied ✓" : "Copy clone command"}
+              </button>
+              <a href={hw.links.github_url} target="_blank" rel="noreferrer">
+                View on GitHub
+              </a>
+              <a href={hw.links.zip_url}>Download ZIP</a>
+            </div>
+          </>
+        ) : (
+          <p className="hw-note">
+            This week&rsquo;s repo hasn&rsquo;t been posted yet — check the{" "}
+            <a href="/calendar">calendar</a> or ask your instructor.
+          </p>
+        )}
+        {hw.instructions_md && (
+          /* .qcontent scopes the pre/table scroll rules (quiz.css) so fenced
+             code blocks scroll in place, not the whole page. */
+          <div className="hw-instructions qcontent">
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>{hw.instructions_md}</ReactMarkdown>
+          </div>
+        )}
+        <p className="hw-note hw-private-note">{PRIVATE_WEEK_NOTE}</p>
+      </li>
+
+      <li className="card hw-step">
+        <h2>2 · Due this week</h2>
+        <p className="hw-note">
+          {dueText
+            ? `Due before your quiz on ${dueText} (start of class).`
+            : "Due before your next quiz (start of class)."}
+        </p>
+        {hw.due_items.length > 0 ? (
+          <ul className="hw-due">
+            {hw.due_items.map((item, i) => (
+              // Composite key: due items are free text and can repeat.
+              <li key={`${i}-${item}`}>
+                {/^practice quiz/i.test(item) ? <a href="/quiz">{item}</a> : item}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>Nothing else is due this week.</p>
+        )}
+      </li>
+    </ol>
+  );
 }
 
 export default function HomeworkView() {
@@ -71,8 +153,8 @@ export default function HomeworkView() {
   const [dueBefore, setDueBefore] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Stale-check-in nudge (plan §5b): shown when the last check-in is > 7 days
-  // old (or never). Dismissal lasts this visit only — nothing is persisted.
+  // Stale-check-in nudge: shown when the last check-in is > 7 days old (or
+  // never). Dismissal lasts this visit only — nothing is persisted.
   const [nudge, setNudge] = useState(false);
 
   const load = useCallback(async () => {
@@ -94,13 +176,13 @@ export default function HomeworkView() {
       setDueBefore(d.hw_due_before ?? null);
       setLiveOpen(d.live_class?.open === true);
       setLoaded(true);
-      // Lightweight follow-up read for the nudge condition (best-effort —
-      // a failure just means no nudge).
+      // Lightweight follow-up read for the nudge condition (best-effort — a
+      // failure just means no nudge). The last check-in date drives staleness.
       try {
-        const prof = await fetch("/api/me/profile", { cache: "no-store" });
+        const prof = await fetch("/api/me/checkin", { cache: "no-store" });
         if (prof.ok) {
-          const p = (await prof.json()) as { last_checkin_at?: string | null };
-          if (checkinStale(p.last_checkin_at ?? null)) setNudge(true);
+          const p = (await prof.json()) as { checkins?: { created_on?: string }[] };
+          if (checkinStale(p.checkins?.[0]?.created_on ?? null)) setNudge(true);
         }
       } catch {
         /* no nudge */
@@ -171,96 +253,7 @@ export default function HomeworkView() {
         </div>
       )}
 
-      {hw && (
-        <ol className="hw-checklist">
-          <li className="card hw-step">
-            <h2>1 · Your repo for this week</h2>
-            {hw.repo_url ? (
-              <>
-                <p>
-                  Clone{" "}
-                  <a href={hw.repo_url} target="_blank" rel="noreferrer">
-                    <code>{hw.repo_name}</code>
-                  </a>{" "}
-                  (opens on GitHub) if you haven&rsquo;t already:
-                </p>
-                <pre className="hw-cmd">
-                  <code>git clone {hw.repo_url}.git</code>
-                </pre>
-              </>
-            ) : (
-              <>
-                <p>
-                  Your repo will be named <code>{hw.repo_name}</code>.
-                </p>
-                <p className="hw-note">
-                  This repo hasn&rsquo;t been created yet — the link will appear here once
-                  it&rsquo;s provisioned. If class has started and you still don&rsquo;t see it,
-                  check that your GitHub username is set (ask your instructor), then look for a
-                  GitHub invitation email.
-                </p>
-              </>
-            )}
-            {hw.instructions_md && (
-              /* .qcontent scopes the pre/table scroll rules (quiz.css) so
-                 fenced code blocks scroll in place, not the whole page. */
-              <div className="hw-instructions qcontent">
-                <ReactMarkdown
-                  remarkPlugins={[remarkGfm]}
-                  components={{
-                    // Live bug (Peng, 2026-07-06): the week-1 "…it creates
-                    // your `…` repo" instructions can carry an EMPTY code
-                    // span (instructions_md is admin-edited text, not
-                    // per-student) — thread THIS student's expected repo
-                    // name into it, or drop the empty element entirely.
-                    code: ({ node: _node, children, ...props }) => {
-                      if (!textOf(children).trim()) {
-                        return hw.repo_name ? <code {...props}>{hw.repo_name}</code> : null;
-                      }
-                      return <code {...props}>{children}</code>;
-                    },
-                  }}
-                >
-                  {hw.instructions_md}
-                </ReactMarkdown>
-              </div>
-            )}
-          </li>
-
-          <li className="card hw-step">
-            <h2>2 · Push your work</h2>
-            <p>From inside the repo folder, after making changes:</p>
-            <pre className="hw-cmd">
-              <code>{"git add -A\ngit commit -m \"week " + hw.quiz_number + " work\"\ngit push"}</code>
-            </pre>
-            <p className="hw-note">
-              Pushed work is what counts — check the repo on GitHub to confirm your latest
-              commit is there.
-            </p>
-          </li>
-
-          <li className="card hw-step">
-            <h2>3 · Due this week</h2>
-            <p className="hw-note">
-              {dueText
-                ? `Due before your quiz on ${dueText} (start of class).`
-                : "Due before your next quiz (start of class)."}
-            </p>
-            {hw.due_items.length > 0 ? (
-              <ul className="hw-due">
-                {hw.due_items.map((item, i) => (
-                  // Composite key: due items are free text and can repeat.
-                  <li key={`${i}-${item}`}>
-                    {/^practice quiz/i.test(item) ? <a href="/quiz">{item}</a> : item}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p>Nothing else is due this week.</p>
-            )}
-          </li>
-        </ol>
-      )}
+      {hw && <WeekView hw={hw} dueText={dueText} />}
     </>
   );
 }

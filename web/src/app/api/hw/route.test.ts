@@ -48,10 +48,12 @@ const IDENTITY = {
 const HW = {
   section_id: "ya_a",
   quiz_number: 3,
-  repo_prefix: "dso576",
-  repo_name: "dso576-week3-ada",
-  repo_url: null,
-  template_repo: null,
+  clone_repo: "USC-DSO-576-YA/03-frame",
+  links: {
+    github_url: "https://github.com/USC-DSO-576-YA/03-frame",
+    clone_url: "https://github.com/USC-DSO-576-YA/03-frame.git",
+    zip_url: "https://github.com/USC-DSO-576-YA/03-frame/archive/refs/heads/main.zip",
+  },
   instructions_md: "Do the thing.",
   due_items: ["Practice quiz 3"],
 };
@@ -103,7 +105,7 @@ describe("GET /api/hw", () => {
     expect(r.status).toBe(200);
     const body = await r.json();
     expect(body.ok).toBe(true);
-    expect(body.hw).toMatchObject({ quiz_number: 3, repo_name: "dso576-week3-ada" });
+    expect(body.hw).toMatchObject({ quiz_number: 3, clone_repo: "USC-DSO-576-YA/03-frame" });
     expect(body.live_class).toEqual({ open: false });
     expect(getLiveSessionMock).toHaveBeenCalledWith(expect.any(Number), "ya_a");
   });

@@ -246,7 +246,7 @@ export function getStages(os: OS): Stage[] {
       id: "github-account",
       num: 2,
       title: "Create your GitHub account",
-      intro: "GitHub stores your code online. The account is free.",
+      intro: "Working with git/GitHub is part of the course. The account is free — a course-only account is fine.",
       steps: [
         {
           id: "signup",
@@ -406,14 +406,14 @@ export function getStages(os: OS): Stage[] {
         },
         {
           id: "account",
-          title: "Link your GitHub account and get your project",
+          title: "Sign in and get this week's project",
           body:
-            "Connect your GitHub account so the course can create your private repo and add you to your section's GitHub organization (the exact name — your professor's org — is shown once you link below). GitHub then emails you two invitations — one to join the org, one for your repo: accept both. Finally, clone your repo into a dso576 folder and install the course packages.",
+            "Sign in to the course app with the access code from your USC email (subject \"DSO-576 access code\") — accounts are set up for you, so there's nothing to create. Then make a dso576 folder — your home for every week's repo — clone this week's course repo into it, and install every Python package the course uses.",
           widget: "account",
           whatYouSee:
-            "After you accept both invites, your repo opens at github.com (no 404). Then uv sync lists installed packages and ends with no error (first run takes a few minutes). Check this off only after uv sync finishes.",
+            "uv sync lists installed packages and ends with no error (first run takes a few minutes). Check this off only after uv sync finishes.",
           explain:
-            "Your private repo lives in the class GitHub org and holds your graded quiz work; the dso576 folder is where every week's repo will live. uv sync installs every package the course needs, so everyone's setup is identical.",
+            "The dso576 folder is where every week's course repo will live. uv sync installs every package the course needs, so everyone's setup is identical.",
         },
         {
           id: "signin-ai",

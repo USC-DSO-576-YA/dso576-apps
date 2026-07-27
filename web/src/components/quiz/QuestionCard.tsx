@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import PromptView from "@/components/shared/PromptView";
+import FreeTextNotice from "@/components/shared/FreeTextNotice";
 import SaveIndicator, { type SaveStatus, type SaveErrorKind } from "@/components/shared/SaveIndicator";
 import PartList from "@/components/shared/quiz-parts/PartView";
 import { emptyCellCount } from "@/components/shared/quiz-parts/util";
@@ -215,6 +216,9 @@ export default function QuestionCard({
         <Reveal item={item} answers={answers} setToast={setToast} revealRef={revealRef} />
       ) : (
         <>
+          {/* Shared free-text privacy notice (plan §4.7) — once per question,
+              only when it has an open text/code part to type into. */}
+          {q.has_open_parts && <FreeTextNotice />}
           <PartList
             qid={q.id}
             promptId={promptId}

@@ -406,3 +406,79 @@
   color: var(--bad);
   font-size: var(--fs-2);
 }
+
+/* ---- account card (plan §4.3): handle (public) + access code (secret) ---- */
+.me-area .me-account-card {
+  display: grid;
+  gap: 16px;
+}
+@media (min-width: 620px) {
+  .me-area .me-account-card {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.me-area .me-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--fs-1);
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+}
+.me-area .me-badge.public {
+  color: var(--good);
+  background: var(--good-bg);
+  border-color: var(--good);
+}
+.me-area .me-badge.secret {
+  color: var(--bad);
+  background: var(--bad-bg);
+  border-color: var(--bad);
+}
+.me-area .me-handle-big {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 8px 0 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font-size: var(--fs-6);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+.me-area .me-copy-hint {
+  font-size: var(--fs-1);
+  font-weight: 500;
+  color: var(--muted);
+}
+.me-area .me-account-code .me-code-label {
+  display: block;
+  margin: 8px 0 4px;
+  font-size: var(--fs-1);
+  color: var(--muted);
+}
+.me-area .me-code-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.me-area .me-code-value {
+  font-size: var(--fs-5);
+  letter-spacing: 0.08em;
+}
+.me-area .me-code-btn {
+  font-size: var(--fs-2);
+  padding: 4px 10px;
+}
+.me-area .me-note-banner {
+  border-left: 4px solid var(--gold);
+}
+.me-area .me-archive-note {
+  font-style: italic;
+}

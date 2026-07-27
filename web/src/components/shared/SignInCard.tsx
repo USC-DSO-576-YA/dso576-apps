@@ -1,7 +1,11 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { classifyIdentifierInput, BAD_CHARS_MESSAGE } from "@/lib/core/identifier";
+import {
+  classifyIdentifierInput,
+  BAD_CHARS_MESSAGE,
+  LOST_CODE_STEPS,
+} from "@/lib/core/identifier";
 
 // The ONE inline sign-in gate (FERPA de-identification plan §4.2). CODE-ONLY:
 // the app is pseudonymous, so there is no signup and no email/GitHub recovery —
@@ -133,18 +137,9 @@ export default function SignInCard({ onSignedIn }: { onSignedIn?: () => void }) 
         </button>
         {lostOpen && (
           <ol className="signin-lost-steps">
-            <li>
-              Search your USC email for &ldquo;DSO-576 access code&rdquo; (check
-              junk/quarantine; if several, use the newest).
-            </li>
-            <li>
-              Still signed in on another device? Open <a href="/me">/me</a> and
-              tap <strong>Reveal</strong>.
-            </li>
-            <li>
-              Otherwise, see your instructor after class or email from your USC
-              address — a new code takes a minute.
-            </li>
+            {LOST_CODE_STEPS.map((step, i) => (
+              <li key={i}>{step}</li>
+            ))}
           </ol>
         )}
       </div>

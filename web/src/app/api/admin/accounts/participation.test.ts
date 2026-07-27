@@ -3,7 +3,7 @@ import { buildRosterRows } from "./assemble";
 import type { RosterAccount } from "@/lib/core/accounts";
 import type { RealSection } from "@/lib/core/sections";
 import type { SectionQuizInfo } from "@/lib/quiz/participation";
-import type { CheckinFeedRow } from "@/lib/me/profile";
+import type { CheckinFeedRow } from "@/lib/me/checkins";
 
 // The Roster tab's TWO participation columns (plan §6, DECIDED: plain
 // sortable columns, NO composite score), tested through the pure route-layer

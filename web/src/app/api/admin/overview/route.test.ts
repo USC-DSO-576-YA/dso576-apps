@@ -46,7 +46,7 @@ vi.mock("@/lib/class/sessions", () => ({
 }));
 
 const latestCheckinsMock = vi.fn();
-vi.mock("@/lib/me/profile", () => ({
+vi.mock("@/lib/me/checkins", () => ({
   latestCheckins: (scope: string) => latestCheckinsMock(scope),
 }));
 

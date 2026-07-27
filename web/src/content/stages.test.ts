@@ -41,4 +41,19 @@ describe("setup stages content", () => {
       }
     }
   });
+
+  it.each(oses)("no per-student provisioning / private-repo copy survives (%s)", (os) => {
+    const blob = JSON.stringify(getStages(os)).toLowerCase();
+    expect(blob).not.toContain("provision");
+    expect(blob).not.toContain("your private repo");
+    expect(blob).not.toContain("create your private repo");
+  });
+
+  it("the account step is a sign-in step (accounts are pre-assigned)", () => {
+    const account = getStages("mac")
+      .flatMap((s) => s.steps)
+      .find((st) => st.id === "account")!;
+    expect(account.widget).toBe("account");
+    expect(account.body?.toLowerCase()).toContain("sign in to the course app");
+  });
 });

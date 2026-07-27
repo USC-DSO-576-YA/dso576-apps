@@ -7,7 +7,7 @@ import { currentModuleBySection } from "@/lib/quiz/participation";
 import { getCronHealth, listQuizChanges } from "@/lib/quiz/advance";
 import { loadQuizStatus } from "@/lib/quiz/adminStatus";
 import { listSessions } from "@/lib/class/sessions";
-import { latestCheckins } from "@/lib/me/profile";
+import { latestCheckins } from "@/lib/me/checkins";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

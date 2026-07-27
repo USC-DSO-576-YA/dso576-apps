@@ -213,3 +213,16 @@
     font-size: var(--fs-1);
   }
 }
+
+/* Shared course-repo links (View on GitHub / Download ZIP) + private-week note. */
+.hw-area .hw-repo-links {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.hw-area .hw-private-note {
+  color: var(--muted);
+  font-size: var(--fs-1);
+}

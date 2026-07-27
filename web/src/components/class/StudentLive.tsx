@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import PromptView from "@/components/shared/PromptView";
 import InputsBox from "@/components/shared/InputsBox";
 import SignInCard from "@/components/shared/SignInCard";
+import FreeTextNotice from "@/components/shared/FreeTextNotice";
 import { useAccountAuth } from "@/components/shared/useAccountAuth";
 import QuestionField from "@/components/shared/QuestionField";
 import SaveIndicator, { type SaveStatus, type SaveErrorKind } from "@/components/shared/SaveIndicator";
@@ -331,6 +332,8 @@ export default function StudentLive() {
           <PromptView text={live.prompt} />
         </div>
         {live.inputs && <InputsBox md={live.inputs} />}
+
+        <FreeTextNotice />
 
         <div className="stack" style={{ marginTop: 8 }}>
           {live.fields.map((f) => (

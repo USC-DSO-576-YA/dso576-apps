@@ -3,47 +3,32 @@
 import { useMemo, useState } from "react";
 import PromptView from "@/components/shared/PromptView";
 import SignInCard from "@/components/shared/SignInCard";
+import FreeTextNotice from "@/components/shared/FreeTextNotice";
 import { useApiGet } from "@/components/shared/useApiGet";
 import { useAccountAuth } from "@/components/shared/useAccountAuth";
 import { formatWhen } from "@/components/shared/format";
 import PartList from "@/components/shared/quiz-parts/PartView";
+import { maskCode } from "@/lib/core/maskCode";
 import { CHECKIN_LABELS, CHECKIN_MESSAGE_MAX, type CheckinStatus } from "@/lib/me/limits";
 import { quizHeading } from "@/lib/quiz/quizzes";
 import type { ClientItem } from "@/lib/quiz/types";
 import { upcomingSession, type SessionRef } from "@/lib/hw/currentWeek";
 
-// /me — the student HOME page (Peng, 2026-07-06 post-review restructure), in
-// visit order: (1) the weekly check-in widget (three statuses + optional note
-// + history), (2) ONE compact week/session reminder line (active week from
-// /api/auth/me active_quiz + the current/upcoming session from /api/calendar,
-// linking to /hw and /calendar — the due-item DETAIL lives on /hw, not here),
-// (3) past progress: quizzes (committed items + AI feedback, expandable),
-// in-class work (incl. end-of-session reflections), and the Repos section.
-// The profile edit form moved to /profile (ProfilePage.tsx). Debug students
-// (NULL email): the name stands in for the email, history works, and the repos
-// section shows the §5d non-provisionable note. Signed out → the shared inline
-// SignInCard.
+// /me — the student HOME page (FERPA de-identification plan §4.3), in visit
+// order: (1) the ACCOUNT CARD — the public HANDLE (big, copyable) + the secret
+// masked access code with Reveal; (2) an instructor-note banner when set; (3)
+// the weekly check-in widget (three statuses + optional note + history, carrying
+// the shared free-text notice); (4) ONE compact week/session reminder line;
+// (5) past progress: quizzes + in-class work. The in-app profile survey and the
+// per-student repos section are GONE (profile → Brightspace; shared clone repos
+// live on /hw now). Signed out → the shared inline SignInCard.
 
 // ---- payload types (mirroring the APIs, client-safe) ------------------------
 
 interface Checkin {
   status: CheckinStatus;
   message?: string;
-  created_at: string;
-}
-
-interface Repo {
-  kind: string;
-  repo_full_name: string;
-  repo_url: string;
-  status: string;
-}
-
-interface ProfileResponse {
-  ok?: boolean;
-  checkins?: Checkin[];
-  repos?: Repo[];
-  provisionable?: boolean;
+  created_on: string; // Pacific DATE — no time-of-day
 }
 
 // Quiz history items arrive in the canonical client shape (parts model) —
@@ -75,19 +60,15 @@ export interface ClassItem {
   submitted_at: string | null;
 }
 
-// CHECKIN_LABELS lives in @/lib/me/limits; formatWhen in @/components/shared/format
-// (they were exported from here, which dragged admin/AccountDossier across the
-// components-layer boundary).
-
 export default function MePage() {
   const auth = useAccountAuth();
   // The section fetches wait for a confirmed sign-in (null url = idle).
   const ready = !auth.loading && !auth.signedOut && auth.error === null;
   // Per-section fetch failures — shown as "Couldn't load …" + retry, never
   // masked as an empty state ("Nothing yet" must mean genuinely nothing).
-  // (The one-line week reminder is the exception: best-effort cosmetic copy,
-  // it just goes partial/absent when its fetch fails.)
-  const profQ = useApiGet<ProfileResponse>(ready ? "/api/me/profile" : null);
+  const checkinQ = useApiGet<{ ok?: boolean; checkins?: Checkin[] }>(
+    ready ? "/api/me/checkin" : null
+  );
   const quizQ = useApiGet<{ ok?: boolean; attempts?: QuizAttempt[] }>(
     ready ? "/api/quiz/history" : null
   );
@@ -100,9 +81,7 @@ export default function MePage() {
 
   const identity = auth.identity;
   const sectionLabel = auth.sectionLabel;
-  const checkins = profQ.data?.checkins ?? [];
-  const repos = profQ.data?.repos ?? [];
-  const provisionable = profQ.data?.provisionable ?? true;
+  const checkins = checkinQ.data?.checkins ?? [];
   // null = still loading (the sections render "Loading…", never a fake empty).
   const quizzes = quizQ.data ? quizQ.data.attempts ?? [] : null;
   const classWork = classQ.data ? classQ.data.submissions ?? [] : null;
@@ -112,9 +91,6 @@ export default function MePage() {
     () => upcomingSession(calRows ?? [], new Date()),
     [calRows]
   );
-  // The week's-practice-done echo (same line as /quiz) — computed from data
-  // already on this page (active quiz from /api/auth/me + the quiz history),
-  // never an extra fetch. Best-effort like the rest of the reminder line.
   const activeQuizNumber = auth.activeQuiz?.quiz_number ?? null;
   const currentAttempt =
     activeQuizNumber === null
@@ -161,20 +137,24 @@ export default function MePage() {
 
       {error && <p className="me-error">{error}</p>}
 
-      {profQ.error && (
+      {identity && <AccountCard handle={identity.handle} />}
+
+      <InstructorNoteBanner note={identity?.instructor_note ?? null} />
+
+      {checkinQ.error && (
         <SectionLoadError
-          what="your check-ins and repos"
-          onRetry={() => void profQ.retry()}
+          what="your check-ins"
+          onRetry={() => void checkinQ.retry()}
         />
       )}
 
-      {/* The check-in FORM doesn't depend on the profile GET — it must stay
-          usable even when that fetch failed (only the history list comes from
-          the profile payload, and the error card above covers that). */}
+      {/* The check-in FORM doesn't depend on the check-in GET — it stays usable
+          even when that fetch failed (only the history list comes from it, and
+          the error card above covers that). */}
       <CheckinCard
         checkins={checkins}
         onCheckedIn={(list) =>
-          profQ.setData((d) => ({ ...(d ?? { ok: true }), checkins: list }))
+          checkinQ.setData((d) => ({ ...(d ?? { ok: true }), checkins: list }))
         }
       />
 
@@ -195,9 +175,102 @@ export default function MePage() {
       ) : (
         <ClassHistory items={classWork} />
       )}
-
-      {!profQ.error && <ReposCard repos={repos} provisionable={provisionable} />}
     </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+/**
+ * The account card (plan §4.3): the public HANDLE shown big + click-to-copy
+ * with a PUBLIC badge and the purpose sentence, plus the masked secret access
+ * code with a Reveal button (fetched on demand via /api/auth/my-code) and a
+ * SECRET badge. Handle = username (safe to share); code = password (never).
+ */
+export function AccountCard({ handle }: { handle: string }) {
+  const [copied, setCopied] = useState(false);
+  const [code, setCode] = useState<string | null>(null); // transient only
+  const [revealed, setRevealed] = useState(false);
+
+  const copyHandle = async () => {
+    try {
+      await navigator.clipboard.writeText(handle);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      /* it's visible on screen anyway */
+    }
+  };
+
+  const toggleReveal = async () => {
+    if (revealed) {
+      setRevealed(false);
+      return;
+    }
+    let c = code;
+    if (!c) {
+      try {
+        const r = await fetch("/api/auth/my-code", { cache: "no-store" });
+        if (r.ok) c = ((await r.json()) as { code?: string | null }).code ?? null;
+      } catch {
+        /* ignore */
+      }
+      if (c) setCode(c);
+    }
+    if (c) setRevealed(true);
+  };
+
+  return (
+    <section className="card me-card me-account-card" aria-label="Your account">
+      <div className="me-account-handle">
+        <span className="me-badge public">
+          <span aria-hidden="true">🔓</span> Public
+        </span>
+        <button
+          type="button"
+          className="me-handle-big"
+          onClick={() => void copyHandle()}
+          title="Copy your handle"
+        >
+          {handle}
+          <span className="me-copy-hint">{copied ? "Copied ✓" : "Copy"}</span>
+        </button>
+        <p className="me-sub">
+          This is your name in this app — read it to your instructor at office
+          hours; it&rsquo;s safe to share.
+        </p>
+      </div>
+
+      <div className="me-account-code">
+        <span className="me-badge secret">
+          <span aria-hidden="true">🔒</span> Secret
+        </span>
+        <span className="me-code-label">Access code</span>
+        <span className="me-code-row">
+          <code className="me-code-value">
+            {revealed && code ? code : maskCode("XXXXXXXXXXXX")}
+          </code>
+          <button type="button" className="me-code-btn" onClick={() => void toggleReveal()}>
+            {revealed ? "Hide" : "Reveal"}
+          </button>
+        </span>
+        <p className="me-sub">
+          Your password for this app — keep it to yourself. Lost it? It&rsquo;s in
+          your USC email (subject &ldquo;DSO-576 access code&rdquo;).
+        </p>
+      </div>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+/** The instructor-note banner (plan §4.3): shown only when the note is set. */
+export function InstructorNoteBanner({ note }: { note: string | null }) {
+  if (!note) return null;
+  return (
+    <section className="card me-card me-note-banner" aria-label="A note from your instructor">
+      <h2>A note from your instructor</h2>
+      <p>{note}</p>
+    </section>
   );
 }
 
@@ -218,10 +291,9 @@ function SectionLoadError({ what, onRetry }: { what: string; onRetry: () => void
 
 // ---------------------------------------------------------------------------
 /**
- * The ONE-line week/session reminder (Peng's spec): "Week 1 · Session 3 —
- * Mon 8/31", linking to /hw and /calendar. The due-item DETAIL stays on /hw —
- * this line only orients. Renders nothing when neither half is known (no
- * active module AND no upcoming session — e.g. pre-term or the debug section).
+ * The ONE-line week/session reminder: "Week 1 · Session 3 — Mon 8/31", linking
+ * to /hw and /calendar. The due-item DETAIL stays on /hw — this line only
+ * orients. Renders nothing when neither half is known.
  */
 function WeekLine({
   quizNumber,
@@ -259,7 +331,7 @@ function WeekLine({
 }
 
 // ---------------------------------------------------------------------------
-function CheckinCard({
+export function CheckinCard({
   checkins,
   onCheckedIn,
 }: {
@@ -323,6 +395,7 @@ function CheckinCard({
             </button>
           ))}
         </div>
+        <FreeTextNotice />
         <textarea
           className="me-checkin-msg"
           value={message}
@@ -341,13 +414,13 @@ function CheckinCard({
       {checkins.length > 0 && (
         <ul className="me-checkin-history">
           {checkins.map((c, i) => (
-            <li key={`${c.created_at}-${i}`} className={`me-checkin-row ${c.status}`}>
+            <li key={`${c.created_on}-${i}`} className={`me-checkin-row ${c.status}`}>
               <span className={`me-status-dot ${c.status}`} aria-hidden="true" />
               <span className="me-checkin-what">
                 <strong>{CHECKIN_LABELS[c.status]}</strong>
                 {c.message ? <> — {c.message}</> : null}
               </span>
-              <span className="me-checkin-when">{formatWhen(c.created_at)}</span>
+              <span className="me-checkin-when">{formatWhen(c.created_on)}</span>
             </li>
           ))}
         </ul>
@@ -357,13 +430,18 @@ function CheckinCard({
 }
 
 // ---------------------------------------------------------------------------
-function QuizHistory({ attempts }: { attempts: QuizAttempt[] | null }) {
+export function QuizHistory({ attempts }: { attempts: QuizAttempt[] | null }) {
   const list = attempts === null ? null : [...attempts].sort(
     (a, b) => b.module.quiz_number - a.module.quiz_number
   );
   return (
     <section className="card me-card" aria-label="Past quizzes">
       <h2>Past practice quizzes</h2>
+      {/* "Not an archive" honesty (plan §2.4): this app is not a backup. */}
+      <p className="me-sub me-archive-note">
+        Your work here isn&rsquo;t backed up and is deleted after the term — use
+        Download to keep copies.
+      </p>
       {list === null && <p className="muted">Loading…</p>}
       {list !== null && list.length === 0 && (
         <p className="muted">
@@ -497,48 +575,6 @@ export function ClassHistory({ items }: { items: ClassItem[] | null }) {
             })}
           </details>
         ))}
-    </section>
-  );
-}
-
-// ---------------------------------------------------------------------------
-function ReposCard({
-  repos,
-  provisionable,
-}: {
-  repos: Repo[];
-  provisionable: boolean;
-}) {
-  return (
-    <section className="card me-card" aria-label="Your repos">
-      <h2>Your repos</h2>
-      {!provisionable && (
-        <p className="me-sub">
-          This is a debug account without a USC email, so course repos can&rsquo;t be
-          created for it.
-        </p>
-      )}
-      {provisionable && repos.length === 0 && (
-        <p className="muted">
-          No repos yet — your week-1 repo appears here after you finish{" "}
-          <a href="/setup">setup</a>.
-        </p>
-      )}
-      {repos.length > 0 && (
-        <ul className="me-repos">
-          {repos.map((r) => (
-            <li key={r.kind}>
-              <a href={r.repo_url} target="_blank" rel="noreferrer">
-                <code>{r.repo_full_name}</code>
-              </a>
-              <span className="me-history-meta"> · week {r.kind.slice(0, 2)}</span>
-              {r.status !== "invited" && (
-                <span className="me-repo-status"> · {r.status}</span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
     </section>
   );
 }

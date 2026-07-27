@@ -1,0 +1,70 @@
+// @vitest-environment jsdom
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { WeekView } from "./HomeworkView";
+
+// The /hw week block (plan §2.3/§4.4): the shared COURSE repo — clone command +
+// View-on-GitHub + Download-ZIP — plus instructions, due items, and the
+// always-shown private-week note. NO per-student repo concept survives.
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root | null = null;
+let host: HTMLElement | null = null;
+
+beforeEach(() => {
+  host = document.createElement("div");
+  document.body.appendChild(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  if (root) act(() => root!.unmount());
+  host?.remove();
+});
+
+const HW = {
+  section_id: "ya_a",
+  quiz_number: 3,
+  clone_repo: "USC-DSO-576-YA/03-frame",
+  links: {
+    github_url: "https://github.com/USC-DSO-576-YA/03-frame",
+    clone_url: "https://github.com/USC-DSO-576-YA/03-frame.git",
+    zip_url: "https://github.com/USC-DSO-576-YA/03-frame/archive/refs/heads/main.zip",
+  },
+  instructions_md: "Do the exercises.",
+  due_items: ["Practice Quiz 3"],
+};
+
+describe("HomeworkView WeekView", () => {
+  it("shows the clone command, a GitHub link, a Download-ZIP link and the private-week note", async () => {
+    await act(async () => root!.render(<WeekView hw={HW} dueText={null} />));
+    const text = host!.textContent ?? "";
+
+    // Clone command uses the shared repo's clone URL (no per-student name).
+    expect(text).toContain("git clone https://github.com/USC-DSO-576-YA/03-frame.git");
+    expect(text).toContain("Copy clone command");
+
+    const links = Array.from(host!.querySelectorAll("a")).map((a) => a.getAttribute("href"));
+    expect(links).toContain("https://github.com/USC-DSO-576-YA/03-frame"); // View on GitHub
+    expect(links).toContain(
+      "https://github.com/USC-DSO-576-YA/03-frame/archive/refs/heads/main.zip"
+    ); // Download ZIP
+
+    // The always-shown private-week note.
+    expect(text).toContain("accepted your org invite");
+    // No per-student repo language survives.
+    expect(text).not.toMatch(/your repo|not yet created|provision/i);
+  });
+
+  it("with no clone_repo set: shows a 'not posted yet' note, no clone command", async () => {
+    await act(async () =>
+      root!.render(<WeekView hw={{ ...HW, clone_repo: null, links: null }} dueText={null} />)
+    );
+    const text = host!.textContent ?? "";
+    expect(text).toContain("hasn’t been posted yet");
+    expect(text).not.toContain("git clone");
+    // The private-week note still shows.
+    expect(text).toContain("accepted your org invite");
+  });
+});

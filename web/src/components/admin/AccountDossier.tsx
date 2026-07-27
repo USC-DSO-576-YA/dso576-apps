@@ -9,7 +9,7 @@ import { formatWhen } from "@/components/shared/format";
 import { quizHeading } from "@/lib/quiz/quizzes";
 import type { ClientItem } from "@/lib/quiz/types";
 
-// The office-hours dossier (plan §6): one student's profile, check-in history
+// The office-hours dossier (plan §6): one student's check-in history
 // (struggling highlighted), latest quiz answers + AI feedback, in-class
 // responses (incl. end-of-session reflections), repos, and the whole-term
 // participation numbers (same as the Roster tab columns). Reached from the
@@ -24,15 +24,7 @@ interface Dossier {
     section_id: string | null;
     github_username: string | null;
   };
-  profile: {
-    preferred_name: string;
-    background: string;
-    interests: string;
-    goals: string;
-    anything_else: string;
-    updated_at: string | null;
-  };
-  checkins: { status: CheckinStatus; message?: string; created_at: string }[];
+  checkins: { status: CheckinStatus; message?: string; created_on: string }[];
   quiz: {
     attempts: {
       quiz_number: number;
@@ -80,14 +72,6 @@ interface Dossier {
     note: string;
   };
 }
-
-const PROFILE_ROWS: { key: keyof Dossier["profile"]; label: string }[] = [
-  { key: "preferred_name", label: "Preferred name" },
-  { key: "background", label: "Background" },
-  { key: "interests", label: "Interests" },
-  { key: "goals", label: "Goals" },
-  { key: "anything_else", label: "Anything else" },
-];
 
 type State =
   | { s: "loading" }
@@ -156,7 +140,6 @@ export default function AccountDossier({ accountId }: { accountId: string }) {
   }
 
   const d = state.d;
-  const filledProfile = PROFILE_ROWS.filter((r) => d.profile[r.key]);
 
   // Patch one item's eval state after a force re-eval so the card updates
   // without a reload.
@@ -219,22 +202,6 @@ export default function AccountDossier({ accountId }: { accountId: string }) {
         )}
       </p>
 
-      <section className="card dossier-card" aria-label="Profile">
-        <h2>Profile</h2>
-        {filledProfile.length === 0 ? (
-          <p className="muted">They haven&rsquo;t filled in their profile yet.</p>
-        ) : (
-          <dl className="dossier-profile">
-            {filledProfile.map((r) => (
-              <div key={r.key}>
-                <dt>{r.label}</dt>
-                <dd>{d.profile[r.key]}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-      </section>
-
       <section className="card dossier-card" aria-label="Check-ins">
         <h2>Check-ins</h2>
         {d.checkins.length === 0 ? (
@@ -243,7 +210,7 @@ export default function AccountDossier({ accountId }: { accountId: string }) {
           <ul className="dossier-checkins">
             {d.checkins.map((c, i) => (
               <li
-                key={`${c.created_at}-${i}`}
+                key={`${c.created_on}-${i}`}
                 className={c.status === "struggling" ? "checkin struggling" : "checkin"}
               >
                 <span className={`me-status-dot ${c.status}`} aria-hidden="true" />
@@ -251,7 +218,7 @@ export default function AccountDossier({ accountId }: { accountId: string }) {
                   <strong>{CHECKIN_LABELS[c.status]}</strong>
                   {c.message ? <> — {c.message}</> : null}
                 </span>
-                <span className="dossier-when">{formatWhen(c.created_at)}</span>
+                <span className="dossier-when">{formatWhen(c.created_on)}</span>
               </li>
             ))}
           </ul>

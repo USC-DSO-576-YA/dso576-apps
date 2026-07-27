@@ -27,10 +27,8 @@ vi.mock("@/lib/core/github", () => ({
   listReposForStudent: (id: string) => listReposMock(id),
 }));
 
-const getProfileMock = vi.fn();
 const listCheckinsMock = vi.fn();
-vi.mock("@/lib/me/profile", () => ({
-  getProfile: (id: string) => getProfileMock(id),
+vi.mock("@/lib/me/checkins", () => ({
   listCheckins: (...a: unknown[]) => listCheckinsMock(...a),
 }));
 
@@ -118,16 +116,8 @@ beforeEach(() => {
       error: null,
     },
   ]);
-  getProfileMock.mockReset().mockResolvedValue({
-    preferred_name: "JT",
-    background: "Econ",
-    interests: "",
-    goals: "",
-    anything_else: "",
-    updated_at: "2026-07-01T00:00:00Z",
-  });
   listCheckinsMock.mockReset().mockResolvedValue([
-    { status: "struggling", message: "pandas", created_at: "2026-07-05T00:00:00Z" },
+    { status: "struggling", message: "pandas", created_on: "2026-07-05" },
   ]);
   listPastAttemptsMock
     .mockReset()
@@ -176,7 +166,7 @@ describe("guards run before any composition", () => {
     const r = await req("nope");
     expect(r.status).toBe(404);
     expect(canActMock).not.toHaveBeenCalled();
-    expect(getProfileMock).not.toHaveBeenCalled();
+    expect(listCheckinsMock).not.toHaveBeenCalled();
   });
 
   it("out-of-scope section → 403, dossier never assembled", async () => {
@@ -184,7 +174,7 @@ describe("guards run before any composition", () => {
     const r = await req();
     expect(r.status).toBe(403);
     expect(canActMock).toHaveBeenCalledWith("ps", "mon_wed");
-    expect(getProfileMock).not.toHaveBeenCalled();
+    expect(listCheckinsMock).not.toHaveBeenCalled();
     expect(listPastAttemptsMock).not.toHaveBeenCalled();
   });
 
@@ -197,13 +187,13 @@ describe("guards run before any composition", () => {
 });
 
 describe("the composed dossier", () => {
-  it("assembles profile + check-ins + quiz + class history + repos + participation", async () => {
+  it("assembles check-ins + quiz + class history + repos + participation", async () => {
     const r = await req();
     expect(r.status).toBe(200);
     const body = await r.json();
 
     expect(body.student).toEqual(STUDENT);
-    expect(body.profile.preferred_name).toBe("JT");
+    expect(body.profile).toBeUndefined(); // profile survey moved to Brightspace
     expect(body.checkins[0].status).toBe("struggling");
 
     // Quiz: per-attempt summary + the LATEST attempt in full (items included).

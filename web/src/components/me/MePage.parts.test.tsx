@@ -2,7 +2,15 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { QuizItemView, ClassHistory, type ClassItem } from "./MePage";
+import {
+  QuizItemView,
+  ClassHistory,
+  AccountCard,
+  InstructorNoteBanner,
+  QuizHistory,
+  CheckinCard,
+  type ClassItem,
+} from "./MePage";
 import type { ClientItem } from "@/lib/quiz/types";
 
 // Parts-era quiz history render on /me: QuizItemView goes through the SAME
@@ -115,6 +123,54 @@ function hybridItem(): ClientItem {
     },
   };
 }
+
+describe("MePage AccountCard (plan §4.3)", () => {
+  it("shows the handle big + a copy affordance + PUBLIC and SECRET badges + a masked code", async () => {
+    await act(async () => root!.render(<AccountCard handle="S-K4M7X2" />));
+    const text = host!.textContent ?? "";
+    // The handle is rendered, with a copy affordance and the purpose sentence.
+    expect(text).toContain("S-K4M7X2");
+    expect(text).toContain("Copy");
+    expect(text).toContain("your name in this app");
+    // One consistent badge pair: Public (handle) vs Secret (code).
+    expect(host!.querySelector(".me-badge.public")).not.toBeNull();
+    expect(host!.querySelector(".me-badge.secret")).not.toBeNull();
+    // The code is masked (bullets) until Reveal is pressed, and Reveal exists.
+    expect(host!.querySelector(".me-code-value")!.textContent).toMatch(/^•+$/);
+    expect(text).toContain("Reveal");
+  });
+});
+
+describe("MePage InstructorNoteBanner (plan §4.3)", () => {
+  it("renders the banner when a note is set", async () => {
+    await act(async () => root!.render(<InstructorNoteBanner note="Come see me at office hours." />));
+    expect(host!.textContent).toContain("A note from your instructor");
+    expect(host!.textContent).toContain("Come see me at office hours.");
+  });
+
+  it("renders nothing when the note is empty/null", async () => {
+    await act(async () => root!.render(<InstructorNoteBanner note={null} />));
+    expect(host!.textContent).toBe("");
+    await act(async () => root!.render(<InstructorNoteBanner note="" />));
+    expect(host!.textContent).toBe("");
+  });
+});
+
+describe("MePage CheckinCard free-text notice (plan §4.7)", () => {
+  it("mounts the shared free-text notice once in the check-in form", async () => {
+    await act(async () => root!.render(<CheckinCard checkins={[]} onCheckedIn={() => {}} />));
+    expect(host!.querySelectorAll(".freetext-notice")).toHaveLength(1);
+    expect(host!.textContent).toContain("Don’t put your name or personal details");
+  });
+});
+
+describe("MePage QuizHistory not-an-archive line (plan §2.4)", () => {
+  it("carries the download-your-work honesty line", async () => {
+    await act(async () => root!.render(<QuizHistory attempts={[]} />));
+    expect(host!.textContent).toContain("isn’t backed up and is deleted after the term");
+    expect(host!.textContent).toContain("use Download to keep copies");
+  });
+});
 
 describe("MePage QuizItemView (parts-era history)", () => {
   it("auto-only: bare Correct badge + per-option reveal", async () => {

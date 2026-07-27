@@ -3,7 +3,8 @@ import { Pathway } from "@/components/setup/Pathway";
 import { isOS, OS_LIST, OS_LABEL } from "@/content/site";
 
 // /setup/[os] — the guided per-OS setup pathway. Public; the account step
-// inside Stage 5 handles signup (and week-1 repo provisioning) inline.
+// inside Stage 5 is a sign-in (accounts are pre-assigned) plus cloning the
+// shared course repo.
 
 export function generateStaticParams() {
   return OS_LIST.map((os) => ({ os }));

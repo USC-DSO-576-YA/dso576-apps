@@ -2,31 +2,23 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 import { HttpError } from "@/lib/http";
 
-// /api/me/* route tests: requireAccount is the FIRST line of every verb (no
-// cookie → 401 before any lib call); the profile PATCH forwards only the five
-// known fields; the checkin POST is rate-limited per STUDENT and surfaces the
-// lib's validation errors. lib/me itself is covered in lib/me/profile.test.ts
-// and mocked here.
+// /api/me/checkin route tests: requireAccount is the FIRST line of every verb
+// (no cookie → 401 before any lib call); the GET returns the check-in history;
+// the POST is rate-limited per STUDENT and surfaces the lib's validation
+// errors. The in-app profile survey is DELETED (moved to Brightspace), so there
+// is no /api/me/profile route anymore. lib/me/checkins itself is covered in
+// lib/me/checkins.test.ts and mocked here.
 
 const requireAccountMock = vi.fn();
 vi.mock("@/lib/auth/session", () => ({
   requireAccount: (req: unknown) => requireAccountMock(req),
 }));
 
-const getProfileMock = vi.fn();
-const upsertProfileMock = vi.fn();
 const addCheckinMock = vi.fn();
 const listCheckinsMock = vi.fn();
-vi.mock("@/lib/me/profile", () => ({
-  getProfile: (...a: unknown[]) => getProfileMock(...a),
-  upsertProfile: (...a: unknown[]) => upsertProfileMock(...a),
+vi.mock("@/lib/me/checkins", () => ({
   addCheckin: (...a: unknown[]) => addCheckinMock(...a),
   listCheckins: (...a: unknown[]) => listCheckinsMock(...a),
-}));
-
-const listReposMock = vi.fn();
-vi.mock("@/lib/core/github", () => ({
-  listReposForStudent: (...a: unknown[]) => listReposMock(...a),
 }));
 
 const allowMock = vi.fn();
@@ -34,8 +26,7 @@ vi.mock("@/lib/core/ratelimit", () => ({
   allow: (key: string) => allowMock(key),
 }));
 
-import { GET as PROFILE_GET, PATCH as PROFILE_PATCH } from "./profile/route";
-import { POST as CHECKIN_POST } from "./checkin/route";
+import { GET as CHECKIN_GET, POST as CHECKIN_POST } from "./checkin/route";
 
 const IDENTITY = {
   access_code_id: "ac-1",
@@ -45,15 +36,6 @@ const IDENTITY = {
   active_module_id: "mod-3",
   instructor_note: null,
   is_preview: false,
-};
-
-const PROFILE = {
-  preferred_name: "JT",
-  background: "",
-  interests: "",
-  goals: "",
-  anything_else: "",
-  updated_at: "2026-07-01T00:00:00Z",
 };
 
 function get(url: string) {
@@ -69,26 +51,12 @@ function jsonReq(url: string, method: string, body: unknown) {
 
 beforeEach(() => {
   requireAccountMock.mockReset().mockResolvedValue(IDENTITY);
-  getProfileMock.mockReset().mockResolvedValue(PROFILE);
-  upsertProfileMock.mockReset().mockResolvedValue(PROFILE);
   addCheckinMock
     .mockReset()
-    .mockResolvedValue({ status: "going_well", created_at: "2026-07-06T00:00:00Z" });
+    .mockResolvedValue({ status: "going_well", created_on: "2026-07-06" });
   listCheckinsMock
     .mockReset()
-    .mockResolvedValue([{ status: "going_well", created_at: "2026-07-06T00:00:00Z" }]);
-  listReposMock.mockReset().mockResolvedValue([
-    {
-      account_id: "stu-1",
-      kind: "01-onboard",
-      repo_full_name: "USC-DSO-576-PS/01-onboard-jtrojan",
-      repo_url: "https://github.com/USC-DSO-576-PS/01-onboard-jtrojan",
-      github_username: "jt",
-      org: "USC-DSO-576-PS",
-      status: "invited",
-      error: null,
-    },
-  ]);
+    .mockResolvedValue([{ status: "going_well", created_on: "2026-07-06" }]);
   allowMock.mockReset().mockReturnValue(true);
 });
 
@@ -96,78 +64,25 @@ describe("requireAccount is the FIRST line of every verb", () => {
   it("signed out → 401, no lib call", async () => {
     requireAccountMock.mockRejectedValue(new HttpError(401, "unauthorized"));
     const responses = await Promise.all([
-      PROFILE_GET(get("/api/me/profile")),
-      PROFILE_PATCH(jsonReq("/api/me/profile", "PATCH", { goals: "x" })),
+      CHECKIN_GET(get("/api/me/checkin")),
       CHECKIN_POST(jsonReq("/api/me/checkin", "POST", { status: "going_well" })),
     ]);
     for (const r of responses) {
       expect(r.status).toBe(401);
       expect(await r.json()).toEqual({ error: "unauthorized" });
     }
-    expect(getProfileMock).not.toHaveBeenCalled();
-    expect(upsertProfileMock).not.toHaveBeenCalled();
+    expect(listCheckinsMock).not.toHaveBeenCalled();
     expect(addCheckinMock).not.toHaveBeenCalled();
   });
 });
 
-describe("GET /api/me/profile", () => {
-  it("returns profile + check-ins + last_checkin_at + client-safe repos", async () => {
-    const r = await PROFILE_GET(get("/api/me/profile"));
+describe("GET /api/me/checkin", () => {
+  it("returns the check-in history (dates only)", async () => {
+    const r = await CHECKIN_GET(get("/api/me/checkin"));
     expect(r.status).toBe(200);
     const body = await r.json();
-    expect(body.profile).toEqual(PROFILE);
-    expect(body.last_checkin_at).toBe("2026-07-06T00:00:00Z");
-    expect(body.provisionable).toBe(true);
-    // Repos are mapped: link fields only, never the raw error/org bookkeeping.
-    expect(body.repos).toEqual([
-      {
-        kind: "01-onboard",
-        repo_full_name: "USC-DSO-576-PS/01-onboard-jtrojan",
-        repo_url: "https://github.com/USC-DSO-576-PS/01-onboard-jtrojan",
-        status: "invited",
-      },
-    ]);
-  });
-
-  it("provisionable stays true post-de-identification (no email signal to gate on)", async () => {
-    listCheckinsMock.mockResolvedValue([]);
-    const r = await PROFILE_GET(get("/api/me/profile"));
-    const body = await r.json();
-    expect(body.provisionable).toBe(true);
-    expect(body.last_checkin_at).toBeNull();
-  });
-});
-
-describe("PATCH /api/me/profile", () => {
-  it("forwards ONLY the five known fields to upsertProfile", async () => {
-    const r = await PROFILE_PATCH(
-      jsonReq("/api/me/profile", "PATCH", {
-        preferred_name: "JT",
-        goals: "learn",
-        account_id: "someone-else", // must be dropped — identity comes from the cookie
-        is_admin: true, // junk keys never reach the lib
-      })
-    );
-    expect(r.status).toBe(200);
-    expect(upsertProfileMock).toHaveBeenCalledWith("stu-1", {
-      preferred_name: "JT",
-      goals: "learn",
-    });
-  });
-
-  it("malformed body → 400 before the lib", async () => {
-    const r = await PROFILE_PATCH(
-      new NextRequest("http://localhost/api/me/profile", { method: "PATCH", body: "not json" })
-    );
-    expect(r.status).toBe(400);
-    expect(upsertProfileMock).not.toHaveBeenCalled();
-  });
-
-  it("lib validation errors surface with their status (too_long → 400)", async () => {
-    upsertProfileMock.mockRejectedValue(new HttpError(400, "too_long"));
-    const r = await PROFILE_PATCH(jsonReq("/api/me/profile", "PATCH", { goals: "xxx" }));
-    expect(r.status).toBe(400);
-    expect(await r.json()).toEqual({ error: "too_long" });
+    expect(listCheckinsMock).toHaveBeenCalledWith("stu-1", 20);
+    expect(body.checkins).toEqual([{ status: "going_well", created_on: "2026-07-06" }]);
   });
 });
 
@@ -185,9 +100,7 @@ describe("POST /api/me/checkin", () => {
 
   it("is rate-limited PER STUDENT (429, lib never called)", async () => {
     allowMock.mockReturnValue(false);
-    const r = await CHECKIN_POST(
-      jsonReq("/api/me/checkin", "POST", { status: "going_well" })
-    );
+    const r = await CHECKIN_POST(jsonReq("/api/me/checkin", "POST", { status: "going_well" }));
     expect(r.status).toBe(429);
     expect(allowMock).toHaveBeenCalledWith("checkin:stu-1");
     expect(addCheckinMock).not.toHaveBeenCalled();

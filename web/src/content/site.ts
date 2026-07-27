@@ -5,8 +5,8 @@
 export const COURSE = "DSO-576";
 export const COURSE_TITLE = "Python and Agentic Coding for Business Analytics";
 
-// The public course repo students clone in Stage 5 (fallback until their
-// private repo is provisioned).
+// The shared course repo students clone in the setup Stage 5 account step
+// (weekly course repos live in hw_weeks.clone_repo and show on /hw).
 export const REPO_URL = "https://github.com/pengshi-usc/dso576-unit1-envision-read";
 export const REPO_CLONE = "https://github.com/pengshi-usc/dso576-unit1-envision-read.git";
 export const REPO_FOLDER = "dso576-unit1-envision-read";

@@ -3,7 +3,7 @@ import { json, errorJson, guard } from "@/lib/http";
 import { requireAdmin } from "@/lib/auth/session";
 import { canActOnSection } from "@/lib/core/sections";
 import { getProvisionableStudent, listReposForStudent } from "@/lib/core/github";
-import { getProfile, listCheckins } from "@/lib/me/profile";
+import { listCheckins } from "@/lib/me/checkins";
 import { listPastAttempts } from "@/lib/quiz/attempt";
 import { assertNoNeverClient } from "@/lib/quiz/strip";
 import { committedByAccountModule, currentModuleBySection } from "@/lib/quiz/participation";
@@ -47,9 +47,8 @@ export async function GET(
     }
 
     const now = Date.now();
-    const [profile, checkins, attempts, classHistory, repos, classPart, committed, moduleBySection] =
+    const [checkins, attempts, classHistory, repos, classPart, committed, moduleBySection] =
       await Promise.all([
-        getProfile(student.id),
         listCheckins(student.id, 100),
         listPastAttempts(student.id),
         listAccountHistory(student.id, now),
@@ -84,7 +83,6 @@ export async function GET(
         section_id: student.section_id,
         github_username: student.github_username,
       },
-      profile,
       checkins,
       quiz: {
         // Per-attempt summary for the whole term + the latest attempt in full

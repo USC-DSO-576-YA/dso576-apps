@@ -2,6 +2,7 @@
 // and fill it in — no other code changes needed.
 
 import type { OS } from "./site";
+import { LOST_CODE_STEPS } from "@/lib/core/identifier";
 
 export interface HelpEntry {
   id: string;
@@ -17,6 +18,21 @@ export interface HelpEntry {
 }
 
 export const HELP_ENTRIES: HelpEntry[] = [
+  {
+    id: "how-your-account-works",
+    title: "How your account works — handle vs. access code",
+    symptom: "What's a handle, and what's my access code?",
+    fix:
+      "You have two identifiers. Your HANDLE (like S-K4M7X2) is your public name in this app — it's safe to share, and it's what you read to your instructor at office hours. Your ACCESS CODE is your password: 12 characters, from your USC email (subject \"DSO-576 access code\"). Treat the code like a password and never share it. No names are stored in this app — your handle stands in for your name, and your instructor keeps the only list connecting handles to students.",
+  },
+  {
+    id: "lost-access-code",
+    title: "I lost my access code",
+    symptom: "Can't find your code to sign in.",
+    fix:
+      "Try these in order: " +
+      LOST_CODE_STEPS.map((s, i) => `${i + 1}) ${s}`).join(" "),
+  },
   {
     id: "command-not-found",
     title: '"command not found" or "not recognized" right after installing',
@@ -110,34 +126,22 @@ export const HELP_ENTRIES: HelpEntry[] = [
     commands: ['create_engine("postgresql+psycopg://user:password@host:5432/dbname")'],
   },
   {
-    id: "no-repo-invite",
-    title: "I finished signup but never got my GitHub repo invitation",
-    symptom: "No email about your course repo.",
-    fix: "First check your USC email inbox (and spam) — the invite goes to the address GitHub has for you. Also look at github.com/notifications while signed in to GitHub: pending invitations show up there even if the email got lost. Still nothing? Go back to the Setup page and press the try-again button on the repo step — it's safe to press more than once.",
+    id: "no-org-invite",
+    title: "I never got my invitation to the course GitHub organization",
+    symptom: "No email about the course GitHub org (private-repo weeks).",
+    fix: "First submit the GitHub-username survey (that's how the invite is sent) if you haven't. Then check your USC email inbox and spam, and look at github.com/notifications while signed in to GitHub — pending invitations show up there even if the email got lost. Still nothing? Email your instructor your exact GitHub username.",
   },
   {
     id: "access-code-rejected",
     title: "My access code doesn't work",
     symptom: "Signing in with your code fails.",
-    fix: "Codes are not case-sensitive, so capitalization isn't the problem — but re-check easily confused characters (0 vs O, 1 vs l). If you're still signed in on another device (your laptop, another browser), sign in there and click your code in the top bar to reveal it again. Otherwise use \"Lost your code?\" on the sign-in card: enter your USC email and GitHub username and you're back in. If none of that works, email your instructor.",
-  },
-  {
-    id: "github-username-typo",
-    title: "I typed my GitHub username wrong at signup",
-    symptom: "Repo invites go to the wrong GitHub account.",
-    fix: "You can't fix this yourself — only your instructor can change the GitHub username on file. Email them your correct username (copy it exactly from your GitHub profile page) and they'll update it and re-send the repo invitation.",
-  },
-  {
-    id: "email-already-registered",
-    title: '"This email already has an account" when signing up',
-    symptom: "Signup says your USC email is taken.",
-    fix: "You already have an account — you signed up earlier and just need to sign back in, not create a new account. If you don't have your access code anymore, use \"Lost your code?\" on the sign-in card with your USC email and GitHub username.",
+    fix: "Codes aren't case-sensitive, so capitalization isn't the problem — but codes never contain 0, O, 1, I, L or U, so re-check for a misread. If you entered your handle (S-…) by mistake, that's your public name, not your login — sign in with the 12-character code instead. Still stuck? See \"I lost my access code\" above.",
   },
   {
     id: "repo-link-404",
     title: "My course repo link shows a 404 page",
     symptom: "GitHub says the repository doesn't exist.",
-    fix: "The repo exists — GitHub shows 404 until you accept your invitations. There are TWO: one to join the course organization and one for your personal repo. Check your USC email and github.com/notifications and accept both. Make sure you're signed in to the GitHub account whose username you gave at signup, then open the link again.",
+    fix: "After week 2 the course repos are private, and GitHub shows 404 until you accept your invitation to the course organization. Check your USC email and github.com/notifications and accept it, make sure you're signed in to the right GitHub account, then open the link again. Still stuck? Email your instructor.",
   },
   {
     id: "let-ai-debug",

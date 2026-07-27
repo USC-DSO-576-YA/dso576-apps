@@ -178,6 +178,19 @@ const clickCommit = async () => {
   await settle();
 };
 
+describe("QuestionCard free-text notice (plan §4.7)", () => {
+  it("shows the shared free-text notice for an open-part question", async () => {
+    await act(async () => root!.render(<Host item0={hybridItem()} />));
+    expect(host!.querySelector(".freetext-notice")).not.toBeNull();
+    expect(host!.textContent).toContain("Don’t put your name or personal details");
+  });
+
+  it("does NOT show it for an auto-only question (nothing to type)", async () => {
+    await act(async () => root!.render(<Host item0={choiceItem()} />));
+    expect(host!.querySelector(".freetext-notice")).toBeNull();
+  });
+});
+
 describe("QuestionCard a11y", () => {
   it("labels a lone choice part's radiogroup by the question prompt", async () => {
     await act(async () => root!.render(<Host item0={choiceItem()} />));

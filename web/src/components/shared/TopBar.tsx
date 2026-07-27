@@ -6,10 +6,10 @@ import { maskCode } from "@/lib/core/maskCode";
 import PreviewBanner from "./PreviewBanner";
 import { useAccountAuth } from "./useAccountAuth";
 
-// The ONE top bar (plan §3 + Peng's 2026-07-06 /me split): brand · Quiz /
-// Class / HW / Setup / Me tabs · a "Logged in as <email>" menu (name +
-// section, "Edit profile" → /profile, fully-masked access code with
-// [Show]/[Copy], Sign out). Signed out: a Sign in button.
+// The ONE top bar (plan §3 + /me split): brand · Quiz / Class / HW / Setup /
+// Me tabs · a "Logged in as <handle>" menu (handle + section, fully-masked
+// access code with [Show]/[Copy], Sign out). Signed out: a Sign in button.
+// (The in-app profile survey moved to Brightspace — no "Edit profile" here.)
 //
 // The session cookie is the ONLY session state — no localStorage code caches.
 // The raw code is fetched on demand (GET /api/auth/my-code) when the student
@@ -178,9 +178,6 @@ export default function TopBar() {
                   <div className="menu-name">{identity.handle}</div>
                   {sectionLabel && <div className="menu-section">{sectionLabel}</div>}
                 </div>
-                <a className="menu-item" href="/profile">
-                  Edit profile
-                </a>
                 <div className="menu-code">
                   <span className="code-label">Access code</span>
                   <code aria-label={revealed ? "Your access code" : "Access code hidden"}>

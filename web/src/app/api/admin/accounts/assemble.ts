@@ -10,7 +10,7 @@ import {
   currentModuleBySection,
   type SectionQuizInfo,
 } from "@/lib/quiz/participation";
-import { latestCheckins, type CheckinFeedRow } from "@/lib/me/profile";
+import { latestCheckins, type CheckinFeedRow } from "@/lib/me/checkins";
 
 // Roster assembly (plan §6). THIS FILE is where the cross-area composition
 // happens, on purpose — the same pattern as the phase-6 dossier route: the
