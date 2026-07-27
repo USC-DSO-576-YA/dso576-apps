@@ -46,10 +46,11 @@ export default function OnboardingComplete({
           students finish setup knowing these exist and intending to come back
           (Peng, 2026-07-27). Named concretely, ordered as on /setup/extras. */}
       <aside className="extras-card" aria-label="Optional add-ons">
-        <h3 className="extras-title">Level up later — worth 15 minutes once you&apos;re settled</h3>
+        <h3 className="extras-title">Other installs you&apos;ll probably need — just not yet</h3>
         <p className="extras-lead">
-          Optional add-ons you&apos;ll likely reach for during the term. Come back when you
-          need them — nothing here blocks starting class.
+          More tools the course (especially the team project) will likely need.
+          Nothing here blocks starting class — come back and install them when
+          they come up.
         </p>
         <ul className="extras-list">
           <li>
