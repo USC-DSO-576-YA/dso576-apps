@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CommandBlock } from "@/components/setup/CommandBlock";
 import { useApiGet } from "@/components/shared/useApiGet";
-import { useStudentAuth } from "@/components/shared/useStudentAuth";
+import { useAccountAuth } from "@/components/shared/useAccountAuth";
 import { maskCode } from "@/lib/core/maskCode";
 import {
   REPO_CLONE,
@@ -58,7 +58,7 @@ export function AccountStep({ onAuthChange }: { onAuthChange?: () => void }) {
   // Session check via the shared hook (a failed check renders the signup form,
   // same as signed out). Right after signup the response body is authoritative
   // — the local override avoids a redundant /api/auth/me round-trip.
-  const auth = useStudentAuth();
+  const auth = useAccountAuth();
   const [justSignedUp, setJustSignedUp] = useState<{
     identity: Identity;
     sectionLabel: string | null;

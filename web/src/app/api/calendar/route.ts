@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { json, guard } from "@/lib/http";
-import { requireStudent } from "@/lib/auth/session";
+import { requireAccount } from "@/lib/auth/session";
 import { getSectionLabel } from "@/lib/core/sections";
 import { getCalendarForSection } from "@/lib/hw/calendar";
 
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 // section." — e.g. the debug section).
 export async function GET(req: NextRequest) {
   return guard(async () => {
-    const identity = await requireStudent(req);
+    const identity = await requireAccount(req);
     const [rows, section_label] = identity.section_id
       ? await Promise.all([
           getCalendarForSection(identity.section_id),

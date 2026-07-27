@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { json, guard } from "@/lib/http";
-import { requireStudent } from "@/lib/auth/session";
+import { requireAccount } from "@/lib/auth/session";
 import { getLiveSession, toClientLive } from "@/lib/class/sessions";
 import { assertNoInstructorFields } from "@/lib/class/strip";
 
@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 // authed/anon flags died with the anonymous gate.
 export async function GET(req: NextRequest) {
   return guard(async () => {
-    const identity = await requireStudent(req);
+    const identity = await requireAccount(req);
     const now = Date.now();
     if (!identity.section_id) {
       return json({ ok: true, live: false, section_known: false, server_now: new Date(now).toISOString() });

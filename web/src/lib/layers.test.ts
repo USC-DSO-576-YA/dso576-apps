@@ -12,7 +12,7 @@ import path from "node:path";
 //   1. Feature areas import only core + foundations — NEVER each other.
 //   2. core NEVER imports a feature area.
 //   3. Foundations never import a feature area (auth → core is allowed:
-//      requireStudent returns a core StudentIdentity).
+//      requireAccount returns a core AccountIdentity).
 //
 // The feature dirs don't exist yet in phase 1 — the guard still runs so it
 // bites the moment the first cross-feature import appears.

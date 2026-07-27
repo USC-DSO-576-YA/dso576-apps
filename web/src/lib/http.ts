@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 // shape ({ error: "code" }) rather than a raw stack trace.
 //
 // Ported from practice_quiz_demo/web/src/lib/http.ts, plus HttpError so
-// requireStudent/requireAdmin can be a route's true first line (guard turns a
+// requireAccount/requireAdmin can be a route's true first line (guard turns a
 // thrown HttpError into its status instead of a blanket 500).
 
 export function json(data: unknown, status = 200): NextResponse {

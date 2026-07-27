@@ -18,9 +18,9 @@ vi.mock("@/lib/core/sections", () => ({
   scopedSectionIds: (scope: string) => scopedSectionIdsMock(scope),
 }));
 
-const listStudentsMock = vi.fn();
-vi.mock("@/lib/core/roster", () => ({
-  listRosterStudents: (scope: string) => listStudentsMock(scope),
+const listAccountsMock = vi.fn();
+vi.mock("@/lib/core/accounts", () => ({
+  listRosterAccounts: (scope: string) => listAccountsMock(scope),
 }));
 
 const currentModuleMock = vi.fn();
@@ -58,7 +58,7 @@ function get(url: string) {
 
 const FEED = [
   {
-    student_id: "s1",
+    account_id: "s1",
     name: "Ada",
     email: "ada@usc.edu",
     section_id: "ya_a",
@@ -80,7 +80,7 @@ beforeEach(() => {
     },
   ]);
   scopedSectionIdsMock.mockReset().mockResolvedValue(["ya_a"]);
-  listStudentsMock
+  listAccountsMock
     .mockReset()
     .mockResolvedValue([{ id: "s1", section_id: "ya_a" }, { id: "s2", section_id: "ya_a" }]);
   currentModuleMock
@@ -138,7 +138,7 @@ describe("GET /api/admin/overview", () => {
     const r = await GET(get("/api/admin/overview"));
     expect(r.status).toBe(200);
     expect(scopedSectionsMock).toHaveBeenCalledWith("ya");
-    expect(listStudentsMock).toHaveBeenCalledWith("ya");
+    expect(listAccountsMock).toHaveBeenCalledWith("ya");
     expect(latestCheckinsMock).toHaveBeenCalledWith("ya"); // feed scope
     expect(listSessionsMock).toHaveBeenCalledWith(["ya_a"]); // sessions scope
     expect(listQuizChangesMock).toHaveBeenCalledWith(["ya_a"], 5); // change-log scope
@@ -148,7 +148,7 @@ describe("GET /api/admin/overview", () => {
   it("returns headline counts + per-section state + the newest-first feed", async () => {
     const r = await GET(get("/api/admin/overview"));
     const body = await r.json();
-    expect(body.students_total).toBe(2);
+    expect(body.accounts_total).toBe(2);
     expect(body.sessions_today).toBe(1); // only the session opened today
     expect(body.sections).toEqual([
       {
@@ -157,7 +157,7 @@ describe("GET /api/admin/overview", () => {
         instructor_name: "Yeganeh",
         enrollment_open: true,
         current_quiz: 2,
-        student_count: 2,
+        account_count: 2,
       },
     ]);
     expect(body.checkins).toEqual(FEED);

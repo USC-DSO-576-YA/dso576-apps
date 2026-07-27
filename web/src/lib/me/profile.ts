@@ -6,7 +6,7 @@ import { scopedSectionIds, type AdminScope } from "../core/sections";
 // The office-hours dossier deliberately does NOT live here: it composes quiz +
 // class + repo reads, and feature areas must never import each other (the
 // layer guard in lib/layers.test.ts). The cross-area assembly happens in the
-// ROUTE layer instead (src/app/api/admin/student/[id]/route.ts), which is the
+// ROUTE layer instead (src/app/api/admin/account/[id]/route.ts), which is the
 // one place allowed to import several feature areas at once.
 //
 // Profile fields (decided with Peng): preferred_name, background, interests,
@@ -87,12 +87,12 @@ function rowToProfile(r: Record<string, unknown>): StudentProfile {
 }
 
 /** The student's profile, or the empty default if they never saved one. */
-export async function getProfile(studentId: string): Promise<StudentProfile> {
+export async function getProfile(accountId: string): Promise<StudentProfile> {
   const db = getServiceClient();
   const { data, error } = await db
     .from("student_profiles")
     .select(PROFILE_COLUMNS)
-    .eq("student_id", studentId)
+    .eq("student_id", accountId)
     .maybeSingle();
   if (error) throw new Error(error.message);
   return data ? rowToProfile(data as Record<string, unknown>) : emptyProfile();
@@ -104,7 +104,7 @@ export async function getProfile(studentId: string): Promise<StudentProfile> {
  * must be a string within its cap (reject, never silently truncate).
  */
 export async function upsertProfile(
-  studentId: string,
+  accountId: string,
   patch: ProfilePatch
 ): Promise<StudentProfile> {
   const clean: Partial<Record<ProfileTextField, string>> = {};
@@ -117,12 +117,12 @@ export async function upsertProfile(
     clean[field] = v.trim();
   }
 
-  const existing = await getProfile(studentId);
+  const existing = await getProfile(accountId);
   const merged = { ...existing, ...clean };
 
   const db = getServiceClient();
   const row = {
-    student_id: studentId,
+    student_id: accountId,
     preferred_name: merged.preferred_name,
     background: merged.background,
     interests: merged.interests,
@@ -156,7 +156,7 @@ function rowToCheckin(r: Record<string, unknown>): Checkin {
  * Throws HttpError(400) on bad input so routes surface a clean code.
  */
 export async function addCheckin(
-  studentId: string,
+  accountId: string,
   status: unknown,
   message?: unknown
 ): Promise<Checkin> {
@@ -176,8 +176,8 @@ export async function addCheckin(
 
   const db = getServiceClient();
   const { data, error } = await db
-    .from("student_checkins")
-    .insert({ student_id: studentId, status, message: text })
+    .from("account_checkins")
+    .insert({ account_id: accountId, status, message: text })
     .select("status, message, created_at")
     .single();
   if (error) throw new Error(error.message);
@@ -186,14 +186,14 @@ export async function addCheckin(
 
 /** The student's check-in history, newest first (default: the last 20). */
 export async function listCheckins(
-  studentId: string,
+  accountId: string,
   limit = 20
 ): Promise<Checkin[]> {
   const db = getServiceClient();
   const { data, error } = await db
-    .from("student_checkins")
+    .from("account_checkins")
     .select("status, message, created_at")
-    .eq("student_id", studentId)
+    .eq("account_id", accountId)
     .order("created_at", { ascending: false })
     .limit(limit);
   if (error) throw new Error(error.message);
@@ -201,8 +201,8 @@ export async function listCheckins(
 }
 
 /** When the student last checked in (null = never). Powers the /hw nudge. */
-export async function lastCheckinAt(studentId: string): Promise<string | null> {
-  const recent = await listCheckins(studentId, 1);
+export async function lastCheckinAt(accountId: string): Promise<string | null> {
+  const recent = await listCheckins(accountId, 1);
   return recent[0]?.created_at ?? null;
 }
 
@@ -212,7 +212,7 @@ export async function lastCheckinAt(studentId: string): Promise<string | null> {
 // ---------------------------------------------------------------------------
 
 export interface CheckinFeedRow {
-  student_id: string;
+  account_id: string;
   name: string;
   email: string | null;
   section_id: string | null;
@@ -222,11 +222,11 @@ export interface CheckinFeedRow {
 }
 
 interface CheckinJoinRow {
-  student_id: string;
+  account_id: string;
   status: string;
   message: string | null;
   created_at: string;
-  students: {
+  accounts: {
     name: string | null;
     email: string | null;
     section_id: string | null;
@@ -249,9 +249,9 @@ export async function latestCheckins(scope: AdminScope): Promise<CheckinFeedRow[
 
   const db = getServiceClient();
   const { data, error } = await db
-    .from("student_checkins")
+    .from("account_checkins")
     .select(
-      "student_id, status, message, created_at, students(name, email, section_id, preview_owner)"
+      "account_id, status, message, created_at, accounts(name, email, section_id, preview_owner)"
     )
     .order("created_at", { ascending: false })
     .limit(FEED_SCAN_LIMIT);
@@ -260,19 +260,19 @@ export async function latestCheckins(scope: AdminScope): Promise<CheckinFeedRow[
   const seen = new Set<string>();
   const out: CheckinFeedRow[] = [];
   for (const raw of (data ?? []) as unknown as CheckinJoinRow[]) {
-    if (seen.has(raw.student_id)) continue; // rows are newest-first: first wins
-    seen.add(raw.student_id);
+    if (seen.has(raw.account_id)) continue; // rows are newest-first: first wins
+    seen.add(raw.account_id);
     // Preview students check in like real students (the flow is debuggable)
     // but their check-ins never reach the instructor feed.
-    if ((raw.students?.preview_owner ?? null) !== null) continue;
-    const sectionId = raw.students?.section_id ?? null;
+    if ((raw.accounts?.preview_owner ?? null) !== null) continue;
+    const sectionId = raw.accounts?.section_id ?? null;
     if (sectionIds !== null && sectionId !== null && !sectionIds.includes(sectionId)) {
       continue;
     }
     out.push({
-      student_id: raw.student_id,
-      name: raw.students?.name ?? raw.student_id,
-      email: raw.students?.email ?? null,
+      account_id: raw.account_id,
+      name: raw.accounts?.name ?? raw.account_id,
+      email: raw.accounts?.email ?? null,
       section_id: sectionId,
       status: raw.status as CheckinStatus,
       message: raw.message ?? null,

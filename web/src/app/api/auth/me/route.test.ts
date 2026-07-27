@@ -2,14 +2,14 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 import { HttpError } from "@/lib/http";
 
-// GET /api/auth/me route test: requireStudent first; the payload carries the
+// GET /api/auth/me route test: requireAccount first; the payload carries the
 // FULL identity — including is_preview (the student-side PREVIEW banner keys
 // off it) — plus the cosmetic section label / quiz heading, which degrade to
 // null rather than failing the identity.
 
-const requireStudentMock = vi.fn();
+const requireAccountMock = vi.fn();
 vi.mock("@/lib/auth/session", () => ({
-  requireStudent: (req: unknown) => requireStudentMock(req),
+  requireAccount: (req: unknown) => requireAccountMock(req),
 }));
 
 const getSectionLabelMock = vi.fn();
@@ -31,7 +31,7 @@ import { GET } from "./route";
 
 const IDENTITY = {
   access_code_id: "ac-1",
-  student_id: "stu-1",
+  account_id: "stu-1",
   name: "Jane Trojan",
   email: "jtrojan@usc.edu",
   section_id: "mon_wed",
@@ -44,7 +44,7 @@ function req() {
 }
 
 beforeEach(() => {
-  requireStudentMock.mockReset().mockResolvedValue(IDENTITY);
+  requireAccountMock.mockReset().mockResolvedValue(IDENTITY);
   getSectionLabelMock.mockReset().mockResolvedValue("Peng — Mon/Wed 12:30pm");
   getModuleByIdMock
     .mockReset()
@@ -54,7 +54,7 @@ beforeEach(() => {
 
 describe("GET /api/auth/me", () => {
   it("signed out → 401 before any lookup", async () => {
-    requireStudentMock.mockRejectedValue(new HttpError(401, "unauthorized"));
+    requireAccountMock.mockRejectedValue(new HttpError(401, "unauthorized"));
     const r = await GET(req());
     expect(r.status).toBe(401);
     expect(getSectionLabelMock).not.toHaveBeenCalled();
@@ -85,14 +85,14 @@ describe("GET /api/auth/me", () => {
 
   it("self-heal: pinned module left alone; heal failure degrades to the stale view, never 500s", async () => {
     // pinned: identity not following the section's stale module
-    requireStudentMock.mockResolvedValue({ ...IDENTITY, active_module_id: "mod-pinned" });
+    requireAccountMock.mockResolvedValue({ ...IDENTITY, active_module_id: "mod-pinned" });
     healMock.mockResolvedValue({ from_module_id: "mod-3", to_module_id: "mod-4" });
     getModuleByIdMock.mockResolvedValue({ id: "mod-pinned", quiz_number: 9, label: "Quiz 9" });
     let d = await (await GET(req())).json();
     expect(d.identity.active_module_id).toBe("mod-pinned");
 
     // failure: identity still served
-    requireStudentMock.mockResolvedValue(IDENTITY);
+    requireAccountMock.mockResolvedValue(IDENTITY);
     healMock.mockRejectedValue(new Error("db down"));
     getModuleByIdMock.mockResolvedValue({ id: "mod-3", quiz_number: 3, label: "Quiz 3 — Loops" });
     const r = await GET(req());
@@ -102,15 +102,15 @@ describe("GET /api/auth/me", () => {
   });
 
   it("self-heal: preview identities never trigger the heal", async () => {
-    requireStudentMock.mockResolvedValue({ ...IDENTITY, is_preview: true });
+    requireAccountMock.mockResolvedValue({ ...IDENTITY, is_preview: true });
     await GET(req());
     expect(healMock).not.toHaveBeenCalled();
   });
 
   it("carries is_preview=true for a preview session (the banner's trigger)", async () => {
-    requireStudentMock.mockResolvedValue({
+    requireAccountMock.mockResolvedValue({
       ...IDENTITY,
-      student_id: "stu-prev",
+      account_id: "stu-prev",
       name: "Peng (preview)",
       email: null,
       is_preview: true,

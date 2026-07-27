@@ -2,13 +2,13 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 import { HttpError } from "@/lib/http";
 
-// POST /api/quiz/response route tests (parts model): requireStudent first, the
+// POST /api/quiz/response route tests (parts model): requireAccount first, the
 // route-level ~100KB total body cap, partial-map shape validation, and the
 // saveDraft error mapping (unknown part / kind rejections → 400, locked → 403).
 
-const requireStudentMock = vi.fn();
+const requireAccountMock = vi.fn();
 vi.mock("@/lib/auth/session", () => ({
-  requireStudent: (req: unknown) => requireStudentMock(req),
+  requireAccount: (req: unknown) => requireAccountMock(req),
 }));
 
 const loadQuizContextMock = vi.fn();
@@ -29,14 +29,14 @@ function post(body: unknown) {
 }
 
 beforeEach(() => {
-  requireStudentMock.mockReset().mockResolvedValue({ student_id: "st1" });
+  requireAccountMock.mockReset().mockResolvedValue({ account_id: "st1" });
   loadQuizContextMock.mockReset().mockResolvedValue({ attempt: { id: "at1" } });
   saveDraftMock.mockReset().mockResolvedValue({ ok: true });
 });
 
 describe("POST /api/quiz/response", () => {
   it("401s before anything else when signed out", async () => {
-    requireStudentMock.mockRejectedValue(new HttpError(401, "unauthorized"));
+    requireAccountMock.mockRejectedValue(new HttpError(401, "unauthorized"));
     const r = await POST(post({ question_id: "q1", answers: {} }));
     expect(r.status).toBe(401);
     expect(loadQuizContextMock).not.toHaveBeenCalled();

@@ -181,7 +181,7 @@ def _item() -> dict:
 
 
 META = {
-    "name": "Ada Lovelace", "email": "ada@usc.edu", "code": "CODE1",
+    "handle": "S-K4M7X2", "code": "ABCDEFGHJKMN",
     "section": "mon_wed", "slug": "quiz-01", "label": "Quiz 1 — Test",
     "quiz_number": 1, "committed": 1, "committed_homework": 1, "required": 5,
 }
@@ -189,7 +189,9 @@ META = {
 
 def test_render_student_document() -> None:
     md = pr.render_student(META, [_item()])
-    assert md.startswith("# Ada Lovelace — Quiz 1 — Test (RECORDS COPY)")
+    assert md.startswith("# S-K4M7X2 — Quiz 1 — Test (RECORDS COPY)")
+    assert "- Handle: S-K4M7X2" in md
+    assert "Ada Lovelace" not in md and "@" not in md  # no name / email in the copy
     assert "- Homework committed: 1 / 5" in md
     assert "- Auto parts: 1 / 1 correct · open parts answered: 1 / 1" in md
     assert "## 1. Trace the script (A · homework)" in md
@@ -223,3 +225,41 @@ def test_render_item_handles_jsonb_strings() -> None:
     md = "\n".join(pr.render_item_md(1, item))
     assert "### Part a — Multiple choice" in md
     assert "**Auto parts:** 1 / 1 correct" in md
+
+
+# ------------------------------------------------------------- participation
+
+def _sessions():
+    # sec1: two real sessions (one closed, one live) + one WARM-UP.
+    return [
+        {"id": "s1", "section_id": "sec1", "is_warmup": False, "closed": True},
+        {"id": "s2", "section_id": "sec1", "is_warmup": False, "closed": False},
+        {"id": "w1", "section_id": "sec1", "is_warmup": True, "closed": True},
+    ]
+
+
+def test_participation_warmup_excluded_from_held() -> None:
+    held, _ = pr.compute_inclass_counts(_sessions(), [])
+    assert held == {"sec1": 2}  # the warm-up is not counted as held
+
+
+def test_participation_effective_submitted_and_warmup_excluded() -> None:
+    # a1/s1: draft but session closed -> counts. a1/s2: explicit submit (live)
+    # -> counts. a2/s2: live draft -> not counted. a2/w1: warm-up -> excluded.
+    submissions = [
+        {"account_id": "a1", "session_id": "s1", "submitted": False},
+        {"account_id": "a1", "session_id": "s2", "submitted": True},
+        {"account_id": "a2", "session_id": "s2", "submitted": False},
+        {"account_id": "a2", "session_id": "w1", "submitted": True},
+    ]
+    _, subs = pr.compute_inclass_counts(_sessions(), submissions)
+    assert subs == {("a1", "sec1"): 2}
+
+
+def test_participation_warmup_submission_changes_neither_side() -> None:
+    """Plan §2.2.3 unit test: a warm-up submission changes neither the held
+    count nor the submission count."""
+    base_held, base_subs = pr.compute_inclass_counts(_sessions(), [])
+    warm_sub = [{"account_id": "a9", "session_id": "w1", "submitted": True}]
+    held, subs = pr.compute_inclass_counts(_sessions(), warm_sub)
+    assert held == base_held and subs == base_subs == {}

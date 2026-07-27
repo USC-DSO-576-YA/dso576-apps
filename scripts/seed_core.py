@@ -14,19 +14,13 @@ upserts are idempotent and correct values on re-sync (do-update-set the mutable
 columns), and there are NO silent deletes — a row removed from a file stays in the
 DB (there is no --prune here; deletion is a deliberate, separate action).
 
-`enrollment_open` is RUNTIME state (live-toggled per section by the admin), so by
-DEFAULT this seeder does NOT write it (write_enrollment_open=False) — a plain
-re-sync must never reopen a section an instructor closed (§2.2). Pass
-`--write-enrollment-open` to include it (the round-trip import_core.py path, E5) —
-and even then the write is PRESENCE-AWARE: only section rows that explicitly carry
-the `enrollment_open` key are written; rows without it leave the DB flag alone.
-The shared `upsert_sections(..., write_enrollment_open=...)` function is the single
-choke point seed_core and import_core share (the flag makes the divergence
-intentional and testable).
+(`sections.enrollment_open` was removed by the FERPA de-identification migration
+— there is no self-signup to gate — so it is no longer read or written here;
+§4.8. The shared `upsert_sections` is the single choke point seed_core and
+import_core still share.)
 
 Usage:
   uv run seed_core.py                        # UPSERT into DB (needs DATABASE_URL)
-  uv run seed_core.py --write-enrollment-open
   uv run seed_core.py --dry-run              # parse + VALIDATE the files, NO DB
 """
 
@@ -174,76 +168,43 @@ def upsert_instructors(conn, instructors: list[dict]) -> None:
         )
 
 
-def upsert_sections(
-    conn, sections: list[dict], write_enrollment_open: bool = False
-) -> None:
+def upsert_sections(conn, sections: list[dict]) -> None:
     """UPSERT sections. `current_module_id` is NEVER touched (runtime state).
 
-    `enrollment_open` is written only when write_enrollment_open=True AND the
-    section dict actually carries the key (PRESENCE-AWARE): the import path is
-    fed either an export_core.py dump (which always includes the flag) or the
-    checked-in data/sections.json (which omits it as runtime state). A row
-    without the key leaves the DB value untouched — so e.g. the documented
-    calendar-edit workflow (`import_core.py` against data/) can never silently
-    re-open a section an instructor locked (§2.2). Otherwise the column is set
-    on INSERT via the DB default and excluded from the do-update-set.
+    Shared by seed_core and import_core. `enrollment_open` no longer exists
+    (removed by the FERPA de-identification migration — no signup to gate).
     """
     from sqlalchemy import text
 
     for s in sections:
-        params = {
-            "id": s["id"],
-            "label": s["label"],
-            "is_real": bool(s["is_real"]),
-            "instructor_id": s.get("instructor_id"),
-            "meeting_days": s.get("meeting_days"),
-            "meeting_time": s.get("meeting_time"),
-            "section_number": s.get("section_number"),
-        }
-        if write_enrollment_open and "enrollment_open" in s:
-            params["enrollment_open"] = bool(s["enrollment_open"])
-            conn.execute(
-                text(
-                    """
-                    insert into sections
-                      (id, label, is_real, instructor_id, meeting_days,
-                       meeting_time, section_number, enrollment_open)
-                    values
-                      (:id, :label, :is_real, :instructor_id, :meeting_days,
-                       :meeting_time, :section_number, :enrollment_open)
-                    on conflict (id) do update set
-                      label          = excluded.label,
-                      is_real        = excluded.is_real,
-                      instructor_id  = excluded.instructor_id,
-                      meeting_days   = excluded.meeting_days,
-                      meeting_time   = excluded.meeting_time,
-                      section_number = excluded.section_number,
-                      enrollment_open = excluded.enrollment_open
-                    """
-                ),
-                params,
-            )
-        else:
-            conn.execute(
-                text(
-                    """
-                    insert into sections
-                      (id, label, is_real, instructor_id, meeting_days,
-                       meeting_time, section_number)
-                    values
-                      (:id, :label, :is_real, :instructor_id, :meeting_days,
-                       :meeting_time, :section_number)
-                    on conflict (id) do update set
-                      label          = excluded.label,
-                      is_real        = excluded.is_real,
-                      instructor_id  = excluded.instructor_id,
-                      meeting_days   = excluded.meeting_days,
-                      meeting_time   = excluded.meeting_time,
-                      section_number = excluded.section_number
-                    """
-                ),
-                params,
-            )
+        conn.execute(
+            text(
+                """
+                insert into sections
+                  (id, label, is_real, instructor_id, meeting_days,
+                   meeting_time, section_number)
+                values
+                  (:id, :label, :is_real, :instructor_id, :meeting_days,
+                   :meeting_time, :section_number)
+                on conflict (id) do update set
+                  label          = excluded.label,
+                  is_real        = excluded.is_real,
+                  instructor_id  = excluded.instructor_id,
+                  meeting_days   = excluded.meeting_days,
+                  meeting_time   = excluded.meeting_time,
+                  section_number = excluded.section_number
+                """
+            ),
+            {
+                "id": s["id"],
+                "label": s["label"],
+                "is_real": bool(s["is_real"]),
+                "instructor_id": s.get("instructor_id"),
+                "meeting_days": s.get("meeting_days"),
+                "meeting_time": s.get("meeting_time"),
+                "section_number": s.get("section_number"),
+            },
+        )
 
 
 def upsert_quiz_schedule(conn, schedule: list[dict]) -> None:
@@ -269,11 +230,6 @@ def main() -> None:
         "--dry-run",
         action="store_true",
         help="Parse + validate the data files without touching the DB.",
-    )
-    ap.add_argument(
-        "--write-enrollment-open",
-        action="store_true",
-        help="Also write sections.enrollment_open (round-trip import path; default off).",
     )
     args = ap.parse_args()
 
@@ -302,14 +258,10 @@ def main() -> None:
     engine = get_engine()
     with engine.begin() as conn:
         upsert_instructors(conn, instructors)
-        upsert_sections(conn, sections, write_enrollment_open=args.write_enrollment_open)
+        upsert_sections(conn, sections)
         upsert_quiz_schedule(conn, schedule)
 
-    print(
-        "seeded core: instructors + sections + quiz_schedule "
-        "(enrollment_open "
-        f"{'written where the file carries it' if args.write_enrollment_open else 'preserved'})."
-    )
+    print("seeded core: instructors + sections + quiz_schedule.")
 
 
 if __name__ == "__main__":

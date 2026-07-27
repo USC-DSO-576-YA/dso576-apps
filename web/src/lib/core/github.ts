@@ -289,12 +289,12 @@ export interface RepoRow {
   error: string | null;
 }
 
-export async function getRepo(studentId: string, kind: string): Promise<RepoRow | null> {
+export async function getRepo(accountId: string, kind: string): Promise<RepoRow | null> {
   const db = getServiceClient();
   const { data, error } = await db
     .from("cw_repos")
     .select("student_id, kind, repo_full_name, repo_url, github_username, org, status, error")
-    .eq("student_id", studentId)
+    .eq("student_id", accountId)
     .eq("kind", kind)
     .maybeSingle();
   if (error) throw new Error(error.message);
@@ -310,7 +310,7 @@ export async function upsertRepo(row: RepoRow): Promise<void> {
 }
 
 /**
- * After an admin CHANGES a student's GitHub username (core/roster.updateStudent
+ * After an admin CHANGES a student's GitHub username (core/accounts.updateAccount
  * calls this — the only legal change path): flip every 'invited' cw_repos row
  * to 'error' ("github username changed — re-provision") so the admin re-runs
  * provisioning for the new account, then best-effort revoke the OLD username's
@@ -319,10 +319,10 @@ export async function upsertRepo(row: RepoRow): Promise<void> {
  * swallows failures — the error rows already say what to do).
  */
 export async function repairReposForUsernameChange(
-  studentId: string,
+  accountId: string,
   oldUsername: string
 ): Promise<void> {
-  const affected = (await listReposForStudent(studentId)).filter(
+  const affected = (await listReposForStudent(accountId)).filter(
     (r) => r.status === "invited"
   );
   if (affected.length === 0) return;
@@ -336,7 +336,7 @@ export async function repairReposForUsernameChange(
         error: `github username changed from ${oldUsername} — re-provision`,
         updated_at: new Date().toISOString(),
       })
-      .eq("student_id", studentId)
+      .eq("student_id", accountId)
       .eq("kind", row.kind);
     if (error) throw new Error(error.message);
   }
@@ -349,12 +349,12 @@ export async function repairReposForUsernameChange(
 }
 
 /** Every provisioned repo for a student (feeds /me's Repos section, phase 6). */
-export async function listReposForStudent(studentId: string): Promise<RepoRow[]> {
+export async function listReposForStudent(accountId: string): Promise<RepoRow[]> {
   const db = getServiceClient();
   const { data, error } = await db
     .from("cw_repos")
     .select("student_id, kind, repo_full_name, repo_url, github_username, org, status, error")
-    .eq("student_id", studentId)
+    .eq("student_id", accountId)
     .order("kind", { ascending: true });
   if (error) throw new Error(error.message);
   return (data ?? []) as RepoRow[];
@@ -420,15 +420,15 @@ export interface ProvisionResult {
   error?: string;
 }
 
-/** Load the provisioning view of a student (github_username isn't on StudentIdentity). */
+/** Load the provisioning view of a student (github_username isn't on AccountIdentity). */
 export async function getProvisionableStudent(
-  studentId: string
+  accountId: string
 ): Promise<ProvisionableStudent | null> {
   const db = getServiceClient();
   const { data, error } = await db
-    .from("students")
+    .from("accounts")
     .select("id, name, email, section_id, github_username, preview_owner")
-    .eq("id", studentId)
+    .eq("id", accountId)
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) return null;

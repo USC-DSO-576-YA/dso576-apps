@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 import { HttpError } from "@/lib/http";
 
-// /api/quiz/evaluation route tests: requireStudent first, the GET poll's two
+// /api/quiz/evaluation route tests: requireAccount first, the GET poll's two
 // self-heal kicks (still-pending re-eval; failed-eval auto-retry via
 // retryFailedEvaluation), and the POST manual retry carrying the attempts
 // count into evaluateItem. All lib functions mocked — no DB, no OpenRouter.
@@ -13,9 +13,9 @@ vi.mock("next/server", async (importOriginal) => {
   return { ...actual, after: (fn: () => unknown) => afterMock(fn) };
 });
 
-const requireStudentMock = vi.fn();
+const requireAccountMock = vi.fn();
 vi.mock("@/lib/auth/session", () => ({
-  requireStudent: (req: unknown) => requireStudentMock(req),
+  requireAccount: (req: unknown) => requireAccountMock(req),
 }));
 
 const loadQuizContextMock = vi.fn();
@@ -63,7 +63,7 @@ const REVEAL_BASE = {
 
 beforeEach(() => {
   afterMock.mockReset();
-  requireStudentMock.mockReset().mockResolvedValue({ student_id: "st1" });
+  requireAccountMock.mockReset().mockResolvedValue({ account_id: "st1" });
   loadQuizContextMock.mockReset().mockResolvedValue({ attempt: { id: "at1" } });
   getItemRevealMock.mockReset();
   evaluateItemMock.mockReset().mockResolvedValue(undefined);
@@ -71,9 +71,9 @@ beforeEach(() => {
   retryFailedEvaluationMock.mockReset().mockResolvedValue(undefined);
 });
 
-describe("requireStudent is the first line", () => {
+describe("requireAccount is the first line", () => {
   it("signed out → 401, nothing else runs", async () => {
-    requireStudentMock.mockRejectedValue(new HttpError(401, "unauthorized"));
+    requireAccountMock.mockRejectedValue(new HttpError(401, "unauthorized"));
     const responses = await Promise.all([
       GET(get("/api/quiz/evaluation?question_id=q2")),
       POST(post({ question_id: "q2" })),

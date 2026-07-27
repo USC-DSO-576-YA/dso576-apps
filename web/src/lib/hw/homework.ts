@@ -1,6 +1,6 @@
 import { getServiceClient } from "../db";
 import { HttpError } from "../http";
-import { uscId, type StudentIdentity } from "../core/identity";
+import { uscId, type AccountIdentity } from "../core/identity";
 import { canActOnSection, type AdminScope } from "../core/sections";
 import {
   ONBOARDING_KIND,
@@ -159,7 +159,7 @@ async function getWeekRow(
 }
 
 // ---------------------------------------------------------------------------
-// getHomeworkForStudent — the /hw read.
+// getHomeworkForAccount — the /hw read.
 // ---------------------------------------------------------------------------
 
 /**
@@ -175,8 +175,8 @@ async function getWeekRow(
  *   shows the expected name UNLINKED + a "repo not yet created" note);
  * - debug student (NULL email → no USC id) → placeholder repo name.
  */
-export async function getHomeworkForStudent(
-  identity: StudentIdentity
+export async function getHomeworkForAccount(
+  identity: AccountIdentity
 ): Promise<HomeworkWeek | null> {
   if (!identity.active_module_id || !identity.section_id) return null;
 
@@ -202,7 +202,7 @@ export async function getHomeworkForStudent(
   // The GitHub link comes from cw_repos (kind = the week's prefix) and stays
   // null until the repo is actually provisioned (status invited).
   let repo_url: string | null = null;
-  const repo = await getRepo(identity.student_id, week.repo_prefix);
+  const repo = await getRepo(identity.account_id, week.repo_prefix);
   if (repo && repo.status === "invited") repo_url = repo.repo_url;
 
   return {
@@ -313,7 +313,7 @@ export async function copyHomeworkWeek(
 export type ProvisionStatus = "pending" | "invited" | "error" | "skipped";
 
 export interface StudentProvisionReport {
-  student_id: string;
+  account_id: string;
   name: string;
   email: string | null;
   status: ProvisionStatus;
@@ -410,15 +410,15 @@ export async function provisionSectionWeek(
   const section = sectionData as SectionOrgRow | null;
   if (!section) throw new HttpError(404, "section_not_found");
 
-  const { data: studentData, error: stErr } = await db
-    .from("students")
+  const { data: accountData, error: stErr } = await db
+    .from("accounts")
     .select("id, name, email, section_id, github_username, preview_owner")
     .eq("section_id", sectionId)
     .order("name", { ascending: true });
   if (stErr) throw new Error(stErr.message);
   // PREVIEW students are excluded from the batch entirely — they don't even
   // appear in the report (and provisionRepo would refuse them anyway).
-  const students = ((studentData ?? []) as (ProvisionableStudent & {
+  const students = ((accountData ?? []) as (ProvisionableStudent & {
     preview_owner?: string | null;
   })[]).filter((s) => (s.preview_owner ?? null) === null);
 
@@ -436,7 +436,7 @@ export async function provisionSectionWeek(
   // Debug/shared section: no instructor → no provisioning org → skip cleanly.
   if (section.instructor_id === null) {
     const results: StudentProvisionReport[] = students.map((s) => ({
-      student_id: s.id,
+      account_id: s.id,
       name: s.name,
       email: s.email,
       status: "skipped",
@@ -479,7 +479,7 @@ export async function provisionSectionWeek(
     const prior = invitedRows.get(student.id);
     if (prior) {
       results.push({
-        student_id: student.id,
+        account_id: student.id,
         name: student.name,
         email: student.email,
         status: "skipped",
@@ -496,7 +496,7 @@ export async function provisionSectionWeek(
     attempted++;
     const r = await provisionRepo(student, week.repo_prefix, template);
     results.push({
-      student_id: student.id,
+      account_id: student.id,
       name: student.name,
       email: student.email,
       status: r.skipped ? "skipped" : r.status,

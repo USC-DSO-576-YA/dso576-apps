@@ -7,7 +7,7 @@ reusing seed_core's upsert functions for the first three:
 
   <dir>/instructors.json    { id, name, email, github_org, sort_order }
   <dir>/sections.json       { id, instructor_id, meeting_days, meeting_time,
-                              section_number, label, is_real, enrollment_open? }
+                              section_number, label, is_real }
   <dir>/quiz_schedule.csv   instructor_id,meeting_days,quiz_number,quiz_date
   <dir>/calendar.csv        section_id,sort_order,session_label,date_text,unit,note
 
@@ -17,13 +17,8 @@ re-inserted, so a CSV edit is the whole story for that section (re-runnable,
 idempotent). Sections ABSENT from the CSV keep their existing rows. A missing
 calendar.csv is fine (older exports) — the calendar step is skipped with a note.
 
-Unlike a plain `seed_core.py` re-sync, this path calls `upsert_sections(...,
-write_enrollment_open=True)`, so an OFFLINE bulk edit CAN change a section's
-`enrollment_open` flag (§2.2/E5). Export first (`export_core.py`) so the flag you
-edit reflects live runtime state. The write is PRESENCE-AWARE: a `sections.json`
-row that lacks the `enrollment_open` key (e.g. the checked-in data/sections.json,
-used for calendar edits) leaves the DB flag untouched — importing can never
-silently re-open a section an instructor locked.
+(`sections.enrollment_open` was removed by the FERPA de-identification migration
+— no self-signup to gate — so this path no longer reads or writes it; §4.8.)
 
 DELETES: by DEFAULT there are NONE — a row removed from a file STAYS in the DB.
 Pass `--prune` to additionally DELETE rows absent from the files, per-table, in
@@ -266,7 +261,7 @@ def main() -> None:
     with engine.begin() as conn:
         # UPSERT first (so a pruned-then-re-added row is corrected, not dropped).
         upsert_instructors(conn, instructors)
-        upsert_sections(conn, sections, write_enrollment_open=True)
+        upsert_sections(conn, sections)
         upsert_quiz_schedule(conn, schedule)
 
         if calendar is not None:
@@ -280,10 +275,7 @@ def main() -> None:
             _print_prune_summary(plan, will_delete=True)
             _apply_prune(conn, plan)
 
-    print(
-        "imported core: instructors + sections + quiz_schedule + calendar "
-        "(enrollment_open written where the file carries it)."
-    )
+    print("imported core: instructors + sections + quiz_schedule + calendar.")
 
 
 if __name__ == "__main__":

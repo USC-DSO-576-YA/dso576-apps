@@ -1,7 +1,7 @@
 import type { NextRequest, NextResponse } from "next/server";
 import { sign, verify, safeEqual } from "./cookies";
 import { HttpError } from "../http";
-import { resolveStudentById, type StudentIdentity } from "../core/identity";
+import { resolveAccountById, type AccountIdentity } from "../core/identity";
 import {
   isInstructorId,
   adminPasswordEnvVar,
@@ -20,7 +20,7 @@ export const ADMIN_COOKIE = "dso_admin";
 export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 120;
 const ADMIN_TTL_SECONDS = 60 * 60 * 24; // 24h; re-login after that
 
-export interface StudentSession {
+export interface AccountSession {
   access_code_id: string;
 }
 
@@ -34,8 +34,8 @@ export interface AdminSession {
 const isProd = () => process.env.NODE_ENV === "production";
 
 /** Read + verify the student session cookie (no DB). Null if absent/invalid. */
-export function readStudentSession(req: NextRequest): StudentSession | null {
-  const p = verify<StudentSession & { kind?: unknown }>(
+export function readAccountSession(req: NextRequest): AccountSession | null {
+  const p = verify<AccountSession & { kind?: unknown }>(
     req.cookies.get(SESSION_COOKIE)?.value
   );
   if (!p || typeof p.access_code_id !== "string" || !p.access_code_id) return null;
@@ -62,10 +62,10 @@ export function readAdminSession(req: NextRequest): AdminSession | null {
  * into { error: "unauthorized" }. Always resolves against the DB so a revoked
  * code stops working immediately.
  */
-export async function requireStudent(req: NextRequest): Promise<StudentIdentity> {
-  const session = readStudentSession(req);
+export async function requireAccount(req: NextRequest): Promise<AccountIdentity> {
+  const session = readAccountSession(req);
   if (!session) throw new HttpError(401, "unauthorized");
-  const identity = await resolveStudentById(session.access_code_id);
+  const identity = await resolveAccountById(session.access_code_id);
   if (!identity) throw new HttpError(401, "unauthorized");
   return identity;
 }
@@ -78,9 +78,9 @@ export function requireAdmin(req: NextRequest): AdminSession {
 }
 
 /** Set the ~120-day student session cookie onto a response. */
-export function setStudentSessionCookie(
+export function setAccountSessionCookie(
   res: NextResponse,
-  payload: StudentSession
+  payload: AccountSession
 ): void {
   // The signed payload carries an `exp` matching the cookie expiry, so a token
   // replayed after expiry is rejected server-side even if the client kept the
@@ -95,7 +95,7 @@ export function setStudentSessionCookie(
 }
 
 /** Clear the student session cookie (sign out). */
-export function clearStudentSessionCookie(res: NextResponse): void {
+export function clearAccountSessionCookie(res: NextResponse): void {
   res.cookies.set(SESSION_COOKIE, "", {
     httpOnly: true,
     secure: isProd(),

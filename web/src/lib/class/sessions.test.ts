@@ -4,7 +4,7 @@ import type { QuestionRow, SessionRow } from "./types";
 // A minimal in-memory fake of the Supabase query builder — just enough of the
 // chain that openSession() / getOpenSessionRow() / upsertSubmission() use, over
 // per-table row arrays. Ported from in_class_work_app sessions.test.ts and
-// extended: submissions are now keyed on (session_id, student_id) (plan §5a),
+// extended: submissions are now keyed on (session_id, account_id) (plan §5a),
 // so the fake also implements upsert() to verify that key + the
 // finalize-doesn't-get-clobbered rule.
 //
@@ -122,8 +122,8 @@ import {
   getOpenSessionRow,
   upsertSubmission,
   listSessions,
-  listSectionStudents,
-  listSubmissionsWithStudents,
+  listSectionAccounts,
+  listSubmissionsWithAccounts,
   exportSessionCsv,
 } from "./sessions";
 
@@ -184,37 +184,37 @@ describe("openSession — per-section isolation", () => {
   });
 });
 
-describe("upsertSubmission — keyed on (session_id, student_id) (plan §5a)", () => {
+describe("upsertSubmission — keyed on (session_id, account_id) (plan §5a)", () => {
   const now = Date.parse("2026-09-01T12:01:00.000Z");
 
   it("autosave then re-autosave keeps ONE row per (session, student)", async () => {
-    await upsertSubmission({ session_id: "A1", student_id: "stu-1", responses: { r: "a" }, finalize: false, now });
-    const again = await upsertSubmission({ session_id: "A1", student_id: "stu-1", responses: { r: "ab" }, finalize: false, now: now + 1000 });
+    await upsertSubmission({ session_id: "A1", account_id: "stu-1", responses: { r: "a" }, finalize: false, now });
+    const again = await upsertSubmission({ session_id: "A1", account_id: "stu-1", responses: { r: "ab" }, finalize: false, now: now + 1000 });
 
     expect(tables.icw_submissions).toHaveLength(1);
-    expect(again.student_id).toBe("stu-1");
+    expect(again.account_id).toBe("stu-1");
     expect(again.responses).toEqual({ r: "ab" });
     expect(again.submitted_at).toBeNull(); // never finalized
   });
 
   it("different students in the same session get separate rows", async () => {
-    await upsertSubmission({ session_id: "A1", student_id: "stu-1", responses: { r: "a" }, finalize: false, now });
-    await upsertSubmission({ session_id: "A1", student_id: "stu-2", responses: { r: "b" }, finalize: false, now });
+    await upsertSubmission({ session_id: "A1", account_id: "stu-1", responses: { r: "a" }, finalize: false, now });
+    await upsertSubmission({ session_id: "A1", account_id: "stu-2", responses: { r: "b" }, finalize: false, now });
     expect(tables.icw_submissions).toHaveLength(2);
   });
 
   it("a later autosave does NOT clobber an earlier finalize's submitted_at", async () => {
-    const finalized = await upsertSubmission({ session_id: "A1", student_id: "stu-1", responses: { r: "final" }, finalize: true, now });
+    const finalized = await upsertSubmission({ session_id: "A1", account_id: "stu-1", responses: { r: "final" }, finalize: true, now });
     expect(finalized.submitted_at).toBe(new Date(now).toISOString());
 
-    const after = await upsertSubmission({ session_id: "A1", student_id: "stu-1", responses: { r: "final tweak" }, finalize: false, now: now + 5000 });
+    const after = await upsertSubmission({ session_id: "A1", account_id: "stu-1", responses: { r: "final tweak" }, finalize: false, now: now + 5000 });
     expect(after.submitted_at).toBe(new Date(now).toISOString()); // untouched
     expect(after.responses).toEqual({ r: "final tweak" });
   });
 
   it("T4: the autosave upsert payload OMITS submitted_at entirely (never null-clears)", async () => {
-    await upsertSubmission({ session_id: "A1", student_id: "stu-1", responses: { r: "final" }, finalize: true, now });
-    await upsertSubmission({ session_id: "A1", student_id: "stu-1", responses: { r: "tweak" }, finalize: false, now: now + 5000 });
+    await upsertSubmission({ session_id: "A1", account_id: "stu-1", responses: { r: "final" }, finalize: true, now });
+    await upsertSubmission({ session_id: "A1", account_id: "stu-1", responses: { r: "tweak" }, finalize: false, now: now + 5000 });
 
     expect(upsertPayloads).toHaveLength(2);
     // Finalize: submitted_at present and stamped.
@@ -228,9 +228,9 @@ describe("upsertSubmission — keyed on (session_id, student_id) (plan §5a)", (
 describe("listSessions — counts scoped to the returned sessions", () => {
   beforeEach(() => {
     tables.icw_submissions = [
-      { id: "s1", session_id: "A1", student_id: "stu-1" },
-      { id: "s2", session_id: "A1", student_id: "stu-2" },
-      { id: "s3", session_id: "B1", student_id: "stu-3" },
+      { id: "s1", session_id: "A1", account_id: "stu-1" },
+      { id: "s2", session_id: "A1", account_id: "stu-2" },
+      { id: "s3", session_id: "B1", account_id: "stu-3" },
     ];
   });
 
@@ -281,7 +281,7 @@ describe("preview students in the class area", () => {
   };
 
   beforeEach(() => {
-    tables.students = [
+    tables.accounts = [
       {
         id: "stu-real",
         name: "Ada Lovelace",
@@ -319,33 +319,33 @@ describe("preview students in the class area", () => {
       {
         id: "sub-real",
         session_id: "A1",
-        student_id: "stu-real",
+        account_id: "stu-real",
         responses: { response: "real answer" },
         submitted_at: "2026-09-01T10:05:00.000Z",
         updated_at: "2026-09-01T10:05:00.000Z",
-        students: { name: "Ada Lovelace", email: "ada@usc.edu", preview_owner: null },
+        accounts: { name: "Ada Lovelace", email: "ada@usc.edu", preview_owner: null },
       },
       {
         id: "sub-prev",
         session_id: "A1",
-        student_id: "stu-prev",
+        account_id: "stu-prev",
         responses: { response: "preview answer" },
         submitted_at: "2026-09-01T10:06:00.000Z",
         updated_at: "2026-09-01T10:06:00.000Z",
-        students: { name: "Peng (preview)", email: null, preview_owner: "ps" },
+        accounts: { name: "Peng (preview)", email: null, preview_owner: "ps" },
       },
     ];
   });
 
-  it("listSectionStudents EXCLUDES preview students (non-submitters + roster_count)", async () => {
-    const roster = await listSectionStudents("mon_wed");
+  it("listSectionAccounts EXCLUDES preview students (non-submitters + roster_count)", async () => {
+    const roster = await listSectionAccounts("mon_wed");
     expect(roster.map((r) => r.id)).toEqual(["stu-real"]);
   });
 
-  it("listSubmissionsWithStudents carries is_preview from the students join", async () => {
-    const subs = await listSubmissionsWithStudents("A1");
-    const real = subs.find((s) => s.student_id === "stu-real")!;
-    const prev = subs.find((s) => s.student_id === "stu-prev")!;
+  it("listSubmissionsWithAccounts carries is_preview from the students join", async () => {
+    const subs = await listSubmissionsWithAccounts("A1");
+    const real = subs.find((s) => s.account_id === "stu-real")!;
+    const prev = subs.find((s) => s.account_id === "stu-prev")!;
     expect(real.is_preview).toBe(false);
     expect(real.student_name).toBe("Ada Lovelace");
     expect(prev.is_preview).toBe(true); // shown in the monitor, marked

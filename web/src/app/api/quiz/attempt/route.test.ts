@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 import { HttpError } from "@/lib/http";
 
-// GET /api/quiz/attempt: requireStudent first line; success bodies wear the
+// GET /api/quiz/attempt: requireAccount first line; success bodies wear the
 // standard { ok: true, … } envelope with the attempt-state fields at the top
 // level (it was one of the four bare-JSON stragglers). The rubric guard
 // (assertNoNeverClient) runs REAL here — a payload smuggling a rubric would
@@ -10,9 +10,9 @@ import { HttpError } from "@/lib/http";
 // context load: a behind-schedule section's flip refreshes the identity's
 // active module; heal failures and preview identities never affect the load.
 
-const requireStudentMock = vi.fn();
+const requireAccountMock = vi.fn();
 vi.mock("@/lib/auth/session", () => ({
-  requireStudent: (req: unknown) => requireStudentMock(req),
+  requireAccount: (req: unknown) => requireAccountMock(req),
 }));
 
 const loadQuizContextMock = vi.fn();
@@ -31,7 +31,7 @@ import { GET } from "./route";
 
 const IDENTITY = {
   access_code_id: "ac-1",
-  student_id: "stu-1",
+  account_id: "stu-1",
   name: "Jane Trojan",
   email: "jtrojan@usc.edu",
   section_id: "mon_wed",
@@ -78,7 +78,7 @@ function req() {
 }
 
 beforeEach(() => {
-  requireStudentMock.mockReset().mockResolvedValue(IDENTITY);
+  requireAccountMock.mockReset().mockResolvedValue(IDENTITY);
   loadQuizContextMock
     .mockReset()
     .mockResolvedValue({ attempt: { id: "att-1" }, module: { id: "mod-3" } });
@@ -88,7 +88,7 @@ beforeEach(() => {
 
 describe("GET /api/quiz/attempt", () => {
   it("401s before any lib call when signed out", async () => {
-    requireStudentMock.mockRejectedValue(new HttpError(401, "unauthorized"));
+    requireAccountMock.mockRejectedValue(new HttpError(401, "unauthorized"));
     const res = await GET(req());
     expect(res.status).toBe(401);
     expect(await res.json()).toEqual({ error: "unauthorized" });
@@ -124,14 +124,14 @@ describe("GET /api/quiz/attempt", () => {
   });
 
   it("a heal flip is applied only when the identity FOLLOWED the stale module (pins survive)", async () => {
-    requireStudentMock.mockResolvedValue({ ...IDENTITY, active_module_id: "mod-9" }); // pinned
+    requireAccountMock.mockResolvedValue({ ...IDENTITY, active_module_id: "mod-9" }); // pinned
     healMock.mockResolvedValue({ from_module_id: "mod-3", to_module_id: "mod-4" });
     await GET(req());
     expect(loadQuizContextMock).toHaveBeenCalledWith({ ...IDENTITY, active_module_id: "mod-9" });
   });
 
   it("preview identities never trigger a heal", async () => {
-    requireStudentMock.mockResolvedValue({ ...IDENTITY, is_preview: true });
+    requireAccountMock.mockResolvedValue({ ...IDENTITY, is_preview: true });
     await GET(req());
     expect(healMock).not.toHaveBeenCalled();
   });

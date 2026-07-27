@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { json, guard } from "@/lib/http";
-import { requireStudent } from "@/lib/auth/session";
-import { listStudentHistory } from "@/lib/class/sessions";
+import { requireAccount } from "@/lib/auth/session";
+import { listAccountHistory } from "@/lib/class/sessions";
 import { assertNoInstructorFields } from "@/lib/class/strip";
 
 export const runtime = "nodejs";
@@ -12,8 +12,8 @@ export const dynamic = "force-dynamic";
 // Powers the /me history (plan §3/§4, built in phase 6).
 export async function GET(req: NextRequest) {
   return guard(async () => {
-    const identity = await requireStudent(req);
-    const submissions = await listStudentHistory(identity.student_id, Date.now());
+    const identity = await requireAccount(req);
+    const submissions = await listAccountHistory(identity.account_id, Date.now());
     const payload = { ok: true, submissions };
     assertNoInstructorFields(payload); // correct_choice never leaks, history included
     return json(payload);

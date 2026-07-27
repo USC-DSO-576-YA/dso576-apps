@@ -7,7 +7,7 @@ import OverviewTab from "./OverviewTab";
 import PreviewBar from "./PreviewBar";
 import QuestionsTab from "./QuestionsTab";
 import QuizzesTab from "./QuizzesTab";
-import RosterTab from "./RosterTab";
+import AccountsTab from "./AccountsTab";
 
 // The admin console shell (plan §6): login card → six-tab bar, all live.
 // Live Class is the DEFAULT tab (phase 7a); Roster and Overview landed in
@@ -18,7 +18,7 @@ const TABS = [
   "Questions",
   "Quizzes",
   "Homework",
-  "Roster",
+  "Accounts",
   "Overview",
 ] as const;
 type Tab = (typeof TABS)[number];
@@ -212,8 +212,8 @@ export default function AdminShell() {
           <QuizzesTab scope={auth.scope} />
         ) : tab === "Homework" ? (
           <AdminHomework scope={auth.scope} />
-        ) : tab === "Roster" ? (
-          <RosterTab scope={auth.scope} />
+        ) : tab === "Accounts" ? (
+          <AccountsTab scope={auth.scope} />
         ) : (
           <OverviewTab onGoTo={setTab} />
         )}

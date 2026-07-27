@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { apiGet, ApiGetError, useApiGet } from "./useApiGet";
-import { useStudentAuth } from "./useStudentAuth";
+import { useAccountAuth } from "./useAccountAuth";
 
 // The client data layer's contract: apiGet enforces the { ok: true } envelope
 // (rejecting ok:false / envelope-less 2xx bodies — the drift that once broke a
@@ -249,7 +249,7 @@ describe("useApiGet", () => {
   });
 });
 
-// ---- useStudentAuth -----------------------------------------------------------
+// ---- useAccountAuth -----------------------------------------------------------
 
 const ME = {
   ok: true,
@@ -258,10 +258,10 @@ const ME = {
   active_quiz: { quiz_number: 3, heading: "Quiz 3 — Loops" },
 };
 
-describe("useStudentAuth", () => {
+describe("useAccountAuth", () => {
   it("signed in: exposes identity / sectionLabel / activeQuiz", async () => {
     respond(200, ME);
-    const { result } = renderHook(() => useStudentAuth(), undefined);
+    const { result } = renderHook(() => useAccountAuth(), undefined);
     expect(result.current.loading).toBe(true);
     await settle();
     expect(fetchMock).toHaveBeenCalledWith("/api/auth/me", { cache: "no-store" });
@@ -274,7 +274,7 @@ describe("useStudentAuth", () => {
 
   it("401 is signedOut — a state, not an error", async () => {
     respond(401, { error: "unauthorized" });
-    const { result } = renderHook(() => useStudentAuth(), undefined);
+    const { result } = renderHook(() => useAccountAuth(), undefined);
     await settle();
     expect(result.current.signedOut).toBe(true);
     expect(result.current.error).toBeNull();
@@ -283,7 +283,7 @@ describe("useStudentAuth", () => {
 
   it("a non-401 failure is an error and clears the identity", async () => {
     respond(200, ME);
-    const { result } = renderHook(() => useStudentAuth(), undefined);
+    const { result } = renderHook(() => useAccountAuth(), undefined);
     await settle();
     expect(result.current.identity).not.toBeNull();
 
@@ -302,7 +302,7 @@ describe("useStudentAuth", () => {
 
   it("retry after SignInCard success flips signedOut → identity", async () => {
     respond(401, { error: "unauthorized" });
-    const { result } = renderHook(() => useStudentAuth(), undefined);
+    const { result } = renderHook(() => useAccountAuth(), undefined);
     await settle();
     expect(result.current.signedOut).toBe(true);
 

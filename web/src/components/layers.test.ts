@@ -33,7 +33,7 @@ function walk(dir: string): string[] {
   return out;
 }
 
-/** Top-level dir of a components-relative path ("admin/roster/x.ts" → "admin"). */
+/** Top-level dir of a components-relative path ("admin/accounts/x.ts" → "admin"). */
 function dirOf(relPath: string): string {
   const top = relPath.split(path.sep)[0];
   if (top === "shared" || (FEATURE_DIRS as readonly string[]).includes(top)) return top;

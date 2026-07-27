@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { after } from "next/server";
 import { json, errorJson, guard } from "@/lib/http";
-import { requireStudent } from "@/lib/auth/session";
+import { requireAccount } from "@/lib/auth/session";
 import { loadQuizContext, commitItem, evaluateItem } from "@/lib/quiz/attempt";
 import { assertNoNeverClient } from "@/lib/quiz/strip";
 
@@ -17,7 +17,7 @@ export const maxDuration = 60;
 // LLM grade runs AFTER the response is sent; the client polls /api/quiz/evaluation.
 export async function POST(req: NextRequest) {
   return guard(async () => {
-    const identity = await requireStudent(req);
+    const identity = await requireAccount(req);
 
     const ctx = await loadQuizContext(identity);
     if (!ctx) return errorJson("no_active_quiz", 409);

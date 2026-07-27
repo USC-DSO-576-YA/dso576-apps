@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { json, guard } from "@/lib/http";
-import { requireStudent } from "@/lib/auth/session";
+import { requireAccount } from "@/lib/auth/session";
 import { listPastAttempts } from "@/lib/quiz/attempt";
 import { assertNoNeverClient, assertNoPreCommitLeaks } from "@/lib/quiz/strip";
 
@@ -13,8 +13,8 @@ export const dynamic = "force-dynamic";
 // question revisions change how old history renders (accepted).
 export async function GET(req: NextRequest) {
   return guard(async () => {
-    const identity = await requireStudent(req);
-    const attempts = await listPastAttempts(identity.student_id);
+    const identity = await requireAccount(req);
+    const attempts = await listPastAttempts(identity.account_id);
     const payload = { ok: true, attempts };
     assertNoNeverClient(payload); // rubric never leaks, history included
     for (const a of attempts) assertNoPreCommitLeaks(a.items); // (all committed — belt-and-suspenders)

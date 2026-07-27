@@ -15,11 +15,11 @@ interface OverviewSection {
   instructor_name: string | null;
   enrollment_open: boolean;
   current_quiz: number | null;
-  student_count: number;
+  account_count: number;
 }
 
 interface FeedRow {
-  student_id: string;
+  account_id: string;
   name: string;
   email: string | null;
   section_id: string | null;
@@ -53,7 +53,7 @@ interface Ops {
 
 interface Overview {
   ok?: boolean;
-  students_total: number;
+  accounts_total: number;
   sessions_today: number;
   live_now: number;
   sections: OverviewSection[];
@@ -98,7 +98,7 @@ function statusMeta(status: string): { label: string; cls: string } {
 export default function OverviewTab({
   onGoTo,
 }: {
-  onGoTo: (tab: "Live Class" | "Roster" | "Quizzes") => void;
+  onGoTo: (tab: "Live Class" | "Accounts" | "Quizzes") => void;
 }) {
   const { data, error, retry } = useApiGet<Overview>("/api/admin/overview");
 
@@ -116,7 +116,7 @@ export default function OverviewTab({
     <div className="admin-overview">
       <div className="admin-stat-row">
         <div className="card admin-stat">
-          <div className="admin-stat-num">{data.students_total}</div>
+          <div className="admin-stat-num">{data.accounts_total}</div>
           <div className="admin-stat-label">students in scope</div>
         </div>
         <div className="card admin-stat">
@@ -159,7 +159,7 @@ export default function OverviewTab({
               <tr key={s.id}>
                 <td>{s.label}</td>
                 <td className="small">{s.instructor_name ?? "—"}</td>
-                <td>{s.student_count}</td>
+                <td>{s.account_count}</td>
                 <td>{s.current_quiz === null ? "—" : `Quiz ${s.current_quiz}`}</td>
                 <td>
                   <span
@@ -251,14 +251,14 @@ export default function OverviewTab({
               const meta = statusMeta(c.status);
               return (
                 <li
-                  key={c.student_id}
+                  key={c.account_id}
                   className={`admin-feed-item ${meta.cls}${
                     c.status === "struggling" ? " highlight" : ""
                   }`}
                 >
                   <span className={`admin-dot dot-${c.status.replace(/_/g, "-")}`}>●</span>
                   <div className="admin-feed-main">
-                    <a href={`/admin/student/${c.student_id}`} className="admin-student-link">
+                    <a href={`/admin/account/${c.account_id}`} className="admin-student-link">
                       {c.name}
                     </a>{" "}
                     <span className="admin-feed-status">{meta.label}</span>
@@ -273,8 +273,8 @@ export default function OverviewTab({
       </div>
 
       <div className="admin-pointer-row">
-        <button type="button" className="card admin-pointer" onClick={() => onGoTo("Roster")}>
-          <strong>Roster →</strong>
+        <button type="button" className="card admin-pointer" onClick={() => onGoTo("Accounts")}>
+          <strong>Accounts →</strong>
           <span className="muted small">
             participation columns, codes, GitHub fixes, CSV import/export, enrollment lock
           </span>

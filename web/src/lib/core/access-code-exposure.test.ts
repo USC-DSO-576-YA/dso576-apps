@@ -10,7 +10,7 @@ import path from "node:path";
 
 const SRC_DIR = path.join(__dirname, "..", "..");
 
-const SANCTIONED = new Set(["lib/core/identity.ts", "lib/core/roster.ts"]);
+const SANCTIONED = new Set(["lib/core/identity.ts", "lib/core/accounts.ts"]);
 
 function walk(dir: string): string[] {
   const out: string[] = [];

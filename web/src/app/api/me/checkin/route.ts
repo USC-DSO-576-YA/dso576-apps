@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { json, errorJson, guard } from "@/lib/http";
-import { requireStudent } from "@/lib/auth/session";
+import { requireAccount } from "@/lib/auth/session";
 import { addCheckin, listCheckins } from "@/lib/me/profile";
 import { allow } from "@/lib/core/ratelimit";
 
@@ -13,8 +13,8 @@ export const dynamic = "force-dynamic";
 // they're already authenticated) so a stuck client can't flood the history.
 export async function POST(req: NextRequest) {
   return guard(async () => {
-    const identity = await requireStudent(req);
-    if (!allow(`checkin:${identity.student_id}`)) return errorJson("rate_limited", 429);
+    const identity = await requireAccount(req);
+    if (!allow(`checkin:${identity.account_id}`)) return errorJson("rate_limited", 429);
 
     const body = (await req.json().catch(() => null)) as {
       status?: unknown;
@@ -22,8 +22,8 @@ export async function POST(req: NextRequest) {
     } | null;
     if (!body || typeof body !== "object") return errorJson("bad_body", 400);
 
-    const checkin = await addCheckin(identity.student_id, body.status, body.message);
-    const checkins = await listCheckins(identity.student_id, 20);
+    const checkin = await addCheckin(identity.account_id, body.status, body.message);
+    const checkins = await listCheckins(identity.account_id, 20);
     return json({ ok: true, checkin, checkins });
   });
 }

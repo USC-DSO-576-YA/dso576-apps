@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { json, guard } from "@/lib/http";
 import { requireAdmin } from "@/lib/auth/session";
 import { scopedSections, scopedSectionIds } from "@/lib/core/sections";
-import { listRosterStudents } from "@/lib/core/roster";
+import { listRosterAccounts } from "@/lib/core/accounts";
 import { currentModuleBySection } from "@/lib/quiz/participation";
 import { getCronHealth, listQuizChanges } from "@/lib/quiz/advance";
 import { loadQuizStatus } from "@/lib/quiz/adminStatus";
@@ -41,7 +41,7 @@ export async function GET(req: NextRequest) {
     ]);
     const [students, currentModule, sessions, checkins, cron, changes, quizStatus] =
       await Promise.all([
-        listRosterStudents(admin.scope),
+        listRosterAccounts(admin.scope),
         currentModuleBySection(),
         listSessions(sectionIds),
         latestCheckins(admin.scope),
@@ -64,7 +64,7 @@ export async function GET(req: NextRequest) {
     return json({
       ok: true,
       scope: admin.scope,
-      students_total: students.length,
+      accounts_total: students.length,
       sessions_today: sessionsToday.length,
       live_now: sessionsToday.filter((s) => s.closed_at === null).length,
       sections: sections.map((s) => ({
@@ -73,7 +73,7 @@ export async function GET(req: NextRequest) {
         instructor_name: s.instructor_name,
         enrollment_open: s.enrollment_open,
         current_quiz: currentModule.get(s.id)?.quiz_number ?? null,
-        student_count: countBySection.get(s.id) ?? 0,
+        account_count: countBySection.get(s.id) ?? 0,
       })),
       checkins,
       ops: {

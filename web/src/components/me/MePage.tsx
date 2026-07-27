@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import PromptView from "@/components/shared/PromptView";
 import SignInCard from "@/components/shared/SignInCard";
 import { useApiGet } from "@/components/shared/useApiGet";
-import { useStudentAuth } from "@/components/shared/useStudentAuth";
+import { useAccountAuth } from "@/components/shared/useAccountAuth";
 import { formatWhen } from "@/components/shared/format";
 import PartList from "@/components/shared/quiz-parts/PartView";
 import { CHECKIN_LABELS, CHECKIN_MESSAGE_MAX, type CheckinStatus } from "@/lib/me/limits";
@@ -76,11 +76,11 @@ export interface ClassItem {
 }
 
 // CHECKIN_LABELS lives in @/lib/me/limits; formatWhen in @/components/shared/format
-// (they were exported from here, which dragged admin/StudentDossier across the
+// (they were exported from here, which dragged admin/AccountDossier across the
 // components-layer boundary).
 
 export default function MePage() {
-  const auth = useStudentAuth();
+  const auth = useAccountAuth();
   // The section fetches wait for a confirmed sign-in (null url = idle).
   const ready = !auth.loading && !auth.signedOut && auth.error === null;
   // Per-section fetch failures — shown as "Couldn't load …" + retry, never

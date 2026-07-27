@@ -7,12 +7,12 @@
 // consolidation (plan §10 phase 3): the legacy `cohort` column is replaced by
 // explicit `section` + `instructor` columns (filter chain: submission → session
 // → section_id → sections.instructor_id), and student identity comes from the
-// students join (SubmissionWithStudent) instead of denormalized columns.
+// students join (SubmissionWithAccount) instead of denormalized columns.
 
 import { escapeCsv } from "../core/csv";
 import { effectiveSubmittedAt } from "./live";
 import { scoreMcq } from "./questions";
-import type { SubmissionWithStudent } from "./sessions";
+import type { SubmissionWithAccount } from "./sessions";
 import type { QuestionField, SessionRow } from "./types";
 
 const TZ = "America/Los_Angeles";
@@ -50,7 +50,7 @@ export interface CsvSectionInfo {
 export function buildSessionCsv(
   session: Pick<SessionRow, "fields" | "closes_at" | "closed_at">,
   sectionInfo: CsvSectionInfo,
-  submissions: SubmissionWithStudent[],
+  submissions: SubmissionWithAccount[],
   now: number
 ): string {
   const fields = session.fields as QuestionField[];
@@ -58,7 +58,7 @@ export function buildSessionCsv(
 
   const header = [
     "student_name",
-    "student_id",
+    "account_id",
     "email",
     "section",
     "instructor",
@@ -77,7 +77,7 @@ export function buildSessionCsv(
   const rows = submissions.map((sub) => {
     const cells: string[] = [
       sub.student_name,
-      sub.student_id,
+      sub.account_id,
       sub.email ?? "",
       sectionInfo.section_label,
       sectionInfo.instructor_name ?? "",

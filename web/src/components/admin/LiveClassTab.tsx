@@ -52,7 +52,7 @@ export default function LiveClassTab({ scope }: { scope: string }) {
     const url = section
       ? `/api/admin/class/state?section=${encodeURIComponent(section)}`
       : "/api/admin/class/state";
-    // Error + retry on failure (RosterTab pattern) — never an eternal Loading….
+    // Error + retry on failure (AccountsTab pattern) — never an eternal Loading….
     let res: Response;
     try {
       res = await fetch(url, { cache: "no-store" });
@@ -309,7 +309,7 @@ export default function LiveClassTab({ scope }: { scope: string }) {
                   <p className="muted small">No submissions yet.</p>
                 )}
                 {monitor.submissions.map((s) => (
-                  <div className="admin-sub" key={s.student_id}>
+                  <div className="admin-sub" key={s.account_id}>
                     <div className="admin-spread">
                       <span className="admin-sub-name">
                         {s.student_name}

@@ -46,9 +46,9 @@ export async function currentModuleBySection(): Promise<Map<string, SectionQuizI
   return out;
 }
 
-/** Pure: committed-item counts → student_id → (module_id → count). */
+/** Pure: committed-item counts → account_id → (module_id → count). */
 export function groupCommittedByModule(
-  attempts: { id: string; student_id: string; module_id: string }[],
+  attempts: { id: string; account_id: string; module_id: string }[],
   committedItems: { attempt_id: string }[]
 ): Map<string, Map<string, number>> {
   const attemptById = new Map(attempts.map((a) => [a.id, a]));
@@ -56,9 +56,9 @@ export function groupCommittedByModule(
   for (const it of committedItems) {
     const a = attemptById.get(it.attempt_id);
     if (!a) continue;
-    const per = out.get(a.student_id) ?? new Map<string, number>();
+    const per = out.get(a.account_id) ?? new Map<string, number>();
     per.set(a.module_id, (per.get(a.module_id) ?? 0) + 1);
-    out.set(a.student_id, per);
+    out.set(a.account_id, per);
   }
   return out;
 }
@@ -67,39 +67,39 @@ const IN_CHUNK = 200;
 
 /**
  * DB-backed committed counts for a set of students, across ALL modules
- * (student_id → module_id → committed count). The roster route picks each
+ * (account_id → module_id → committed count). The roster route picks each
  * student's section's current module out of this.
  */
-export async function committedByStudentModule(
-  studentIds: string[]
+export async function committedByAccountModule(
+  accountIds: string[]
 ): Promise<Map<string, Map<string, number>>> {
-  if (studentIds.length === 0) return new Map();
+  if (accountIds.length === 0) return new Map();
   const db = getServiceClient();
 
   // Every read below is a .range() pagination loop (core/chunk fetchAllRows):
   // PostgREST caps un-ranged selects at 1000 rows, and a chunk of 200 students
   // can easily own more attempt/committed-item rows than that — silent
   // truncation here would under-count committed work (grading data).
-  const attempts: { id: string; student_id: string; module_id: string }[] = [];
-  for (const ids of chunk(studentIds, IN_CHUNK)) {
+  const attempts: { id: string; account_id: string; module_id: string }[] = [];
+  for (const ids of chunk(accountIds, IN_CHUNK)) {
     const rows = await fetchAllRows((from, to) =>
       db
         .from("attempts")
-        .select("id, student_id, module_id, students(preview_owner)")
-        .in("student_id", ids)
+        .select("id, account_id, module_id, accounts(preview_owner)")
+        .in("account_id", ids)
         .order("id", { ascending: true })
         .range(from, to)
     );
     for (const a of rows) {
       const rec = a as Record<string, unknown>;
       // PREVIEW-student attempts count nowhere. The roster already excludes
-      // preview ids from `studentIds`; this join-side guard keeps the column
+      // preview ids from `accountIds`; this join-side guard keeps the column
       // honest even if a caller passes a preview id directly.
-      const student = rec.students as { preview_owner?: unknown } | null;
+      const student = rec.accounts as { preview_owner?: unknown } | null;
       if ((student?.preview_owner ?? null) !== null) continue;
       attempts.push({
         id: String(rec.id),
-        student_id: String(rec.student_id),
+        account_id: String(rec.account_id),
         module_id: String(rec.module_id),
       });
     }

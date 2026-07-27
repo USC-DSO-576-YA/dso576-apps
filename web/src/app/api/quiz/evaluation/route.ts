@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { after } from "next/server";
 import { json, errorJson, guard } from "@/lib/http";
-import { requireStudent } from "@/lib/auth/session";
+import { requireAccount } from "@/lib/auth/session";
 import {
   loadQuizContext,
   getItemReveal,
@@ -24,7 +24,7 @@ export const maxDuration = 60;
 // min-age policy and a guarded clear so concurrent polls don't stampede).
 export async function GET(req: NextRequest) {
   return guard(async () => {
-    const identity = await requireStudent(req);
+    const identity = await requireAccount(req);
     const ctx = await loadQuizContext(identity);
     if (!ctx) return errorJson("no_active_quiz", 409);
 
@@ -64,7 +64,7 @@ export async function GET(req: NextRequest) {
 // failed grade and try again). Used by the "try again" affordance.
 export async function POST(req: NextRequest) {
   return guard(async () => {
-    const identity = await requireStudent(req);
+    const identity = await requireAccount(req);
     const ctx = await loadQuizContext(identity);
     if (!ctx) return errorJson("no_active_quiz", 409);
 

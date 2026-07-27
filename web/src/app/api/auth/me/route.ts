@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { json, guard } from "@/lib/http";
-import { requireStudent } from "@/lib/auth/session";
+import { requireAccount } from "@/lib/auth/session";
 import { getSectionLabel } from "@/lib/core/sections";
 import { getModuleById } from "@/lib/quiz/attempt";
 import { healSectionQuiz } from "@/lib/quiz/advance";
@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 // on explicit click).
 export async function GET(req: NextRequest) {
   return guard(async () => {
-    let identity = await requireStudent(req);
+    let identity = await requireAccount(req);
 
     // Same lazy self-heal as /api/quiz/attempt and /api/hw: /me's week
     // reminder and the top-bar quiz label render from active_quiz, so the

@@ -5,7 +5,7 @@ import { HttpError } from "../http";
 // Supabase builder chain — the REAL core/github runs underneath against the
 // same fake DB and a scripted global fetch; the real GitHub API and DB are
 // never touched. Covers: ensureDefaultWeeks idempotency + defaults,
-// getHomeworkForStudent (edge states + the cw_repos repo_url join),
+// getHomeworkForAccount (edge states + the cw_repos repo_url join),
 // upsert/copy scope enforcement, and provisionSectionWeek statuses
 // (invited/skipped/error + the debug-section clean skip).
 
@@ -147,12 +147,12 @@ import {
   defaultRepoPrefix,
   ensureDefaultWeeks,
   listWeeks,
-  getHomeworkForStudent,
+  getHomeworkForAccount,
   upsertHomeworkWeek,
   copyHomeworkWeek,
   provisionSectionWeek,
 } from "./homework";
-import type { StudentIdentity } from "../core/identity";
+import type { AccountIdentity } from "../core/identity";
 
 const fetchMock = vi.fn();
 
@@ -176,10 +176,10 @@ function scriptHappyGithub() {
   });
 }
 
-function identity(over: Partial<StudentIdentity> = {}): StudentIdentity {
+function identity(over: Partial<AccountIdentity> = {}): AccountIdentity {
   return {
     access_code_id: "ac-1",
-    student_id: "stu-1",
+    account_id: "stu-1",
     name: "Jane Trojan",
     email: "jtrojan@usc.edu",
     section_id: "mon_wed",
@@ -240,7 +240,7 @@ beforeEach(() => {
         instructors: null,
       },
     ],
-    students: [],
+    accounts: [],
   };
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
@@ -311,9 +311,9 @@ describe("ensureDefaultWeeks (idempotent init, plan §4 [R])", () => {
   });
 });
 
-describe("getHomeworkForStudent (§5d edge states + repo_url join)", () => {
+describe("getHomeworkForAccount (§5d edge states + repo_url join)", () => {
   it("resolves the ACTIVE week from modules.quiz_number and personalizes the repo name", async () => {
-    const hw = await getHomeworkForStudent(identity());
+    const hw = await getHomeworkForAccount(identity());
     expect(hw).not.toBeNull();
     expect(hw!.quiz_number).toBe(3);
     expect(hw!.section_id).toBe("mon_wed");
@@ -325,7 +325,7 @@ describe("getHomeworkForStudent (§5d edge states + repo_url join)", () => {
 
   it("auto-initializes the section's weeks on first student read", async () => {
     expect(tables.hw_weeks).toHaveLength(0);
-    await getHomeworkForStudent(identity());
+    await getHomeworkForAccount(identity());
     expect(tables.hw_weeks.filter((r) => r.section_id === "mon_wed")).toHaveLength(WEEK_COUNT);
   });
 
@@ -340,7 +340,7 @@ describe("getHomeworkForStudent (§5d edge states + repo_url join)", () => {
       status: "invited",
       error: null,
     });
-    const hw = await getHomeworkForStudent(identity());
+    const hw = await getHomeworkForAccount(identity());
     expect(hw!.repo_url).toBe("https://github.com/USC-DSO-576-PS/03-frame-jtrojan");
   });
 
@@ -355,24 +355,24 @@ describe("getHomeworkForStudent (§5d edge states + repo_url join)", () => {
       status: "error",
       error: "boom",
     });
-    const hw = await getHomeworkForStudent(identity());
+    const hw = await getHomeworkForAccount(identity());
     expect(hw!.repo_url).toBeNull();
   });
 
   it("no active module → null (the 'No homework posted yet' state)", async () => {
-    expect(await getHomeworkForStudent(identity({ active_module_id: null }))).toBeNull();
+    expect(await getHomeworkForAccount(identity({ active_module_id: null }))).toBeNull();
   });
 
   it("no section → null", async () => {
-    expect(await getHomeworkForStudent(identity({ section_id: null }))).toBeNull();
+    expect(await getHomeworkForAccount(identity({ section_id: null }))).toBeNull();
   });
 
   it("unknown module id → null", async () => {
-    expect(await getHomeworkForStudent(identity({ active_module_id: "mod-gone" }))).toBeNull();
+    expect(await getHomeworkForAccount(identity({ active_module_id: "mod-gone" }))).toBeNull();
   });
 
   it("debug student (NULL email) gets a placeholder repo name, not a crash", async () => {
-    const hw = await getHomeworkForStudent(
+    const hw = await getHomeworkForAccount(
       identity({ email: null, section_id: "debug", active_module_id: "mod-3" })
     );
     expect(hw).not.toBeNull();
@@ -459,7 +459,7 @@ describe("copyHomeworkWeek (copy-to-my-other-sections)", () => {
 
 describe("provisionSectionWeek (§6a button — per-student report)", () => {
   beforeEach(() => {
-    tables.students = [
+    tables.accounts = [
       {
         id: "stu-1",
         name: "Amy Done",
@@ -548,7 +548,7 @@ describe("provisionSectionWeek (§6a button — per-student report)", () => {
 
   it("PREVIEW students are excluded from the batch entirely (2026-07-07 preview mode)", async () => {
     scriptHappyGithub();
-    tables.students.push({
+    tables.accounts.push({
       id: "stu-prev",
       name: "Peng (preview)",
       email: null,
@@ -567,7 +567,7 @@ describe("provisionSectionWeek (§6a button — per-student report)", () => {
   });
 
   it("debug section: skipped CLEANLY — no instructor → no org, GitHub untouched (§5d)", async () => {
-    tables.students = [
+    tables.accounts = [
       { id: "dbg-1", name: "Debug One", email: null, section_id: "debug", github_username: null },
       {
         id: "dbg-2",
@@ -591,7 +591,7 @@ describe("provisionSectionWeek (§6a button — per-student report)", () => {
 
   it("week 1 (onboarding prefix) falls back to the GITHUB_TEMPLATE_REPO default", async () => {
     scriptHappyGithub();
-    tables.students = [
+    tables.accounts = [
       {
         id: "stu-2",
         name: "Bob Fresh",
@@ -613,7 +613,7 @@ describe("provisionSectionWeek (§6a button — per-student report)", () => {
 
   it("chunking: limit caps GITHUB attempts; already-invited never eat the limit", async () => {
     scriptHappyGithub();
-    tables.students.push({
+    tables.accounts.push({
       id: "stu-4",
       name: "Dee Fresh",
       email: "dfresh@usc.edu",

@@ -1,23 +1,28 @@
 #!/usr/bin/env python3
 """Pull a quiz's COMMITTED responses for instructor records (parts model).
 
-Writes one Markdown grading copy per student to out/<slug>/<student>.md from
+Writes one Markdown grading copy per account to out/<slug>/<handle>.md from
 the `export_responses` view: the committed questions (title, prompt, every
-part rendered per its kind), the student's per-part answers, the stored
+part rendered per its kind), the account's per-part answers, the stored
 auto-part grades (part_correct — never re-graded here), the stored AI
 evaluation, AND the instructor-only answer keys / model answers / rubrics.
 Never shown to students.
 
-Per-part rendering follows the part semantics in docs/QUIZ_BANK_SPEC.md §3:
-  choice/multi_select -> options with the student's pick + the correct id(s)
-  table/blanks        -> per-cell student value vs expected, ✓/✗ from the
-                         STORED part_correct cells
-  text/code           -> the student's answer + the model answer
+Accounts are pseudonymous (FERPA plan §2.6): rows are keyed by the public
+HANDLE, never a name or email. Join the handle to a person offline via the
+OneDrive mapping.
 
---participation writes out/participation.csv instead: one row per student
-with whole-term participation COUNTS (unchanged from v2 — counts only, no
-response content). Non-real sections and instructor PREVIEW students are
-excluded from every output.
+Per-part rendering follows the part semantics in docs/QUIZ_BANK_SPEC.md §3:
+  choice/multi_select -> options with the account's pick + the correct id(s)
+  table/blanks        -> per-cell value vs expected, ✓/✗ from the STORED
+                         part_correct cells
+  text/code           -> the account's answer + the model answer
+
+--participation writes out/participation.csv instead: one row per account with
+whole-term participation COUNTS (counts only, no response content), handle-
+keyed and date-only. WARM-UP sessions (icw_sessions.is_warmup) are excluded
+from BOTH the held count and the submission count (plan §2.2.3). Non-real
+sections and instructor PREVIEW accounts are excluded from every output.
 
 Usage:
   uv run pull_responses.py --module quiz-01
@@ -52,7 +57,7 @@ PLACEHOLDER_RE = re.compile(r"\{\{([A-Za-z][A-Za-z0-9_]*)\}\}")
 
 def slugify(name: str) -> str:
     s = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
-    return s or "student"
+    return s or "account"
 
 
 def _as_obj(value):
@@ -68,11 +73,13 @@ def _as_obj(value):
 
 
 def iter_student_grading(conn, slug: str):
-    """Yield (meta, items) per real student with a committed item for the quiz.
+    """Yield (meta, items) per real account with a committed item for the quiz.
 
-    Shared by pull_responses (grading copies) and export_grades (CSVs). Items
-    carry the new columns (route, title, parts, answers, part_correct) plus
-    the instructor-only answer_key / rubric and the stored AI evaluation.
+    Shared by pull_responses (grading copies) and export_grades (CSVs). Accounts
+    are handle-keyed (no name/email); the view already excludes preview accounts
+    at the source. Items carry route/title/parts/answers/part_correct plus the
+    instructor-only answer_key / rubric, the stored AI evaluation, and the
+    date-only committed_on.
     """
     md = conn.execute(
         text("select id, label, quiz_number, required_count from modules where slug = :s"),
@@ -85,43 +92,41 @@ def iter_student_grading(conn, slug: str):
     rows = conn.execute(
         text(
             """
-            select er.student_id, er.student_name, er.student_email, er.section_id,
+            select er.account_id, er.handle, er.section_id,
                    er.order_index, er.is_homework, er.route, er.title, er.prompt,
                    er.parts, er.answers, er.part_correct, er.is_correct,
-                   er.ai_evaluation, er.ai_model, er.committed_at,
+                   er.ai_evaluation, er.ai_model, er.committed_on,
                    er.answer_key, er.rubric,
                    ac.code
             from export_responses er
-            join students st on st.id = er.student_id
+            join accounts st on st.id = er.account_id
             join sections sec on sec.id = st.section_id
-            left join access_codes ac on ac.student_id = er.student_id
+            left join access_codes ac on ac.account_id = er.account_id
             where er.module_slug = :s and er.is_committed and sec.is_real
-              and st.preview_owner is null
-            order by er.student_name, er.order_index
+            order by er.handle, er.order_index
             """
         ),
         {"s": slug},
     ).mappings().all()
 
-    by_student: dict[str, list[dict]] = {}
-    student_meta: dict[str, dict] = {}
+    by_account: dict[str, list[dict]] = {}
+    account_meta: dict[str, dict] = {}
     for r in rows:
-        sid = str(r["student_id"])
-        by_student.setdefault(sid, []).append(dict(r))
-        student_meta.setdefault(
-            sid,
+        aid = str(r["account_id"])
+        by_account.setdefault(aid, []).append(dict(r))
+        account_meta.setdefault(
+            aid,
             {
-                "name": r["student_name"],
-                "email": r["student_email"],
+                "handle": r["handle"],
                 "code": r["code"],
                 "section": r["section_id"],
             },
         )
 
-    for sid, items in by_student.items():
+    for aid, items in by_account.items():
         committed_homework = sum(1 for it in items if it["is_homework"])
         meta = {
-            **student_meta[sid],
+            **account_meta[aid],
             "slug": slug,
             "label": label,
             "quiz_number": quiz_number,
@@ -340,9 +345,9 @@ def render_student(meta: dict, items: list[dict]) -> str:
             totals[k] += s[k]
 
     out: list[str] = []
-    out.append(f"# {meta['name']} — {meta['label']} (RECORDS COPY)")
+    out.append(f"# {meta['handle']} — {meta['label']} (RECORDS COPY)")
     out.append("")
-    out.append(f"- Email: {meta.get('email') or '—'}")
+    out.append(f"- Handle: {meta.get('handle') or '—'}")
     out.append(f"- Code: {meta.get('code') or '—'}")
     out.append(f"- Section: {meta.get('section') or '—'}")
     out.append(f"- Homework committed: {meta['committed_homework']} / {meta['required']}")
@@ -371,7 +376,7 @@ def pull_module(conn, slug: str) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     written = 0
     for meta, items in iter_student_grading(conn, slug):
-        path = out_dir / f"{slugify(meta['name'])}.md"
+        path = out_dir / f"{slugify(meta['handle'])}.md"
         path.write_text(render_student(meta, items), encoding="utf-8")
         written += 1
     print(f"[{slug}] wrote {written} records file(s) to {out_dir}")
@@ -388,46 +393,95 @@ def participation_rate(submitted: int, held: int) -> str:
     return f"{submitted / held:.3f}"
 
 
-def pull_participation(conn, out_path: Path | None = None) -> int:
-    """Write one CSV row per real-section student with participation counts.
+def compute_inclass_counts(
+    sessions: list[dict], submissions: list[dict]
+) -> tuple[dict[str, int], dict[tuple[str, str], int]]:
+    """PURE (plan §2.2.3): whole-term in-class held + submission counts.
 
-    In-class: the student's icw_submissions whose SESSION belongs to their
-    CURRENT section, over all sessions ever held for that section (whole
-    term). Quiz: committed attempt_items per module (columns ordered by quiz
-    number) + a total. Counts only — no response content.
+    `sessions`   : [{id, section_id, is_warmup, closed}] (closed = the session
+                   has ended: closed_at set OR closes_at passed).
+    `submissions`: [{account_id, session_id, submitted}].
+
+    WARM-UP sessions are excluded from BOTH sides. A submission counts once its
+    session is effectively submitted — `submitted` OR the session closed (the
+    effectiveSubmittedAt rule; a draft counts once its session ended). Returns
+    (held_by_section, submitted_by[(account_id, section_id)]).
     """
-    students = conn.execute(
+    sess_by_id = {s["id"]: s for s in sessions}
+    held: dict[str, int] = {}
+    for s in sessions:
+        if s["is_warmup"]:
+            continue
+        held[s["section_id"]] = held.get(s["section_id"], 0) + 1
+
+    subs: dict[tuple[str, str], int] = {}
+    for sub in submissions:
+        ses = sess_by_id.get(sub["session_id"])
+        if ses is None or ses["is_warmup"]:
+            continue
+        if not (sub["submitted"] or ses["closed"]):
+            continue  # live draft — not yet an effective submission
+        key = (sub["account_id"], ses["section_id"])
+        subs[key] = subs.get(key, 0) + 1
+    return held, subs
+
+
+def load_inclass_counts(conn) -> tuple[dict[str, int], dict[tuple[str, str], int]]:
+    """DB fetch + compute_inclass_counts — shared by pull_participation and
+    export_accounts. Sessions carry a computed `closed` flag (closed_at set OR
+    closes_at passed) so the effectiveSubmittedAt rule stays server-side."""
+    sessions = [
+        {
+            "id": str(r["id"]),
+            "section_id": str(r["section_id"]),
+            "is_warmup": bool(r["is_warmup"]),
+            "closed": bool(r["closed"]),
+        }
+        for r in conn.execute(
+            text(
+                """
+                select id, section_id, is_warmup,
+                       (closed_at is not null or closes_at < now()) as closed
+                from icw_sessions
+                """
+            )
+        ).mappings()
+    ]
+    submissions = [
+        {
+            "account_id": str(r["account_id"]),
+            "session_id": str(r["session_id"]),
+            "submitted": bool(r["submitted"]),
+        }
+        for r in conn.execute(
+            text("select account_id, session_id, submitted from icw_submissions")
+        ).mappings()
+    ]
+    return compute_inclass_counts(sessions, submissions)
+
+
+def pull_participation(conn, out_path: Path | None = None) -> int:
+    """Write one CSV row per real-section account with participation counts.
+
+    In-class: the account's effective icw_submissions whose SESSION belongs to
+    their CURRENT section, over all NON-WARM-UP sessions ever held for that
+    section (whole term). Quiz: committed attempt_items per module (columns
+    ordered by quiz number) + a total. Counts only, handle-keyed — no content.
+    """
+    accounts = conn.execute(
         text(
             """
-            select st.id, st.name, st.email, st.section_id
-            from students st
+            select st.id, st.handle, st.section_id
+            from accounts st
             join sections sec on sec.id = st.section_id
             where sec.is_real
               and st.preview_owner is null
-            order by st.section_id, st.name
+            order by st.section_id, st.handle
             """
         )
     ).mappings().all()
 
-    held_by_section = {
-        str(r[0]): int(r[1])
-        for r in conn.execute(
-            text("select section_id, count(*) from icw_sessions group by section_id")
-        )
-    }
-
-    submitted: dict[tuple[str, str], int] = {}
-    for r in conn.execute(
-        text(
-            """
-            select sub.student_id, ses.section_id, count(*)
-            from icw_submissions sub
-            join icw_sessions ses on ses.id = sub.session_id
-            group by sub.student_id, ses.section_id
-            """
-        )
-    ):
-        submitted[(str(r[0]), str(r[1]))] = int(r[2])
+    held_by_section, submitted = load_inclass_counts(conn)
 
     modules = conn.execute(
         text("select id, slug, quiz_number from modules order by quiz_number")
@@ -437,11 +491,11 @@ def pull_participation(conn, out_path: Path | None = None) -> int:
     for r in conn.execute(
         text(
             """
-            select a.student_id, a.module_id, count(*)
+            select a.account_id, a.module_id, count(*)
             from attempt_items ai
             join attempts a on a.id = ai.attempt_id
             where ai.is_committed
-            group by a.student_id, a.module_id
+            group by a.account_id, a.module_id
             """
         )
     ):
@@ -456,9 +510,7 @@ def pull_participation(conn, out_path: Path | None = None) -> int:
         writer = csv.writer(f)
         writer.writerow(
             [
-                "student_id",
-                "name",
-                "email",
+                "handle",
                 "section_id",
                 "inclass_submitted",
                 "inclass_sessions_held",
@@ -467,17 +519,15 @@ def pull_participation(conn, out_path: Path | None = None) -> int:
             + [f"{slug}_committed" for _mid, slug, _qn in modules]
             + ["quiz_committed_total"]
         )
-        for st in students:
-            sid = str(st["id"])
+        for st in accounts:
+            aid = str(st["id"])
             section = str(st["section_id"])
             held = held_by_section.get(section, 0)
-            subs = submitted.get((sid, section), 0)
-            per_module = [committed.get((sid, str(mid)), 0) for mid, _slug, _qn in modules]
+            subs = submitted.get((aid, section), 0)
+            per_module = [committed.get((aid, str(mid)), 0) for mid, _slug, _qn in modules]
             writer.writerow(
                 [
-                    sid,
-                    st["name"],
-                    st["email"] or "",
+                    st["handle"],
                     section,
                     subs,
                     held,
@@ -487,8 +537,8 @@ def pull_participation(conn, out_path: Path | None = None) -> int:
                 + [sum(per_module)]
             )
 
-    print(f"[participation] wrote {len(students)} student row(s) to {out_path}")
-    return len(students)
+    print(f"[participation] wrote {len(accounts)} account row(s) to {out_path}")
+    return len(accounts)
 
 
 def main() -> None:

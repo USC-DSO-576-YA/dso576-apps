@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 // give the function headroom so the platform default can't kill it mid-grade.
 export const maxDuration = 60;
 
-// POST /api/admin/quiz/evaluate { student_id, question_id } — FORCE re-run of
+// POST /api/admin/quiz/evaluate { account_id, question_id } — FORCE re-run of
 // one short answer's AI feedback (the dossier "Re-evaluate" button). Deletes
 // the eval_cache row for (question, answer) so the re-run really hits the
 // model, clears the item's stored eval, and re-grades synchronously.
@@ -24,14 +24,14 @@ export async function POST(req: NextRequest) {
   return guard(async () => {
     const admin = requireAdmin(req);
     const body = (await req.json().catch(() => null)) as {
-      student_id?: unknown;
+      account_id?: unknown;
       question_id?: unknown;
     } | null;
-    const studentId = typeof body?.student_id === "string" ? body.student_id : "";
+    const accountId = typeof body?.account_id === "string" ? body.account_id : "";
     const questionId = typeof body?.question_id === "string" ? body.question_id : "";
-    if (!studentId || !questionId) return errorJson("bad_request", 400);
+    if (!accountId || !questionId) return errorJson("bad_request", 400);
 
-    const student = await getProvisionableStudent(studentId);
+    const student = await getProvisionableStudent(accountId);
     if (!student) return errorJson("not_found", 404);
     if (student.section_id && !(await canActOnSection(admin.scope, student.section_id))) {
       return errorJson("forbidden", 403);

@@ -48,7 +48,7 @@ function meetingLabel(r: StatusRow): string {
 }
 
 export default function QuizzesTab({ scope }: { scope: string }) {
-  // Error + retry on failure (RosterTab pattern) — never an eternal Loading….
+  // Error + retry on failure (AccountsTab pattern) — never an eternal Loading….
   const { data: status, error: loadErr, retry: load } = useApiGet<Status>(
     "/api/admin/quiz/status"
   );

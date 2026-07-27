@@ -7,9 +7,9 @@ import { groupCommittedByModule } from "./participation";
 
 describe("groupCommittedByModule", () => {
   const attempts = [
-    { id: "at1", student_id: "a", module_id: "m1" },
-    { id: "at2", student_id: "a", module_id: "m2" },
-    { id: "at3", student_id: "b", module_id: "m1" },
+    { id: "at1", account_id: "a", module_id: "m1" },
+    { id: "at2", account_id: "a", module_id: "m2" },
+    { id: "at3", account_id: "b", module_id: "m1" },
   ];
 
   it("counts committed items per student per module", () => {

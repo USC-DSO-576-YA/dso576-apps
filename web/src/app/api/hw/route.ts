@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { json, guard } from "@/lib/http";
-import { requireStudent } from "@/lib/auth/session";
-import { getHomeworkForStudent } from "@/lib/hw/homework";
+import { requireAccount } from "@/lib/auth/session";
+import { getHomeworkForAccount } from "@/lib/hw/homework";
 import { getLiveSession } from "@/lib/class/sessions";
 import { healSectionQuiz } from "@/lib/quiz/advance";
 import { getScheduleRows, type ScheduleBySection } from "@/lib/quiz/schedule-db";
@@ -28,7 +28,7 @@ export const dynamic = "force-dynamic";
 // the page falls back to static copy.
 export async function GET(req: NextRequest) {
   return guard(async () => {
-    const identity = await requireStudent(req);
+    const identity = await requireAccount(req);
 
     // Same lazy self-heal as /api/quiz/attempt: the ACTIVE homework week IS
     // the section's current quiz, so a student who goes straight to /hw on
@@ -48,7 +48,7 @@ export async function GET(req: NextRequest) {
     }
 
     const [hw, liveSession, schedule] = await Promise.all([
-      getHomeworkForStudent(active),
+      getHomeworkForAccount(active),
       identity.section_id ? getLiveSession(Date.now(), identity.section_id) : null,
       identity.section_id
         ? getScheduleRows().catch((): ScheduleBySection => ({})) // best-effort

@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { json, errorJson, guard } from "@/lib/http";
-import { requireStudent } from "@/lib/auth/session";
+import { requireAccount } from "@/lib/auth/session";
 import { loadQuizContext, saveDraft } from "@/lib/quiz/attempt";
 
 export const runtime = "nodejs";
@@ -20,7 +20,7 @@ const BODY_MAX_CHARS = 100_000;
 
 export async function POST(req: NextRequest) {
   return guard(async () => {
-    const identity = await requireStudent(req);
+    const identity = await requireAccount(req);
 
     // Cheap DoS defense before any JSON parse or DB read.
     const raw = await req.text().catch(() => null);

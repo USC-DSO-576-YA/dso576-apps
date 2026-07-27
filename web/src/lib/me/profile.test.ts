@@ -180,9 +180,9 @@ function section(id: string, instructorId: string | null, isReal = true): Row {
   };
 }
 
-/** Seed one check-in row WITH its students() join (the fake returns rows as-is). */
+/** Seed one check-in row WITH its accounts() join (the fake returns rows as-is). */
 function seedCheckin(
-  studentId: string,
+  accountId: string,
   status: string,
   createdAt: string,
   student: {
@@ -193,13 +193,13 @@ function seedCheckin(
   },
   message: string | null = null
 ): void {
-  tables.student_checkins.push({
+  tables.account_checkins.push({
     id: `ci-${++idCounter}`,
-    student_id: studentId,
+    account_id: accountId,
     status,
     message,
     created_at: createdAt,
-    students: student,
+    accounts: student,
   });
 }
 
@@ -207,7 +207,7 @@ beforeEach(() => {
   idCounter = 0;
   tables = {
     student_profiles: [],
-    student_checkins: [],
+    account_checkins: [],
     sections: [
       section("mon_wed", "ps"),
       section("tue_thu", "ps"),
@@ -266,13 +266,13 @@ describe("addCheckin (validation, plan §5b)", () => {
     expect(c.status).toBe("struggling");
     expect(c.message).toBe("pandas is rough");
     expect(c.created_at).toBeTruthy();
-    expect(tables.student_checkins).toHaveLength(1);
+    expect(tables.account_checkins).toHaveLength(1);
   });
 
   it("message is optional; an empty/whitespace note is stored as null", async () => {
     const c = await addCheckin("stu-1", "going_well", "   ");
     expect(c.message).toBeUndefined();
-    expect(tables.student_checkins[0].message).toBeNull();
+    expect(tables.account_checkins[0].message).toBeNull();
   });
 
   it("rejects an unknown status (enum is closed)", async () => {
@@ -281,14 +281,14 @@ describe("addCheckin (validation, plan §5b)", () => {
         new HttpError(400, "bad_status")
       );
     }
-    expect(tables.student_checkins).toHaveLength(0);
+    expect(tables.account_checkins).toHaveLength(0);
   });
 
   it("rejects a message over 2000 chars", async () => {
     await expect(
       addCheckin("stu-1", "getting_by", "x".repeat(CHECKIN_MESSAGE_MAX + 1))
     ).rejects.toMatchObject({ status: 400, code: "message_too_long" });
-    expect(tables.student_checkins).toHaveLength(0);
+    expect(tables.account_checkins).toHaveLength(0);
   });
 });
 
@@ -332,11 +332,11 @@ describe("latestCheckins (admin feed, plan §6)", () => {
 
   it("keeps only the LATEST check-in per student, newest first", async () => {
     const feed = await latestCheckins("all");
-    const ps = feed.find((r) => r.student_id === "stu-ps")!;
+    const ps = feed.find((r) => r.account_id === "stu-ps")!;
     expect(ps.status).toBe("going_well"); // the June-20 row wins
     expect(ps.message).toBe("better now");
-    expect(feed.filter((r) => r.student_id === "stu-ps")).toHaveLength(1);
-    expect(feed.map((r) => r.student_id)).toEqual([
+    expect(feed.filter((r) => r.account_id === "stu-ps")).toHaveLength(1);
+    expect(feed.map((r) => r.account_id)).toEqual([
       "stu-ps",
       "stu-ya",
       "stu-dbg",
@@ -351,7 +351,7 @@ describe("latestCheckins (admin feed, plan §6)", () => {
 
   it("a scoped instructor sees own sections + shared/debug + sectionless only", async () => {
     const feed = await latestCheckins("ya");
-    const ids = feed.map((r) => r.student_id);
+    const ids = feed.map((r) => r.account_id);
     expect(ids).toContain("stu-ya"); // own section
     expect(ids).toContain("stu-dbg"); // shared debug section is in scope
     expect(ids).toContain("stu-off"); // no section → shared bucket treatment
@@ -360,7 +360,7 @@ describe("latestCheckins (admin feed, plan §6)", () => {
 
   it("carries who/status/message/when for the feed UI", async () => {
     const feed = await latestCheckins("ps");
-    const ps = feed.find((r) => r.student_id === "stu-ps")!;
+    const ps = feed.find((r) => r.account_id === "stu-ps")!;
     expect(ps).toMatchObject({
       name: "Pat",
       email: "pat@usc.edu",
@@ -380,10 +380,10 @@ describe("latestCheckins (admin feed, plan §6)", () => {
       preview_owner: "ps",
     });
     for (const scope of ["all", "ps", "ya"]) {
-      const ids = (await latestCheckins(scope)).map((r) => r.student_id);
+      const ids = (await latestCheckins(scope)).map((r) => r.account_id);
       expect(ids).not.toContain("stu-prev");
     }
     // Real students are unaffected.
-    expect((await latestCheckins("all")).map((r) => r.student_id)).toContain("stu-ps");
+    expect((await latestCheckins("all")).map((r) => r.account_id)).toContain("stu-ps");
   });
 });

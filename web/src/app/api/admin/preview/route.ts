@@ -1,11 +1,11 @@
 import { NextRequest } from "next/server";
 import { json, errorJson, guard } from "@/lib/http";
-import { requireAdmin, setStudentSessionCookie } from "@/lib/auth/session";
+import { requireAdmin, setAccountSessionCookie } from "@/lib/auth/session";
 import {
   configurePreview,
-  getPreviewStudent,
+  getPreviewAccount,
 } from "@/lib/core/preview";
-import { ensurePersonalCode, resolveStudentByCode } from "@/lib/core/identity";
+import { ensurePersonalCode, resolveAccountByCode } from "@/lib/core/identity";
 import { getModuleByQuizNumber } from "@/lib/quiz/attempt";
 import { QUIZ_COUNT } from "@/lib/quiz/quizzes";
 import { resolvePreviewOwner } from "./owner";
@@ -29,7 +29,7 @@ export async function GET(req: NextRequest) {
   return guard(async () => {
     const admin = requireAdmin(req);
     const owner = resolvePreviewOwner(admin, req.nextUrl.searchParams.get("as") ?? undefined);
-    const student = await getPreviewStudent(owner);
+    const student = await getPreviewAccount(owner);
     return json({ ok: true, ...(await assemblePreviewState(student)) });
   });
 }
@@ -45,7 +45,7 @@ export async function POST(req: NextRequest) {
     if (!body) return errorJson("bad_body", 400);
     const owner = resolvePreviewOwner(admin, body.as);
 
-    const current = await getPreviewStudent(owner);
+    const current = await getPreviewAccount(owner);
 
     // Section: absent = keep, null = clear, string = set (must exist —
     // configurePreview validates; ANY section is allowed by design).
@@ -82,12 +82,12 @@ export async function POST(req: NextRequest) {
     // composition): mint/reuse the personal code, resolve it to the
     // access_code_id the session cookie carries, set dso_session alongside
     // dso_admin. The admin cookie is untouched — /admin keeps working.
-    const code = await ensurePersonalCode(updated.student_id);
-    const identity = await resolveStudentByCode(code);
+    const code = await ensurePersonalCode(updated.account_id);
+    const identity = await resolveAccountByCode(code);
     if (!identity) return errorJson("preview_login_failed", 500);
 
     const res = json({ ok: true, ...(await assemblePreviewState(updated)) });
-    setStudentSessionCookie(res, { access_code_id: identity.access_code_id });
+    setAccountSessionCookie(res, { access_code_id: identity.access_code_id });
     return res;
   });
 }

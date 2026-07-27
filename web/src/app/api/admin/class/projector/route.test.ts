@@ -22,10 +22,10 @@ vi.mock("@/lib/core/sections", () => ({
 }));
 
 const getLiveSessionMock = vi.fn();
-const listSubsWithStudentsMock = vi.fn();
+const listSubsWithAccountsMock = vi.fn();
 vi.mock("@/lib/class/sessions", () => ({
   getLiveSession: (...a: unknown[]) => getLiveSessionMock(...a),
-  listSubmissionsWithStudents: (...a: unknown[]) => listSubsWithStudentsMock(...a),
+  listSubmissionsWithAccounts: (...a: unknown[]) => listSubsWithAccountsMock(...a),
 }));
 
 import { GET } from "./route";
@@ -78,7 +78,7 @@ function subRow(
   return {
     id: `sub-${student}`,
     session_id: "s1",
-    student_id: student,
+    account_id: student,
     student_name: `Name of ${student}`,
     email: `${student}@usc.edu`,
     is_preview,
@@ -93,7 +93,7 @@ beforeEach(() => {
   canActMock.mockReset().mockResolvedValue(true);
   scopedSectionsMock.mockReset().mockResolvedValue(SECTIONS);
   getLiveSessionMock.mockReset().mockResolvedValue(null);
-  listSubsWithStudentsMock.mockReset().mockResolvedValue([]);
+  listSubsWithAccountsMock.mockReset().mockResolvedValue([]);
 });
 
 describe("auth + scope", () => {
@@ -116,7 +116,7 @@ describe("auth + scope", () => {
     expect(await r.json()).toEqual({ error: "forbidden" });
     expect(canActMock).toHaveBeenCalledWith("ps", "ya_a");
     expect(getLiveSessionMock).not.toHaveBeenCalled();
-    expect(listSubsWithStudentsMock).not.toHaveBeenCalled();
+    expect(listSubsWithAccountsMock).not.toHaveBeenCalled();
   });
 });
 
@@ -134,7 +134,7 @@ describe("no live question", () => {
         { id: "ya_b", label: "Section B" },
       ],
     });
-    expect(listSubsWithStudentsMock).not.toHaveBeenCalled();
+    expect(listSubsWithAccountsMock).not.toHaveBeenCalled();
   });
 
   it("no ?section and nothing live anywhere → defaults to the first section", async () => {
@@ -160,7 +160,7 @@ describe("default section pick", () => {
 describe("live tally", () => {
   it("per-choice counts + responded EXCLUDE preview; correct_choice is present (admin payload)", async () => {
     getLiveSessionMock.mockResolvedValue(liveSession());
-    listSubsWithStudentsMock.mockResolvedValue([
+    listSubsWithAccountsMock.mockResolvedValue([
       subRow("stu1", { pick: "b", why: "faster" }),
       subRow("stu2", { pick: "a" }),
       subRow("stu3", { pick: "b", why: "   " }), // blank text ≠ answered
@@ -186,7 +186,7 @@ describe("live tally", () => {
 
   it("ANONYMOUS: no student names, emails, ids, or response text in the payload", async () => {
     getLiveSessionMock.mockResolvedValue(liveSession());
-    listSubsWithStudentsMock.mockResolvedValue([
+    listSubsWithAccountsMock.mockResolvedValue([
       subRow("stu1", { pick: "b", why: "my secret reasoning" }),
     ]);
     const r = await GET(get("/api/admin/class/projector?section=ya_a"));

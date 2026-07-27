@@ -7,16 +7,14 @@ so the output can be hand-edited and fed straight back in via import_core.py:
 
   out/instructors.json    { id, name, email, github_org, sort_order }
   out/sections.json       { id, instructor_id, meeting_days, meeting_time,
-                            section_number, label, is_real, enrollment_open }
+                            section_number, label, is_real }
   out/quiz_schedule.csv   instructor_id,meeting_days,quiz_number,quiz_date
   out/calendar.csv        section_id,sort_order,session_label,date_text,unit,note
                           (per-section calendar, consolidation plan §5b; edits
                           flow CSV -> import_core.py, per-section replace)
 
-`sections.json` carries `enrollment_open` (unlike the seed data file, which omits
-it as runtime state) precisely so an offline bulk edit round-trips: export the
-current flags, edit them, `import_core.py` (which writes enrollment_open) applies
-them (§2.2/E5).
+(`sections.enrollment_open` was removed by the FERPA de-identification migration
+— no self-signup to gate — so it is no longer exported; §4.8.)
 
 READ-ONLY on the DB — only SELECTs. `scripts/out/` is gitignored.
 
@@ -45,7 +43,7 @@ order by sort_order, id
 
 SECTION_SQL = """
 select id, label, is_real, instructor_id, meeting_days, meeting_time,
-       section_number, enrollment_open
+       section_number
 from sections
 order by case when instructor_id is null then 1 else 0 end,
          instructor_id nulls last, section_number nulls last, id
@@ -91,7 +89,6 @@ def fetch_sections(conn) -> list[dict]:
             "section_number": r.section_number,
             "label": r.label,
             "is_real": bool(r.is_real),
-            "enrollment_open": bool(r.enrollment_open),
         }
         for r in conn.execute(text(SECTION_SQL))
     ]

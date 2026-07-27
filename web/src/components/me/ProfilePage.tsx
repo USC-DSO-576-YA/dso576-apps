@@ -3,7 +3,7 @@
 import { useState } from "react";
 import SignInCard from "@/components/shared/SignInCard";
 import { useApiGet } from "@/components/shared/useApiGet";
-import { useStudentAuth } from "@/components/shared/useStudentAuth";
+import { useAccountAuth } from "@/components/shared/useAccountAuth";
 import { formatWhen } from "@/components/shared/format";
 import { PROFILE_FIELD_MAX, PREFERRED_NAME_MAX } from "@/lib/me/limits";
 
@@ -23,7 +23,7 @@ interface Profile {
 }
 
 export default function ProfilePage() {
-  const auth = useStudentAuth();
+  const auth = useAccountAuth();
   const ready = !auth.loading && !auth.signedOut && auth.error === null;
   const profQ = useApiGet<{ ok?: boolean; profile?: Profile }>(
     ready ? "/api/me/profile" : null

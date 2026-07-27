@@ -2,15 +2,15 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 import { HttpError } from "@/lib/http";
 
-// /api/me/* route tests: requireStudent is the FIRST line of every verb (no
+// /api/me/* route tests: requireAccount is the FIRST line of every verb (no
 // cookie → 401 before any lib call); the profile PATCH forwards only the five
 // known fields; the checkin POST is rate-limited per STUDENT and surfaces the
 // lib's validation errors. lib/me itself is covered in lib/me/profile.test.ts
 // and mocked here.
 
-const requireStudentMock = vi.fn();
+const requireAccountMock = vi.fn();
 vi.mock("@/lib/auth/session", () => ({
-  requireStudent: (req: unknown) => requireStudentMock(req),
+  requireAccount: (req: unknown) => requireAccountMock(req),
 }));
 
 const getProfileMock = vi.fn();
@@ -39,7 +39,7 @@ import { POST as CHECKIN_POST } from "./checkin/route";
 
 const IDENTITY = {
   access_code_id: "ac-1",
-  student_id: "stu-1",
+  account_id: "stu-1",
   name: "Jane Trojan",
   email: "jtrojan@usc.edu",
   section_id: "mon_wed",
@@ -67,7 +67,7 @@ function jsonReq(url: string, method: string, body: unknown) {
 }
 
 beforeEach(() => {
-  requireStudentMock.mockReset().mockResolvedValue(IDENTITY);
+  requireAccountMock.mockReset().mockResolvedValue(IDENTITY);
   getProfileMock.mockReset().mockResolvedValue(PROFILE);
   upsertProfileMock.mockReset().mockResolvedValue(PROFILE);
   addCheckinMock
@@ -78,7 +78,7 @@ beforeEach(() => {
     .mockResolvedValue([{ status: "going_well", created_at: "2026-07-06T00:00:00Z" }]);
   listReposMock.mockReset().mockResolvedValue([
     {
-      student_id: "stu-1",
+      account_id: "stu-1",
       kind: "01-onboard",
       repo_full_name: "USC-DSO-576-PS/01-onboard-jtrojan",
       repo_url: "https://github.com/USC-DSO-576-PS/01-onboard-jtrojan",
@@ -91,9 +91,9 @@ beforeEach(() => {
   allowMock.mockReset().mockReturnValue(true);
 });
 
-describe("requireStudent is the FIRST line of every verb", () => {
+describe("requireAccount is the FIRST line of every verb", () => {
   it("signed out → 401, no lib call", async () => {
-    requireStudentMock.mockRejectedValue(new HttpError(401, "unauthorized"));
+    requireAccountMock.mockRejectedValue(new HttpError(401, "unauthorized"));
     const responses = await Promise.all([
       PROFILE_GET(get("/api/me/profile")),
       PROFILE_PATCH(jsonReq("/api/me/profile", "PATCH", { goals: "x" })),
@@ -129,7 +129,7 @@ describe("GET /api/me/profile", () => {
   });
 
   it("debug student (NULL email) → provisionable false (§5d note)", async () => {
-    requireStudentMock.mockResolvedValue({ ...IDENTITY, email: null });
+    requireAccountMock.mockResolvedValue({ ...IDENTITY, email: null });
     listCheckinsMock.mockResolvedValue([]);
     const r = await PROFILE_GET(get("/api/me/profile"));
     const body = await r.json();
@@ -144,7 +144,7 @@ describe("PATCH /api/me/profile", () => {
       jsonReq("/api/me/profile", "PATCH", {
         preferred_name: "JT",
         goals: "learn",
-        student_id: "someone-else", // must be dropped — identity comes from the cookie
+        account_id: "someone-else", // must be dropped — identity comes from the cookie
         is_admin: true, // junk keys never reach the lib
       })
     );

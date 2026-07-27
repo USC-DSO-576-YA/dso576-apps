@@ -18,9 +18,9 @@ vi.mock("@/lib/core/sections", () => ({
   canActOnSection: (scope: string, id: string) => canActMock(scope, id),
 }));
 
-const getStudentMock = vi.fn();
+const getAccountMock = vi.fn();
 vi.mock("@/lib/core/github", () => ({
-  getProvisionableStudent: (id: string) => getStudentMock(id),
+  getProvisionableStudent: (id: string) => getAccountMock(id),
 }));
 
 const forceReevaluateMock = vi.fn();
@@ -49,7 +49,7 @@ const STUDENT = {
 beforeEach(() => {
   requireAdminMock.mockReset().mockReturnValue({ scope: "ps" });
   canActMock.mockReset().mockResolvedValue(true);
-  getStudentMock.mockReset().mockResolvedValue(STUDENT);
+  getAccountMock.mockReset().mockResolvedValue(STUDENT);
   forceReevaluateMock.mockReset().mockResolvedValue({
     ok: true,
     eval_status: "done",
@@ -62,31 +62,31 @@ describe("POST /api/admin/quiz/evaluate", () => {
     requireAdminMock.mockImplementation(() => {
       throw new HttpError(401, "unauthorized");
     });
-    const r = await POST(post({ student_id: "st1", question_id: "q2" }));
+    const r = await POST(post({ account_id: "st1", question_id: "q2" }));
     expect(r.status).toBe(401);
-    expect(getStudentMock).not.toHaveBeenCalled();
+    expect(getAccountMock).not.toHaveBeenCalled();
     expect(forceReevaluateMock).not.toHaveBeenCalled();
   });
 
   it("out-of-scope section → 403, forceReevaluate never called", async () => {
     requireAdminMock.mockReturnValue({ scope: "ya" });
     canActMock.mockResolvedValue(false);
-    const r = await POST(post({ student_id: "st1", question_id: "q2" }));
+    const r = await POST(post({ account_id: "st1", question_id: "q2" }));
     expect(r.status).toBe(403);
     expect(canActMock).toHaveBeenCalledWith("ya", "mon_wed");
     expect(forceReevaluateMock).not.toHaveBeenCalled();
   });
 
   it("a sectionless student is shared: scope check skipped, re-eval runs", async () => {
-    getStudentMock.mockResolvedValue({ ...STUDENT, section_id: null });
-    const r = await POST(post({ student_id: "st1", question_id: "q2" }));
+    getAccountMock.mockResolvedValue({ ...STUDENT, section_id: null });
+    const r = await POST(post({ account_id: "st1", question_id: "q2" }));
     expect(r.status).toBe(200);
     expect(canActMock).not.toHaveBeenCalled();
     expect(forceReevaluateMock).toHaveBeenCalledWith("st1", "q2");
   });
 
   it("happy path: returns the fresh eval state + feedback (no failure internals)", async () => {
-    const r = await POST(post({ student_id: "st1", question_id: "q2" }));
+    const r = await POST(post({ account_id: "st1", question_id: "q2" }));
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({
       ok: true,
@@ -98,7 +98,7 @@ describe("POST /api/admin/quiz/evaluate", () => {
 
   it("a re-run that fails again reports eval_status failed with a null body", async () => {
     forceReevaluateMock.mockResolvedValue({ ok: true, eval_status: "failed", feedback_markdown: null });
-    const r = await POST(post({ student_id: "st1", question_id: "q2" }));
+    const r = await POST(post({ account_id: "st1", question_id: "q2" }));
     expect(r.status).toBe(200);
     const body = await r.json();
     expect(body).toEqual({ ok: true, eval_status: "failed", feedback_markdown: null });
@@ -106,7 +106,7 @@ describe("POST /api/admin/quiz/evaluate", () => {
   });
 
   it("malformed body → 400 (scope never consulted)", async () => {
-    for (const body of [{}, { student_id: "st1" }, { question_id: "q2" }, { student_id: 1, question_id: 2 }]) {
+    for (const body of [{}, { account_id: "st1" }, { question_id: "q2" }, { account_id: 1, question_id: 2 }]) {
       const r = await POST(post(body));
       expect(r.status).toBe(400);
     }
@@ -115,15 +115,15 @@ describe("POST /api/admin/quiz/evaluate", () => {
   });
 
   it("unknown student / unknown item → 404; uncommitted or MCQ item → 400", async () => {
-    getStudentMock.mockResolvedValue(null);
-    expect((await POST(post({ student_id: "ghost", question_id: "q2" }))).status).toBe(404);
+    getAccountMock.mockResolvedValue(null);
+    expect((await POST(post({ account_id: "ghost", question_id: "q2" }))).status).toBe(404);
 
-    getStudentMock.mockResolvedValue(STUDENT);
+    getAccountMock.mockResolvedValue(STUDENT);
     forceReevaluateMock.mockResolvedValue({ ok: false, error: "not_found" });
-    expect((await POST(post({ student_id: "st1", question_id: "ghost" }))).status).toBe(404);
+    expect((await POST(post({ account_id: "st1", question_id: "ghost" }))).status).toBe(404);
 
     forceReevaluateMock.mockResolvedValue({ ok: false, error: "not_evaluable" });
-    const r = await POST(post({ student_id: "st1", question_id: "q1" }));
+    const r = await POST(post({ account_id: "st1", question_id: "q1" }));
     expect(r.status).toBe(400);
     expect(await r.json()).toEqual({ error: "not_evaluable" });
   });

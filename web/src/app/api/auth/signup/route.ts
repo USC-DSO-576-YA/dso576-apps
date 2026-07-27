@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { json, errorJson, guard } from "@/lib/http";
-import { setStudentSessionCookie } from "@/lib/auth/session";
-import { signupStudent } from "@/lib/core/identity";
+import { setAccountSessionCookie } from "@/lib/auth/session";
+import { signupAccount } from "@/lib/core/identity";
 import { allowAuth, clientIp } from "@/lib/core/ratelimit";
 
 export const runtime = "nodejs";
@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
     const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
     if (!body) return errorJson("bad_body", 400);
 
-    const result = await signupStudent(body);
+    const result = await signupAccount(body);
     if (!result.ok) {
       if (result.error === "email_exists") {
         return json(
@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
     }
 
     const res = json({ ok: true, identity: result.identity, code: result.code });
-    setStudentSessionCookie(res, { access_code_id: result.identity.access_code_id });
+    setAccountSessionCookie(res, { access_code_id: result.identity.access_code_id });
     return res;
   });
 }

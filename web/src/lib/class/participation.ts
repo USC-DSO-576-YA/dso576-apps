@@ -19,8 +19,8 @@ import { chunk, fetchAllRows } from "../core/chunk";
 export interface ClassParticipation {
   /** section_id → sessions held (whole term). */
   held_by_section: Map<string, number>;
-  /** student_id → (section_id → submission count). */
-  submitted_by_student: Map<string, Map<string, number>>;
+  /** account_id → (section_id → submission count). */
+  submitted_by_account: Map<string, Map<string, number>>;
 }
 
 /** Pure: count rows per section. */
@@ -31,15 +31,15 @@ export function countHeldBySection(rows: { section_id: string }[]): Map<string, 
 }
 
 /** Pure: group submissions per student per session-section. */
-export function groupSubmissionsByStudent(
-  rows: { student_id: string; section_id: string | null }[]
+export function groupSubmissionsByAccount(
+  rows: { account_id: string; section_id: string | null }[]
 ): Map<string, Map<string, number>> {
   const out = new Map<string, Map<string, number>>();
   for (const r of rows) {
     if (!r.section_id) continue; // dangling session (shouldn't happen — FK)
-    const per = out.get(r.student_id) ?? new Map<string, number>();
+    const per = out.get(r.account_id) ?? new Map<string, number>();
     per.set(r.section_id, (per.get(r.section_id) ?? 0) + 1);
-    out.set(r.student_id, per);
+    out.set(r.account_id, per);
   }
   return out;
 }
@@ -61,7 +61,7 @@ const IN_CHUNK = 200;
  * plus each student's submission counts per section.
  */
 export async function loadClassParticipation(
-  studentIds: string[]
+  accountIds: string[]
 ): Promise<ClassParticipation> {
   const db = getServiceClient();
 
@@ -78,29 +78,29 @@ export async function loadClassParticipation(
     sessions.map((r) => ({ section_id: String((r as { section_id: unknown }).section_id) }))
   );
 
-  let submitted_by_student = new Map<string, Map<string, number>>();
-  if (studentIds.length > 0) {
+  let submitted_by_account = new Map<string, Map<string, number>>();
+  if (accountIds.length > 0) {
     // Chunk the .in() input (long id lists overflow URL limits) AND paginate
     // each chunk's join read.
     const subs: unknown[] = [];
-    for (const ids of chunk(studentIds, IN_CHUNK)) {
+    for (const ids of chunk(accountIds, IN_CHUNK)) {
       const rows = await fetchAllRows((from, to) =>
         db
           .from("icw_submissions")
-          .select("id, student_id, icw_sessions(section_id), students(preview_owner)")
-          .in("student_id", ids)
+          .select("id, account_id, icw_sessions(section_id), accounts(preview_owner)")
+          .in("account_id", ids)
           .order("id", { ascending: true })
           .range(from, to)
       );
       subs.push(...rows);
     }
-    submitted_by_student = groupSubmissionsByStudent(
+    submitted_by_account = groupSubmissionsByAccount(
       subs
         // PREVIEW-student submissions count nowhere. The roster already
-        // excludes preview ids from `studentIds`; this join-side guard keeps
+        // excludes preview ids from `accountIds`; this join-side guard keeps
         // the rate honest even if a caller passes a preview id directly.
         .filter((r) => {
-          const student = (r as Record<string, unknown>).students as
+          const student = (r as Record<string, unknown>).accounts as
             | { preview_owner?: unknown }
             | null;
           return (student?.preview_owner ?? null) === null;
@@ -109,12 +109,12 @@ export async function loadClassParticipation(
           const rec = r as Record<string, unknown>;
           const sess = rec.icw_sessions as { section_id?: unknown } | null;
           return {
-            student_id: String(rec.student_id),
+            account_id: String(rec.account_id),
             section_id: sess?.section_id ? String(sess.section_id) : null,
           };
         })
     );
   }
 
-  return { held_by_section, submitted_by_student };
+  return { held_by_section, submitted_by_account };
 }

@@ -2,25 +2,25 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NextRequest } from "next/server";
 import { HttpError } from "@/lib/http";
 
-// POST/GET /api/setup/provision route tests. requireStudent is mocked (session
+// POST/GET /api/setup/provision route tests. requireAccount is mocked (session
 // plumbing has its own suite); underneath, the REAL core/github runs against a
 // mocked DB and a scripted global fetch — never the real GitHub API or DB.
 
-const requireStudentMock = vi.fn();
+const requireAccountMock = vi.fn();
 vi.mock("@/lib/auth/session", () => ({
-  requireStudent: (req: unknown) => requireStudentMock(req),
+  requireAccount: (req: unknown) => requireAccountMock(req),
 }));
 
 const state: {
-  studentRow: unknown;
+  accountRow: unknown;
   repoRow: unknown;
   sectionRow: unknown;
   upserts: Record<string, unknown>[];
-} = { studentRow: null, repoRow: null, sectionRow: null, upserts: [] };
+} = { accountRow: null, repoRow: null, sectionRow: null, upserts: [] };
 
 function builder(table: string) {
   const result = () => {
-    if (table === "students") return { data: state.studentRow, error: null };
+    if (table === "accounts") return { data: state.accountRow, error: null };
     if (table === "cw_repos") return { data: state.repoRow, error: null };
     if (table === "sections") return { data: state.sectionRow, error: null };
     return { data: null, error: null };
@@ -46,7 +46,7 @@ import { GET, POST } from "./route";
 
 const IDENTITY = {
   access_code_id: "ac-1",
-  student_id: "stu-1",
+  account_id: "stu-1",
   name: "Jane Trojan",
   email: "jtrojan@usc.edu",
   section_id: "mon_wed",
@@ -91,9 +91,9 @@ function req(method: "GET" | "POST") {
 }
 
 beforeEach(() => {
-  requireStudentMock.mockReset();
-  requireStudentMock.mockResolvedValue(IDENTITY);
-  state.studentRow = { ...STUDENT_ROW };
+  requireAccountMock.mockReset();
+  requireAccountMock.mockResolvedValue(IDENTITY);
+  state.accountRow = { ...STUDENT_ROW };
   state.repoRow = null;
   state.sectionRow = { id: "mon_wed", instructors: { github_org: "USC-DSO-576-PS" } };
   state.upserts = [];
@@ -109,9 +109,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("auth guard (both verbs are requireStudent-first)", () => {
+describe("auth guard (both verbs are requireAccount-first)", () => {
   it("signed out → 401 { error: unauthorized }, GitHub untouched", async () => {
-    requireStudentMock.mockRejectedValue(new HttpError(401, "unauthorized"));
+    requireAccountMock.mockRejectedValue(new HttpError(401, "unauthorized"));
     for (const handler of [GET, POST]) {
       const r = await handler(req(handler === GET ? "GET" : "POST"));
       expect(r.status).toBe(401);
@@ -158,7 +158,7 @@ describe("POST (the /setup completion seam: signup → provision week 1)", () =>
   });
 
   it("emailless student (NULL email) → clean not_provisionable, no GitHub call, 200", async () => {
-    state.studentRow = { ...STUDENT_ROW, email: null };
+    state.accountRow = { ...STUDENT_ROW, email: null };
     const r = await POST(req("POST"));
     expect(r.status).toBe(200);
     const body = await r.json();
@@ -170,7 +170,7 @@ describe("POST (the /setup completion seam: signup → provision week 1)", () =>
   it("PREVIEW student → not_provisionable even WITH an email/GitHub, no GitHub call (2026-07-07)", async () => {
     // Belt over the NULL-email suspenders: the preview_owner flag alone
     // refuses provisioning, so a preview student can never mint repos.
-    state.studentRow = { ...STUDENT_ROW, preview_owner: "ps" };
+    state.accountRow = { ...STUDENT_ROW, preview_owner: "ps" };
     const r = await POST(req("POST"));
     expect(r.status).toBe(200);
     expect(await r.json()).toMatchObject({
@@ -253,7 +253,7 @@ describe("GET (returning students see where they stand — no side effects)", ()
   });
 
   it("debug student: provisionable=false, expected null", async () => {
-    state.studentRow = { ...STUDENT_ROW, email: null, github_username: null };
+    state.accountRow = { ...STUDENT_ROW, email: null, github_username: null };
     const r = await GET(req("GET"));
     const body = await r.json();
     expect(body.provisionable).toBe(false);
@@ -261,7 +261,7 @@ describe("GET (returning students see where they stand — no side effects)", ()
   });
 
   it("unresolvable org (sectionless student): 200 with org/expected null — never a 500", async () => {
-    state.studentRow = { ...STUDENT_ROW, section_id: null };
+    state.accountRow = { ...STUDENT_ROW, section_id: null };
     const r = await GET(req("GET"));
     expect(r.status).toBe(200);
     const body = await r.json();

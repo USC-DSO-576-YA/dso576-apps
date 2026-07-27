@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { escapeCsv, buildSessionCsv, type CsvSectionInfo } from "./csv";
-import type { SubmissionWithStudent } from "./sessions";
+import type { SubmissionWithAccount } from "./sessions";
 import type { QuestionField, SessionRow } from "./types";
 
 // Ported from in_class_work_app csv.test.ts, adapted to the consolidation:
-// student identity comes from the students join (SubmissionWithStudent) and the
+// student identity comes from the students join (SubmissionWithAccount) and the
 // legacy cohort column is replaced by section + instructor columns (plan phase 3).
 
 describe("escapeCsv", () => {
@@ -49,10 +49,10 @@ const sectionInfo: CsvSectionInfo = {
   instructor_name: "Peng Shi",
 };
 
-const sub = (over: Partial<SubmissionWithStudent>): SubmissionWithStudent => ({
+const sub = (over: Partial<SubmissionWithAccount>): SubmissionWithAccount => ({
   id: "s1",
   session_id: "sess",
-  student_id: "123",
+  account_id: "123",
   student_name: "Ava Martinez",
   email: "ava@usc.edu",
   is_preview: false,
@@ -69,7 +69,7 @@ describe("buildSessionCsv", () => {
     const csv = buildSessionCsv(session, sectionInfo, [sub({})], after);
     const header = csv.split("\r\n")[0];
     expect(header).toBe(
-      "student_name,student_id,email,section,instructor,Most interesting,Predict,mcq_score,submitted_at,updated_at"
+      "student_name,account_id,email,section,instructor,Most interesting,Predict,mcq_score,submitted_at,updated_at"
     );
   });
 
@@ -109,7 +109,7 @@ describe("buildSessionCsv", () => {
     };
     const csv = buildSessionCsv(textOnly, sectionInfo, [sub({ responses: { interesting: "x" } })], after);
     expect(csv.split("\r\n")[0]).toBe(
-      "student_name,student_id,email,section,instructor,Most interesting,submitted_at,updated_at"
+      "student_name,account_id,email,section,instructor,Most interesting,submitted_at,updated_at"
     );
   });
 

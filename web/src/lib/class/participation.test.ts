@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   countHeldBySection,
-  groupSubmissionsByStudent,
+  groupSubmissionsByAccount,
   inClassRate,
 } from "./participation";
 
@@ -22,13 +22,13 @@ describe("countHeldBySection", () => {
   });
 });
 
-describe("groupSubmissionsByStudent", () => {
+describe("groupSubmissionsByAccount", () => {
   it("groups per student per session-section; dangling sessions dropped", () => {
-    const grouped = groupSubmissionsByStudent([
-      { student_id: "a", section_id: "mon_wed" },
-      { student_id: "a", section_id: "mon_wed" },
-      { student_id: "a", section_id: "tue_thu" }, // moved sections mid-term
-      { student_id: "b", section_id: null }, // dangling — ignored
+    const grouped = groupSubmissionsByAccount([
+      { account_id: "a", section_id: "mon_wed" },
+      { account_id: "a", section_id: "mon_wed" },
+      { account_id: "a", section_id: "tue_thu" }, // moved sections mid-term
+      { account_id: "b", section_id: null }, // dangling — ignored
     ]);
     expect(grouped.get("a")?.get("mon_wed")).toBe(2);
     expect(grouped.get("a")?.get("tue_thu")).toBe(1);

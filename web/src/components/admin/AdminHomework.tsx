@@ -27,7 +27,7 @@ interface WeekRow {
 }
 
 interface ProvisionRow {
-  student_id: string;
+  account_id: string;
   name: string;
   email: string | null;
   status: string;
@@ -227,8 +227,8 @@ export default function AdminHomework({ scope }: { scope: string }) {
           return;
         }
         for (const r of d.results) {
-          const prev = merged.get(r.student_id);
-          if (!prev || prev.status !== "invited") merged.set(r.student_id, r);
+          const prev = merged.get(r.account_id);
+          if (!prev || prev.status !== "invited") merged.set(r.account_id, r);
         }
         last = d;
         if (d.done) break;
@@ -389,7 +389,7 @@ export default function AdminHomework({ scope }: { scope: string }) {
                         </thead>
                         <tbody>
                           {report.data.results.map((r) => (
-                            <tr key={r.student_id} className={`report-${r.status}`}>
+                            <tr key={r.account_id} className={`report-${r.status}`}>
                               <td>{r.name}</td>
                               <td>{r.status}</td>
                               <td>

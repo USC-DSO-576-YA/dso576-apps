@@ -36,14 +36,14 @@ from grading import item_part_stats
 from pull_responses import _as_obj, iter_student_grading
 
 RESP_COLS = [
-    "module", "student_name", "email", "section", "order", "is_homework",
+    "module", "handle", "section", "order", "is_homework",
     "route", "title", "prompt", "answers", "part_correct",
     "auto_parts_correct", "auto_parts_total",
     "open_parts_answered", "open_parts_total",
     "is_correct", "ai_feedback", "ai_model", "answer_key", "rubric",
 ]
 SUMMARY_COLS = [
-    "module", "student_name", "email", "section", "committed_homework", "required",
+    "module", "handle", "section", "committed_homework", "required",
     "total_committed", "auto_parts_correct", "auto_parts_total",
     "open_parts_answered", "open_parts_total",
 ]
@@ -71,8 +71,7 @@ def build_rows(slug: str, meta: dict, items: list[dict]) -> tuple[list[dict], di
         resp_rows.append(
             {
                 "module": slug,
-                "student_name": meta["name"],
-                "email": meta.get("email") or "",
+                "handle": meta["handle"],
                 "section": meta.get("section") or "",
                 "order": it["order_index"],
                 "is_homework": it["is_homework"],
@@ -95,8 +94,7 @@ def build_rows(slug: str, meta: dict, items: list[dict]) -> tuple[list[dict], di
 
     summary_row = {
         "module": slug,
-        "student_name": meta["name"],
-        "email": meta.get("email") or "",
+        "handle": meta["handle"],
         "section": meta.get("section") or "",
         "committed_homework": meta["committed_homework"],
         "required": meta["required"],

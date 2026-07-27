@@ -29,8 +29,8 @@ const extendSessionMock = vi.fn();
 const closeOpenSessionMock = vi.fn();
 const getSessionMock = vi.fn();
 const listSessionsMock = vi.fn();
-const listSubsWithStudentsMock = vi.fn();
-const listSectionStudentsMock = vi.fn();
+const listSubsWithAccountsMock = vi.fn();
+const listSectionAccountsMock = vi.fn();
 const exportSessionCsvMock = vi.fn();
 vi.mock("@/lib/class/sessions", () => ({
   getOpenSessionRow: (...a: unknown[]) => getOpenSessionRowMock(...a),
@@ -39,8 +39,8 @@ vi.mock("@/lib/class/sessions", () => ({
   closeOpenSession: (...a: unknown[]) => closeOpenSessionMock(...a),
   getSession: (...a: unknown[]) => getSessionMock(...a),
   listSessions: (...a: unknown[]) => listSessionsMock(...a),
-  listSubmissionsWithStudents: (...a: unknown[]) => listSubsWithStudentsMock(...a),
-  listSectionStudents: (...a: unknown[]) => listSectionStudentsMock(...a),
+  listSubmissionsWithAccounts: (...a: unknown[]) => listSubsWithAccountsMock(...a),
+  listSectionAccounts: (...a: unknown[]) => listSectionAccountsMock(...a),
   exportSessionCsv: (...a: unknown[]) => exportSessionCsvMock(...a),
 }));
 
@@ -113,8 +113,8 @@ beforeEach(() => {
   closeOpenSessionMock.mockReset().mockResolvedValue(sessionRow({ closed_at: "2026-07-06T17:05:00.000Z" }));
   getSessionMock.mockReset().mockResolvedValue(sessionRow());
   listSessionsMock.mockReset().mockResolvedValue([]);
-  listSubsWithStudentsMock.mockReset().mockResolvedValue([]);
-  listSectionStudentsMock.mockReset().mockResolvedValue([]);
+  listSubsWithAccountsMock.mockReset().mockResolvedValue([]);
+  listSectionAccountsMock.mockReset().mockResolvedValue([]);
   exportSessionCsvMock.mockReset().mockResolvedValue("student_name\r\n");
   listQuestionsMock.mockReset().mockResolvedValue([QUESTION]);
   getQuestionMock.mockReset().mockResolvedValue(QUESTION);
@@ -187,7 +187,7 @@ describe("section scope is enforced on every section-targeted verb", () => {
     expect(r1.status).toBe(403);
     expect(r2.status).toBe(403);
     expect(canActMock).toHaveBeenCalledWith("ps", "ya_a");
-    expect(listSubsWithStudentsMock).not.toHaveBeenCalled();
+    expect(listSubsWithAccountsMock).not.toHaveBeenCalled();
     expect(exportSessionCsvMock).not.toHaveBeenCalled();
   });
 });
@@ -339,11 +339,11 @@ describe("GET /api/admin/class/submissions (live monitor)", () => {
         ],
       })
     );
-    listSubsWithStudentsMock.mockResolvedValue([
+    listSubsWithAccountsMock.mockResolvedValue([
       {
         id: "sub1",
         session_id: "s1",
-        student_id: "stu1",
+        account_id: "stu1",
         student_name: "Ada",
         email: "ada@usc.edu",
         responses: { pick: "a" },
@@ -351,7 +351,7 @@ describe("GET /api/admin/class/submissions (live monitor)", () => {
         updated_at: "2026-07-06T17:01:00.000Z",
       },
     ]);
-    listSectionStudentsMock.mockResolvedValue([
+    listSectionAccountsMock.mockResolvedValue([
       { id: "stu1", name: "Ada", email: "ada@usc.edu" },
       { id: "stu2", name: "Grace", email: "grace@usc.edu" },
     ]);
@@ -359,13 +359,13 @@ describe("GET /api/admin/class/submissions (live monitor)", () => {
     const r = await SUBMISSIONS(get("/api/admin/class/submissions?session=s1"));
     expect(r.status).toBe(200);
     const body = await r.json();
-    expect(listSectionStudentsMock).toHaveBeenCalledWith("ya_a");
+    expect(listSectionAccountsMock).toHaveBeenCalledWith("ya_a");
     expect(body.fields[0].correct_choice).toBe("a");
     expect(body.submissions[0]).toMatchObject({ student_name: "Ada", submitted: true });
     expect(body.submitted_count).toBe(1);
     expect(body.roster_count).toBe(2);
     expect(body.non_submitters).toEqual([
-      { student_id: "stu2", name: "Grace", email: "grace@usc.edu" },
+      { account_id: "stu2", name: "Grace", email: "grace@usc.edu" },
     ]);
   });
 
@@ -377,11 +377,11 @@ describe("GET /api/admin/class/submissions (live monitor)", () => {
 
   it("PREVIEW submissions are SHOWN with is_preview but EXCLUDED from submitted_count (2026-07-07)", async () => {
     getSessionMock.mockResolvedValue(sessionRow({}));
-    listSubsWithStudentsMock.mockResolvedValue([
+    listSubsWithAccountsMock.mockResolvedValue([
       {
         id: "sub1",
         session_id: "s1",
-        student_id: "stu1",
+        account_id: "stu1",
         student_name: "Ada",
         email: "ada@usc.edu",
         is_preview: false,
@@ -392,7 +392,7 @@ describe("GET /api/admin/class/submissions (live monitor)", () => {
       {
         id: "sub-prev",
         session_id: "s1",
-        student_id: "stu-prev",
+        account_id: "stu-prev",
         student_name: "Peng (preview)",
         email: null,
         is_preview: true,
@@ -401,9 +401,9 @@ describe("GET /api/admin/class/submissions (live monitor)", () => {
         updated_at: "2026-07-06T17:02:00.000Z",
       },
     ]);
-    // listSectionStudents itself already excludes preview students (covered in
+    // listSectionAccounts itself already excludes preview students (covered in
     // lib/class/sessions.test.ts) — the roster here is real students only.
-    listSectionStudentsMock.mockResolvedValue([
+    listSectionAccountsMock.mockResolvedValue([
       { id: "stu1", name: "Ada", email: "ada@usc.edu" },
     ]);
 
@@ -411,7 +411,7 @@ describe("GET /api/admin/class/submissions (live monitor)", () => {
     const body = await r.json();
     // Shown + flagged (the monitor renders the "(preview)" pill off this)…
     const prev = body.submissions.find(
-      (s: { student_id: string }) => s.student_id === "stu-prev"
+      (s: { account_id: string }) => s.account_id === "stu-prev"
     );
     expect(prev).toMatchObject({ student_name: "Peng (preview)", is_preview: true });
     // …but counted nowhere: "1 of 1 responded", no preview non-submitter noise.
@@ -424,7 +424,7 @@ describe("GET /api/admin/class/submissions (live monitor)", () => {
 describe("GET /api/admin/class/export (CSV)", () => {
   it("streams exportSessionCsv's content as a CSV attachment named after the run label", async () => {
     exportSessionCsvMock.mockResolvedValue(
-      "student_name,student_id,email,section,instructor\r\nAda,stu1,ada@usc.edu,Section A,Yeganeh\r\n"
+      "student_name,account_id,email,section,instructor\r\nAda,stu1,ada@usc.edu,Section A,Yeganeh\r\n"
     );
     const r = await EXPORT(get("/api/admin/class/export?session=s1"));
     expect(r.status).toBe(200);

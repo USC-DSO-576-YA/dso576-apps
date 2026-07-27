@@ -10,27 +10,27 @@ import { HttpError } from "@/lib/http";
 // are mocked — their own logic has its own suites.
 
 const requireAdminMock = vi.fn();
-const setStudentSessionCookieMock = vi.fn();
+const setAccountSessionCookieMock = vi.fn();
 vi.mock("@/lib/auth/session", () => ({
   requireAdmin: (req: unknown) => requireAdminMock(req),
-  setStudentSessionCookie: (...a: unknown[]) => setStudentSessionCookieMock(...a),
+  setAccountSessionCookie: (...a: unknown[]) => setAccountSessionCookieMock(...a),
 }));
 
-const getPreviewStudentMock = vi.fn();
+const getPreviewAccountMock = vi.fn();
 const configurePreviewMock = vi.fn();
 const resetPreviewAttemptMock = vi.fn();
 vi.mock("@/lib/core/preview", () => ({
   isPreviewOwner: (v: unknown) => v === "ps" || v === "ya",
-  getPreviewStudent: (...a: unknown[]) => getPreviewStudentMock(...a),
+  getPreviewAccount: (...a: unknown[]) => getPreviewAccountMock(...a),
   configurePreview: (...a: unknown[]) => configurePreviewMock(...a),
   resetPreviewAttempt: (...a: unknown[]) => resetPreviewAttemptMock(...a),
 }));
 
 const ensurePersonalCodeMock = vi.fn();
-const resolveStudentByCodeMock = vi.fn();
+const resolveAccountByCodeMock = vi.fn();
 vi.mock("@/lib/core/identity", () => ({
   ensurePersonalCode: (...a: unknown[]) => ensurePersonalCodeMock(...a),
-  resolveStudentByCode: (...a: unknown[]) => resolveStudentByCodeMock(...a),
+  resolveAccountByCode: (...a: unknown[]) => resolveAccountByCodeMock(...a),
 }));
 
 const getModuleByIdMock = vi.fn();
@@ -44,7 +44,7 @@ import { GET, POST } from "./route";
 import { POST as RESET } from "./reset/route";
 
 const PS_STUDENT = {
-  student_id: "stu-prev-ps",
+  account_id: "stu-prev-ps",
   name: "Peng (preview)",
   preview_owner: "ps",
   section_id: "mon_wed",
@@ -55,7 +55,7 @@ const PS_STUDENT = {
 
 const YA_STUDENT = {
   ...PS_STUDENT,
-  student_id: "stu-prev-ya",
+  account_id: "stu-prev-ya",
   name: "Yeganeh (preview)",
   preview_owner: "ya",
 };
@@ -73,16 +73,16 @@ function post(url: string, body: unknown) {
 
 beforeEach(() => {
   requireAdminMock.mockReset().mockReturnValue({ scope: "ps" });
-  setStudentSessionCookieMock.mockReset();
-  getPreviewStudentMock
+  setAccountSessionCookieMock.mockReset();
+  getPreviewAccountMock
     .mockReset()
     .mockImplementation(async (owner: string) => (owner === "ya" ? YA_STUDENT : PS_STUDENT));
   configurePreviewMock.mockReset().mockResolvedValue(PS_STUDENT);
   resetPreviewAttemptMock.mockReset().mockResolvedValue(undefined);
   ensurePersonalCodeMock.mockReset().mockResolvedValue("WFG5DBNF");
-  resolveStudentByCodeMock.mockReset().mockResolvedValue({
+  resolveAccountByCodeMock.mockReset().mockResolvedValue({
     access_code_id: "ac-prev",
-    student_id: "stu-prev-ps",
+    account_id: "stu-prev-ps",
     name: "Peng (preview)",
     email: null,
     section_id: "mon_wed",
@@ -114,7 +114,7 @@ describe("requireAdmin is the FIRST line of every preview verb", () => {
       const r = await handler(req);
       expect(r.status).toBe(401);
     }
-    expect(getPreviewStudentMock).not.toHaveBeenCalled();
+    expect(getPreviewAccountMock).not.toHaveBeenCalled();
     expect(configurePreviewMock).not.toHaveBeenCalled();
     expect(resetPreviewAttemptMock).not.toHaveBeenCalled();
   });
@@ -124,7 +124,7 @@ describe("owner scoping (ps ↔ ya isolation; 'all' drives either)", () => {
   it("scope ps → own preview row, always", async () => {
     const r = await GET(get("/api/admin/preview"));
     expect(r.status).toBe(200);
-    expect(getPreviewStudentMock).toHaveBeenCalledWith("ps");
+    expect(getPreviewAccountMock).toHaveBeenCalledWith("ps");
   });
 
   it("ps cannot drive ya's preview row (?as / body.as → 403) and vice versa", async () => {
@@ -138,7 +138,7 @@ describe("owner scoping (ps ↔ ya isolation; 'all' drives either)", () => {
     requireAdminMock.mockReturnValue({ scope: "ya" });
     expect((await GET(get("/api/admin/preview?as=ps"))).status).toBe(403);
 
-    expect(getPreviewStudentMock).not.toHaveBeenCalled();
+    expect(getPreviewAccountMock).not.toHaveBeenCalled();
     expect(resetPreviewAttemptMock).not.toHaveBeenCalled();
   });
 
@@ -146,15 +146,15 @@ describe("owner scoping (ps ↔ ya isolation; 'all' drives either)", () => {
     requireAdminMock.mockReturnValue({ scope: "ya" });
     const r = await GET(get("/api/admin/preview?as=ya"));
     expect(r.status).toBe(200);
-    expect(getPreviewStudentMock).toHaveBeenCalledWith("ya");
+    expect(getPreviewAccountMock).toHaveBeenCalledWith("ya");
   });
 
   it("scope 'all' defaults to ps and can pick ya via ?as", async () => {
     requireAdminMock.mockReturnValue({ scope: "all" });
     await GET(get("/api/admin/preview"));
-    expect(getPreviewStudentMock).toHaveBeenLastCalledWith("ps");
+    expect(getPreviewAccountMock).toHaveBeenLastCalledWith("ps");
     await GET(get("/api/admin/preview?as=ya"));
-    expect(getPreviewStudentMock).toHaveBeenLastCalledWith("ya");
+    expect(getPreviewAccountMock).toHaveBeenLastCalledWith("ya");
   });
 
   it("scope 'all' with a garbage as → 400", async () => {
@@ -165,12 +165,12 @@ describe("owner scoping (ps ↔ ya isolation; 'all' drives either)", () => {
 
 describe("GET /api/admin/preview — the current-state read", () => {
   it("assembles section label + pinned/section/effective quiz numbers", async () => {
-    getPreviewStudentMock.mockResolvedValue({ ...PS_STUDENT, pinned_module_id: "m7" });
+    getPreviewAccountMock.mockResolvedValue({ ...PS_STUDENT, pinned_module_id: "m7" });
     const r = await GET(get("/api/admin/preview"));
     expect(await r.json()).toEqual({
       ok: true,
       owner: "ps",
-      student_id: "stu-prev-ps",
+      account_id: "stu-prev-ps",
       name: "Peng (preview)",
       section_id: "mon_wed",
       section_label: "Peng — Mon/Wed 12:30pm",
@@ -186,7 +186,7 @@ describe("GET /api/admin/preview — the current-state read", () => {
     expect(d.pinned_quiz_number).toBeNull();
     expect(d.effective_quiz_number).toBe(3);
 
-    getPreviewStudentMock.mockResolvedValue({
+    getPreviewAccountMock.mockResolvedValue({
       ...PS_STUDENT,
       section_id: null,
       section_label: null,
@@ -217,8 +217,8 @@ describe("POST /api/admin/preview — 'Start preview'", () => {
     // The cookie is the whole point: the next student-page load IS the preview
     // student. It carries the access_code_id resolved from the minted code.
     expect(ensurePersonalCodeMock).toHaveBeenCalledWith("stu-prev-ps");
-    expect(setStudentSessionCookieMock).toHaveBeenCalledTimes(1);
-    expect(setStudentSessionCookieMock.mock.calls[0][1]).toEqual({
+    expect(setAccountSessionCookieMock).toHaveBeenCalledTimes(1);
+    expect(setAccountSessionCookieMock.mock.calls[0][1]).toEqual({
       access_code_id: "ac-prev",
     });
     const d = await r.json();
@@ -236,7 +236,7 @@ describe("POST /api/admin/preview — 'Start preview'", () => {
   });
 
   it("an omitted field keeps the current value", async () => {
-    getPreviewStudentMock.mockResolvedValue({ ...PS_STUDENT, pinned_module_id: "m7" });
+    getPreviewAccountMock.mockResolvedValue({ ...PS_STUDENT, pinned_module_id: "m7" });
     await POST(post("/api/admin/preview", { section_id: "tue_thu" }));
     expect(configurePreviewMock).toHaveBeenCalledWith("ps", {
       section_id: "tue_thu",
@@ -255,15 +255,15 @@ describe("POST /api/admin/preview — 'Start preview'", () => {
     expect(r.status).toBe(400);
     expect(await r.json()).toEqual({ error: "unknown_quiz" });
     expect(configurePreviewMock).not.toHaveBeenCalled();
-    expect(setStudentSessionCookieMock).not.toHaveBeenCalled();
+    expect(setAccountSessionCookieMock).not.toHaveBeenCalled();
   });
 
   it("scope 'all' drives ya's row via body.as", async () => {
     requireAdminMock.mockReturnValue({ scope: "all" });
     configurePreviewMock.mockResolvedValue(YA_STUDENT);
-    resolveStudentByCodeMock.mockResolvedValue({
+    resolveAccountByCodeMock.mockResolvedValue({
       access_code_id: "ac-prev-ya",
-      student_id: "stu-prev-ya",
+      account_id: "stu-prev-ya",
       name: "Yeganeh (preview)",
       email: null,
       section_id: "mon_wed",
@@ -273,7 +273,7 @@ describe("POST /api/admin/preview — 'Start preview'", () => {
     const r = await POST(post("/api/admin/preview", { as: "ya", section_id: "mon_wed" }));
     expect(r.status).toBe(200);
     expect(configurePreviewMock.mock.calls[0][0]).toBe("ya");
-    expect(setStudentSessionCookieMock.mock.calls[0][1]).toEqual({
+    expect(setAccountSessionCookieMock.mock.calls[0][1]).toEqual({
       access_code_id: "ac-prev-ya",
     });
   });

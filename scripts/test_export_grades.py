@@ -18,7 +18,7 @@ import export_grades as eg  # noqa: E402
 
 
 META = {
-    "name": "Ada Lovelace", "email": "ada@usc.edu", "code": "CODE1",
+    "handle": "S-K4M7X2", "code": "ABCDEFGHJKMN",
     "section": "mon_wed", "slug": "quiz-01", "label": "Quiz 1 — Test",
     "quiz_number": 1, "committed": 2, "committed_homework": 2, "required": 5,
 }
@@ -73,6 +73,8 @@ def test_build_rows_response_columns() -> None:
     assert [set(r) for r in resp_rows] == [set(eg.RESP_COLS)] * 2
 
     auto = resp_rows[0]
+    assert auto["handle"] == "S-K4M7X2"
+    assert "student_name" not in auto and "email" not in auto  # de-identified
     assert auto["route"] == "MCQ" and auto["title"] == "Aliasing"
     assert auto["auto_parts_correct"] == 1 and auto["auto_parts_total"] == 1
     assert auto["open_parts_total"] == 0 and auto["open_parts_answered"] == 0

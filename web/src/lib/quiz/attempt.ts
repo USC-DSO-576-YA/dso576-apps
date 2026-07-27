@@ -12,7 +12,7 @@ import {
 } from "./parts";
 import { openAnswersHash } from "./parts-server";
 import { gradeOpenParts, promptVersion, type GradeInput, type GradePartInput } from "./llm";
-import type { StudentIdentity } from "../core/identity";
+import type { AccountIdentity } from "../core/identity";
 import type {
   AttemptState,
   ClientItem,
@@ -23,7 +23,7 @@ import type {
 } from "./types";
 
 // The QUIZ ENGINE (parts model). Identity resolution lives in core/identity;
-// everything here takes a StudentIdentity (or plain ids) as input. Covers:
+// everything here takes a AccountIdentity (or plain ids) as input. Covers:
 // attempt creation with the FULL pool persisted, per-part partial-map draft
 // autosave, the soft-complete commit gate + sync auto-part grading, the async
 // open-part AI evaluation, and the past-attempt history for /me. All
@@ -85,17 +85,17 @@ export function toClientModule(mod: ModuleRow): ClientModule {
 
 /**
  * Resolve a request's quiz context from an already-authenticated identity
- * (requireStudent): the CURRENT active module (so a mid-session section flip is
+ * (requireAccount): the CURRENT active module (so a mid-session section flip is
  * picked up — identity is re-read per request) and a ready attempt for it.
  * Returns null if the student's section has no active quiz.
  */
 export async function loadQuizContext(
-  identity: StudentIdentity
+  identity: AccountIdentity
 ): Promise<{ module: ModuleRow; attempt: AttemptRow } | null> {
   if (!identity.active_module_id) return null;
   const mod = await getModuleById(identity.active_module_id);
   if (!mod) return null;
-  const attempt = await ensureAttempt(identity.student_id, mod);
+  const attempt = await ensureAttempt(identity.account_id, mod);
   return { module: mod, attempt };
 }
 
@@ -104,19 +104,19 @@ export async function loadQuizContext(
 // ---------------------------------------------------------------------------
 export interface AttemptRow {
   id: string;
-  student_id: string;
+  account_id: string;
   module_id: string;
 }
 
 async function getAttempt(
-  studentId: string,
+  accountId: string,
   moduleId: string
 ): Promise<AttemptRow | null> {
   const db = getServiceClient();
   const { data, error } = await db
     .from("attempts")
-    .select("id, student_id, module_id")
-    .eq("student_id", studentId)
+    .select("id, account_id, module_id")
+    .eq("account_id", accountId)
     .eq("module_id", moduleId)
     .maybeSingle();
   if (error) throw error;
@@ -128,19 +128,19 @@ async function getAttempt(
  * to attempt_items exactly once. Reloads are stable because the order is stored.
  */
 export async function ensureAttempt(
-  studentId: string,
+  accountId: string,
   mod: ModuleRow
 ): Promise<AttemptRow> {
   const db = getServiceClient();
-  let attempt = await getAttempt(studentId, mod.id);
+  let attempt = await getAttempt(accountId, mod.id);
   if (!attempt) {
     const { data, error } = await db
       .from("attempts")
-      .insert({ student_id: studentId, module_id: mod.id })
-      .select("id, student_id, module_id")
+      .insert({ account_id: accountId, module_id: mod.id })
+      .select("id, account_id, module_id")
       .maybeSingle();
     if (error) {
-      attempt = await getAttempt(studentId, mod.id);
+      attempt = await getAttempt(accountId, mod.id);
       if (!attempt) throw error;
     } else {
       attempt = data as AttemptRow;
@@ -267,7 +267,7 @@ export async function getAttemptState(
 
 // ---------------------------------------------------------------------------
 // Past-attempt history (powers /me + the admin dossier). Attempts are
-// unique(student_id, module_id) and never deleted, so history survives quiz
+// unique(account_id, module_id) and never deleted, so history survives quiz
 // advances. Caveats (accepted in the plan): an attempt exists only if the
 // student opened that quiz, and displayed content joins the LIVE `questions`
 // rows — later revisions change how old history renders (the seeder re-grades
@@ -299,14 +299,14 @@ interface PastAttemptJoinRow {
   } | null;
 }
 
-export async function listPastAttempts(studentId: string): Promise<PastAttempt[]> {
+export async function listPastAttempts(accountId: string): Promise<PastAttempt[]> {
   const db = getServiceClient();
   const { data, error } = await db
     .from("attempts")
     .select(
       "id, module_id, modules(id, slug, quiz_number, label, description, required_count, route_labels)"
     )
-    .eq("student_id", studentId);
+    .eq("account_id", accountId);
   if (error) throw error;
   const attempts = (data ?? []) as unknown as PastAttemptJoinRow[];
   const withModule = attempts.filter((a) => a.modules !== null);
@@ -857,7 +857,7 @@ export type ForceReevalResult =
  * (student, question) resolves to at most one attempt item.
  */
 export async function forceReevaluate(
-  studentId: string,
+  accountId: string,
   questionId: string
 ): Promise<ForceReevalResult> {
   const db = getServiceClient();
@@ -873,7 +873,7 @@ export async function forceReevaluate(
     return { ok: false, error: "not_evaluable" };
   }
 
-  const attempt = await getAttempt(studentId, question.module_id);
+  const attempt = await getAttempt(accountId, question.module_id);
   if (!attempt) return { ok: false, error: "not_found" };
 
   const { data: item, error: iErr } = await db

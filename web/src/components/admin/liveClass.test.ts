@@ -24,7 +24,7 @@ describe("buildSessionDigest (the Sessions-table reflection digest)", () => {
     over: Partial<Monitor["submissions"][number]> = {}
   ): Monitor["submissions"][number] {
     return {
-      student_id: "s1",
+      account_id: "s1",
       student_name: "Ada",
       email: null,
       is_preview: false,
@@ -51,13 +51,13 @@ describe("buildSessionDigest (the Sessions-table reflection digest)", () => {
       fields: FIELDS,
       submissions: [
         sub({
-          student_id: "s1",
+          account_id: "s1",
           student_name: "Ada",
           responses: { interesting: "pandas joins", confusing: "  " },
           updated_at: "2026-07-07T17:00:00.000Z",
         }),
         sub({
-          student_id: "s2",
+          account_id: "s2",
           student_name: "Grace",
           responses: { interesting: "list comprehensions", pick: "a" },
           updated_at: "2026-07-07T17:05:00.000Z",
@@ -91,9 +91,9 @@ describe("buildSessionDigest (the Sessions-table reflection digest)", () => {
     const digest = buildSessionDigest({
       fields: [FIELDS[0]],
       submissions: [
-        sub({ student_id: "s1", responses: { interesting: "real answer" } }),
+        sub({ account_id: "s1", responses: { interesting: "real answer" } }),
         sub({
-          student_id: "s-prev",
+          account_id: "s-prev",
           student_name: "Peng (preview)",
           is_preview: true,
           responses: { interesting: "instructor testing" },

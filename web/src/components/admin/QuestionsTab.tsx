@@ -91,7 +91,7 @@ function StudentPreview({ draft }: { draft: Draft }) {
 }
 
 export default function QuestionsTab() {
-  // Error + retry on failure (RosterTab pattern) — a failed load must never
+  // Error + retry on failure (AccountsTab pattern) — a failed load must never
   // masquerade as "No questions yet". ONE error state at a time: before the
   // first successful load, failures render the "error" block (load-failed +
   // retry); after it, failures render the banner over the kept list (a

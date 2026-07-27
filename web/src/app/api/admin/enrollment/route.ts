@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { json, errorJson, guard } from "@/lib/http";
 import { requireAdmin } from "@/lib/auth/session";
-import { setEnrollmentOpen } from "@/lib/core/roster";
+import { setEnrollmentOpen } from "@/lib/core/accounts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 //     email+GitHub sign-in answers "Rosters are final…". Access codes only.
 //     Admin reveal/re-mint (this tab) is the recovery path from then on.
 //
-// requireAdmin FIRST; section scope enforced in core/roster (ps/ya lock only
+// requireAdmin FIRST; section scope enforced in core/accounts (ps/ya lock only
 // their own sections → 403 otherwise).
 
 export async function POST(req: NextRequest) {

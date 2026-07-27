@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { maskCode } from "@/lib/core/maskCode";
 import PreviewBanner from "./PreviewBanner";
-import { useStudentAuth } from "./useStudentAuth";
+import { useAccountAuth } from "./useAccountAuth";
 
 // The ONE top bar (plan §3 + Peng's 2026-07-06 /me split): brand · Quiz /
 // Class / HW / Setup / Me tabs · a "Logged in as <email>" menu (name +
@@ -28,7 +28,7 @@ const MASK_PLACEHOLDER = maskCode("XXXXXXXX");
 
 export default function TopBar() {
   const pathname = usePathname();
-  const { identity, sectionLabel, activeQuiz, retry: recheckAuth } = useStudentAuth();
+  const { identity, sectionLabel, activeQuiz, retry: recheckAuth } = useAccountAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [code, setCode] = useState<string | null>(null); // transient only
   const [revealed, setRevealed] = useState(false);

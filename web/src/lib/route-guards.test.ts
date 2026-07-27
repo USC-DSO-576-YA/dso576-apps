@@ -3,8 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 // Route-guard static scan (review-gate T1, in the style of layers.test.ts):
-// every API route handler must call a sanctioned guard — requireStudent /
-// requireAdmin / readStudentSession / the allow() rate limiter / the
+// every API route handler must call a sanctioned guard — requireAccount /
+// requireAdmin / readAccountSession / the allow() rate limiter / the
 // CRON_SECRET bearer check — and any DIRECT db usage in a route source must
 // come after the first guard call. This bites the moment someone adds a new
 // route and forgets the auth line.
@@ -22,7 +22,7 @@ const NO_GUARD_ALLOWLIST = new Set(["sections/route.ts", "auth/admin/logout/rout
 // the credential endpoints (allowAuth = the looser classroom-NAT budget for
 // student login/signup); CRON_SECRET is the cron bearer check.
 const GUARD_RE =
-  /\b(?:requireStudent|requireAdmin|readStudentSession)\s*\(|\ballow(?:Auth)?\s*\(|CRON_SECRET/;
+  /\b(?:requireAccount|requireAdmin|readAccountSession)\s*\(|\ballow(?:Auth)?\s*\(|CRON_SECRET/;
 
 // Direct db access from a route source (most routes delegate to lib).
 const DB_RE = /\.from\(|getServiceClient\s*\(/;
@@ -46,7 +46,7 @@ describe("API route guards (static scan)", () => {
   it("finds the API routes (sanity: the walker works)", () => {
     const rels = routes.map((r) => r.rel);
     expect(rels).toContain("auth/login/route.ts");
-    expect(rels).toContain("admin/roster/route.ts");
+    expect(rels).toContain("admin/accounts/route.ts");
     expect(rels.length).toBeGreaterThan(30);
   });
 

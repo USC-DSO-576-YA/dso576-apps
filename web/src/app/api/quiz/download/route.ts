@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { errorJson, guard } from "@/lib/http";
-import { requireStudent } from "@/lib/auth/session";
+import { requireAccount } from "@/lib/auth/session";
 import { loadQuizContext, getAttemptState } from "@/lib/quiz/attempt";
 import { buildDownloadMarkdown, slugifyName } from "@/lib/quiz/download";
 import { assertNoNeverClient, assertNoPreCommitLeaks } from "@/lib/quiz/strip";
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 // can never leak.
 export async function GET(req: NextRequest) {
   return guard(async () => {
-    const identity = await requireStudent(req);
+    const identity = await requireAccount(req);
 
     const ctx = await loadQuizContext(identity);
     if (!ctx) return errorJson("no_active_quiz", 409);

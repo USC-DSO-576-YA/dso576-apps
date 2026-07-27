@@ -85,13 +85,13 @@ describe("fetchAllRows (the anti-truncation .range() loop)", () => {
   it("a keyFn handles composite keys (rows without a usable id column)", async () => {
     const page = vi.fn(async () => ({
       data: [
-        { session_id: "s1", student_id: "a" },
-        { session_id: "s1", student_id: "b" },
-        { session_id: "s1", student_id: "a" }, // duplicate composite key
+        { session_id: "s1", account_id: "a" },
+        { session_id: "s1", account_id: "b" },
+        { session_id: "s1", account_id: "a" }, // duplicate composite key
       ],
       error: null,
     }));
-    const rows = await fetchAllRows(page, (r) => `${r.session_id}:${r.student_id}`);
+    const rows = await fetchAllRows(page, (r) => `${r.session_id}:${r.account_id}`);
     expect(rows).toHaveLength(2);
   });
 

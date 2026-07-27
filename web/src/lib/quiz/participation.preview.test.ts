@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // PREVIEW-student exclusion from the QUIZ participation column (2026-07-07
-// preview mode). The roster already excludes preview ids from the studentIds
+// preview mode). The roster already excludes preview ids from the accountIds
 // it passes in; this covers the loader's own join-side guard — a preview
 // attempt row never contributes committed counts even when its id is passed
 // directly. (Pure grouping math lives in participation.test.ts.)
@@ -37,15 +37,15 @@ vi.mock("../db", () => ({
   getServiceClient: () => ({ from: (table: string) => makeBuilder(table) }),
 }));
 
-import { committedByStudentModule } from "./participation";
+import { committedByAccountModule } from "./participation";
 
 beforeEach(() => {
   resolver = (call) => {
     if (call.table === "attempts") {
       return {
         data: [
-          { id: "at-real", student_id: "stu-real", module_id: "m3", students: { preview_owner: null } },
-          { id: "at-prev", student_id: "stu-prev", module_id: "m3", students: { preview_owner: "ps" } },
+          { id: "at-real", account_id: "stu-real", module_id: "m3", accounts: { preview_owner: null } },
+          { id: "at-prev", account_id: "stu-prev", module_id: "m3", accounts: { preview_owner: "ps" } },
         ],
       };
     }
@@ -63,9 +63,9 @@ beforeEach(() => {
   };
 });
 
-describe("committedByStudentModule — preview attempts count nowhere", () => {
+describe("committedByAccountModule — preview attempts count nowhere", () => {
   it("drops preview-student attempts even when their id is passed in", async () => {
-    const counts = await committedByStudentModule(["stu-real", "stu-prev"]);
+    const counts = await committedByAccountModule(["stu-real", "stu-prev"]);
     expect(counts.get("stu-real")?.get("m3")).toBe(2);
     expect(counts.has("stu-prev")).toBe(false); // committed items orphaned + ignored
   });

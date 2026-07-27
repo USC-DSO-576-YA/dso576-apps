@@ -47,7 +47,7 @@ export interface Monitor {
   fields: MonitorField[];
   section_id: string;
   submissions: {
-    student_id: string;
+    account_id: string;
     student_name: string;
     email: string | null;
     is_preview: boolean; // shown with a "(preview)" pill; excluded from counts/tally
@@ -56,7 +56,7 @@ export interface Monitor {
     updated_at: string;
   }[];
   submitted_count: number; // server-side: excludes preview submissions
-  non_submitters: { student_id: string; name: string; email: string | null }[];
+  non_submitters: { account_id: string; name: string; email: string | null }[];
   roster_count: number; // server-side: excludes preview students
 }
 
@@ -68,7 +68,7 @@ export interface Monitor {
 // inflate a class read).
 
 export interface DigestAnswer {
-  student_id: string;
+  account_id: string;
   student_name: string;
   is_preview: boolean;
   text: string;
@@ -93,7 +93,7 @@ export function buildSessionDigest(
     .map((f) => {
       const answers = subs
         .map((s) => ({
-          student_id: s.student_id,
+          account_id: s.account_id,
           student_name: s.student_name,
           is_preview: s.is_preview,
           text: (s.responses[f.id] ?? "").trim(),

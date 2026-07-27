@@ -32,7 +32,7 @@ const state: {
   sectionRow: unknown; // sections.maybeSingle result
   repoRow: unknown; // cw_repos.maybeSingle result
   repoList: unknown[]; // cw_repos list result (select…order)
-  studentRow: unknown; // students.maybeSingle result
+  accountRow: unknown; // students.maybeSingle result
   upserts: Record<string, unknown>[];
   updates: Record<string, unknown>[];
   sectionQueryError: string | null;
@@ -40,7 +40,7 @@ const state: {
   sectionRow: null,
   repoRow: null,
   repoList: [],
-  studentRow: null,
+  accountRow: null,
   upserts: [],
   updates: [],
   sectionQueryError: null,
@@ -53,7 +53,7 @@ function builder(table: string) {
       return { data: state.sectionRow, error: null };
     }
     if (table === "cw_repos") return { data: state.repoRow, error: null };
-    if (table === "students") return { data: state.studentRow, error: null };
+    if (table === "accounts") return { data: state.accountRow, error: null };
     return { data: null, error: null };
   };
   const b = {
@@ -109,7 +109,7 @@ beforeEach(() => {
   state.sectionRow = { id: "ya_a", instructors: { id: "ya", github_org: "USC-DSO-576-YA" } };
   state.repoRow = null;
   state.repoList = [];
-  state.studentRow = null;
+  state.accountRow = null;
   state.upserts = [];
   state.updates = [];
   state.sectionQueryError = null;

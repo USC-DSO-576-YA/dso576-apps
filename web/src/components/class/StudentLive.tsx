@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import PromptView from "@/components/shared/PromptView";
 import InputsBox from "@/components/shared/InputsBox";
 import SignInCard from "@/components/shared/SignInCard";
-import { useStudentAuth } from "@/components/shared/useStudentAuth";
+import { useAccountAuth } from "@/components/shared/useAccountAuth";
 import QuestionField from "@/components/shared/QuestionField";
 import SaveIndicator, { type SaveStatus, type SaveErrorKind } from "@/components/shared/SaveIndicator";
 import {
@@ -63,7 +63,7 @@ export default function StudentLive() {
   // ONLY session state. /api/auth/me → authed + section label, or the sign-in
   // gate; a transient failure shows the gate rather than spinning forever
   // (signing in or a reload recovers). No cached codes, no SSO bounce.
-  const authQ = useStudentAuth();
+  const authQ = useAccountAuth();
   const authed = !authQ.loading && authQ.identity !== null;
   const sectionLabel = authQ.sectionLabel;
 

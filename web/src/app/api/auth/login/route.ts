@@ -1,12 +1,12 @@
 import { NextRequest } from "next/server";
 import { json, errorJson, guard } from "@/lib/http";
 import {
-  setStudentSessionCookie,
-  clearStudentSessionCookie,
+  setAccountSessionCookie,
+  clearAccountSessionCookie,
 } from "@/lib/auth/session";
 import {
-  resolveStudentByCode,
-  resolveStudentByEmailGithub,
+  resolveAccountByCode,
+  resolveAccountByEmailGithub,
 } from "@/lib/core/identity";
 import { allowAuth, clientIp } from "@/lib/core/ratelimit";
 
@@ -33,17 +33,17 @@ export async function POST(req: NextRequest) {
     if (!body) return errorJson("bad_body", 400);
 
     if (typeof body.code === "string" && body.code.trim()) {
-      const identity = await resolveStudentByCode(body.code);
+      const identity = await resolveAccountByCode(body.code);
       if (!identity) {
         return json({ error: "not_found", message: NOT_FOUND_MESSAGE }, 401);
       }
       const res = json({ ok: true, identity });
-      setStudentSessionCookie(res, { access_code_id: identity.access_code_id });
+      setAccountSessionCookie(res, { access_code_id: identity.access_code_id });
       return res;
     }
 
     if (typeof body.email === "string" && typeof body.github_username === "string") {
-      const result = await resolveStudentByEmailGithub(body.email, body.github_username);
+      const result = await resolveAccountByEmailGithub(body.email, body.github_username);
       if (result.status === "roster_locked") {
         return json({ error: "roster_locked", message: ROSTER_LOCKED_MESSAGE }, 403);
       }
@@ -51,7 +51,7 @@ export async function POST(req: NextRequest) {
         return json({ error: "not_found", message: NOT_FOUND_MESSAGE }, 401);
       }
       const res = json({ ok: true, identity: result.identity });
-      setStudentSessionCookie(res, { access_code_id: result.identity.access_code_id });
+      setAccountSessionCookie(res, { access_code_id: result.identity.access_code_id });
       return res;
     }
 
@@ -63,6 +63,6 @@ export async function POST(req: NextRequest) {
 // the only client-side session state, so this is the whole sign-out.
 export async function DELETE() {
   const res = json({ ok: true });
-  clearStudentSessionCookie(res);
+  clearAccountSessionCookie(res);
   return res;
 }

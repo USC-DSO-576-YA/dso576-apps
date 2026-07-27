@@ -7,17 +7,17 @@ import { getServiceClient } from "../db";
 // course_website students.ts / codes.ts / validate.ts / github.ts.
 //
 // Security notes (plan §3):
-// - signupStudent REJECTS an already-registered email. The legacy
+// - signupAccount REJECTS an already-registered email. The legacy
 //   silently-relink-GitHub-on-re-signup behavior is DELETED — it enabled account
 //   takeover (attacker submits victim's email + own GitHub, then "recovers" with
 //   that pair). GitHub username changes are admin-only (roster editor).
-// - resolveStudentByEmailGithub works ONLY while the student's section has
+// - resolveAccountByEmailGithub works ONLY while the student's section has
 //   enrollment_open = true; once the roster locks it returns a distinct
 //   "roster_locked" result (code-only sign-in from then on).
 
-export interface StudentIdentity {
+export interface AccountIdentity {
   access_code_id: string;
-  student_id: string;
+  account_id: string;
   name: string;
   email: string | null;
   section_id: string | null;
@@ -95,14 +95,14 @@ interface CodeRow {
 
 /**
  * Return the student's existing access-code row, or mint one if they have none.
- * Idempotent: one code per student (access_codes.student_id is unique).
+ * Idempotent: one code per student (access_codes.account_id is unique).
  */
-async function ensureCodeRow(studentId: string): Promise<CodeRow> {
+async function ensureCodeRow(accountId: string): Promise<CodeRow> {
   const db = getServiceClient();
   const { data: existing } = await db
     .from("access_codes")
     .select("id, code")
-    .eq("student_id", studentId)
+    .eq("account_id", accountId)
     .maybeSingle();
   if (existing) return existing as CodeRow;
 
@@ -110,18 +110,18 @@ async function ensureCodeRow(studentId: string): Promise<CodeRow> {
     const code = generateCode();
     const { data, error } = await db
       .from("access_codes")
-      .insert({ student_id: studentId, code })
+      .insert({ account_id: accountId, code })
       .select("id, code")
       .maybeSingle();
     if (!error && data) return data as CodeRow;
     if (error) {
       // A concurrent insert may have created this student's code (duplicate on
-      // student_id) — re-read before deciding. A code-value collision falls
+      // account_id) — re-read before deciding. A code-value collision falls
       // through to retry with a fresh code.
       const { data: now } = await db
         .from("access_codes")
         .select("id, code")
-        .eq("student_id", studentId)
+        .eq("account_id", accountId)
         .maybeSingle();
       if (now) return now as CodeRow;
       if (!`${error.message}`.toLowerCase().includes("duplicate")) throw error;
@@ -131,8 +131,8 @@ async function ensureCodeRow(studentId: string): Promise<CodeRow> {
 }
 
 /** Mint (or return the existing) single personal code for a student. */
-export async function ensurePersonalCode(studentId: string): Promise<string> {
-  return (await ensureCodeRow(studentId)).code;
+export async function ensurePersonalCode(accountId: string): Promise<string> {
+  return (await ensureCodeRow(accountId)).code;
 }
 
 /**
@@ -158,11 +158,11 @@ export async function getCodeById(accessCodeId: string): Promise<string | null> 
 // ---------------------------------------------------------------------------
 
 const IDENTITY_SELECT =
-  "id, students(id, name, email, section_id, pinned_module_id, preview_owner, sections(current_module_id))";
+  "id, accounts(id, name, email, section_id, pinned_module_id, preview_owner, sections(current_module_id))";
 
 interface IdentityJoinRow {
   id: string;
-  students: {
+  accounts: {
     id: string;
     name: string;
     email: string | null;
@@ -173,12 +173,12 @@ interface IdentityJoinRow {
   } | null;
 }
 
-function toIdentity(row: IdentityJoinRow): StudentIdentity | null {
-  if (!row.students) return null;
-  const s = row.students;
+function toIdentity(row: IdentityJoinRow): AccountIdentity | null {
+  if (!row.accounts) return null;
+  const s = row.accounts;
   return {
     access_code_id: row.id,
-    student_id: s.id,
+    account_id: s.id,
     name: s.name,
     email: s.email ?? null,
     section_id: s.section_id,
@@ -188,9 +188,9 @@ function toIdentity(row: IdentityJoinRow): StudentIdentity | null {
 }
 
 /** Run the single login query for a code. Returns null for an unknown code. */
-export async function resolveStudentByCode(
+export async function resolveAccountByCode(
   code: string
-): Promise<StudentIdentity | null> {
+): Promise<AccountIdentity | null> {
   const db = getServiceClient();
   const trimmed = code.trim().toUpperCase();
   if (!trimmed) return null;
@@ -209,9 +209,9 @@ export async function resolveStudentByCode(
  * Resolve a student from an access_code_id (the session cookie carries only the
  * id, never the raw code). Returns null for an unknown id.
  */
-export async function resolveStudentById(
+export async function resolveAccountById(
   accessCodeId: string
-): Promise<StudentIdentity | null> {
+): Promise<AccountIdentity | null> {
   const db = getServiceClient();
   const id = accessCodeId.trim();
   if (!id) return null;
@@ -231,11 +231,11 @@ export async function resolveStudentById(
 // ---------------------------------------------------------------------------
 
 export type EmailGithubResult =
-  | { status: "ok"; identity: StudentIdentity }
+  | { status: "ok"; identity: AccountIdentity }
   | { status: "not_found" }
   | { status: "roster_locked" };
 
-interface StudentEmailJoinRow {
+interface AccountEmailJoinRow {
   id: string;
   name: string;
   email: string | null;
@@ -253,7 +253,7 @@ interface StudentEmailJoinRow {
  * the API can answer "Rosters are final — check your email for your access
  * code, or ask your instructor."
  */
-export async function resolveStudentByEmailGithub(
+export async function resolveAccountByEmailGithub(
   emailRaw: string,
   githubRaw: string
 ): Promise<EmailGithubResult> {
@@ -263,14 +263,14 @@ export async function resolveStudentByEmailGithub(
 
   const db = getServiceClient();
   const { data, error } = await db
-    .from("students")
+    .from("accounts")
     .select(
       "id, name, email, section_id, github_username, pinned_module_id, preview_owner, sections(enrollment_open, current_module_id)"
     )
     .eq("email", email)
     .maybeSingle();
   if (error) throw error;
-  const row = data as unknown as StudentEmailJoinRow | null;
+  const row = data as unknown as AccountEmailJoinRow | null;
   if (!row) return { status: "not_found" };
 
   // ASSERT: email+GitHub recovery must NEVER resolve a preview student. Their
@@ -298,7 +298,7 @@ export async function resolveStudentByEmailGithub(
     status: "ok",
     identity: {
       access_code_id: codeRow.id,
-      student_id: row.id,
+      account_id: row.id,
       name: row.name,
       email: row.email ?? null,
       section_id: row.section_id,
@@ -330,7 +330,7 @@ export type SignupErrorCode =
   | "github_taken";
 
 export type SignupResult =
-  | { ok: true; identity: StudentIdentity; code: string }
+  | { ok: true; identity: AccountIdentity; code: string }
   | { ok: false; error: SignupErrorCode };
 
 interface SectionGateRow {
@@ -346,7 +346,7 @@ interface SectionGateRow {
  * additionally triggers provisioning). An already-registered email is REJECTED;
  * there is no relink path here by design.
  */
-export async function signupStudent(input: SignupInput): Promise<SignupResult> {
+export async function signupAccount(input: SignupInput): Promise<SignupResult> {
   const name = typeof input.name === "string" ? input.name.trim() : "";
   const email =
     typeof input.email === "string" ? normalizeEmail(input.email) : "";
@@ -378,7 +378,7 @@ export async function signupStudent(input: SignupInput): Promise<SignupResult> {
 
   // Email existence check (normalized). Rejected — never a silent relink.
   const { data: existing, error: eErr } = await db
-    .from("students")
+    .from("accounts")
     .select("id")
     .eq("email", email)
     .maybeSingle();
@@ -387,7 +387,7 @@ export async function signupStudent(input: SignupInput): Promise<SignupResult> {
 
   // Plain INSERT (not upsert) so a lost race on email also rejects.
   const { data: created, error: iErr } = await db
-    .from("students")
+    .from("accounts")
     .insert({ name, email, section_id: sectionId, github_username: github })
     .select("id, name, email, section_id")
     .single();
@@ -412,7 +412,7 @@ export async function signupStudent(input: SignupInput): Promise<SignupResult> {
     code: codeRow.code,
     identity: {
       access_code_id: codeRow.id,
-      student_id: student.id,
+      account_id: student.id,
       name: student.name,
       email: student.email,
       section_id: student.section_id,

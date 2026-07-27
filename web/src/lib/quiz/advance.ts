@@ -8,7 +8,7 @@ import { getScheduleRows, resolveActiveQuizFromEntries } from "./schedule-db";
 // manual "set quiz" in the admin console) flows through setSectionQuiz and
 // writes a quiz_change_log row; the cron records health in cron_health.
 // (The rest of the old admin.ts — roster, code minting, per-quiz progress —
-// lives in core/roster and the admin routes.)
+// lives in core/accounts and the admin routes.)
 
 export type QuizChangeTrigger = "cron" | "manual" | "sync" | "heal";
 

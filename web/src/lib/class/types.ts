@@ -1,6 +1,6 @@
 // Shared domain types for the in-class (live question) area. Ported from
 // in_class_work_app/web/src/lib/types.ts; SubmissionRow is rebuilt on the NEW
-// icw_submissions shape (identity = student_id FK → students; the legacy
+// icw_submissions shape (identity = account_id FK → students; the legacy
 // name_key/identity_key/cohort/email columns are gone — plan §5a).
 
 export interface Choice {
@@ -82,7 +82,7 @@ export interface SessionRow {
 export interface SubmissionRow {
   id: string;
   session_id: string;
-  student_id: string;
+  account_id: string;
   responses: Record<string, string>;
   submitted_at: string | null;
   updated_at: string;

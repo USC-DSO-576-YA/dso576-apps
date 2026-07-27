@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { json, errorJson, guard } from "@/lib/http";
-import { requireStudent } from "@/lib/auth/session";
+import { requireAccount } from "@/lib/auth/session";
 import { getProfile, upsertProfile, listCheckins, type ProfilePatch } from "@/lib/me/profile";
 import { listReposForStudent } from "@/lib/core/github";
 
@@ -30,11 +30,11 @@ export interface ClientRepo {
 
 export async function GET(req: NextRequest) {
   return guard(async () => {
-    const identity = await requireStudent(req);
+    const identity = await requireAccount(req);
     const [profile, checkins, repoRows] = await Promise.all([
-      getProfile(identity.student_id),
-      listCheckins(identity.student_id, 20),
-      listReposForStudent(identity.student_id),
+      getProfile(identity.account_id),
+      listCheckins(identity.account_id, 20),
+      listReposForStudent(identity.account_id),
     ]);
     const repos: ClientRepo[] = repoRows.map((r) => ({
       kind: r.kind,
@@ -55,7 +55,7 @@ export async function GET(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   return guard(async () => {
-    const identity = await requireStudent(req);
+    const identity = await requireAccount(req);
     const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       return errorJson("bad_body", 400);
@@ -65,7 +65,7 @@ export async function PATCH(req: NextRequest) {
     for (const key of PROFILE_KEYS) {
       if (key in body) (patch as Record<string, unknown>)[key] = body[key];
     }
-    const profile = await upsertProfile(identity.student_id, patch);
+    const profile = await upsertProfile(identity.account_id, patch);
     return json({ ok: true, profile });
   });
 }

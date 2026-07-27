@@ -2,7 +2,7 @@
 // service-role client. Pure time/validation logic lives in live.ts.
 //
 // Ported from in_class_work_app/web/src/lib/sessions.ts. Submissions are now
-// keyed on student_id (NEW icw_submissions shape, plan §5a) — the legacy
+// keyed on account_id (NEW icw_submissions shape, plan §5a) — the legacy
 // name_key/identity_key/cohort columns are gone.
 
 import { getServiceClient } from "../db";
@@ -35,7 +35,7 @@ function rowToSubmission(r: Record<string, unknown>): SubmissionRow {
   return {
     id: String(r.id),
     session_id: String(r.session_id),
-    student_id: String(r.student_id),
+    account_id: String(r.account_id),
     responses: (r.responses as Record<string, string>) ?? {},
     submitted_at: r.submitted_at ? String(r.submitted_at) : null,
     updated_at: String(r.updated_at),
@@ -248,7 +248,7 @@ export async function listSubmissions(sessionId: string): Promise<SubmissionRow[
 }
 
 /** A submission joined to its student (for grading/CSV export — phase 7 admin). */
-export interface SubmissionWithStudent extends SubmissionRow {
+export interface SubmissionWithAccount extends SubmissionRow {
   student_name: string;
   email: string | null;
   /** Preview students' submissions are SHOWN in the live monitor (marked with
@@ -258,26 +258,26 @@ export interface SubmissionWithStudent extends SubmissionRow {
 
 /**
  * Submissions for a session joined to `students` (name + email + the preview
- * flag). Submissions carry only student_id now; grading views and the CSV
+ * flag). Submissions carry only account_id now; grading views and the CSV
  * export join here. A dangling student (shouldn't happen — FK cascade) falls
  * back to the id.
  */
-export async function listSubmissionsWithStudents(sessionId: string): Promise<SubmissionWithStudent[]> {
+export async function listSubmissionsWithAccounts(sessionId: string): Promise<SubmissionWithAccount[]> {
   const db = getServiceClient();
   const { data, error } = await db
     .from("icw_submissions")
-    .select("*, students(name, email, preview_owner)")
+    .select("*, accounts(name, email, preview_owner)")
     .eq("session_id", sessionId)
     .order("updated_at", { ascending: true });
   if (error) throw new Error(error.message);
   return (data ?? []).map((r) => {
     const rec = r as Record<string, unknown>;
-    const student = rec.students as
+    const student = rec.accounts as
       | { name?: unknown; email?: unknown; preview_owner?: unknown }
       | null;
     return {
       ...rowToSubmission(rec),
-      student_name: typeof student?.name === "string" ? student.name : String(rec.student_id),
+      student_name: typeof student?.name === "string" ? student.name : String(rec.account_id),
       email: typeof student?.email === "string" ? student.email : null,
       is_preview: (student?.preview_owner ?? null) !== null,
     };
@@ -285,7 +285,7 @@ export async function listSubmissionsWithStudents(sessionId: string): Promise<Su
 }
 
 /** A roster row for the live monitor's non-submitters list. */
-export interface RosterStudent {
+export interface RosterAccount {
   id: string;
   name: string;
   email: string | null;
@@ -298,10 +298,10 @@ export interface RosterStudent {
  * never appear as non-submitters. (Full roster management is the admin Roster
  * tab — phase 7b; this is a read.)
  */
-export async function listSectionStudents(sectionId: string): Promise<RosterStudent[]> {
+export async function listSectionAccounts(sectionId: string): Promise<RosterAccount[]> {
   const db = getServiceClient();
   const { data, error } = await db
-    .from("students")
+    .from("accounts")
     .select("id, name, email, preview_owner")
     .eq("section_id", sectionId)
     .order("name", { ascending: true });
@@ -316,16 +316,16 @@ export async function listSectionStudents(sectionId: string): Promise<RosterStud
 }
 
 /** The authenticated student's own submission for a session, if any. */
-export async function getSubmissionByStudent(
+export async function getSubmissionByAccount(
   sessionId: string,
-  studentId: string
+  accountId: string
 ): Promise<SubmissionRow | null> {
   const db = getServiceClient();
   const { data, error } = await db
     .from("icw_submissions")
     .select("*")
     .eq("session_id", sessionId)
-    .eq("student_id", studentId)
+    .eq("account_id", accountId)
     .maybeSingle();
   if (error) throw new Error(error.message);
   return data ? rowToSubmission(data) : null;
@@ -333,19 +333,19 @@ export async function getSubmissionByStudent(
 
 export interface UpsertSubmissionInput {
   session_id: string;
-  student_id: string;
+  account_id: string;
   responses: Record<string, string>;
   finalize: boolean;
   now: number;
 }
 
-/** Upsert the student's submission, keyed on (session_id, student_id). */
+/** Upsert the student's submission, keyed on (session_id, account_id). */
 export async function upsertSubmission(input: UpsertSubmissionInput): Promise<SubmissionRow> {
   const db = getServiceClient();
   const nowIso = new Date(input.now).toISOString();
   const row: Record<string, unknown> = {
     session_id: input.session_id,
-    student_id: input.student_id,
+    account_id: input.account_id,
     responses: input.responses,
     updated_at: nowIso,
   };
@@ -355,7 +355,7 @@ export async function upsertSubmission(input: UpsertSubmissionInput): Promise<Su
 
   const { data, error } = await db
     .from("icw_submissions")
-    .upsert(row, { onConflict: "session_id,student_id" })
+    .upsert(row, { onConflict: "session_id,account_id" })
     .select("*")
     .single();
   if (error) throw new Error(error.message);
@@ -377,7 +377,7 @@ export async function exportSessionCsv(session: SessionRow, now: number): Promis
     section_label: section?.label ?? session.section_id,
     instructor_name: section?.instructor_name ?? null,
   };
-  const subs = (await listSubmissionsWithStudents(session.id)).filter(
+  const subs = (await listSubmissionsWithAccounts(session.id)).filter(
     (s) => !s.is_preview
   );
   return buildSessionCsv(session, info, subs, now);
@@ -388,7 +388,7 @@ export async function exportSessionCsv(session: SessionRow, now: number): Promis
 // ---------------------------------------------------------------------------
 
 /** One past in-class submission, rendered client-safe (fields stripped). */
-export interface StudentHistoryItem {
+export interface AccountHistoryItem {
   session_id: string;
   title: string;
   label: string | null;
@@ -406,18 +406,18 @@ export interface StudentHistoryItem {
  * `submitted_at` is the effective grading timestamp (explicit submit wins;
  * an unsubmitted draft counts once its session ended; null only while live).
  */
-export async function listStudentHistory(
-  studentId: string,
+export async function listAccountHistory(
+  accountId: string,
   now: number
-): Promise<StudentHistoryItem[]> {
+): Promise<AccountHistoryItem[]> {
   const db = getServiceClient();
   const { data, error } = await db
     .from("icw_submissions")
     .select("*, icw_sessions(*)")
-    .eq("student_id", studentId);
+    .eq("account_id", accountId);
   if (error) throw new Error(error.message);
 
-  const items: StudentHistoryItem[] = [];
+  const items: AccountHistoryItem[] = [];
   for (const r of data ?? []) {
     const rec = r as Record<string, unknown>;
     const sessRec = rec.icw_sessions as Record<string, unknown> | null;

@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { json, errorJson, guard } from "@/lib/http";
-import { requireStudent } from "@/lib/auth/session";
+import { requireAccount } from "@/lib/auth/session";
 import { loadQuizContext, getAttemptState } from "@/lib/quiz/attempt";
 import { healSectionQuiz } from "@/lib/quiz/advance";
 import { assertNoNeverClient, assertNoPreCommitLeaks } from "@/lib/quiz/strip";
@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 // (forward-only, concurrent-safe; the cron stays as backstop).
 export async function GET(req: NextRequest) {
   return guard(async () => {
-    const identity = await requireStudent(req);
+    const identity = await requireAccount(req);
 
     // Preview identities are pin-driven — never heal from a preview load. A
     // heal failure must never break the quiz load itself (log and continue).

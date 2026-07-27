@@ -58,7 +58,7 @@ vi.mock("../db", () => ({
 }));
 
 import {
-  getPreviewStudent,
+  getPreviewAccount,
   configurePreview,
   resetPreviewAttempt,
   isPreviewOwner,
@@ -95,16 +95,16 @@ describe("isPreviewOwner", () => {
   });
 });
 
-describe("getPreviewStudent", () => {
+describe("getPreviewAccount", () => {
   it("looks up by preview_owner (the unambiguous scope→row key) and maps the join", async () => {
     resolver = (call) => {
-      expect(call.table).toBe("students");
+      expect(call.table).toBe("accounts");
       expect(call.filters.preview_owner).toBe("ps");
       return { data: PS_ROW };
     };
-    const s = await getPreviewStudent("ps");
+    const s = await getPreviewAccount("ps");
     expect(s).toEqual({
-      student_id: "stu-prev-ps",
+      account_id: "stu-prev-ps",
       name: "Peng (preview)",
       preview_owner: "ps",
       section_id: "mon_wed",
@@ -116,9 +116,9 @@ describe("getPreviewStudent", () => {
 
   it("a missing preview row is a 500 (broken deployment), not a silent null", async () => {
     resolver = () => ({ data: null });
-    await expect(getPreviewStudent("ya")).rejects.toMatchObject({
+    await expect(getPreviewAccount("ya")).rejects.toMatchObject({
       status: 500,
-      code: "preview_student_missing",
+      code: "preview_account_missing",
     });
   });
 });
@@ -130,14 +130,14 @@ describe("configurePreview", () => {
         expect(call.filters.id).toBe("ya_a");
         return { data: { id: "ya_a" } };
       }
-      if (call.table === "students" && call.op === "update") {
+      if (call.table === "accounts" && call.op === "update") {
         // ANY existing section is allowed (deliberately no scope restriction) —
         // here ps previews ya's section.
         expect(call.filters.preview_owner).toBe("ps");
         expect(call.values).toEqual({ section_id: "ya_a", pinned_module_id: "m7" });
         return { data: { id: "stu-prev-ps" } };
       }
-      if (call.table === "students" && call.op === "select") {
+      if (call.table === "accounts" && call.op === "select") {
         return { data: { ...PS_ROW, section_id: "ya_a", pinned_module_id: "m7" } };
       }
       return { data: null };
@@ -160,11 +160,11 @@ describe("configurePreview", () => {
 
   it("null section ('no section') skips validation; null module clears the pin", async () => {
     resolver = (call) => {
-      if (call.table === "students" && call.op === "update") {
+      if (call.table === "accounts" && call.op === "update") {
         expect(call.values).toEqual({ section_id: null, pinned_module_id: null });
         return { data: { id: "stu-prev-ps" } };
       }
-      if (call.table === "students" && call.op === "select") {
+      if (call.table === "accounts" && call.op === "select") {
         return {
           data: { ...PS_ROW, section_id: null, pinned_module_id: null, sections: null },
         };
@@ -176,27 +176,27 @@ describe("configurePreview", () => {
     expect(s.pinned_module_id).toBeNull();
     expect(s.section_label).toBeNull();
     // No sections query happened (only students update + re-read).
-    expect(calls.every((c) => c.table === "students")).toBe(true);
+    expect(calls.every((c) => c.table === "accounts")).toBe(true);
   });
 
-  it("an update that matches no row is preview_student_missing (500)", async () => {
+  it("an update that matches no row is preview_account_missing (500)", async () => {
     resolver = (call) => {
-      if (call.table === "students" && call.op === "update") return { data: null };
+      if (call.table === "accounts" && call.op === "update") return { data: null };
       return { data: null };
     };
     await expect(
       configurePreview("ya", { section_id: null, module_id: null })
-    ).rejects.toMatchObject({ status: 500, code: "preview_student_missing" });
+    ).rejects.toMatchObject({ status: 500, code: "preview_account_missing" });
   });
 });
 
 describe("resetPreviewAttempt", () => {
   it("deletes ONLY the preview student's attempt for that module (both filters present)", async () => {
     resolver = (call) => {
-      if (call.table === "students") return { data: PS_ROW };
+      if (call.table === "accounts") return { data: PS_ROW };
       if (call.table === "attempts") {
         expect(call.op).toBe("delete");
-        expect(call.filters).toEqual({ student_id: "stu-prev-ps", module_id: "m7" });
+        expect(call.filters).toEqual({ account_id: "stu-prev-ps", module_id: "m7" });
         return { data: null };
       }
       return { data: null };
@@ -206,7 +206,7 @@ describe("resetPreviewAttempt", () => {
     expect(del?.table).toBe("attempts");
     // The delete is keyed on the PREVIEW student's id — a real student's
     // attempt on the same module can never match.
-    expect(del?.filters.student_id).toBe("stu-prev-ps");
+    expect(del?.filters.account_id).toBe("stu-prev-ps");
     expect(del?.filters.module_id).toBe("m7");
   });
 });

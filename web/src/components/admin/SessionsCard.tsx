@@ -61,7 +61,7 @@ function Digest({ sessionId }: { sessionId: string }) {
           </p>
           {f.answers.length === 0 && <p className="muted small">No answers.</p>}
           {f.answers.slice(0, DIGEST_CAP).map((a) => (
-            <div key={a.student_id} className="admin-sub-resp">
+            <div key={a.account_id} className="admin-sub-resp">
               {/* Code answers render as a mono block (typed Python). */}
               {f.type === "code" ? <pre className="class-code-resp">{a.text}</pre> : a.text}{" "}
               <span className="muted small">

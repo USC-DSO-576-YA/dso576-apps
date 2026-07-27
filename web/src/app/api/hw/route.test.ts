@@ -2,20 +2,20 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 import { HttpError } from "@/lib/http";
 
-// GET /api/hw route tests: requireStudent is the first line (401), the
+// GET /api/hw route tests: requireAccount is the first line (401), the
 // homework payload passes through, and the live-class banner flag — ROUTE
 // composition of lib/class's getLiveSession — is a bare { open: boolean }
 // carrying NOTHING about the question (strip discipline: a student's /hw
 // payload must never leak title/prompt/fields/correct_choice).
 
-const requireStudentMock = vi.fn();
+const requireAccountMock = vi.fn();
 vi.mock("@/lib/auth/session", () => ({
-  requireStudent: (req: unknown) => requireStudentMock(req),
+  requireAccount: (req: unknown) => requireAccountMock(req),
 }));
 
 const getHomeworkMock = vi.fn();
 vi.mock("@/lib/hw/homework", () => ({
-  getHomeworkForStudent: (...a: unknown[]) => getHomeworkMock(...a),
+  getHomeworkForAccount: (...a: unknown[]) => getHomeworkMock(...a),
 }));
 
 const getLiveSessionMock = vi.fn();
@@ -37,7 +37,7 @@ import { GET } from "./route";
 
 const IDENTITY = {
   access_code_id: "ac1",
-  student_id: "stu1",
+  account_id: "stu1",
   name: "Ada",
   email: "ada@usc.edu",
   section_id: "ya_a",
@@ -77,7 +77,7 @@ const LIVE_SESSION = {
 };
 
 beforeEach(() => {
-  requireStudentMock.mockReset().mockResolvedValue(IDENTITY);
+  requireAccountMock.mockReset().mockResolvedValue(IDENTITY);
   getHomeworkMock.mockReset().mockResolvedValue(HW);
   getLiveSessionMock.mockReset().mockResolvedValue(null);
   getScheduleRowsMock.mockReset().mockResolvedValue({});
@@ -90,7 +90,7 @@ function get() {
 
 describe("GET /api/hw", () => {
   it("signed out → 401, no lib calls", async () => {
-    requireStudentMock.mockRejectedValue(new HttpError(401, "unauthorized"));
+    requireAccountMock.mockRejectedValue(new HttpError(401, "unauthorized"));
     const r = await GET(get());
     expect(r.status).toBe(401);
     expect(await r.json()).toEqual({ error: "unauthorized" });
@@ -145,7 +145,7 @@ describe("GET /api/hw", () => {
   });
 
   it("no section on the identity → open false, lib/class never queried", async () => {
-    requireStudentMock.mockResolvedValue({ ...IDENTITY, section_id: null });
+    requireAccountMock.mockResolvedValue({ ...IDENTITY, section_id: null });
     const r = await GET(get());
     const body = await r.json();
     expect(body.live_class).toEqual({ open: false });
@@ -157,14 +157,14 @@ describe("GET /api/hw", () => {
     const r = await GET(get());
     expect(r.status).toBe(200);
     expect(healMock).toHaveBeenCalledWith("ya_a");
-    // getHomeworkForStudent received the REFRESHED identity, not the stale one.
+    // getHomeworkForAccount received the REFRESHED identity, not the stale one.
     expect(getHomeworkMock).toHaveBeenCalledWith(
       expect.objectContaining({ active_module_id: "mod-4" })
     );
   });
 
   it("self-heal: a PINNED module (identity not following the section) is left alone", async () => {
-    requireStudentMock.mockResolvedValue({ ...IDENTITY, active_module_id: "mod-pinned" });
+    requireAccountMock.mockResolvedValue({ ...IDENTITY, active_module_id: "mod-pinned" });
     healMock.mockResolvedValue({ from_module_id: "mod-3", to_module_id: "mod-4" });
     await GET(get());
     expect(getHomeworkMock).toHaveBeenCalledWith(
@@ -173,11 +173,11 @@ describe("GET /api/hw", () => {
   });
 
   it("self-heal: preview identities never heal; heal failures never break /hw", async () => {
-    requireStudentMock.mockResolvedValue({ ...IDENTITY, is_preview: true });
+    requireAccountMock.mockResolvedValue({ ...IDENTITY, is_preview: true });
     await GET(get());
     expect(healMock).not.toHaveBeenCalled();
 
-    requireStudentMock.mockResolvedValue(IDENTITY);
+    requireAccountMock.mockResolvedValue(IDENTITY);
     healMock.mockRejectedValue(new Error("db down"));
     const r = await GET(get());
     expect(r.status).toBe(200);

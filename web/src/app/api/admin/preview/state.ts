@@ -1,5 +1,5 @@
 import { getModuleById } from "@/lib/quiz/attempt";
-import type { PreviewStudent } from "@/lib/core/preview";
+import type { PreviewAccount } from "@/lib/core/preview";
 
 // Route-layer composition (dossier pattern): core/preview supplies the raw
 // preview-student row; lib/quiz resolves its module ids to quiz numbers for
@@ -8,7 +8,7 @@ import type { PreviewStudent } from "@/lib/core/preview";
 
 export interface PreviewStateBody {
   owner: string;
-  student_id: string;
+  account_id: string;
   name: string;
   section_id: string | null;
   section_label: string | null;
@@ -21,7 +21,7 @@ export interface PreviewStateBody {
 }
 
 export async function assemblePreviewState(
-  student: PreviewStudent
+  student: PreviewAccount
 ): Promise<PreviewStateBody> {
   const [pinned, sectionModule] = await Promise.all([
     student.pinned_module_id ? getModuleById(student.pinned_module_id) : Promise.resolve(null),
@@ -31,7 +31,7 @@ export async function assemblePreviewState(
   const sectionQuiz = sectionModule?.quiz_number ?? null;
   return {
     owner: student.preview_owner,
-    student_id: student.student_id,
+    account_id: student.account_id,
     name: student.name,
     section_id: student.section_id,
     section_label: student.section_label,

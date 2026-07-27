@@ -26,8 +26,8 @@ export const PREVIEW_OWNERS: readonly PreviewOwner[] = INSTRUCTOR_IDS;
 
 export const isPreviewOwner: (v: unknown) => v is PreviewOwner = isInstructorId;
 
-export interface PreviewStudent {
-  student_id: string;
+export interface PreviewAccount {
+  account_id: string;
   name: string;
   preview_owner: PreviewOwner;
   section_id: string | null;
@@ -48,9 +48,9 @@ interface PreviewJoinRow {
 const PREVIEW_SELECT =
   "id, name, preview_owner, section_id, pinned_module_id, sections(label, current_module_id)";
 
-function toPreviewStudent(row: PreviewJoinRow): PreviewStudent {
+function toPreviewAccount(row: PreviewJoinRow): PreviewAccount {
   return {
-    student_id: row.id,
+    account_id: row.id,
     name: row.name,
     preview_owner: row.preview_owner,
     section_id: row.section_id ?? null,
@@ -64,17 +64,17 @@ function toPreviewStudent(row: PreviewJoinRow): PreviewStudent {
  * The one preview student for `owner`. The migration guarantees the row exists
  * (unique preview_owner), so a miss is a broken deployment — 500, not 404.
  */
-export async function getPreviewStudent(owner: PreviewOwner): Promise<PreviewStudent> {
+export async function getPreviewAccount(owner: PreviewOwner): Promise<PreviewAccount> {
   const db = getServiceClient();
   const { data, error } = await db
-    .from("students")
+    .from("accounts")
     .select(PREVIEW_SELECT)
     .eq("preview_owner", owner)
     .maybeSingle();
   if (error) throw new Error(error.message);
   const row = data as unknown as PreviewJoinRow | null;
-  if (!row) throw new HttpError(500, "preview_student_missing");
-  return toPreviewStudent(row);
+  if (!row) throw new HttpError(500, "preview_account_missing");
+  return toPreviewAccount(row);
 }
 
 export interface PreviewConfig {
@@ -93,7 +93,7 @@ export interface PreviewConfig {
 export async function configurePreview(
   owner: PreviewOwner,
   config: PreviewConfig
-): Promise<PreviewStudent> {
+): Promise<PreviewAccount> {
   const db = getServiceClient();
 
   if (config.section_id !== null) {
@@ -107,33 +107,33 @@ export async function configurePreview(
   }
 
   const { data, error } = await db
-    .from("students")
+    .from("accounts")
     .update({ section_id: config.section_id, pinned_module_id: config.module_id })
     .eq("preview_owner", owner)
     .select("id")
     .maybeSingle();
   if (error) throw new Error(error.message);
-  if (!data) throw new HttpError(500, "preview_student_missing");
+  if (!data) throw new HttpError(500, "preview_account_missing");
 
-  return getPreviewStudent(owner);
+  return getPreviewAccount(owner);
 }
 
 /**
  * Delete the preview student's attempt for one module so a revised quiz can be
  * previewed fresh. The attempts FK cascade cleans the attempt_items. ONLY that
  * (student, module) attempt is touched — real students' attempts are keyed by
- * their own student_id and can never match.
+ * their own account_id and can never match.
  */
 export async function resetPreviewAttempt(
   owner: PreviewOwner,
   moduleId: string
 ): Promise<void> {
-  const student = await getPreviewStudent(owner);
+  const student = await getPreviewAccount(owner);
   const db = getServiceClient();
   const { error } = await db
     .from("attempts")
     .delete()
-    .eq("student_id", student.student_id)
+    .eq("account_id", student.account_id)
     .eq("module_id", moduleId);
   if (error) throw new Error(error.message);
 }

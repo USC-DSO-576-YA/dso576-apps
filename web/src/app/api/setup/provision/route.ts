@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { json, errorJson, guard } from "@/lib/http";
-import { requireStudent } from "@/lib/auth/session";
+import { requireAccount } from "@/lib/auth/session";
 import {
   ONBOARDING_KIND,
   getProvisionableStudent,
@@ -19,7 +19,7 @@ export const maxDuration = 60;
 
 // The week-1 provisioning seam (plan §3): the /setup completion step calls
 // POST /api/auth/signup (THE one signup fn) and then POST here. Both verbs are
-// requireStudent-gated — you can only ever provision YOUR OWN repo (the old
+// requireAccount-gated — you can only ever provision YOUR OWN repo (the old
 // unauthenticated email-keyed endpoint died with the old app).
 //
 //   GET  → current status, no side effects (returning students see where they
@@ -34,8 +34,8 @@ function clientRepo(row: { status: string; repo_url: string | null; repo_full_na
 
 export async function GET(req: NextRequest) {
   return guard(async () => {
-    const identity = await requireStudent(req);
-    const student = await getProvisionableStudent(identity.student_id);
+    const identity = await requireAccount(req);
+    const student = await getProvisionableStudent(identity.account_id);
     if (!student) return errorJson("unauthorized", 401);
 
     // Org resolution is STRICT (it throws rather than defaulting to an org) —
@@ -56,8 +56,8 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   return guard(async () => {
-    const identity = await requireStudent(req);
-    const student = await getProvisionableStudent(identity.student_id);
+    const identity = await requireAccount(req);
+    const student = await getProvisionableStudent(identity.account_id);
     if (!student) return errorJson("unauthorized", 401);
 
     const result = await provisionRepo(student, ONBOARDING_KIND);

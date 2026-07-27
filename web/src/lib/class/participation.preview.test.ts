@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // PREVIEW-student exclusion from the IN-CLASS participation column (2026-07-07
 // preview mode). Same shape as the quiz-side guard test: the roster already
-// keeps preview ids out of studentIds, but the loader's join-side guard must
+// keeps preview ids out of accountIds, but the loader's join-side guard must
 // hold even when a preview id is passed directly — a preview submission never
 // contributes to any rate. (Pure rate math lives in participation.test.ts.)
 
@@ -54,15 +54,15 @@ beforeEach(() => {
         data: [
           {
             id: "sub-1",
-            student_id: "stu-real",
+            account_id: "stu-real",
             icw_sessions: { section_id: "mon_wed" },
-            students: { preview_owner: null },
+            accounts: { preview_owner: null },
           },
           {
             id: "sub-2",
-            student_id: "stu-prev", // preview submission — must not count
+            account_id: "stu-prev", // preview submission — must not count
             icw_sessions: { section_id: "mon_wed" },
-            students: { preview_owner: "ps" },
+            accounts: { preview_owner: "ps" },
           },
         ],
       };
@@ -75,7 +75,7 @@ describe("loadClassParticipation — preview submissions count nowhere", () => {
   it("drops preview-student submissions even when their id is passed in", async () => {
     const part = await loadClassParticipation(["stu-real", "stu-prev"]);
     expect(part.held_by_section.get("mon_wed")).toBe(2); // sessions still count
-    expect(part.submitted_by_student.get("stu-real")?.get("mon_wed")).toBe(1);
-    expect(part.submitted_by_student.has("stu-prev")).toBe(false);
+    expect(part.submitted_by_account.get("stu-real")?.get("mon_wed")).toBe(1);
+    expect(part.submitted_by_account.has("stu-prev")).toBe(false);
   });
 });

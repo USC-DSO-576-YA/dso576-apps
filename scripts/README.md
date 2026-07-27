@@ -22,10 +22,18 @@ Checks (both run in CI): `uv run pytest` + `uv run ruff check .`
 Supabase **Session pooler** string; the direct connection is IPv6-only).
 `db.py` normalizes the scheme to `postgresql+psycopg://`.
 
-> `DATABASE_URL` points at the **live prod DB**. The `seed_*` and `import_*`
-> scripts write to it — run them deliberately. `export_*`,
-> `pull_responses.py`, and `check_rls.py` are read-only on the DB;
-> `convert_legacy_bank.py` rewrites files under `data/` and never connects.
+> `DATABASE_URL` points at the **live prod DB**. The `seed_*` / `import_*` /
+> `mint_accounts.py` / `purge_term.py` scripts write to it — run them
+> deliberately (mint + purge are dry-run by default). `export_*`,
+> `pull_responses.py`, `check_rls.py`, and `check_deident.py` are read-only on
+> the DB; `github_invites.py` NEVER touches the DB; `convert_legacy_bank.py`
+> rewrites files under `data/` and never connects.
+
+After the FERPA de-identification migration the app is **pseudonymous**: a row
+is an ACCOUNT keyed by a public HANDLE (`S-` + 6), never a name/email. The
+handle↔person mapping lives ONLY in the OneDrive mapping file
+(`mint_accounts.py`), never in the DB or these exports. See
+`development/shared/FERPA_DEIDENT_PLAN.md`.
 
 ## Scripts
 
@@ -39,21 +47,25 @@ Supabase **Session pooler** string; the direct connection is IPv6-only).
 | `grading.py` | Library: the Python mirror of the app's grading semantics in `web/src/lib/quiz/parts.ts` (normalization, Accept matching, per-kind `grade`) — powers the seeder's `answer_key` re-grade; the two implementations MUST agree exactly. |
 | `convert_legacy_bank.py` | **ONE-OFF converter** (retired at cutover, with its inputs): rewrote the legacy blueprint/MCQ/interview-bank content in place as parts-model `data/quiz-NN.json` files on the synthetic routes `MCQ`/`R1`/`R2` (`--snapshot-json` folds the pre-truncate `choice_explanations` snapshot into per-option explanations). |
 | `enrich_mcq_explanations.py` | **Legacy** (dead against the parts schema — the `choice_explanations` column is gone; deleted at cutover): per-option rationales are now a REQUIRED authored field (`explanations`) in the bank files, so its job moved to the content agent. |
-| `import_roster.py` | Import a USC roster CSV as authoritative enrollment: prints a change plan + asks to confirm (`--yes` to skip), backs the affected rows up to `backups/` first, then upserts students, mints codes, flags absentees (`--dry-run`; undo via `--restore <backup.json>`, add `--delete-inserts` to also delete inserted students that have no committed work). |
-| `provision_week.py` | Provision one homework week's per-student GitHub repos for a section (offline twin of the admin "Provision week NN" button; needs `GITHUB_PROVISION_TOKEN`; `--dry-run` needs neither token nor GitHub). |
-| `export_students.py` | One-row-per-student CSV: section, instructor, access code, repo status, quiz progress → `out/students.csv`. |
-| `export_grades.py` | Per-quiz CSVs from `export_responses`: `out/<slug>/responses.csv` (row per student × committed question) + `summary.csv` (row per student, scored `auto_parts_correct`/`auto_parts_total` + open-parts-answered — the `mcq_pct` replacement); reads STORED `part_correct`, never re-grades (`--module` or `--all`; `--dry-run` prints the plan, no DB). |
-| `pull_responses.py` | Per-student Markdown grading copies (every part rendered per its kind, the stored per-cell ✓/✗ auto grades, instructor-only answer keys/model answers/rubrics + AI feedback) → `out/<slug>/` (`--dry-run` prints the plan, no DB). |
+| `identifiers.py` | Library: THE shared HANDLE/CODE spec (alphabet, lengths, `generate_handle`/`generate_code`, `classify_identifier_input`, `format_code`) — loaded from the cross-language fixture `web/src/lib/core/fixtures/identifier-fixtures.json`, shared with `identity.test.ts`. |
+| `mint_accounts.py` | THE account desk: mint pseudonymous accounts from the roster + the canonical mapping CSV (name,email,section,handle,status — never codes). Dry-run by default; `--apply` executes. `--sync` = three-way reconcile (roster↔mapping↔DB) with hard-stops + section moves + drop candidates (`--apply-drops` deletes after the add/drop deadline; re-appearing person reactivates the SAME handle); `--rebuild` = recreate all from the mapping (fresh codes). Mass-change guard (>10%/section, `--force` to override). Outputs: updated mapping, mail-merge CSV (`--merge-out`), code-card file (never-signed-in), per-section lookup sheets. |
+| `github_invites.py` | LOCAL-ONLY, never touches the DB: reads the Brightspace username-survey CSV, validates usernames against GitHub, invites them to the per-instructor org, re-sends expired invites (`--resend`), reports accepted/pending/invalid; single ad-hoc username via `--username`. Token in `GITHUB_INVITE_TOKEN`; `--dry-run` = format check, no API. |
+| `export_grades.py` | Per-quiz CSVs from `export_responses`: `out/<slug>/responses.csv` (row per account × committed question) + `summary.csv` (row per account, scored `auto_parts_correct`/`auto_parts_total` + open-parts-answered — the `mcq_pct` replacement); handle-keyed, reads STORED `part_correct`, never re-grades (`--module` or `--all`; `--dry-run` prints the plan, no DB). |
+| `pull_responses.py` | Per-account Markdown grading copies (`out/<slug>/<handle>.md`; every part rendered per its kind, stored ✓/✗ grades, instructor-only keys/rubrics + AI feedback); `--participation` writes `out/participation.csv` (handle-keyed, date-only, warm-up sessions excluded from both held + submission counts). `--dry-run` prints the plan, no DB. |
+| `export_accounts.py` | The weekly account glean / at-risk twin: one row per account with handle, section, chips (Never signed in / Low participation / Struggling), latest check-in, participation ×2, note-set flag → `out/accounts.csv` (read-only; `--dry-run` skips the DB). |
 | `check_rls.py` | Guardrail: fail if any public base table has RLS disabled (read-only; `--dry-run` skips the DB). |
+| `check_deident.py` | De-identification guardrail (FERPA plan §7): no identity columns on any table, no time-of-day on the enforced set, and the `export_responses` column allowlist — read-only; `--dry-run` skips the DB. |
+| `deident_tables.py` | Library (imported by `check_deident.py` + `purge_term.py`): THE enforced table set = inbound FK closure of `accounts` ∪ `{eval_cache}`. |
+| `purge_term.py` | End-of-term purge (FERPA plan §5.5): truncate the enforced set (minus `accounts`), delete non-preview accounts (codes cascade), keep the two preview rows with fresh codes + NULLed notes. Dry-run by default; `--apply` requires a typed confirm phrase. |
 | `answered.py` | Library: the single offline "answered" definition (the soft-complete commit gate) — **kept in sync with the per-kind `isAnswered` in `web/src/lib/quiz/parts.ts` via the SHARED fixtures** `web/src/lib/quiz/fixtures/answered-fixtures.json` (one source of truth, two runners). |
 | `parsers.py` | **Legacy** library (converter input, deleted at cutover): parses the Round-1/Round-2 interview banks for `convert_legacy_bank.py` (`uv run python parsers.py <r1.md> <r2.md>` self-tests). |
 | `test_answered.py` | Runs every case in the shared `answered-fixtures.json` through `answered.py` (`parts.test.ts` runs the SAME cases through the app) — `uv run pytest test_answered.py`. |
-| `test_seed_core.py` / `test_seed_questions.py` / `test_grading.py` / `test_import_roster.py` / `test_convert_legacy_bank.py` / `test_pull_responses.py` / `test_export_grades.py` / `test_enrich_mcq_explanations.py` / `test_parsers.py` | Pure-function tests (no DB): core-config validation + schedule CSV loader; the parts seeder (schema validation, the 14 semantic checks with pinned error text, key-split, eval-cache/re-grade detection, `--all` discovery); the parts.ts grading mirror; roster CSV parsing + the import change plan + the delete-inserts guard; converter round-trip; the two export pipelines (fixtures, per-part rendering, the auto-parts scoring); the two legacy suites. `uv run pytest` runs everything. |
+| `test_*.py` | Pure-function tests (no DB): core-config validation + schedule loader; the parts seeder + grading mirror; the identifier spec (`test_identifiers.py` — every classify vector + shape regexes); the account desk matrix (`test_mint_accounts.py` — fresh mint, sync add/move/drop, idempotent re-run, reconciliation hard-stops, reactivation, mass-change refusal, rebuild, duplicate-email, malformed-mapping refusal); the de-identification self-tests (`test_check_deident.py` — FK-closure direction, identity/time offenders, view allowlist); the purge plan (`test_purge_term.py`); the export pipelines + participation warm-up exclusion; the GitHub username helpers; the converter/legacy suites. `uv run pytest` runs everything. |
 
-Support files: `roster.csv` is a **sample** roster (fake `example.edu`
-students — swap in a real USC export for `import_roster.py`); `scripts/out/`
-is the gitignored output directory; `codes*.csv` / `students*.csv` are
-gitignored because they carry access codes.
+Support files: `scripts/out/` is the gitignored output directory; `codes*.csv`
+/ `students*.csv` are gitignored because they carry access codes. The
+mail-merge CSV and lookup sheets that `mint_accounts.py` writes carry codes /
+the mapping — keep them on the USC laptop / OneDrive, never commit.
 
 ## Notes
 
@@ -73,16 +85,18 @@ gitignored because they carry access codes.
   `web/src/lib/quiz/fixtures/answered-fixtures.json` — add cases there,
   never as parallel lists — and `grading.py` (normalization/Accept/per-kind
   grading) must agree exactly or the seeder's re-grade diverges from the
-  app's commit grades. Same lockstep idea for the access-code alphabet in
-  `import_roster.py` ⇄ `web/src/lib/core/identity.ts`.
-- **Re-seeding is safe** (idempotent upserts); `seed_core.py` never touches
-  `sections.enrollment_open` unless you pass `--write-enrollment-open`
-  (`import_core.py` always writes it — export first so edits round-trip).
-- **Preview students are excluded everywhere.** The two instructor preview
-  students (`students.preview_owner IS NOT NULL` — see
-  `development/shared/PREVIEW_MODE_PLAN.md`) never appear in `export_students.py`,
-  `export_grades.py`, or `pull_responses.py` output (grading copies AND
-  `--participation`), and `provision_week.py` skips them. `seed_debug_codes.py`
-  and the synthetic `debug` section were retired with preview mode
-  (2026-07-07; the 2026-07-06 audit's KEEP verdict is superseded) — the rows
-  live only in git history.
+  app's commit grades. The **HANDLE + CODE spec** has the same lockstep:
+  `identifiers.py` ⇄ `web/src/lib/core/identity.ts` share the fixture
+  `web/src/lib/core/fixtures/identifier-fixtures.json` (alphabet, lengths,
+  every `classify` vector) — change behavior there first, then both sides.
+- **Re-seeding is safe** (idempotent upserts). `sections.enrollment_open` was
+  removed by the FERPA de-identification migration (no self-signup to gate), so
+  `seed_core.py` / `import_core.py` / `export_core.py` no longer read or write
+  it.
+- **Preview accounts are excluded everywhere.** The two instructor preview
+  accounts (`accounts.preview_owner IS NOT NULL` — see
+  `development/shared/PREVIEW_MODE_PLAN.md`) never appear in `export_grades.py`,
+  `export_accounts.py`, or `pull_responses.py` output (grading copies AND
+  `--participation`); `mint_accounts.py` never mints/drops them; and
+  `purge_term.py` PRESERVES them (fresh codes, NULLed notes) while deleting all
+  other accounts.

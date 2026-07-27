@@ -104,7 +104,7 @@ import {
 import { promptVersion } from "./llm";
 import { openAnswersHash } from "./parts-server";
 import type { AnswerKey, PartConfig } from "./parts";
-import type { StudentIdentity } from "../core/identity";
+import type { AccountIdentity } from "../core/identity";
 
 beforeEach(() => {
   calls.length = 0;
@@ -112,9 +112,9 @@ beforeEach(() => {
   gradeMock.mockReset();
 });
 
-const identity: StudentIdentity = {
+const identity: AccountIdentity = {
   access_code_id: "ac1",
-  student_id: "st1",
+  account_id: "st1",
   name: "Ada",
   email: "ada@usc.edu",
   section_id: "mon_wed",
@@ -133,7 +133,7 @@ const MODULE_ROW = {
   required_count: 2,
 };
 
-const ATTEMPT: AttemptRow = { id: "at1", student_id: "st1", module_id: "m3" };
+const ATTEMPT: AttemptRow = { id: "at1", account_id: "st1", module_id: "m3" };
 
 // --- parts-model question fixtures -----------------------------------------
 
@@ -224,7 +224,7 @@ describe("loadQuizContext (identity -> module + attempt)", () => {
         return { data: MODULE_ROW };
       }
       if (call.table === "attempts") {
-        expect(call.filters.student_id).toBe("st1");
+        expect(call.filters.account_id).toBe("st1");
         expect(call.filters.module_id).toBe("m3");
         return { data: ATTEMPT };
       }
@@ -251,7 +251,7 @@ describe("loadQuizContext (identity -> module + attempt)", () => {
 function historyResolver() {
   return (call: QueryCall): QueryResult => {
     if (call.table === "attempts") {
-      expect(call.filters.student_id).toBe("st1");
+      expect(call.filters.account_id).toBe("st1");
       return {
         data: [
           {
@@ -895,7 +895,7 @@ describe("forceReevaluate (admin force re-eval)", () => {
     let itemSelects = 0;
     resolver = (call) => {
       if (call.table === "questions") return { data: { module_id: "m1", parts: PARTS_HYBRID } };
-      if (call.table === "attempts") return { data: { id: "at1", student_id: "st1", module_id: "m1" } };
+      if (call.table === "attempts") return { data: { id: "at1", account_id: "st1", module_id: "m1" } };
       if (call.table === "attempt_items" && call.op === "select" && (call.columns ?? "").includes("is_committed") && !(call.columns ?? "").includes("questions(")) {
         return { data: { answers: EVAL_ITEM_ROW.answers, is_committed: true } };
       }
@@ -946,7 +946,7 @@ describe("forceReevaluate (admin force re-eval)", () => {
 
     resolver = (call) => {
       if (call.table === "questions") return { data: { module_id: "m1", parts: PARTS_HYBRID } };
-      if (call.table === "attempts") return { data: { id: "at1", student_id: "st1", module_id: "m1" } };
+      if (call.table === "attempts") return { data: { id: "at1", account_id: "st1", module_id: "m1" } };
       if (call.table === "attempt_items") return { data: { answers: { c: "draft" }, is_committed: false } };
       throw new Error(`unexpected ${call.table}`);
     };

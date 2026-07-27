@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { json, errorJson, guard } from "@/lib/http";
 import { requireAdmin } from "@/lib/auth/session";
 import { canActOnSection, scopedSections } from "@/lib/core/sections";
-import { getLiveSession, listSubmissionsWithStudents } from "@/lib/class/sessions";
+import { getLiveSession, listSubmissionsWithAccounts } from "@/lib/class/sessions";
 import { computeFieldTallies, countedSubmissions } from "@/lib/class/tally";
 import type { SessionRow } from "@/lib/class/types";
 
@@ -59,7 +59,7 @@ export async function GET(req: NextRequest) {
     };
     if (!session) return json({ ...base, live: null });
 
-    const subs = await listSubmissionsWithStudents(session.id);
+    const subs = await listSubmissionsWithAccounts(session.id);
     return json({
       ...base,
       live: {
