@@ -17,7 +17,8 @@ import type { ClientItem } from "./types";
 // supplies the date.
 
 export interface DownloadInput {
-  studentName: string;
+  /** The account's public pseudonymous HANDLE (never a real name — plan §2.6). */
+  handle: string;
   moduleSlug: string;
   moduleLabel: string;
   quizNumber: number;
@@ -181,7 +182,7 @@ export function buildDownloadMarkdown(
   const out: string[] = [];
   out.push(`# ${input.moduleLabel} — Practice Quiz`);
   out.push("");
-  out.push(`- **Student:** ${input.studentName}`);
+  out.push(`- **Handle:** ${input.handle}`);
   out.push(`- **Quiz:** ${input.quizNumber} (${input.moduleSlug})`);
   out.push(`- **Date:** ${input.dateISO}`);
   out.push(`- **Committed:** ${committed.length}`);
@@ -214,12 +215,12 @@ export function buildDownloadMarkdown(
   return out.join("\n").trimEnd() + "\n";
 }
 
-/** Slugify a student name for the download filename; collisions handled by caller. */
-export function slugifyName(name: string): string {
-  const slug = name
+/** Slugify a handle for the download filename; collisions handled by caller. */
+export function slugifyHandle(handle: string): string {
+  const slug = handle
     .toLowerCase()
     .normalize("NFKD")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
-  return slug.length > 0 ? slug : "student";
+  return slug.length > 0 ? slug : "account";
 }

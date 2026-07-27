@@ -13,8 +13,8 @@ export function pickLatestAttempt(attempts: PastAttempt[]): PastAttempt | null {
       best = a;
       continue;
     }
-    const aT = a.last_committed_at;
-    const bT = best.last_committed_at;
+    const aT = a.last_committed_on;
+    const bT = best.last_committed_on;
     if (aT && bT ? aT > bT : aT && !bT) best = a;
     else if (!aT && !bT && a.module.quiz_number > best.module.quiz_number) best = a;
   }

@@ -669,38 +669,6 @@
   margin-top: 8px;
 }
 
-.admin-enrollment ul.admin-enrollment-list {
-  list-style: none;
-  margin: 10px 0 0;
-  padding: 0;
-  display: grid;
-  gap: 8px;
-}
-
-.admin-enrollment-list li {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.admin-enrollment-label {
-  font-weight: 600;
-  min-width: 10em;
-}
-
-.admin-pill.enroll-open {
-  background: var(--good-bg);
-  border-color: var(--good);
-  color: var(--good);
-}
-
-.admin-pill.enroll-locked {
-  background: var(--bad-bg);
-  border-color: var(--bad);
-  color: var(--bad);
-}
-
 .admin-addcard .admin-row input,
 .admin-addcard .admin-row select {
   width: auto;
@@ -797,12 +765,6 @@
 
 .admin-pointer:hover {
   border-color: var(--cardinal);
-}
-
-@media (max-width: 640px) {
-  .admin-enrollment-label {
-    min-width: 0;
-  }
 }
 
 /* ----- Preview-as-student bar (visible on every admin tab) ----- */

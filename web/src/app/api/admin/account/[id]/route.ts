@@ -91,7 +91,7 @@ export async function GET(
           homework_committed: a.homework_committed,
           pool_committed: a.pool_committed,
           pool_size: a.pool_size,
-          last_committed_at: a.last_committed_at,
+          last_committed_on: a.last_committed_on,
         })),
         latest,
       },

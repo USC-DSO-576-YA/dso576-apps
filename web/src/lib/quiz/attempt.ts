@@ -12,6 +12,7 @@ import {
 } from "./parts";
 import { openAnswersHash } from "./parts-server";
 import { gradeOpenParts, promptVersion, type GradeInput, type GradePartInput } from "./llm";
+import { todayPacificDate } from "../core/pacific";
 import type { AccountIdentity } from "../core/identity";
 import type {
   AttemptState,
@@ -201,7 +202,6 @@ interface ItemJoinRow {
   is_correct: boolean | null;
   part_correct: Record<string, PartGrade> | null;
   ai_evaluation: CommittedItemFields["ai_evaluation"];
-  ai_evaluated_at: string | null;
   questions: QuestionJoin | null;
 }
 
@@ -216,7 +216,6 @@ function toClientItem(r: ItemJoinRow, requiredCount: number): ClientItem {
         part_correct: r.part_correct,
         is_correct: r.is_correct,
         ai_evaluation: r.ai_evaluation,
-        ai_evaluated_at: r.ai_evaluated_at,
       })
     : null;
   return {
@@ -240,7 +239,7 @@ export async function getAttemptState(
   const { data, error } = await db
     .from("attempt_items")
     .select(
-      `question_id, order_index, answers, is_committed, is_correct, part_correct, ai_evaluation, ai_evaluated_at, questions(${QUESTION_REVEAL_COLUMNS})`
+      `question_id, order_index, answers, is_committed, is_correct, part_correct, ai_evaluation, questions(${QUESTION_REVEAL_COLUMNS})`
     )
     .eq("attempt_id", attempt.id)
     .order("order_index", { ascending: true });
@@ -255,9 +254,9 @@ export async function getAttemptState(
   const poolCommitted = rows.filter((r) => r.is_committed).length;
 
   return {
-    // FERPA de-identification: this carries the pseudonymous HANDLE now, never a
-    // real name (the field name is kept until the /quiz restyle wave).
-    student_name: student.handle,
+    // FERPA de-identification: the account's public pseudonymous HANDLE, never a
+    // real name (no identity ever lives on an account-linked row — plan §2.6).
+    handle: student.handle,
     section_id: student.section_id,
     module: toClientModule(mod),
     items,
@@ -282,7 +281,8 @@ export interface PastAttempt {
   homework_committed: number;
   pool_committed: number;
   pool_size: number;
-  last_committed_at: string | null;
+  /** Pacific DATE of the latest committed item ("YYYY-MM-DD"); null = none. */
+  last_committed_on: string | null;
   /** Committed items only, client-safe (reveal included, never the rubric). */
   items: ClientItem[];
 }
@@ -319,13 +319,13 @@ export async function listPastAttempts(accountId: string): Promise<PastAttempt[]
   const { data: itemData, error: iErr } = await db
     .from("attempt_items")
     .select(
-      `attempt_id, question_id, order_index, answers, is_committed, is_correct, part_correct, ai_evaluation, ai_evaluated_at, committed_at, questions(${QUESTION_REVEAL_COLUMNS})`
+      `attempt_id, question_id, order_index, answers, is_committed, is_correct, part_correct, ai_evaluation, committed_on, questions(${QUESTION_REVEAL_COLUMNS})`
     )
     .in("attempt_id", attemptIds)
     .order("order_index", { ascending: true });
   if (iErr) throw iErr;
 
-  type HistoryItemRow = ItemJoinRow & { attempt_id: string; committed_at: string | null };
+  type HistoryItemRow = ItemJoinRow & { attempt_id: string; committed_on: string | null };
   const byAttempt = new Map<string, HistoryItemRow[]>();
   for (const raw of (itemData ?? []) as unknown as HistoryItemRow[]) {
     if (!byAttempt.has(raw.attempt_id)) byAttempt.set(raw.attempt_id, []);
@@ -338,7 +338,8 @@ export async function listPastAttempts(accountId: string): Promise<PastAttempt[]
     const committed = rows.filter((r) => r.is_committed);
     let last: string | null = null;
     for (const r of committed) {
-      if (r.committed_at && (!last || r.committed_at > last)) last = r.committed_at;
+      // Date-only strings ("YYYY-MM-DD") compare lexicographically = chronologically.
+      if (r.committed_on && (!last || r.committed_on > last)) last = r.committed_on;
     }
     return {
       attempt_id: a.id,
@@ -354,7 +355,7 @@ export async function listPastAttempts(accountId: string): Promise<PastAttempt[]
         .length,
       pool_committed: committed.length,
       pool_size: rows.length,
-      last_committed_at: last,
+      last_committed_on: last,
       // History shows only what the student already saw: committed items.
       items: committed.map((r) => toClientItem(r, m.required_count)),
     };
@@ -421,7 +422,9 @@ export async function saveDraft(
 
   const { error: upErr } = await db
     .from("attempt_items")
-    .update({ answers: merged, updated_at: new Date().toISOString() })
+    // No updated_at: attempt_items carry no time-of-day (plan §2.5); draft
+    // ordering is by order_index, so the autosave clock had no consumer.
+    .update({ answers: merged })
     .eq("attempt_id", attempt.id)
     .eq("question_id", questionId);
   if (upErr) throw upErr;
@@ -455,7 +458,7 @@ export async function commitItem(
   const { data, error } = await db
     .from("attempt_items")
     .select(
-      `answers, is_committed, is_correct, part_correct, ai_evaluation, ai_evaluated_at, questions(${QUESTION_REVEAL_COLUMNS})`
+      `answers, is_committed, is_correct, part_correct, ai_evaluation, questions(${QUESTION_REVEAL_COLUMNS})`
     )
     .eq("attempt_id", attempt.id)
     .eq("question_id", questionId)
@@ -476,7 +479,6 @@ export async function commitItem(
         part_correct: row.part_correct,
         is_correct: row.is_correct,
         ai_evaluation: row.ai_evaluation,
-        ai_evaluated_at: row.ai_evaluated_at,
       }),
       needs_eval: needsEval && !row.ai_evaluation,
     };
@@ -505,13 +507,12 @@ export async function commitItem(
     allAuto = (allAuto ?? true) && grade.correct;
   }
 
-  const nowIso = new Date().toISOString();
   const hasAuto = Object.keys(partCorrect).length > 0;
   const { error: upErr } = await db
     .from("attempt_items")
     .update({
       is_committed: true,
-      committed_at: nowIso,
+      committed_on: todayPacificDate(), // Pacific DATE, no time-of-day (§2.5)
       part_correct: hasAuto ? partCorrect : null,
       is_correct: allAuto, // AND over auto parts; null when none exist
     })
@@ -525,7 +526,6 @@ export async function commitItem(
       part_correct: hasAuto ? partCorrect : null,
       is_correct: allAuto,
       ai_evaluation: null,
-      ai_evaluated_at: null,
     }),
     needs_eval: needsEval, // auto-only questions NEVER trigger the LLM
   };
@@ -617,16 +617,17 @@ function collectOpenAnswers(
 
 /**
  * Failure marker stored in attempt_items.ai_evaluation. `message` (trimmed
- * provider/fetch error), `at`, and `attempts` (evaluation tries for this
- * item-answer) are SERVER-ONLY diagnostics — buildReveal (strip.ts) maps any
- * error marker to eval_status "failed" and never forwards the body.
- * `prompt_version` (see promptVersion in llm.ts) records which grading prompt
- * the failed try used, same as on a success.
+ * provider/fetch error) and `attempts` (evaluation tries for this item-answer)
+ * are SERVER-ONLY diagnostics — buildReveal (strip.ts) maps any error marker to
+ * eval_status "failed" and never forwards the body. There is NO `at` timestamp
+ * (attempt_items carry no time-of-day — plan §2.5/§4.6); the auto-retry cadence
+ * is enforced by an in-memory cooldown, not a stored clock. `prompt_version`
+ * (see promptVersion in llm.ts) records which grading prompt the failed try
+ * used, same as on a success.
  */
 interface FailedEval {
   error: true;
   message?: string;
-  at?: string;
   attempts?: number;
   prompt_version?: string;
 }
@@ -720,16 +721,12 @@ export async function evaluateItem(
         message: (e instanceof Error ? e.message : String(e))
           .trim()
           .slice(0, FAIL_MESSAGE_MAX),
-        at: new Date().toISOString(),
         attempts: (opts?.priorAttempts ?? 0) + 1,
         prompt_version: promptVer,
       };
       await db
         .from("attempt_items")
-        .update({
-          ai_evaluation: failed,
-          ai_evaluated_at: new Date().toISOString(),
-        })
+        .update({ ai_evaluation: failed })
         .eq("attempt_id", attemptId)
         .eq("question_id", questionId);
       return;
@@ -748,42 +745,52 @@ export async function evaluateItem(
     .update({
       ai_evaluation: { feedback_markdown: feedback, prompt_version: promptVer },
       ai_model: model,
-      ai_evaluated_at: new Date().toISOString(),
     })
     .eq("attempt_id", attemptId)
     .eq("question_id", questionId);
 }
 
 // Auto-retry policy (GET /api/quiz/evaluation poll): a failed eval is re-run
-// automatically while attempts < MAX and the failure is at least MIN_AGE old
-// (OpenRouter routes across providers, so transient failures usually self-heal).
+// automatically while attempts < MAX (OpenRouter routes across providers, so
+// transient failures usually self-heal). The re-run CADENCE is throttled by an
+// in-memory cooldown map (below) rather than a stored clock — attempt_items
+// carry no time-of-day (plan §2.5/§4.6). The guarded conditional UPDATE remains
+// the cross-instance correctness backstop (only one poller wins the clear).
 export const EVAL_AUTO_RETRY_MAX_ATTEMPTS = 3;
-export const EVAL_AUTO_RETRY_MIN_AGE_MS = 20_000;
+/** Minimum wall-clock gap between auto-retries of the SAME attempt item, held
+ *  in process memory (module-level, per attempt_item) — replaces the old
+ *  stored-`ai_evaluated_at` age check. A cold start forgets the map, which only
+ *  means the very next poll may re-kick sooner; the guarded clear still stops a
+ *  stampede, so this is a throttle, not a correctness gate. */
+export const EVAL_AUTO_RETRY_COOLDOWN_MS = 60_000;
+const retryCooldown = new Map<string, number>(); // `${attemptId}:${questionId}` -> last-retry ms
+
+/** Test-only: clear the in-memory auto-retry cooldown between cases (the map is
+ *  module-level, so it would otherwise leak across tests reusing the same ids). */
+export function __resetEvalRetryCooldown(): void {
+  retryCooldown.clear();
+}
 
 /** Read the item's stored failure marker; null when there is none (no eval yet,
  *  or a successful one). Legacy bare {error:true} rows count as 1 attempt. */
 async function readFailedEval(
   attemptId: string,
   questionId: string
-): Promise<{ attempts: number; failedAt: string | null } | null> {
+): Promise<{ attempts: number } | null> {
   const db = getServiceClient();
   const { data, error } = await db
     .from("attempt_items")
-    .select("ai_evaluation, ai_evaluated_at")
+    .select("ai_evaluation")
     .eq("attempt_id", attemptId)
     .eq("question_id", questionId)
     .maybeSingle();
   if (error) throw error;
   const row = data as {
     ai_evaluation: FailedEval | { feedback_markdown?: string } | null;
-    ai_evaluated_at: string | null;
   } | null;
   const ev = row?.ai_evaluation;
   if (!ev || !("error" in ev) || !ev.error) return null;
-  return {
-    attempts: typeof ev.attempts === "number" ? ev.attempts : 1,
-    failedAt: ev.at ?? row?.ai_evaluated_at ?? null,
-  };
+  return { attempts: typeof ev.attempts === "number" ? ev.attempts : 1 };
 }
 
 /**
@@ -798,7 +805,7 @@ async function clearIfStillFailed(
   const db = getServiceClient();
   const { data, error } = await db
     .from("attempt_items")
-    .update({ ai_evaluation: null, ai_evaluated_at: null })
+    .update({ ai_evaluation: null })
     .eq("attempt_id", attemptId)
     .eq("question_id", questionId)
     .eq("ai_evaluation->>error", "true")
@@ -825,9 +832,10 @@ export async function clearFailedEvaluation(
 /**
  * Automatic retry for a failed evaluation (kicked from the GET poll via
  * after(), like the still-pending self-heal). No-op unless the stored eval is
- * a failure with attempts < EVAL_AUTO_RETRY_MAX_ATTEMPTS that is at least
- * EVAL_AUTO_RETRY_MIN_AGE_MS old; the guarded clear ensures only one of many
- * concurrent pollers actually re-runs the grade.
+ * a failure with attempts < EVAL_AUTO_RETRY_MAX_ATTEMPTS whose last in-process
+ * retry (if any) is older than EVAL_AUTO_RETRY_COOLDOWN_MS. The in-memory
+ * cooldown throttles the cadence (attempt_items store no clock); the guarded
+ * clear ensures only one of many concurrent pollers actually re-runs the grade.
  */
 export async function retryFailedEvaluation(
   attemptId: string,
@@ -836,13 +844,13 @@ export async function retryFailedEvaluation(
   const failed = await readFailedEval(attemptId, questionId);
   if (!failed) return;
   if (failed.attempts >= EVAL_AUTO_RETRY_MAX_ATTEMPTS) return;
-  if (
-    failed.failedAt &&
-    Date.now() - Date.parse(failed.failedAt) < EVAL_AUTO_RETRY_MIN_AGE_MS
-  ) {
-    return; // too fresh — give the transient blip time to pass
+  const key = `${attemptId}:${questionId}`;
+  const last = retryCooldown.get(key);
+  if (last !== undefined && Date.now() - last < EVAL_AUTO_RETRY_COOLDOWN_MS) {
+    return; // retried too recently in this process — let the blip pass
   }
   if (!(await clearIfStillFailed(attemptId, questionId))) return; // lost the race
+  retryCooldown.set(key, Date.now()); // record the retry we're about to run
   await evaluateItem(attemptId, questionId, { priorAttempts: failed.attempts });
 }
 
@@ -904,7 +912,7 @@ export async function forceReevaluate(
 
   const { error: cErr } = await db
     .from("attempt_items")
-    .update({ ai_evaluation: null, ai_model: null, ai_evaluated_at: null })
+    .update({ ai_evaluation: null, ai_model: null })
     .eq("attempt_id", attempt.id)
     .eq("question_id", questionId);
   if (cErr) throw cErr;
@@ -994,7 +1002,7 @@ export async function clearOpenAnswers(
 
   const { error: uErr } = await db
     .from("attempt_items")
-    .update({ answers: blanked, ai_evaluation: null, ai_model: null, ai_evaluated_at: null })
+    .update({ answers: blanked, ai_evaluation: null, ai_model: null })
     .eq("attempt_id", attempt.id)
     .eq("question_id", questionId);
   if (uErr) throw uErr;
@@ -1011,7 +1019,7 @@ export async function getItemReveal(
   const { data, error } = await db
     .from("attempt_items")
     .select(
-      `is_committed, is_correct, part_correct, ai_evaluation, ai_evaluated_at, questions(${QUESTION_REVEAL_COLUMNS})`
+      `is_committed, is_correct, part_correct, ai_evaluation, questions(${QUESTION_REVEAL_COLUMNS})`
     )
     .eq("attempt_id", attempt.id)
     .eq("question_id", questionId)
@@ -1024,6 +1032,5 @@ export async function getItemReveal(
     part_correct: row.part_correct,
     is_correct: row.is_correct,
     ai_evaluation: row.ai_evaluation,
-    ai_evaluated_at: row.ai_evaluated_at,
   });
 }

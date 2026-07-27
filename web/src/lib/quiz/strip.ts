@@ -60,9 +60,10 @@ export interface CommittedItemFields {
   part_correct: Record<string, PartGrade> | null;
   /** Stored AND-over-auto-parts verdict (null when no auto parts). */
   is_correct: boolean | null;
-  // A failed eval is stored as {error:true, message?, at?, attempts?} (older
-  // rows: bare {error:true}). The diagnostic fields are SERVER-ONLY — the
-  // reveal maps any error marker to eval_status "failed" and drops the body.
+  // A failed eval is stored as {error:true, message?, attempts?} (older rows:
+  // bare {error:true}). The diagnostic fields are SERVER-ONLY — the reveal maps
+  // any error marker to eval_status "failed" and drops the body. There is no
+  // stored `at` timestamp (attempt_items carry no time-of-day — plan §2.5).
   // prompt_version (grading-prompt provenance, see llm.ts promptVersion) is
   // stored on successes AND failures and is likewise SERVER-ONLY: the reveal
   // rebuilds the payload with feedback_markdown alone.
@@ -71,10 +72,8 @@ export interface CommittedItemFields {
     prompt_version?: string;
     error?: boolean;
     message?: string;
-    at?: string;
     attempts?: number;
   } | null;
-  ai_evaluated_at: string | null;
 }
 
 /** Async-eval lifecycle: auto-only questions are always "none"; for the rest,
@@ -98,7 +97,7 @@ function evalStatusOf(
  * re-grades, so a later answer_key revision can't make displayed marks disagree
  * with stored grades (the seeder re-grades stored items instead, §4). A failed
  * eval exposes NO ai_evaluation body to the client — the stored
- * message/at/attempts diagnostics never leave the server.
+ * message/attempts diagnostics never leave the server.
  */
 export function buildReveal(
   q: Pick<QuestionRow, "parts" | "answer_key">,

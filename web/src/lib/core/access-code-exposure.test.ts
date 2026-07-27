@@ -4,9 +4,12 @@ import path from "node:path";
 
 // Access-code exposure scan (review-gate T3, static half): the raw code lives
 // in access_codes, and ONLY the sanctioned core modules may touch that table —
-// identity.ts (login resolution + minting) and roster.ts (admin reveal /
-// re-mint / export). No route source, component, or other lib file may query
-// it directly, so a new "convenient" code read can't sneak past review.
+// identity.ts (login resolution + minting + the /api/auth/my-code getCodeById)
+// and accounts.ts (admin reveal / re-mint). No route source, component, or
+// other lib file may query it directly, so a new "convenient" code read can't
+// sneak past review — this structurally keeps raw codes out of every list
+// payload (roster/at-risk export, session CSV, monitor), which select only the
+// has_code boolean.
 
 const SRC_DIR = path.join(__dirname, "..", "..");
 

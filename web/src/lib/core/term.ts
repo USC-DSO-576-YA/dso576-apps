@@ -11,3 +11,26 @@ export const TERM_FALL_YEAR = 2026;
 
 /** First day of the term (a Monday), ISO date. */
 export const TERM_START_ISO = "2026-08-24";
+
+/** Last day of the term (end of Fall-2026 finals), ISO date. Approximate is
+ *  fine — this drives ONLY the /me "download your work" final-week nudge and the
+ *  copy that all app data is deleted after the term (plan §2.4); it gates no
+ *  data operation. Bump it with the rest of the term config next year. */
+export const TERM_END_ISO = "2026-12-16";
+
+/** How many days before TERM_END_ISO the /me download nudge starts showing. */
+export const FINAL_DOWNLOAD_NUDGE_DAYS = 14;
+
+/**
+ * True inside the final stretch of the term: within FINAL_DOWNLOAD_NUDGE_DAYS
+ * of TERM_END_ISO (inclusive) and not yet past it. Drives the one-line /me
+ * "download your quiz work before it's deleted" nudge (plan §2.4). Pure — the
+ * caller passes `now` so it is trivially testable with a mocked date.
+ */
+export function isTermEndingSoon(now: Date = new Date()): boolean {
+  // End-of-day Pacific on the last term day (UTC-8; the hour is immaterial at
+  // day granularity — the nudge is a soft reminder, not a hard cutoff).
+  const end = new Date(`${TERM_END_ISO}T23:59:59-08:00`).getTime();
+  const days = (end - now.getTime()) / 86_400_000;
+  return days >= 0 && days <= FINAL_DOWNLOAD_NUDGE_DAYS;
+}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useApiGet } from "@/components/shared/useApiGet";
+import { formatWhen } from "@/components/shared/format";
 
 // The admin Overview tab (plan §6): headline counts (students · sections with
 // their current quiz · sessions today), the
@@ -19,12 +20,11 @@ interface OverviewSection {
 
 interface FeedRow {
   account_id: string;
-  name: string;
-  email: string | null;
+  handle: string; // pseudonymous public name (no identity — plan §2.6)
   section_id: string | null;
   status: string;
   message: string | null;
-  created_at: string;
+  created_on: string; // Pacific DATE — no time-of-day
 }
 
 interface OpsCron {
@@ -246,12 +246,13 @@ export default function OverviewTab({
                   <span className={`admin-dot dot-${c.status.replace(/_/g, "-")}`}>●</span>
                   <div className="admin-feed-main">
                     <a href={`/admin/account/${c.account_id}`} className="admin-student-link">
-                      {c.name}
+                      {c.handle}
                     </a>{" "}
                     <span className="admin-feed-status">{meta.label}</span>
                     {c.message && <div className="admin-feed-msg">“{c.message}”</div>}
                   </div>
-                  <span className="admin-feed-when muted small">{fmtWhen(c.created_at)}</span>
+                  {/* created_on is a Pacific DATE (no time-of-day) — date-only render. */}
+                  <span className="admin-feed-when muted small">{formatWhen(c.created_on)}</span>
                 </li>
               );
             })}

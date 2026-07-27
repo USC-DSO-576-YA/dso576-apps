@@ -99,7 +99,7 @@ function attempt(
     homework_committed: Math.min(poolCommitted, 10),
     pool_committed: poolCommitted,
     pool_size: 20,
-    last_committed_at: lastCommittedAt,
+    last_committed_on: lastCommittedAt,
     items,
   } as unknown as PastAttempt;
 }

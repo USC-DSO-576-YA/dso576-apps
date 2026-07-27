@@ -40,7 +40,7 @@ export default function NotFound() {
         </a>
         <a className="home-card" href="/me">
           <h3>My page</h3>
-          <p>Weekly check-in, your week at a glance, history, and repos.</p>
+          <p>Weekly check-in, your week at a glance, and your history.</p>
         </a>
       </div>
 

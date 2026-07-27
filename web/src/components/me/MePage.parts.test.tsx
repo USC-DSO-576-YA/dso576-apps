@@ -220,7 +220,7 @@ describe("MePage ClassHistory (in-class history)", () => {
       { id: "draft", type: "code", label: "Your Python draft", choices: null },
     ],
     responses: { why: "even means x % 2 == 0", draft: "def f(xs):\n    return None" },
-    submitted_at: "2026-07-07T17:05:00.000Z",
+    submitted: true,
   };
 
   it("renders text answers as plain blocks and code answers in a mono <pre> block", async () => {

@@ -1,43 +1,52 @@
 # DSO-576 App — Overview (start here)
 
 One Next.js app serves everything for **DSO-576 "Algorithmic Thinking with
-Python: AI-Assisted Analytics"** on a single domain (**https://dso-576.vercel.app**),
+Python: AI-Assisted Analytics"** on a single domain (**https://dso576.vercel.app**),
 so one session cookie covers every page. It replaced three separate apps
 (setup site, practice quiz, in-class tool) in the 2026-07 consolidation
 (`development/shared/CONSOLIDATION_PLAN.md`); the old code lives only in git
 history.
 
+The app is **fully pseudonymous** (the 2026-07 FERPA de-identification cutover,
+`development/shared/FERPA_DEIDENT_PLAN.md` — the decision record): an account is
+a random public **handle** (`S-` + 6) plus a secret **access code**, minted
+offline from the official roster (`scripts/mint_accounts.py`); the DB stores no
+name, email, GitHub username, or USC id. There is no self-signup.
+
 Repo layout:
 
 ```
-web/          the app (Vercel project dso-576; src/app = URLs, src/lib = logic)
+web/          the app (Vercel project dso576; src/app = URLs, src/lib = logic)
 db/           canonical schema.sql + migrations/
 data/         quiz content, core config (instructors/sections/schedule/calendar)
 scripts/      offline Python pipeline (uv; direct Postgres via DATABASE_URL)
 docs/         this documentation set
-development/  plans + dated work logs (history — not reference docs)
+development/  plans + dated work logs (history — not reference docs);
+              development/shared/FERPA_DEIDENT_PLAN.md is the de-identification
+              decision record
 ```
 
 ## URL map
 
 | URL | What | Access |
 |---|---|---|
-| `/` | Smart redirect, no page of its own: student → `/hw`, instructor → `/admin`; signed out → `/setup` while any real section is enrolling, else `/hw` (inline sign-in card) | public |
+| `/` | Smart redirect, no page of its own: student → `/hw`, instructor → `/admin`; **signed out → `/hw`** (with the inline sign-in card) | public |
 | `/quiz` | Practice quiz (autosave, commit-to-reveal, auto-graded parts + AI feedback on open parts) | student login |
 | `/class` | In-class live question for the student's section | student login |
 | `/hw` (`/homework` = alias) | This week's checklist: repo to clone + GitHub link, instructions, due items | student login |
 | `/calendar` | Own section's term calendar (current week highlighted) | student login |
-| `/me` | Student home: check-in first, one-line week/session reminder, then quiz/in-class history + repos | student login |
-| `/profile` | Profile edit form (split out of `/me`; usually filled once) | student login |
-| `/setup`, `/setup/[os]` | Laptop-setup pathway + account creation (finishing signup logs you in) | public |
-| `/help` | Setup/IT FAQ tab + Glossary tab | public |
-| `/admin` | Instructor console — tabs: Live Class (default) · Questions · Quizzes · Homework · Roster · Overview | instructor login |
-| `/admin/student/[id]` | Office-hours dossier for one student | instructor login |
+| `/me` | Student home: handle + masked code, check-in first, one-line week/session reminder, then quiz/in-class history | student login |
+| `/setup`, `/setup/[os]` | Laptop-setup pathway (incl. the "create a GitHub account" step) — reached from the code email and `/help`, no longer the default landing | public |
+| `/help` | Setup/IT FAQ tab + Glossary tab (incl. "How your account works") | public |
+| `/admin` | Instructor console — tabs: Live Class (default) · Questions · Quizzes · Homework · Accounts · Overview | instructor login |
+| `/admin/account/[id]` | Office-hours dossier for one account | instructor login |
 | `/admin/projector` | Anonymous full-screen view of the live in-class question (counts/tally only; "Show results" / "Reveal answer" toggles) for the projected screen | instructor login |
 
 Every gated page shows the same inline sign-in card (`web/src/components/shared/SignInCard.tsx`);
-the URL never changes. Sign-in is an access code, or (while the roster is
-open) USC email + GitHub username, or the "I'm new" signup form.
+the URL never changes. **Sign-in is an access code only** — no signup, no
+email+GitHub path. There is no account-creation route: accounts are pre-minted
+offline (see the routing table below). `/profile` is gone (there is no in-app
+profile — background/interests move to a Brightspace survey).
 
 ## The routing table — changing X? edit Y, test Z, read doc W
 
@@ -51,25 +60,27 @@ open) USC email + GitHub username, or the "I'm new" signup form.
 | **Quiz exports** (grading pulls, grade CSVs) | `scripts/pull_responses.py` (per-student Markdown grading copies, per-part rendering) + `scripts/export_grades.py` (`responses.csv`/`summary.csv`, scored `auto_parts_correct`/`auto_parts_total`) | `uv run pytest` (`test_pull_responses.py`, `test_export_grades.py`) | [ANALYTICS.md](ANALYTICS.md) §2 |
 | **In-class question bank** | Admin UI (Questions tab) — code: `web/src/lib/class/questions.ts`, `web/src/components/admin/QuestionsTab.tsx`; starter bank `web/src/lib/class/questions.seed.json` | `web/src/lib/class/questions.test.ts` | [OPERATIONS.md](OPERATIONS.md) §1 |
 | **Live-class flow** (open/extend/close, submissions, monitor, projector) | `web/src/lib/class/` (`sessions.ts`, `live.ts`, `tally.ts`), routes `web/src/app/api/class/*` + `api/admin/class/*`, UI `StudentLive.tsx` / `LiveClassTab.tsx` / `ProjectorView.tsx` | `web/src/lib/class/*.test.ts`, `web/src/app/api/admin/class/route.test.ts` + `projector/route.test.ts` | [ARCHITECTURE.md](ARCHITECTURE.md), [OPERATIONS.md](OPERATIONS.md) §1 |
-| **Homework weeks** (per-section instructions, templates, provisioning) | Admin UI (Homework tab) — code: `web/src/lib/hw/homework.ts`, routes `web/src/app/api/admin/hw/*` + `api/hw`, UI `AdminHomework.tsx` / `HomeworkView.tsx` | `web/src/lib/hw/homework.test.ts`, `web/src/app/api/admin/hw/route.test.ts` | [OPERATIONS.md](OPERATIONS.md) §3 |
-| **Calendar** (dates, units, due notes) | `data/calendar.csv` → `scripts/import_core.py` (per-section replace); read code `web/src/lib/hw/calendar.ts`, `currentWeek.ts`, UI `CalendarView.tsx` | `web/src/lib/hw/calendar.test.ts`, `currentWeek.test.ts` | [OPERATIONS.md](OPERATIONS.md) §8 |
-| **Setup stages** (the laptop-setup pathway copy) | `web/src/content/stages.ts` (+ `site.ts` for repo/course constants), components `web/src/components/setup/` | build + eyeball `/setup/[os]`; provisioning tests `web/src/app/api/setup/provision/route.test.ts` | [EXTENDING.md](EXTENDING.md) §3 |
-| **Help / glossary copy** | `web/src/content/help.ts`, `web/src/content/glossary.ts` | build + eyeball `/help` | — |
-| **Profile / check-ins** | `web/src/lib/me/` (`profile.ts`, `limits.ts`, `nudge.ts`), routes `web/src/app/api/me/*`, UI `MePage.tsx` (/me), `ProfilePage.tsx` (/profile), `CheckinNudge.tsx` | `web/src/lib/me/*.test.ts`, `web/src/app/api/me/routes.test.ts` | [DATA_MODEL.md](DATA_MODEL.md) |
-| **Roster** (students, codes, GitHub usernames, enrollment lock) | Admin UI (Roster tab) — code: `web/src/lib/core/roster.ts`, routes `web/src/app/api/admin/roster/*` + `api/admin/enrollment`; bulk: `scripts/import_roster.py` | `web/src/lib/core/roster.test.ts`, `web/src/app/api/admin/roster/route.test.ts` | [OPERATIONS.md](OPERATIONS.md) §4–6 |
-| **Auth / session** (login, signup, cookies, scopes) | `web/src/lib/auth/` + `web/src/lib/core/identity.ts`, routes `web/src/app/api/auth/*` | `web/src/lib/auth/cookies.test.ts`, `core/identity.test.ts` | [ARCHITECTURE.md](ARCHITECTURE.md) §2 |
-| **Preview mode** (instructor-as-student; exclusions) | `web/src/lib/core/preview.ts`, routes `web/src/app/api/admin/preview/*`, UI `web/src/components/admin/PreviewBar.tsx` + `shared/PreviewBanner.tsx`; exclusion filters live at each aggregation site (grep `preview_owner` / `is_preview`) | `web/src/lib/core/preview.test.ts`, `web/src/app/api/admin/preview/route.test.ts`, the `*.preview.test.ts` exclusion suites | [OPERATIONS.md](OPERATIONS.md) §11, [DATA_MODEL.md](DATA_MODEL.md) |
+| **Homework weeks** (per-section instructions, clone repo, due items) | Admin UI (Homework tab) — code: `web/src/lib/hw/homework.ts`, routes `web/src/app/api/admin/hw/*` + `api/hw`, UI `AdminHomework.tsx` / `HomeworkView.tsx` (each week has ONE shared `clone_repo` students clone — no per-student provisioning) | `web/src/lib/hw/homework.test.ts`, `web/src/app/api/admin/hw/route.test.ts` | [OPERATIONS.md](OPERATIONS.md) §3 |
+| **Calendar** (dates, units, due notes) | `data/calendar.csv` → `scripts/import_core.py` (per-section replace); read code `web/src/lib/hw/calendar.ts`, `currentWeek.ts`, UI `CalendarView.tsx` | `web/src/lib/hw/calendar.test.ts`, `currentWeek.test.ts` | [OPERATIONS.md](OPERATIONS.md) §19 |
+| **Setup stages** (the laptop-setup pathway copy) | `web/src/content/stages.ts` (+ `site.ts` for repo/course constants), components `web/src/components/setup/` | build + eyeball `/setup/[os]` | [EXTENDING.md](EXTENDING.md) §3 |
+| **Help / glossary copy** | `web/src/content/help.ts` (incl. "How your account works"), `web/src/content/glossary.ts` | build + eyeball `/help` | — |
+| **Check-ins** | `web/src/lib/me/` (`checkins.ts`, `limits.ts`, `nudge.ts`), routes `web/src/app/api/me/*`, UI `MePage.tsx` (/me), `CheckinNudge.tsx` | `web/src/lib/me/*.test.ts`, `web/src/app/api/me/routes.test.ts` | [DATA_MODEL.md](DATA_MODEL.md) |
+| **Accounts** (handles, codes, participation, at-risk) | Admin UI (Accounts tab) — code: `web/src/lib/core/accounts.ts`, routes `web/src/app/api/admin/accounts/*`; accounts are minted offline: `scripts/mint_accounts.py` (in-app Add is emergency-only) | `web/src/lib/core/accounts.test.ts`, `web/src/app/api/admin/accounts/route.test.ts` | [OPERATIONS.md](OPERATIONS.md) |
+| **Account lifecycle** (mint / sync / rebuild / purge) | `scripts/mint_accounts.py` (mint + `--sync` + `--rebuild`), `scripts/purge_term.py` (end-of-term), `scripts/identifiers.py` (the shared handle/code spec) | `uv run pytest` (`test_mint_accounts.py`, `test_purge_term.py`, `test_identifiers.py`) | [OPERATIONS.md](OPERATIONS.md) |
+| **De-identification guards** | `scripts/check_deident.py` + `scripts/deident_tables.py` (the enforced table set); web `identity-sweep` + serialization guards, `access-code-exposure.test.ts` | `uv run pytest test_check_deident.py`; `web/…/*.test.ts` | [ARCHITECTURE.md](ARCHITECTURE.md) §4, [DATA_MODEL.md](DATA_MODEL.md) |
+| **Auth / session** (login, cookies, scopes) | `web/src/lib/auth/` + `web/src/lib/core/identity.ts` (the handle/code spec), routes `web/src/app/api/auth/*`; shared fixture `web/src/lib/core/fixtures/identifier-fixtures.json` | `web/src/lib/auth/cookies.test.ts`, `core/identity.test.ts` | [ARCHITECTURE.md](ARCHITECTURE.md) §2 |
+| **Preview mode** (instructor-as-student; exclusions) | `web/src/lib/core/preview.ts`, routes `web/src/app/api/admin/preview/*`, UI `web/src/components/admin/PreviewBar.tsx` + `shared/PreviewBanner.tsx`; exclusion filters live at each aggregation site (grep `preview_owner` / `is_preview`) | `web/src/lib/core/preview.test.ts`, `web/src/app/api/admin/preview/route.test.ts`, the `*.preview.test.ts` exclusion suites | [OPERATIONS.md](OPERATIONS.md) §16, [DATA_MODEL.md](DATA_MODEL.md) |
 | **Styles / design** | `web/src/styles/` — ordered: `tokens.css` → `base.css` → `chrome.css` → `components.css` → per-area (`quiz/class/hw/me/setup/admin.css`) | build + eyeball; keep gold-never-text-on-white | [ARCHITECTURE.md](ARCHITECTURE.md) §5 |
 | **DB schema** | `db/migrations/` (new file or append to the pending cumulative one) + update `db/schema.sql` | `cd scripts && uv run check_rls.py` after applying | [DATA_MODEL.md](DATA_MODEL.md) |
-| **Scripts** (offline pipeline) | `scripts/*.py` (uv-managed; see `scripts/README.md`) | `uv run pytest` + `uv run ruff check .`; every CLI has `--dry-run`/`--help` | [OPERATIONS.md](OPERATIONS.md), [ANALYTICS.md](ANALYTICS.md) |
-| **Quiz advance / crons** | `web/src/lib/quiz/advance.ts` (self-heal on quiz load = primary) + `web/vercel.json` (the ONLY cron: `advance-sections`, class-aligned daily fires = backstop) + `web/src/app/api/cron/advance-sections/route.ts` | `web/src/lib/quiz/advance.test.ts`, route test + `web/src/lib/quiz/schedule.test.ts` | [OPERATIONS.md](OPERATIONS.md) §2, §9 |
-| **Deploy / env** | Vercel project `dso-576` from `web/`; vars in `web/.env.example` | `cd web && npm test && npm run build`, then preview → prod | [OPERATIONS.md](OPERATIONS.md) §9 |
+| **Scripts** (offline pipeline) | `scripts/*.py` (uv-managed; see `scripts/README.md`) — incl. `mint_accounts.py`, `export_accounts.py`, `github_invites.py`, `purge_term.py`, `check_deident.py`, `identifiers.py` | `uv run pytest` + `uv run ruff check .`; every CLI has `--dry-run`/`--help` | [OPERATIONS.md](OPERATIONS.md), [ANALYTICS.md](ANALYTICS.md) |
+| **Quiz advance / crons** | `web/src/lib/quiz/advance.ts` (self-heal on quiz load = primary) + `web/vercel.json` (the ONLY cron: `advance-sections`, class-aligned daily fires = backstop) + `web/src/app/api/cron/advance-sections/route.ts` | `web/src/lib/quiz/advance.test.ts`, route test + `web/src/lib/quiz/schedule.test.ts` | [OPERATIONS.md](OPERATIONS.md) §2 |
+| **Deploy / env** | Vercel project `dso576` from `web/`; vars in `web/.env.example` | `cd web && npm test && npm run build`, then preview → prod | [OPERATIONS.md](OPERATIONS.md) §14 |
 
 ## The docs
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) — layers, auth design, route map, invariants
-- [DATA_MODEL.md](DATA_MODEL.md) — every table, who writes it, login phases, RLS
-- [OPERATIONS.md](OPERATIONS.md) — the professor's weekly runbook
+- [ARCHITECTURE.md](ARCHITECTURE.md) — layers, auth design (pseudonymous accounts), route map, invariants
+- [DATA_MODEL.md](DATA_MODEL.md) — every table, who writes it, the pseudonymity + timestamp policy, RLS
+- [OPERATIONS.md](OPERATIONS.md) — the professor's runbook: pre-term mint, weekly rhythm, GitHub flip, end-of-term purge
 - [EXTENDING.md](EXTENDING.md) — add/revise a quiz, add a section/instructor, add a page
 - [QUIZ_BANK_SPEC.md](QUIZ_BANK_SPEC.md) — the self-contained quiz-authoring contract (handed to the content agent)
 - [ANALYTICS.md](ANALYTICS.md) — participation formulas + offline analysis exports

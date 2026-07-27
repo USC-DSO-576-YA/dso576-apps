@@ -116,7 +116,8 @@ export interface ClientModule {
 
 /** Full client-safe state for an attempt (GET /api/quiz/attempt). */
 export interface AttemptState {
-  student_name: string;
+  /** The account's public pseudonymous HANDLE (never a real name — plan §2.6). */
+  handle: string;
   section_id: string | null;
   module: ClientModule;
   items: ClientItem[];

@@ -148,7 +148,6 @@ describe("strip boundary: pre-commit hides ALL key material AND the rubric", () 
         part_correct: { a: { correct: true }, b: { correct: false, cells: { a_val: true, b_val: false } } },
         is_correct: false,
         ai_evaluation: null,
-        ai_evaluated_at: null,
       }),
     };
     expect(() => assertNoPreCommitLeaks([committed])).not.toThrow();
@@ -171,7 +170,6 @@ describe("buildReveal: STORED grades, §4 semantics, eval lifecycle", () => {
       part_correct: { a: { correct: false }, b: { correct: true, cells: { a_val: true, b_val: true } } },
       is_correct: false,
       ai_evaluation: null,
-      ai_evaluated_at: null,
     });
     expect(r.parts.a.correct).toBe(false);
     expect(r.parts.b.correct).toBe(true);
@@ -192,7 +190,6 @@ describe("buildReveal: STORED grades, §4 semantics, eval lifecycle", () => {
       part_correct: storedGrades,
       is_correct: false,
       ai_evaluation: null,
-      ai_evaluated_at: null,
     });
     expect(r.auto_parts_total).toBe(2); // choice + table; text is open
     expect(r.auto_parts_correct).toBe(1);
@@ -205,7 +202,6 @@ describe("buildReveal: STORED grades, §4 semantics, eval lifecycle", () => {
       part_correct: storedGrades,
       is_correct: false,
       ai_evaluation: null,
-      ai_evaluated_at: null,
     });
     expect(pending.eval_status).toBe("pending");
 
@@ -213,7 +209,6 @@ describe("buildReveal: STORED grades, §4 semantics, eval lifecycle", () => {
       part_correct: storedGrades,
       is_correct: false,
       ai_evaluation: { feedback_markdown: "close!", prompt_version: "abc123def456" },
-      ai_evaluated_at: "2026-09-01T00:00:00Z",
     });
     expect(done.eval_status).toBe("done");
     expect(done.ai_evaluation).toEqual({ feedback_markdown: "close!" });
@@ -225,7 +220,6 @@ describe("buildReveal: STORED grades, §4 semantics, eval lifecycle", () => {
       part_correct: { a: { correct: true } },
       is_correct: true,
       ai_evaluation: null,
-      ai_evaluated_at: null,
     });
     expect(autoOnly.eval_status).toBe("none");
     expect(autoOnly.has_open_parts).toBe(false);
@@ -239,11 +233,9 @@ describe("buildReveal: STORED grades, §4 semantics, eval lifecycle", () => {
       ai_evaluation: {
         error: true,
         message: "OpenRouter HTTP 502 secret-provider-detail",
-        at: "2026-07-07T00:00:00.000Z",
         attempts: 2,
         prompt_version: "abc123def456",
       },
-      ai_evaluated_at: "2026-07-07T00:00:00.000Z",
     });
     expect(failed.eval_status).toBe("failed");
     expect(failed.ai_evaluation).toBeNull();
@@ -258,7 +250,6 @@ describe("buildReveal: STORED grades, §4 semantics, eval lifecycle", () => {
       part_correct: storedGrades,
       is_correct: false,
       ai_evaluation: { error: true },
-      ai_evaluated_at: "2026-06-01T00:00:00Z",
     });
     expect(legacy.eval_status).toBe("failed");
     expect(legacy.ai_evaluation).toBeNull();
@@ -271,7 +262,6 @@ describe("buildReveal: STORED grades, §4 semantics, eval lifecycle", () => {
         part_correct: null,
         is_correct: null,
         ai_evaluation: null,
-        ai_evaluated_at: null,
       })
     ).toThrow(/no entry for part "b"/);
   });
@@ -281,7 +271,6 @@ describe("buildReveal: STORED grades, §4 semantics, eval lifecycle", () => {
       part_correct: storedGrades,
       is_correct: false,
       ai_evaluation: { feedback_markdown: "good" },
-      ai_evaluated_at: "2026-09-01T00:00:00Z",
     });
     expect(JSON.stringify(r)).not.toContain(S.rubric);
     expect(() => assertNoNeverClient(r)).not.toThrow();

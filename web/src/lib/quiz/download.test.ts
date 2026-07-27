@@ -105,7 +105,7 @@ function hybridItem(): ClientItem {
 }
 
 const meta = {
-  studentName: "Ada",
+  handle: "S-ADA234",
   moduleSlug: "quiz-01",
   moduleLabel: "Quiz 1",
   quizNumber: 1,

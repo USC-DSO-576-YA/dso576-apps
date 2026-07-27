@@ -37,7 +37,7 @@ interface Dossier {
       homework_committed: number;
       pool_committed: number;
       pool_size: number;
-      last_committed_at: string | null;
+      last_committed_on: string | null;
     }[];
     latest: {
       module: { quiz_number: number; label: string };

@@ -2,18 +2,27 @@
 
 ONE app now (the 2026-07 consolidation). The three old apps are deleted; their
 code exists only in git history. Do not resurrect old paths, envs, or SSO.
+The app is **fully pseudonymous** (the 2026-07 FERPA de-identification cutover):
+an account is a public **handle** (`S-` + 6) + a secret **access code**, minted
+offline from the roster; the DB stores no name/email/GitHub username, and there
+is no self-signup. Decision record: `development/shared/FERPA_DEIDENT_PLAN.md`.
 
 ## Repo map
 
 - `web/` — THE app (Next.js 15.5.x, Vercel project `dso576` — no hyphen,
   https://dso576.vercel.app). Tests: `cd web && npm test`.
-- `db/` — canonical `schema.sql` (reflects the live 20-table state) +
-  `migrations/` (`202610_consolidation.sql` = 4 new tables + icw rebuild +
-  preview piece, **applied to live in full, 2026-07-06/07** — see its
-  per-piece applied markers).
+- `db/` — canonical `schema.sql` (post-`202614_deidentify.sql` end-state: **19
+  tables + 1 view**, pseudonymous) + `migrations/`. `202614_deidentify.sql`
+  is the FERPA cutover (`students`→`accounts`, identity columns dropped, handle
+  added, date-only timestamps, `student_profiles`/`cw_repos` dropped) — treat
+  schema.sql as live truth only once its `applied:` marker is stamped.
 - `data/` — quiz content + core config (instructors/sections/schedule/
   calendar). Source of truth; synced by scripts.
 - `scripts/` — offline Python pipeline (`cd scripts && uv run <script> --help`).
+  Account desk + de-identification: `mint_accounts.py` (mint/sync/rebuild),
+  `export_accounts.py` (weekly glean/at-risk), `github_invites.py` (org invites
+  at the flip), `purge_term.py` (end-of-term wipe), `check_deident.py` (the
+  guard), `identifiers.py` (the shared handle/code spec).
 - `docs/` — the reference docs. **`docs/OVERVIEW.md` is the routing table**:
   "changing X? → edit code at Y, tests at Z, doc W". Start there.
 - `development/` — plans + dated logs (`development/log/YYYY-MM-DD-<topic>.md`).
@@ -26,7 +35,9 @@ code exists only in git history. Do not resurrect old paths, envs, or SSO.
 2. **Behavior change ⇒ tests in the same change** (colocated `*.test.ts`;
    route tests for auth/scope/strip behavior).
 3. **Schema change ⇒ migration + `docs/DATA_MODEL.md` + run
-   `scripts/check_rls.py`** (new tables enable RLS in the same transaction).
+   `scripts/check_rls.py` AND `scripts/check_deident.py`** (new tables enable
+   RLS in the same transaction; a table reaching `accounts` must carry no
+   identity/time-of-day columns).
 4. **Professor-facing change ⇒ update `docs/OPERATIONS.md`.**
 5. **`npm test` + `npm run build` green** (in `web/`) before calling it done.
 6. **Dated log**: append `development/log/YYYY-MM-DD-<topic>.md` describing
@@ -48,8 +59,22 @@ code exists only in git history. Do not resurrect old paths, envs, or SSO.
   section-keyed read/write.
 - Quiz questions are revised under the **same `source` id**; never prune
   `questions` (cascade kills student history).
+- **Pseudonymity (FERPA plan §7 — enforced by `check_deident.py` + the web
+  identity-sweep test)**: no identity columns (`name%`/`email%`/`github%`/
+  `usc%`) and no time-of-day columns on the enforced set (inbound-FK closure of
+  `accounts` ∪ `{eval_cache}`; content/system parents like `icw_sessions`/
+  `cron_health` keep clock time). The handle/code spec has ONE source of truth,
+  the shared fixture `web/src/lib/core/fixtures/identifier-fixtures.json`
+  (TS `identity.ts` ⇄ Python `identifiers.py`). Codes never appear in list
+  payloads; there is no signup surface (login is the only unauthenticated
+  write); redaction is content-clear, never row-delete (participation credit
+  survives); warm-up sessions (`icw_sessions.is_warmup`) are excluded from BOTH
+  sides of participation.
 - Dead env vars stay dead: `INTERNAL_API_SECRET`, `QUIZ_APP_URL`,
-  `GITHUB_REPO_PREFIX`, `GITHUB_PAT`.
+  `GITHUB_REPO_PREFIX`, `GITHUB_PAT`, `GITHUB_PROVISION_TOKEN`,
+  `GITHUB_TEMPLATE_REPO`, `GITHUB_REPO_OWNER` (per-student provisioning is
+  gone; the offline `github_invites.py` uses its own local
+  `GITHUB_INVITE_TOKEN`, never in Vercel).
 
 Secrets live in gitignored `.env` (repo root) + `web/.env.local` — never
 commit them; templates are `.env.example` / `web/.env.example`.

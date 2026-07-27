@@ -125,20 +125,24 @@ touches:
 Core config is file-owned in `data/`:
 
 1. `data/instructors.json` — add `{id, name, email, github_org, sort_order}`
-   (a NEW instructor also needs their GitHub org created, with
-   `GITHUB_PROVISION_TOKEN`'s owner as an admin member, and the org name in
-   `github_org`).
+   (a NEW instructor also needs their GitHub org created; the org name goes in
+   `github_org` and is what `scripts/github_invites.py --org` invites students
+   to at the flip — there is no provisioning token anymore).
 2. `data/sections.json` — add
    `{id, instructor_id, meeting_days, meeting_time, section_number, label,
    is_real}`. The section `id` is opaque and permanent; `meeting_days` +
-   `instructor_id` key the quiz schedule.
+   `instructor_id` key the quiz schedule. **No handle-space implications** —
+   handles are global and random; a new section just has its accounts minted
+   into it (`scripts/mint_accounts.py`, keyed by `section_number` or section
+   id — see [OPERATIONS.md](OPERATIONS.md) §4).
 3. `data/quiz_schedule.csv` — 13 rows for the new
    `(instructor_id, meeting_days)` track if it doesn't exist yet.
 4. `data/calendar.csv` — the new section's calendar rows (copy a sibling
    section's block and adjust; keyed by `section_id, sort_order`).
 5. Sync: `uv run seed_core.py --dry-run` → `uv run seed_core.py`, then
    `uv run import_core.py` for the calendar. (`seed_core.py` never touches
-   `enrollment_open` or `current_module_id`.)
+   `current_module_id`; `enrollment_open` no longer exists — dropped by the
+   de-identification migration.)
 6. **Admin password for a new instructor**: the scope union, login mapping,
    and preview owners all derive from `web/src/lib/core/instructors.ts`
    (`INSTRUCTOR_IDS`). A third instructor means: append the id to that array
@@ -156,7 +160,7 @@ Core config is file-owned in `data/`:
    `auth/`), never each other; new top-level lib dirs must be added to its
    `FEATURE_AREAS` list or the guard throws. Cross-area composition happens
    in the route file (see the dossier route,
-   `web/src/app/api/admin/student/[id]/route.ts`).
+   `web/src/app/api/admin/account/[id]/route.ts`).
 2. **Routes**: page at `web/src/app/<url>/page.tsx`; APIs under
    `web/src/app/api/<area>/…/route.ts` with `requireStudent`/`requireAdmin`
    as the first line inside `guard()`; admin writes scope-check via
@@ -171,9 +175,12 @@ Core config is file-owned in `data/`:
 5. **Tests**: colocated `*.test.ts` for the lib logic (pure functions
    preferred — see `hw/currentWeek.ts` for the pattern) and a route test for
    auth/scope/strip behavior. New tables ⇒ migration + RLS in the same
-   transaction + [DATA_MODEL.md](DATA_MODEL.md) + `check_rls.py`.
+   transaction + [DATA_MODEL.md](DATA_MODEL.md) + `check_rls.py`. A table that
+   references `accounts` (directly or transitively) also joins the enforced
+   de-identification set — keep it free of identity/time-of-day columns and run
+   `check_deident.py`.
 6. **Definition of done** (the contract in the root `CLAUDE.md`): read the
    relevant doc first; behavior change ⇒ tests in the same change; schema
-   change ⇒ migration + DATA_MODEL.md + check_rls.py; professor-facing
-   change ⇒ OPERATIONS.md; `npm test` + `npm run build` green; dated log in
-   `development/log/`; runtime change verified end-to-end.
+   change ⇒ migration + DATA_MODEL.md + `check_rls.py` AND `check_deident.py`;
+   professor-facing change ⇒ OPERATIONS.md; `npm test` + `npm run build` green;
+   dated log in `development/log/`; runtime change verified end-to-end.

@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { errorJson, guard } from "@/lib/http";
 import { requireAccount } from "@/lib/auth/session";
 import { loadQuizContext, getAttemptState } from "@/lib/quiz/attempt";
-import { buildDownloadMarkdown, slugifyName } from "@/lib/quiz/download";
+import { buildDownloadMarkdown, slugifyHandle } from "@/lib/quiz/download";
 import { assertNoNeverClient, assertNoPreCommitLeaks } from "@/lib/quiz/strip";
+import { todayPacificDate } from "@/lib/core/pacific";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,16 +25,16 @@ export async function GET(req: NextRequest) {
     assertNoPreCommitLeaks(state.items); // uncommitted items carry no key material
 
     const md = buildDownloadMarkdown({
-      studentName: identity.handle,
+      handle: identity.handle,
       moduleSlug: ctx.module.slug,
       moduleLabel: ctx.module.label,
       quizNumber: ctx.module.quiz_number,
-      dateISO: new Date().toISOString().slice(0, 10),
+      dateISO: todayPacificDate(),
       items: state.items,
     });
 
     const suffix = ctx.attempt.id.slice(0, 4);
-    const filename = `${ctx.module.slug}-${slugifyName(identity.handle)}-${suffix}.md`;
+    const filename = `${ctx.module.slug}-${slugifyHandle(identity.handle)}-${suffix}.md`;
 
     return new NextResponse(md, {
       status: 200,

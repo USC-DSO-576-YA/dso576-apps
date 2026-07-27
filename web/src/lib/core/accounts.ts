@@ -13,10 +13,9 @@ import {
 // tab's reads/writes on the CORE tables only: accounts, access_codes.
 //
 // The app is fully pseudonymous: an account is a random public HANDLE plus a
-// secret access CODE. This module knows NO name, email, or GitHub username —
-// the whole identity-era machinery (roster-CSV import, inline name/email/github
-// editing, per-student repo provisioning, on_roster, enrollment_open) is gone.
-// Account CREATION is mintAccount (core/identity) — the emergency Add and the
+// secret access CODE and a section — this module knows NO name, email, or
+// GitHub username (plan §2.6). Account CREATION is mintAccount (core/identity)
+// — the emergency Add and the
 // offline mint_accounts.py. Cross-AREA participation reads (quiz committed,
 // in-class rate, check-ins) do NOT live here — the route layer composes them
 // (the layer guard forbids core importing feature areas).

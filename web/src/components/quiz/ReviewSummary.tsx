@@ -2,7 +2,7 @@
 
 import PromptView from "@/components/shared/PromptView";
 import Reveal from "./Reveal";
-import { buildDownloadMarkdown, slugifyName } from "@/lib/quiz/download";
+import { buildDownloadMarkdown, slugifyHandle } from "@/lib/quiz/download";
 import type { AttemptState } from "@/lib/quiz/types";
 import { ERROR_MESSAGES, blockHandlers } from "./messages";
 
@@ -31,7 +31,7 @@ export default function ReviewSummary({
     try {
       const md = buildDownloadMarkdown(
         {
-          studentName: state.student_name,
+          handle: state.handle,
           moduleSlug: state.module.slug,
           moduleLabel: state.module.label,
           quizNumber: state.module.quiz_number,
@@ -40,8 +40,8 @@ export default function ReviewSummary({
         },
         mdCache.current
       );
-      const filename = `quiz-${String(state.module.quiz_number).padStart(2, "0")}-${slugifyName(
-        state.student_name
+      const filename = `quiz-${String(state.module.quiz_number).padStart(2, "0")}-${slugifyHandle(
+        state.handle
       )}.md`;
       const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
       const url = URL.createObjectURL(blob);

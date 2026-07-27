@@ -28,8 +28,8 @@ interface SectionJoinRow {
   instructors: { name: string | null; github_org: string | null } | null;
 }
 
-// enrollment_open is gone (no signup to gate — plan §4.8). The section list is
-// kept for admin pickers only.
+// Sections carry no signup/enrollment state — the app is pre-assigned, not
+// self-serve (plan §4.8); this list is read for admin pickers + scoping only.
 const SECTION_SELECT =
   "id, label, instructor_id, meeting_days, meeting_time, instructors(name, github_org)";
 

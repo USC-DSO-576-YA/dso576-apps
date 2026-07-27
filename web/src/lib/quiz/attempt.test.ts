@@ -100,6 +100,7 @@ import {
   retryFailedEvaluation,
   forceReevaluate,
   clearOpenAnswers,
+  __resetEvalRetryCooldown,
   type AttemptRow,
 } from "./attempt";
 import { promptVersion } from "./llm";
@@ -111,6 +112,7 @@ beforeEach(() => {
   calls.length = 0;
   resolver = () => ({ data: null });
   gradeMock.mockReset();
+  __resetEvalRetryCooldown(); // the auto-retry cooldown map is module-level
 });
 
 const identity: AccountIdentity = {
@@ -298,8 +300,7 @@ function historyResolver() {
             is_correct: false,
             part_correct: { a: { correct: false } },
             ai_evaluation: null,
-            ai_evaluated_at: null,
-            committed_at: "2026-09-02T10:00:00Z",
+            committed_on: "2026-09-02",
             questions: Q_AUTO,
           },
           {
@@ -311,8 +312,7 @@ function historyResolver() {
             is_correct: null,
             part_correct: null,
             ai_evaluation: null,
-            ai_evaluated_at: null,
-            committed_at: null,
+            committed_on: null,
             questions: Q_HYBRID,
           },
           // at1: one committed, evaluated hybrid beyond the homework set.
@@ -328,8 +328,7 @@ function historyResolver() {
               b: { correct: false, cells: { x_val: true, y_val: false } },
             },
             ai_evaluation: { feedback_markdown: "nice" },
-            ai_evaluated_at: "2026-08-30T12:00:00Z",
-            committed_at: "2026-08-30T11:59:00Z",
+            committed_on: "2026-08-30",
             questions: Q_HYBRID,
           },
         ],
@@ -364,7 +363,7 @@ describe("listPastAttempts", () => {
     expect(q1.pool_committed).toBe(1);
     expect(q1.homework_committed).toBe(0);
     expect(q1.pool_size).toBe(1);
-    expect(q1.last_committed_at).toBe("2026-08-30T11:59:00Z");
+    expect(q1.last_committed_on).toBe("2026-08-30");
     expect(q1.items).toHaveLength(1);
     const item = q1.items[0];
     expect(item.question.is_homework).toBe(false);
@@ -520,7 +519,6 @@ const UNCOMMITTED_BASE = {
   is_correct: null,
   part_correct: null,
   ai_evaluation: null,
-  ai_evaluated_at: null,
 };
 
 describe("commitItem: gate per kind (soft-complete)", () => {
@@ -597,7 +595,6 @@ describe("commitItem: gate per kind (soft-complete)", () => {
       is_correct: false,
       part_correct: { a: { correct: false }, b: { correct: true, cells: { x_val: true, y_val: true } } },
       ai_evaluation: { feedback_markdown: "done already" },
-      ai_evaluated_at: "2026-09-01T00:00:00Z",
       answers: { a: "o2", b: { x_val: "10", y_val: "20" }, c: "since before" },
       questions: Q_HYBRID,
     });
@@ -650,11 +647,11 @@ function isEvalItemSelect(call: QueryCall) {
   return call.table === "attempt_items" && call.op === "select" && (call.columns ?? "").includes("questions(");
 }
 function isFailureRead(call: QueryCall) {
+  // readFailedEval selects exactly "ai_evaluation" (no time-of-day column, no join).
   return (
     call.table === "attempt_items" &&
     call.op === "select" &&
-    (call.columns ?? "").includes("ai_evaluated_at") &&
-    !(call.columns ?? "").includes("questions(")
+    (call.columns ?? "").trim() === "ai_evaluation"
   );
 }
 function isGuardedClear(call: QueryCall) {
@@ -733,7 +730,7 @@ describe("evaluateItem: one hybrid eval, cache hygiene, failure detail", () => {
     );
   });
 
-  it("stores {error, message<=300, at, attempts:1} on failure and NEVER writes eval_cache", async () => {
+  it("stores {error, message<=300, attempts:1} on failure (NO time-of-day) and NEVER writes eval_cache", async () => {
     gradeMock.mockRejectedValue(new Error(`OpenRouter HTTP 502 ${"x".repeat(400)}`));
     resolver = (call) => {
       if (isEvalItemSelect(call)) return { data: EVAL_ITEM_ROW };
@@ -744,13 +741,16 @@ describe("evaluateItem: one hybrid eval, cache hygiene, failure detail", () => {
     await evaluateItem("at1", "q2");
 
     const write = calls.find((c) => c.table === "attempt_items" && c.op === "update")!;
-    const ev = (write.values as { ai_evaluation: { error: boolean; message: string; at: string; attempts: number; prompt_version: string } })
+    const ev = (write.values as { ai_evaluation: { error: boolean; message: string; attempts: number; prompt_version: string } })
       .ai_evaluation;
     expect(ev.error).toBe(true);
     expect(ev.message).toContain("OpenRouter HTTP 502");
     expect(ev.message.length).toBeLessThanOrEqual(300);
-    expect(Number.isNaN(Date.parse(ev.at))).toBe(false);
+    // No `at` timestamp on the marker (attempt_items carry no time-of-day).
+    expect("at" in ev).toBe(false);
     expect(ev.attempts).toBe(1);
+    // The update writes no ai_evaluated_at column either.
+    expect("ai_evaluated_at" in (write.values as object)).toBe(false);
     // Provenance: the failure records which grading prompt was in force too.
     expect(ev.prompt_version).toBe(EVAL_PROMPT_VERSION);
     // The failure must not poison the cross-student cache: reads only.
@@ -774,7 +774,7 @@ describe("evaluateItem: one hybrid eval, cache hygiene, failure detail", () => {
 describe("clearFailedEvaluation (guarded clear)", () => {
   it("no-ops on a successful eval: nothing is cleared", async () => {
     resolver = (call) => {
-      if (isFailureRead(call)) return { data: { ai_evaluation: { feedback_markdown: "good" }, ai_evaluated_at: "2026-07-01T00:00:00Z" } };
+      if (isFailureRead(call)) return { data: { ai_evaluation: { feedback_markdown: "good" } } };
       throw new Error(`unexpected ${call.table} ${call.op}`);
     };
     expect(await clearFailedEvaluation("at1", "q2")).toEqual({ cleared: false, priorAttempts: 0 });
@@ -784,24 +784,20 @@ describe("clearFailedEvaluation (guarded clear)", () => {
   it("clears via ONE conditional update (ai_evaluation->>error guard) and reports prior attempts", async () => {
     resolver = (call) => {
       if (isFailureRead(call)) {
-        return {
-          data: {
-            ai_evaluation: { error: true, message: "m", at: "2026-07-07T00:00:00Z", attempts: 2 },
-            ai_evaluated_at: "2026-07-07T00:00:00Z",
-          },
-        };
+        return { data: { ai_evaluation: { error: true, message: "m", attempts: 2 } } };
       }
       if (isGuardedClear(call)) return { data: [{ question_id: "q2" }] };
       throw new Error(`unexpected ${call.table} ${call.op}`);
     };
     expect(await clearFailedEvaluation("at1", "q2")).toEqual({ cleared: true, priorAttempts: 2 });
     const clear = calls.find(isGuardedClear)!;
-    expect(clear.values).toMatchObject({ ai_evaluation: null, ai_evaluated_at: null });
+    // The clear writes no time-of-day column — just nulls ai_evaluation.
+    expect(clear.values).toEqual({ ai_evaluation: null });
   });
 
   it("legacy bare {error:true} counts as 1 attempt; losing the clear race reports cleared:false", async () => {
     resolver = (call) => {
-      if (isFailureRead(call)) return { data: { ai_evaluation: { error: true }, ai_evaluated_at: "2026-06-01T00:00:00Z" } };
+      if (isFailureRead(call)) return { data: { ai_evaluation: { error: true } } };
       if (isGuardedClear(call)) return { data: [] }; // another caller already cleared it
       throw new Error(`unexpected ${call.table} ${call.op}`);
     };
@@ -809,20 +805,17 @@ describe("clearFailedEvaluation (guarded clear)", () => {
   });
 });
 
-describe("retryFailedEvaluation (auto-retry policy)", () => {
-  const OLD = new Date(Date.now() - 60_000).toISOString();
-
-  function failureRow(attempts: number | undefined, at: string) {
+describe("retryFailedEvaluation (auto-retry policy: attempts<3 + in-memory cooldown)", () => {
+  function failureRow(attempts: number | undefined) {
     return {
       ai_evaluation:
-        attempts === undefined ? { error: true } : { error: true, message: "m", at, attempts },
-      ai_evaluated_at: at,
+        attempts === undefined ? { error: true } : { error: true, message: "m", attempts },
     };
   }
 
   it("does nothing when the eval succeeded", async () => {
     resolver = (call) => {
-      if (isFailureRead(call)) return { data: { ai_evaluation: { feedback_markdown: "ok" }, ai_evaluated_at: OLD } };
+      if (isFailureRead(call)) return { data: { ai_evaluation: { feedback_markdown: "ok" } } };
       throw new Error(`unexpected ${call.table} ${call.op}`);
     };
     await retryFailedEvaluation("at1", "q2");
@@ -832,26 +825,17 @@ describe("retryFailedEvaluation (auto-retry policy)", () => {
 
   it("does nothing at the attempt cap (attempts >= 3)", async () => {
     resolver = (call) => {
-      if (isFailureRead(call)) return { data: failureRow(3, OLD) };
+      if (isFailureRead(call)) return { data: failureRow(3) };
       throw new Error(`unexpected ${call.table} ${call.op}`);
     };
     await retryFailedEvaluation("at1", "q2");
     expect(calls.some((c) => c.op === "update")).toBe(false);
   });
 
-  it("does nothing while the failure is fresher than the min age", async () => {
-    resolver = (call) => {
-      if (isFailureRead(call)) return { data: failureRow(1, new Date().toISOString()) };
-      throw new Error(`unexpected ${call.table} ${call.op}`);
-    };
-    await retryFailedEvaluation("at1", "q2");
-    expect(calls.some((c) => c.op === "update")).toBe(false);
-  });
-
-  it("old failure under the cap: guarded clear wins, re-eval runs, attempts carries forward", async () => {
+  it("under the cap: guarded clear wins, re-eval runs, attempts carries forward", async () => {
     gradeMock.mockRejectedValue(new Error("still down"));
     resolver = (call) => {
-      if (isFailureRead(call)) return { data: failureRow(1, OLD) };
+      if (isFailureRead(call)) return { data: failureRow(1) };
       if (isGuardedClear(call)) return { data: [{ question_id: "q2" }] };
       if (isEvalItemSelect(call)) return { data: EVAL_ITEM_ROW };
       if (call.table === "eval_cache" && call.op === "select") return { data: null };
@@ -865,10 +849,29 @@ describe("retryFailedEvaluation (auto-retry policy)", () => {
     expect((write.values as { ai_evaluation: { attempts: number } }).ai_evaluation.attempts).toBe(2);
   });
 
-  it("legacy bare {error:true} (attempts unknown) is retryable once old enough", async () => {
+  it("the in-memory cooldown throttles repeat retries (no second re-eval in the window)", async () => {
+    gradeMock.mockRejectedValue(new Error("still down"));
+    resolver = (call) => {
+      if (isFailureRead(call)) return { data: failureRow(1) };
+      if (isGuardedClear(call)) return { data: [{ question_id: "q2" }] };
+      if (isEvalItemSelect(call)) return { data: EVAL_ITEM_ROW };
+      if (call.table === "eval_cache" && call.op === "select") return { data: null };
+      if (call.table === "attempt_items" && call.op === "update") return { data: [] };
+      throw new Error(`unexpected ${call.table} ${call.op}`);
+    };
+    await retryFailedEvaluation("at1", "q2"); // first: runs, records the cooldown
+    await retryFailedEvaluation("at1", "q2"); // second: blocked by the cooldown
+    expect(gradeMock).toHaveBeenCalledTimes(1);
+    // A DIFFERENT item is not throttled by the first's cooldown.
+    gradeMock.mockClear();
+    await retryFailedEvaluation("at1", "q9");
+    expect(gradeMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("legacy bare {error:true} (attempts unknown) is retryable", async () => {
     gradeMock.mockResolvedValue({ feedback_markdown: "healed", model: "m1" });
     resolver = (call) => {
-      if (isFailureRead(call)) return { data: failureRow(undefined, OLD) };
+      if (isFailureRead(call)) return { data: failureRow(undefined) };
       if (isGuardedClear(call)) return { data: [{ question_id: "q2" }] };
       if (isEvalItemSelect(call)) return { data: EVAL_ITEM_ROW };
       if (call.table === "eval_cache") return { data: null };
@@ -879,9 +882,9 @@ describe("retryFailedEvaluation (auto-retry policy)", () => {
     expect(gradeMock).toHaveBeenCalledTimes(1);
   });
 
-  it("losing the guarded clear race means NO re-eval (no stampede)", async () => {
+  it("losing the guarded clear race means NO re-eval (no stampede) and sets no cooldown", async () => {
     resolver = (call) => {
-      if (isFailureRead(call)) return { data: failureRow(1, OLD) };
+      if (isFailureRead(call)) return { data: failureRow(1) };
       if (isGuardedClear(call)) return { data: [] }; // a concurrent poller won
       throw new Error(`unexpected ${call.table} ${call.op}`);
     };
@@ -926,9 +929,9 @@ describe("forceReevaluate (admin force re-eval)", () => {
     const gradeCacheReadIdx = calls.findIndex((c) => c.table === "eval_cache" && c.op === "select");
     expect(deleteIdx).toBeLessThan(gradeCacheReadIdx);
 
-    // The clear wipes eval + model + timestamp so evaluateItem re-runs.
+    // The clear wipes eval + model so evaluateItem re-runs (no time-of-day column).
     const clear = calls.find((c) => c.table === "attempt_items" && c.op === "update")!;
-    expect(clear.values).toEqual({ ai_evaluation: null, ai_model: null, ai_evaluated_at: null });
+    expect(clear.values).toEqual({ ai_evaluation: null, ai_model: null });
     expect(gradeMock).toHaveBeenCalledTimes(1);
   });
 

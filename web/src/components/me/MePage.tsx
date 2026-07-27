@@ -9,6 +9,7 @@ import { useAccountAuth } from "@/components/shared/useAccountAuth";
 import { formatWhen } from "@/components/shared/format";
 import PartList from "@/components/shared/quiz-parts/PartView";
 import { maskCode } from "@/lib/core/maskCode";
+import { isTermEndingSoon } from "@/lib/core/term";
 import { CHECKIN_LABELS, CHECKIN_MESSAGE_MAX, type CheckinStatus } from "@/lib/me/limits";
 import { quizHeading } from "@/lib/quiz/quizzes";
 import type { ClientItem } from "@/lib/quiz/types";
@@ -41,7 +42,7 @@ interface QuizAttempt {
   homework_committed: number;
   pool_committed: number;
   pool_size: number;
-  last_committed_at: string | null;
+  last_committed_on: string | null; // Pacific DATE — no time-of-day
   items: QuizItem[];
 }
 
@@ -49,6 +50,8 @@ export interface ClassItem {
   session_id: string;
   title: string;
   label: string | null;
+  // opened_at is a KEPT icw_sessions timestamp (instructor-action row — plan
+  // §2.5); rendered date-only via formatWhen. Draft-vs-submitted is a boolean now.
   opened_at: string;
   fields: {
     id: string;
@@ -57,7 +60,7 @@ export interface ClassItem {
     choices: { id: string; text: string }[] | null;
   }[];
   responses: Record<string, string>;
-  submitted_at: string | null;
+  submitted: boolean;
 }
 
 export default function MePage() {
@@ -442,6 +445,13 @@ export function QuizHistory({ attempts }: { attempts: QuizAttempt[] | null }) {
         Your work here isn&rsquo;t backed up and is deleted after the term — use
         Download to keep copies.
       </p>
+      {/* Final-week download nudge (plan §2.4): only inside the last ~2 weeks. */}
+      {isTermEndingSoon() && (
+        <p className="me-sub me-archive-note me-term-ending" role="status">
+          The term is ending — download your quiz work if you want to keep it;
+          everything here is deleted after the term.
+        </p>
+      )}
       {list === null && <p className="muted">Loading…</p>}
       {list !== null && list.length === 0 && (
         <p className="muted">
@@ -459,7 +469,7 @@ export function QuizHistory({ attempts }: { attempts: QuizAttempt[] | null }) {
               <span className="me-history-meta">
                 {a.homework_committed}/{a.module.required_count} required practice ·{" "}
                 {a.pool_committed} committed
-                {a.last_committed_at ? <> · {formatWhen(a.last_committed_at)}</> : null}
+                {a.last_committed_on ? <> · {formatWhen(a.last_committed_on)}</> : null}
               </span>
             </summary>
             {a.items.length === 0 ? (
@@ -552,7 +562,7 @@ export function ClassHistory({ items }: { items: ClassItem[] | null }) {
               <span className="me-history-meta">
                 {s.label ? <>{s.label} · </> : null}
                 {formatWhen(s.opened_at)}
-                {s.submitted_at ? " · submitted" : " · draft"}
+                {s.submitted ? " · submitted" : " · draft"}
               </span>
             </summary>
             {s.fields.map((f) => {

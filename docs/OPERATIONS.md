@@ -4,261 +4,361 @@ Everything here is doable from the admin console (`/admin`, default tab =
 Live Class) unless it says "script". Scripts run from `scripts/`:
 `cd scripts && uv sync` once, then `uv run <script.py> [flags]`; they read
 `DATABASE_URL` (and friends) from `scripts/.env` or the repo-root `.env`.
-Every script has `--help`, and the destructive-ish ones have `--dry-run`.
+Every script has `--help`; the account-desk and purge scripts are **dry-run by
+default** and execute only with `--apply`.
+
+**The app is pseudonymous.** An account is a public **handle** (`S-` + 6, e.g.
+`S-K4M7X2`) + a secret **access code** (12 chars, `XXXX-XXXX-XXXX`). The DB
+holds no names — the handle↔person mapping lives **only on USC OneDrive/laptop**.
+Every account is pre-minted from the roster before term; there is no self-signup.
+Decision record: `development/shared/FERPA_DEIDENT_PLAN.md`.
+
+---
 
 ## 1. Open a live question in class
 
 1. `/admin` → **Live Class** (the default tab) → pick your section.
 2. Pick a bank question (or type an ad-hoc one) → check the student-view
    preview → **Open N minutes**.
+   - **Session 1 (and any demo): turn ON the "warm-up (doesn't count)"
+     toggle** in the open dialog — it sets `icw_sessions.is_warmup` and the
+     session is excluded from participation on BOTH sides (held count AND
+     submissions). Counting starts at session 2. (Forgetting this hands the
+     codeless ~10% a day-1 participation miss that chip suppression doesn't
+     cover — see the day-1 checklist, §5.)
 3. Monitor live: countdown, "N of M responded", MCQ tally, per-field
-   responses (auto-refresh), the non-submitter list. **+1/+2/+5 min** to
-   extend, **Close now** to end early.
+   responses (auto-refresh), the non-submitter list — students show as
+   **handles** (click-to-copy; use the lookup sheet or find-by-handle to put a
+   name to one). **+1/+2/+5 min** to extend, **Close now** to end early.
 4. **Projected screen (optional):** click **Projector ↗** next to the admin
-   tabs (or open `/admin/projector` in the browser window on the projected
-   display — F11 for full screen). Big-type, anonymous view of the live
-   question: prompt, countdown, "N responded" — never a student name or any
-   open-ended answer text. Two toggles, both OFF until you click them:
-   **Show results** (per-choice tally bars for MCQs; "N answered" for text
-   fields) and **Reveal answer** (highlights the correct MCQ choice). Safe
-   to leave on-screen while students answer; it refreshes itself every few
-   seconds and needs your instructor sign-in (it's an admin page).
+   tabs (or open `/admin/projector` full-screen). Big-type, anonymous view:
+   prompt, countdown, "N responded" — never a handle or any open-ended answer.
+   Two toggles, both OFF until you click them: **Show results** (per-choice
+   tally bars; "N answered" for text fields) and **Reveal answer**. Safe to
+   leave on-screen while students answer.
 5. Afterwards: in the Sessions table, **Responses** expands any past session
    in-place — each text field's answers, newest first, capped at the 30
-   newest per field. This is how you read the end-of-session reflection
-   ("most interesting / most confusing") before planning the next class;
-   preview answers are marked and never counted. Per-session **CSV** export
-   (includes section + instructor columns) has the full set.
-
-The legacy in-app quiz ZIP export is gone — bulk quiz-response pulls are
-`scripts/pull_responses.py` (see `docs/ANALYTICS.md`).
-
-While a question is open, students on `/hw` also see a slim "A live question
-is open in class → Go to Class" banner (just the flag — nothing about the
-question leaves `/class`).
+   newest per field. This is how you read the end-of-session reflection before
+   planning the next class; preview answers are marked and never counted.
+   Per-session **CSV** export (section + instructor columns) has the full set.
 
 One live question per section at a time (opening a new one closes the old).
 Question content is snapshot at open time — editing the bank later never
 disturbs a past session. Edit the bank in the **Questions** tab (list, editor
-with live preview, JSON import/export, "Import starter bank"). Besides text
-and multiple-choice, a question may include **Code (Python)** fields — paper
-coding: students type a draft in the same paste-blocked Python editor the quiz
-uses (nothing runs), and their typed code shows as a code block in the monitor,
-digest, dossier and their `/me` history.
+with live preview, JSON import/export, "Import starter bank"). A question may
+include **Code (Python)** fields — students type a draft in the paste-blocked
+editor (nothing runs), shown as a code block in the monitor and dossier.
 
 ## 2. Advance / verify quizzes (weekly sanity check)
 
 Normally automatic, two layers: the advance **self-heals when a student opens
 the quiz** — a behind-schedule section is advanced on the spot — and the
 `advance-sections` cron (class-aligned daily fires — `web/vercel.json`) is the
-backstop for sections nobody opens (Hobby cron timing is ±59 min, so it can
-miss a class start on its own). Both move each real section to the quiz its
-schedule says, at `quiz_date @ section meeting time` (Pacific). Forward-only,
-idempotent; every change lands in `quiz_change_log`; heartbeat in
-`cron_health` (an "error" status there means the cron itself is failing —
-check the Vercel logs). The **Overview** tab's *Ops health* card surfaces all
-of this at a glance: the cron heartbeat (red when errored or stale >36 h —
-remember quizzes also self-heal on quiz load), the last five quiz changes
-(when / section / quiz / trigger), and a warning for any section whose
-schedule can't resolve (it would otherwise never auto-advance).
+backstop for sections nobody opens (Hobby cron timing is ±59 min). Both move
+each real section to the quiz its schedule says, at `quiz_date @ section
+meeting time` (Pacific). Forward-only, idempotent; every change lands in
+`quiz_change_log`; heartbeat in `cron_health`. The **Overview** tab's *Ops
+health* card surfaces the cron heartbeat (red when errored or stale >36 h), the
+last five quiz changes, and a warning for any section whose schedule can't
+resolve.
 
 To verify: `/admin` → **Quizzes** → each section shows *Current* vs *Schedule
-says* with a ⚠ on divergence. A "⚠ no meeting time — never auto-advances" row
-means that section's schedule can't be resolved (missing/invalid
-`meeting_time`, or an unseeded track) — neither the self-heal nor the cron
-will ever move it; fix the section's meeting time (or re-seed
-`data/quiz_schedule.csv`) or advance it manually. **Set to scheduled** fixes a
-lagging section; the manual override picker sets any quiz explicitly. The homework week follows
-the quiz automatically (same `current_module_id`) — advancing the quiz IS
-advancing the homework week.
+says* with a ⚠ on divergence. **Set to scheduled** fixes a lagging section; the
+manual override picker sets any quiz explicitly. The homework week follows the
+quiz automatically (same `current_module_id`).
 
 Schedule changes: edit `data/quiz_schedule.csv` → `uv run seed_core.py`
-(idempotent; never touches `enrollment_open` or current quizzes).
+(idempotent; never touches current quizzes).
 
-## 3. Homework week: edit + provision repos
+## 3. Homework week: edit + clone repo
+
+Distribution is **clone-only** — each week has ONE shared course repo students
+clone. There is no per-student provisioning (that subsystem was deleted).
 
 **Edit the week** — `/admin` → **Homework** → section → expand the week
-(1–13; rows exist with sensible defaults): repo prefix, template repo
-(`ORG/REPO`; blank = manual/CLI week), instructions (markdown), due items.
-**Copy to my other sections** clones one week's config across your sections.
+(1–13; rows exist with sensible defaults): **clone repo** (`ORG/REPO`; blank =
+manual/CLI week), instructions (markdown), due items. **Copy to my other
+sections** clones one week's config across your sections. `/hw` shows the clone
+command + GitHub link + Download-ZIP link + instructions + due items.
 
-**Provision the week's repos — button path (the normal path):**
+- Weeks 1–2 are **public** repos (any student can clone/download); from the
+  **flip** (~week 3) the course repos are **private** and students must be in
+  the org — see §8.
+- The `/hw` private-week note: "Repo or ZIP not loading? You must be signed in
+  to GitHub and have accepted your org invite (github.com/notifications) — still
+  stuck? email your instructor."
 
-1. In the week's row, set **Template repo** to this week's `ORG/REPO`
-   template (create the template on GitHub first, mark it "Template
-   repository").
-2. Click **Provision week NN**. Per student it creates
-   `<prefix>-<usc-id>` from the template in your instructor org and invites
-   the student as a push collaborator. Big sections are provisioned in
-   chunks of 15 — the button shows a "N/M students processed…" progress line
-   and keeps going by itself until the whole section is done; leave the tab
-   open.
-3. Read the per-student report: `invited` (done) · `skipped` (already had the
-   repo — idempotent) · `error` (fix the cause — usually a missing/invalid
-   GitHub username on the Roster tab — and **re-click**: errors are retried,
-   successes skipped).
+## 4. Pre-term account setup (calendared ~1 week out)
 
-Notes: week 1 is provisioned per-student automatically at `/setup` signup
-(default template = `GITHUB_TEMPLATE_REPO`). A non-week-1 week with no
-template refuses to provision (`no_template`) rather than stamping the wrong
-repo. The debug section is always skipped cleanly.
+The whole desk runs on the USC laptop. Inputs and outputs (mapping, merge CSV,
+cards, lookup sheets) are USC OneDrive/laptop artifacts — **never committed,
+never uploaded elsewhere**.
 
-**Repo prefixes are module slugs.** Each week's `repo_prefix` (= `cw_repos.kind`)
-is the course-contents module folder slug: `01-onboard`, `02-trace`, `03-frame`,
-`04-unpack`, `05-encode`, `06-analyze`, `07-connect`, `08-architect`,
-`09-audit`, `10-test`, `11-prove`, `12-refactor`, `13-iterate` (source:
-`MODULE_SLUGS` in `web/src/lib/core/github.ts`, mirrored in
-`scripts/provision_week.py`). A student's repo is `<slug>-<usc-id>`, generated
-from the GitHub template `<slug>-template`, so **create each week's
-`NN-slug-template` repo** (public, "Template repository" on) before provisioning
-that week. Renaming a slug ⇒ update `MODULE_SLUGS` + `provision_week.py`, run a
-backfill migration for existing `hw_weeks.repo_prefix` / `cw_repos.kind` rows
-(see `db/migrations/202607_module_slugs.sql`), and rename the GitHub template +
-any already-provisioned student repos to match.
+### 4.1 Mint accounts from the roster
 
-**Script path (for bespoke/randomized-per-student weeks):**
+1. Export the official roster (name, USC email, section) to a CSV on the USC
+   laptop.
+2. Dry-run the mint (prints the change plan; writes nothing):
+   ```bash
+   uv run mint_accounts.py --roster ROSTER.csv --mapping MAPPING.csv
+   ```
+   - The **mapping file lives on USC OneDrive ONLY** (columns:
+     `name,email,section,handle,status` — **never codes**). On the first mint
+     it doesn't exist yet; the script creates it on `--apply`. Rows are never
+     removed — a drop flips `status` to `dropped <date>`.
+   - Roster column autodetection can be overridden with `--col-name`,
+     `--col-email`, `--col-section`. The section value is matched to
+     `sections.section_number` (`data/sections.json`) or accepted as a section
+     id.
+3. Read the plan (mints / moves / reactivations / drops / unchanged), then
+   execute:
+   ```bash
+   uv run mint_accounts.py --roster ROSTER.csv --mapping MAPPING.csv --apply
+   ```
+   On `--apply` the DB receives handle + section + `created_on` + a fresh code,
+   the mapping is updated, and the output artifacts are written.
+
+### 4.2 Deliver codes by mail-merge
+
+- `--apply` writes the **mail-merge CSV** to `scripts/out/merge/merge.csv`
+  (override with `--merge-out DIR`) — columns `email, handle, code,
+  instructions`. Point `--merge-out` at a designated laptop folder.
+- Mail-merge it from **USC Outlook**, one email per student. **Subject line
+  EXACTLY: `DSO-576 access code`** (that constant string is reused verbatim in
+  the sign-in panel, `/help`, and the week-1 slide — "search your USC inbox for
+  DSO-576"). Land it **≥3 days pre-term**.
+- The email body should carry TWO links: the sign-in URL and
+  `<URL>/setup` ("Set up your laptop before week 1"). *(The script's
+  `instructions` column names the sign-in step but does not include the
+  `/setup` link — add it in your Outlook template.)*
+- **Delete the merge CSV as soon as the Outlook Sent count is verified against
+  the row count.** (Transient copies allowed: the merge file until send
+  verification, and USC Outlook Sent Items — a USC system, fine.)
+- **Re-mint deliveries use a distinct subject**: "Your NEW DSO-576 access code
+  — the old one no longer works". The lost-code panel tells students "use the
+  newest email if you have more than one".
+
+### 4.3 Printed code cards + lookup sheets
+
+- `--apply` writes a **code-card file** (`scripts/out/code_cards.txt`) — one
+  block per **never-signed-in** account (`first_login_on IS NULL`), carrying
+  name + section (outside/handout matching), handle, code, and the sign-in URL
+  (`--sign-in-url`, default `https://dso576.vercel.app`). Print these only for
+  not-yet-activated accounts, not the whole class. Custody: **locked bag,
+  minimal copies; shred leftover cards after week 2.** Hand out at lecture 1
+  with an **ID check**.
+- `--apply` also writes per-section **lookup sheets**
+  (`scripts/out/lookup/<section>.txt`, handle↔name in both sort orders). Share
+  each instructor's sections with them via USC OneDrive so the co-instructor
+  can run her own account desk. Shred at term end.
+
+### 4.4 Day-before reminder
+
+Email the class: "bring your code — you'll use it in lecture 1" (and check junk/
+quarantine for the `DSO-576 access code` email).
+
+## 5. Day-1 checklist
+
+- [ ] Bring this section's **unclaimed card pack** to lecture 1; claim point
+      before class / at the break with an **ID check**.
+- [ ] **Open session 1's live question with the warm-up toggle ON** (it doesn't
+      count toward participation — §1). Counting starts session 2.
+- [ ] Tell students the login is the **code only** (not the handle), from the
+      `DSO-576 access code` email; "sign in on your laptop AND phone now."
+
+### Week-1 chase (the delivery-failure detector)
+
+Bounced/junked/unread merge emails are otherwise silent. After lecture 2:
+1. Accounts tab → **Never signed in** filter (or `export_accounts.py` — the
+   chip is a column).
+2. Join the never-signed-in handles to the OneDrive mapping.
+3. Chase by email / in person; hand a printed card if needed.
+
+## 6. Roster churn (weekly or as-needed)
+
+`mint_accounts.py --sync` does a **three-way reconciliation** (roster ↔ mapping
+↔ DB) FIRST, then mints new people, applies section moves, and lists drop
+candidates:
 
 ```bash
-uv run provision_week.py --section mon_wed --week 3 \
-  --template USC-DSO-576-PS/03-template [--dry-run]
+uv run mint_accounts.py --roster ROSTER.csv --mapping MAPPING.csv --sync           # dry run
+uv run mint_accounts.py --roster ROSTER.csv --mapping MAPPING.csv --sync --apply
 ```
 
-Same idempotency, same `cw_repos` rows — `/hw` and `/me` link the repos
-identically regardless of which path created them. Real runs need
-`GITHUB_PROVISION_TOKEN`; `--dry-run` needs neither GitHub nor a token.
-There is deliberately **no provisioning cron**.
+- **Hard stops** (repair items — nothing changes until fixed): an orphan DB
+  account (a handle with no mapping row — e.g. an unrecorded emergency Add:
+  adopt it into the mapping or delete it) and an active mapping row with no DB
+  account (re-mint via `--rebuild` or mark it dropped).
+- **No drop deletions until after the USC add/drop deadline.** Plain `--sync`
+  only *flags* drops in the mapping (`status → dropped`); an extra pseudonymous
+  account is harmless, and churn-window deletions destroy history for re-adds.
+  After the deadline, add `--apply-drops` to actually delete flagged accounts:
+  ```bash
+  uv run mint_accounts.py --roster ROSTER.csv --mapping MAPPING.csv --sync --apply --apply-drops
+  ```
+- **Reactivation**: a re-appearing dropped person is reactivated under the
+  **same handle** (fresh code), not re-minted.
+- **Mass-change guard**: if moves+drops exceed ~10% of a section it refuses
+  without `--force` ("a wrong section column shows up here as mass moves —
+  answer N"). Read the plan before overriding.
 
-### GitHub provisioning troubleshooting
+## 7. Lost codes desk
 
-- **Error rows** (the ⚠ next to a student's GitHub name on the Roster tab —
-  hover it for the exact message; the provision report shows a clean code):
-  the message says what to fix, then **re-provision** (re-click the week's
-  button, or have the student redo the `/setup` step for week 1). Common ones:
-  - *"could not resolve GitHub org for section …"* — the section has no
-    instructor, or the instructor row has no `github_org`. Provisioning
-    **never guesses an org**: fix the section/instructor config, then
-    re-provision. Nothing was created on GitHub.
-  - *"github username changed from X — re-provision"* — see the next bullet.
-  - Anything mentioning an HTTP status is a GitHub-side failure (transient
-    ones are already retried automatically) — re-provision.
-- **Student gave the wrong GitHub username**: Roster tab → Edit → fix the
-  username (paste-a-URL / `@name` inputs are cleaned up automatically). Saving
-  an actual change flips their provisioned repos to error rows
-  ("… changed — re-provision") and best-effort revokes the old account's
-  invitations/access; then **re-provision** so the new account gets invited.
-- **Pre-term smoke check**: before students arrive, validate each
-  instructor's org + token once per section by provisioning week 1 for ONE
-  student in each section (add a throwaway test student on the Roster tab if
-  the roster is still empty — the preview student can't be used here: preview
-  students are never provisioned, by design).
-- **Section move side effects** (super-admin, confirmed inline in the edit
-  row): participation is recomputed against the new section's sessions, the
-  student's current quiz follows the new section's schedule, and any
-  provisioned repo **stays in the old org** — re-provision after a move
-  between instructors.
+- **Signed in anywhere** → student opens `/me` → **Reveal** → Copy.
+- **Otherwise** the student asks their instructor (in person / from their USC
+  email): lookup sheet → Accounts tab → **Reveal** (masked by default) or
+  **Re-mint** (confirm — the old code AND any session cookie built on it die
+  instantly). Instructors handle their own sections.
+- **Emergency in-person add** (a student with no account at all): Accounts tab
+  → **Add** (emergency mint). The UI copy says to **record the student in the
+  mapping immediately**; the next `--sync` reconciliation hard-stops if you
+  don't (unmapped DB account = repair item).
 
-## 4. Roster import / export
+## 8. Weekly rhythm (Monday checklist)
 
-- **Import** (per-section, re-runnable): Roster tab → CSV import card —
-  matches by normalized email, adds new students (+ mints codes), flags
-  absentees `on_roster=false` (never deletes), only fills GitHub usernames
-  that are blank.
-- **Bulk/offline import — the lock-down procedure** (the authoritative USC
-  export, typically once at phase 1 → 2):
-  1. `uv run import_roster.py --roster path/to/usc_export.csv --dry-run` —
-     parses the CSV and maps sections, no DB.
-  2. Run it without `--dry-run`: it prints the **change plan** — every
-     insert, every update with the exact fields changing (name / section /
-     on_roster), every student about to be flagged absent, and how many
-     access codes will be minted — then asks `Apply these changes? [y/N]`.
-     **Read the plan** (a wrong section column shows up here as mass section
-     moves — answer N and nothing has happened). `--yes` skips the prompt
-     for scripted runs.
-  3. On confirm it first writes an **undo backup** of the affected students'
-     current rows to `backups/roster-<timestamp>.json` (repo root,
-     gitignored — contains student data, never commit) and prints the
-     restore command, then applies everything in one transaction.
-  4. **Undo**: `uv run import_roster.py --restore ../backups/roster-<ts>.json`
-     re-applies the backed-up name/section/on_roster values (same confirm
-     prompt; students the import *inserted* stay). To also remove the
-     inserted students, add `--delete-inserts`: it deletes them (and their
-     access codes) **only** if they have no committed quiz items and no
-     in-class submissions — anyone with real work is skipped and listed with
-     the reason.
-  5. Finish the lock-down: lock each section in the admin **Enrollment
-     panel** (§5) and email the codes (§6).
-- **Export**: Roster tab → **Export CSV** — includes access codes and the two
-  participation columns (this is the phase-2 "email the codes" artifact).
-  Offline equivalent with quiz-progress columns:
-  `uv run export_students.py` → `scripts/out/students.csv`.
-- **Everyday upkeep**: add a student (+code), inline-edit GitHub username
-  (**the only legal GitHub-change path** — an actual change marks their repos
-  "re-provision", §3 troubleshooting), move sections (super-admin only; the
-  edit row asks for an inline confirmation and lists the side effects),
-  chips for Missing repo / Missing GitHub / Off-roster / No code / Low
-  participation / Struggling, plus an **At risk** filter for week-1 triage:
-  it shows students matching ANY concerning signal (the union of those
-  chips, minus off-roster), sorted most-signals-first — the row's own chips
-  and columns show why each student matched. No composite score by design.
+1. **Glean** (the recovery point): `uv run export_accounts.py` →
+   `scripts/out/accounts.csv`, then **copy it to USC OneDrive**. This is the
+   only durable record (RPO = last glean; there are no DB backups — §11).
+2. **At-risk triage** (do it in the UI at a glance, export for outreach):
+   - Accounts tab → **At-risk filter** (union of concerning signals,
+     most-signals-first) for a pre-class / mid-office-hours read.
+   - For outreach: the at-risk export + mapping join + Outlook mail-merge.
+   - **Homework non-submission is no longer visible in-app** — check it in the
+     **Brightspace per-section Complete/Incomplete artifact view** (each
+     instructor checks their own sections). Fold that into the triage.
+3. **Quizzes** glance (§2, no ⚠), **Overview** feed for struggling check-ins.
+4. Before class: prepare/open the live question (§1).
 
-## 5. Lock enrollment (phase 1 → 2)
+## 9. GitHub: readiness, the flip, invite waves
 
-Roster tab → Enrollment panel → toggle the section to **Locked** (confirm).
-From that moment: no self-signup for the section, and email+GitHub sign-in
-answers "Rosters are final — check your email for your access code". Students
-sign in by code only. Toggle back anytime.
+Working with git/GitHub is a **course learning requirement**; distribution is
+GitHub-only (no Brightspace content mirror). GitHub identity never enters the
+app — usernames live in Brightspace and org membership, under the student's
+control (a course-only/pseudonymous GitHub account is explicitly fine).
 
-## 6. Email codes / reveal / re-mint
+### Weeks 1–2 (drive readiness through the graded rhythm)
 
-- **Email codes at lock time**: `uv run export_students.py`, mail-merge from
-  `scripts/out/students.csv` (or use the Roster CSV export).
-- **One student lost their code**: Roster tab → **Reveal** (masked by
-  default) → Copy.
-- **Code compromised**: Roster tab → **Re-mint** (confirm) — the old code
-  AND any session cookie built on it die instantly; hand over the new code.
+- Due items include "create your GitHub account" and "submit the GitHub-username
+  survey" (authored text, zero code).
+- The **week-2 graded Brightspace artifact IS the GitHub-readiness evidence**
+  (e.g. a screenshot of a fork / `git remote -v`; Complete/Incomplete) — it
+  assesses the git objective AND verifies account + git use ≥1 week before the
+  flip.
+- **Survey non-submitter chase comes FROM BRIGHTSPACE** — `github_invites.py`'s
+  chase list only sees students who submitted a username; the never-submitted
+  cohort must be found in Brightspace's non-completion view.
 
-**Emailing the codes**: export the per-student CSV either from the Roster tab
-(**Export CSV** — no terminal needed) or with `uv run export_students.py`
-(→ `scripts/out/students.csv`), then mail-merge it from USC Outlook (one
-email per student with their code). The CSV carries every access code —
-**delete it as soon as the merge is sent**. Fallback for stragglers: Roster
-tab → **Reveal** per student and send the code individually.
+### The flip (~week 3, on a week boundary)
 
-## 7. Check-ins & the dossier (before office hours)
+≥2 weeks' runway; the username survey is due before the flip; released public
+weeks stay public through their due date. Run the invite waves from the USC
+laptop (needs `GITHUB_INVITE_TOKEN` — a fine-grained PAT with org-members
+admin; never the DB):
 
-- **Overview** tab: check-ins feed (who/status/message/when, struggling
-  highlighted) + per-section stats.
-- **Roster** tab: Check-in column (latest status dot + age; click the header
-  to sort struggling to the top).
-- Click any student name → `/admin/student/[id]` — the dossier: profile,
-  check-in history, latest quiz answers + AI feedback, in-class responses
-  (including end-of-session reflections), repos, participation numbers.
-- Each AI-graded (text/code) answer there has a **Re-evaluate** button: force
-  a fresh AI grade (works even on a successful one — e.g. after a bad/weird
-  feedback report). It bypasses the answer cache, so the model really re-runs. Failed
-  evals also self-heal on their own: the app auto-retries up to 3 times while
-  the student views the question.
+```bash
+uv run github_invites.py --survey SURVEY.csv --org USC-DSO-576-PS            # invite wave
+uv run github_invites.py --survey SURVEY.csv --org USC-DSO-576-PS --resend   # re-send expired (invites lapse in 7 days)
+uv run github_invites.py --survey SURVEY.csv --dry-run                        # username FORMAT check, NO API
+```
 
-## 8. Calendar edits
+The script validates each username exists on GitHub, invites it, re-sends
+expired invites, and reports accepted / pending / invited / invalid (the
+pending+invalid lists are your chase list).
 
-The calendar is CSV-owned, per section:
+### Late adds
 
-1. Edit `data/calendar.csv` (columns:
-   `section_id,sort_order,session_label,date_text,unit,note`).
-2. `uv run import_core.py --dry-run` (validates), then
-   `uv run import_core.py`. Calendar sync is a **per-section replace**: only
-   sections present in the CSV are touched.
-3. To pull the live state back into a file: `uv run export_core.py`
-   → `scripts/out/calendar.csv`.
+Collect the GitHub username at code hand-off and invite same-day:
 
-Sections may diverge (that's the design) — edit just that section's rows.
+```bash
+uv run github_invites.py --org USC-DSO-576-PS --username theirname
+```
 
-Safe to run against locked enrollment: `import_core.py` writes
-`sections.enrollment_open` only for section rows that explicitly carry the
-key (an `export_core.py` dump does; the checked-in `data/sections.json` does
-not), so a calendar sync never silently re-opens a locked section.
+### The bounded bridge valve (the ad-hoc fallback)
 
-## 9. Deploy
+For a student stuck on a private repo, the fallback is **temporary and
+bounded**, not an alternate path:
+
+- **At most ONE bridge email per week per section** — the chase list as BCC,
+  that week's zip attached (one action, not N).
+- Any student's bridge ends after **one week** ("in the org by next week").
+- **Log each bridge use as an at-risk signal** in the weekly triage. Repeated
+  use → outreach candidate.
+
+## 10. PII scrub (FERPA remediation on discovery)
+
+When a student reports (or you discover) personal details in an answer /
+check-in / reflection — theirs or a classmate's:
+
+- **Redact = content-clear, never row-delete.** From the dossier
+  (`/admin/account/[id]`): per-row **redact** blanks the check-in `message` /
+  the in-class response / (for open quiz parts) **clear-answer**. The row and
+  its `submitted`/committed flags stay, so **redaction never costs
+  participation credit**. Clear-answer also drops the cached AI feedback for
+  that answer.
+- The syllabus invites students to report accidental disclosure for deletion.
+
+## 11. Office hours + the targeted-request caution
+
+- **Office-hours flow**: the student opens `/me` and reads their **handle** off
+  the account card; you **find-by-handle** on the Accounts tab → dossier
+  (check-in history, latest quiz answers + AI feedback + re-evaluate, in-class
+  history incl. reflections, participation, instructor-note editor). The
+  instructor-note editor carries the hint "handles only — no names; this text
+  is stored outside USC systems."
+- **Targeted-request caution** (plan §1.2 operational corollary): the
+  de-identification determination holds only because no outside party can map a
+  handle to a person. **Never fulfill a request like "show me S-XXXXXX's work"
+  for someone who plausibly knows whose handle it is** (a classmate, a TA
+  without a need-to-know). Legitimate identity work goes through the OneDrive
+  mapping under your control.
+
+## 12. Backups — NONE by policy
+
+There is **no database backup** (`db-backup.yml` deleted; no reliance on
+Supabase backups). The only durable record is the **weekly OneDrive glean**
+(§8) — RPO = the last glean. The safety net is policy: a lost week is credited
+to everyone (the syllabus participation-flexibility clause), keeping the app's
+records low-stakes by construction.
+
+- **Catastrophic DB loss** (login is bricked, not just records lost): rebuild
+  all accounts from the mapping with the SAME handles + fresh codes, then one
+  mail-merge (~a day's outage + one credited week; participation continuity
+  comes from the gleans):
+  ```bash
+  uv run mint_accounts.py --mapping MAPPING.csv --rebuild            # dry run
+  uv run mint_accounts.py --mapping MAPPING.csv --rebuild --apply    # recreate + emit merge.csv
+  ```
+- **Ad-hoc `pg_dump`** is allowed **only immediately before a risky migration**,
+  on the USC laptop only, with a stated **deletion deadline** at creation. Do
+  not enable Supabase PITR. (Supabase Pro, if capacity forces it, includes
+  non-optional ~7-day platform backups that age out days after the term
+  purge — that is fine and out of our control.)
+
+## 13. End of term — the ordered close-out (IRREVERSIBLE)
+
+The purge is irreversible and there are no backups, so **run and verify exports
+before purging**, in this order:
+
+1. Final exports: `uv run pull_responses.py --all`, `uv run export_grades.py
+   --all`, `uv run export_accounts.py`.
+2. **Verify they're readable on OneDrive** (copy them over and open them).
+3. Join with the mapping → **grades into Brightspace**.
+4. Purge the DB (dry-run first; `--apply` prompts for the confirm phrase
+   `purge the term`):
+   ```bash
+   uv run purge_term.py            # DRY RUN — prints the plan
+   uv run purge_term.py --apply    # execute (type: purge the term)
+   ```
+   It truncates the enforced set minus `accounts` (access_codes, attempts,
+   attempt_items, icw_submissions, account_checkins, eval_cache), deletes all
+   non-preview accounts (codes cascade), and keeps the two preview rows with
+   fresh codes + NULLed notes.
+5. Verify: `uv run check_deident.py`.
+6. **Remove student org members** from both GitHub orgs.
+7. Shred lookup sheets + leftover cards.
+8. The DB is now clean for next term's mint.
+
+## 14. Deploy
 
 From `web/` (the Vercel project `dso576` — no hyphen — is linked there):
 
@@ -272,85 +372,21 @@ vercel --prod                 # ship
 - **Env vars** (Vercel project settings; template in `web/.env.example`):
   `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SESSION_SECRET`,
   `ADMIN_PASSWORD`, `ADMIN_PASSWORD_PS`, `ADMIN_PASSWORD_YA`,
-  `OPENROUTER_API_KEY`, `CRON_SECRET`, `GITHUB_PROVISION_TOKEN`,
-  `GITHUB_TEMPLATE_REPO`, `GITHUB_REPO_OWNER`. (The old
-  `INTERNAL_API_SECRET` / `QUIZ_APP_URL` / `GITHUB_REPO_PREFIX` / `GITHUB_PAT`
-  are dead — do not re-add.)
+  `OPENROUTER_API_KEY`, `CRON_SECRET`. **No GitHub env vars** — per-student
+  provisioning is gone; `GITHUB_PROVISION_TOKEN` / `GITHUB_TEMPLATE_REPO` /
+  `GITHUB_REPO_OWNER` are dead (as are `INTERNAL_API_SECRET` / `QUIZ_APP_URL` /
+  `GITHUB_REPO_PREFIX` / `GITHUB_PAT`) — do not re-add. The offline
+  `github_invites.py` uses its own local `GITHUB_INVITE_TOKEN`, never in Vercel.
 - **Crons**: `web/vercel.json` declares the ONLY cron — `advance-sections`,
-  8 class-aligned daily fires. Hobby-tier cron precision is ±59 min, so the
-  cron is only the BACKSTOP — the advance self-heals when a student opens the
-  quiz (§2). Check the per-project cron quota at deploy on the current Vercel
-  plan; if the quota is tighter, collapse to 2–3 daily slots — the route is
-  idempotent and date-driven, so fewer fires still converge the same day.
-- **Schema state**: nothing is pending — every piece of
-  `db/migrations/202610_consolidation.sql` is applied to live (each piece
-  header carries an `-- APPLIED to live YYYY-MM-DD` marker; check those
-  markers if you're ever unsure what's live). If a FUTURE migration/piece is
-  added, apply it via `DATABASE_URL`, run `uv run check_rls.py`, and stamp
-  its header with the applied marker before deploying code that needs it.
+  class-aligned daily fires. Hobby precision is ±59 min, so the cron is only
+  the BACKSTOP — the advance self-heals when a student opens the quiz (§2).
+- **Schema state**: apply any pending migration via `DATABASE_URL`, then run
+  **both** `uv run check_rls.py` **and** `uv run check_deident.py`, and stamp
+  the migration's `applied:` marker before deploying code that needs it. The
+  FERPA cutover is `db/migrations/202614_deidentify.sql` — confirm its marker
+  is stamped before treating the pseudonymous schema as live.
 
-## 10. Weekly rhythm (term-time checklist)
-
-1. Mon: glance at **Quizzes** (no ⚠), **Overview** feed for struggling
-   students.
-2. Before class: prepare/open the live question (§1); run the end-of-session
-   reflection question if you use it.
-3. After the quiz advances: set the new week's template + **Provision week
-   NN** (§3).
-4. As needed: roster upkeep (§4), calendar tweaks (§8), preview a revised
-   quiz before it goes live (§11).
-
-## 11. Preview mode — see the app as a student
-
-You have a persistent **preview student** ("Peng (preview)" / "Yeganeh
-(preview)" — one per instructor; the super-admin login can drive either).
-It's a real student row, so quizzes, homework, live questions, `/me`,
-check-ins, and real AI feedback all work — but **nothing it does counts
-anywhere** (no roster/participation/tally/export appearance; the live monitor
-shows its submissions marked "(preview)").
-
-**Start a preview**: `/admin` → the **Preview as student** bar (above the
-tabs, on every tab):
-
-1. Pick a **section** — any section, including your co-instructor's, to see
-   exactly what those students see. "No section" is allowed.
-2. Pick a **quiz override** — a specific quiz, or "Follow section" to see the
-   section's current quiz (the override sets `pinned_module_id`, which wins).
-3. Click **Start preview** — a new tab opens signed in as the preview student
-   (your admin session in this tab is untouched). Every student page shows a
-   loud **PREVIEW** banner naming the section + quiz.
-
-**Reset a quiz attempt**: quiz attempts persist (same rule as real students),
-so after revising a quiz click **Reset quiz N attempt** to delete the preview
-student's attempt for that quiz and see it fresh on the next preview.
-
-**Exit**: the banner's **Exit preview** signs the preview student out and
-returns to `/admin` (Back to admin keeps the preview session alive). Starting
-a preview replaces any student session cookie in your browser — sign back in
-with your own code if you were signed in as a real student for some reason.
-
-## 12. Backups
-
-The database is the single point of loss (code is in git; Vercel redeploys
-from it). The Supabase **free tier has no automated backups** (paid plans add
-daily backups / PITR — Database → Backups in the dashboard). The automated
-backup story is **`.github/workflows/db-backup.yml`**: a daily `pg_dump`
-uploaded as a GitHub Actions artifact (30-day rolling window, private repo).
-It needs the `DATABASE_URL` repo secret (Settings → Secrets → Actions) —
-until that is set, the run fails loudly on purpose. Restore: download the
-artifact → `gunzip` → `psql` into a fresh DB. Manual dump any time, e.g.
-alongside the weekly grading pull:
-
-```bash
-pg_dump "$DATABASE_URL" > backups/dso576-$(date +%F).sql
-```
-
-Keep a few weeks of dumps somewhere private (they contain student data and
-access codes — never in git; the repo-root `backups/` dir is gitignored, and
-the roster-import undo backups (§4) land there too). Restore = create/clean a
-database, then `psql "$DATABASE_URL" -f backups/dso576-YYYY-MM-DD.sql`.
-
-## 13. Secrets
+## 15. Deploy env secrets
 
 Where every secret lives, whether it expires, and what breaks when you rotate
 it. "Vercel" = the `dso576` project's env vars (template: `web/.env.example`);
@@ -359,136 +395,114 @@ it. "Vercel" = the `dso576` project's env vars (template: `web/.env.example`);
 
 | Var | Where set | Expiry | Rotation blast radius |
 |---|---|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | Vercel + local `.env` | none | Not a secret (project URL); changes only if the Supabase project changes. |
-| `SUPABASE_SERVICE_ROLE_KEY` | Vercel | none (until rotated in Supabase) | ALL server-side data access — rotate in Supabase, update Vercel, redeploy; the app is down against the DB in between. |
-| `SESSION_SECRET` | Vercel | none | **Signs out everyone at once** — every student and admin cookie is invalidated the moment the new value deploys. Rotate outside class hours. |
-| `ADMIN_PASSWORD` / `ADMIN_PASSWORD_PS` / `ADMIN_PASSWORD_YA` | Vercel | none | Only that admin login; existing admin cookies stay valid until expiry. |
-| `OPENROUTER_API_KEY` | Vercel + local `.env` | none | Open-part (text/code) AI grading fails until updated (quiz taking and auto-graded parts keep working). Also add it as a **GitHub Actions repo secret**: the weekly `llm-slug-check` workflow validates the configured model slugs against OpenRouter and fails loudly if the secret is missing. |
-| `CRON_SECRET` | Vercel | none | Must match what Vercel Cron sends — a mismatch silently stops `advance-sections` (watch `cron_health`). |
-| `GITHUB_PROVISION_TOKEN` | Vercel + local `.env` | **YES — fine-grained PAT with an expiry date. Calendar the expiry** (GitHub also emails a warning). | Repo provisioning: `/setup` signup, the Homework tab's Provision button, and `provision_week.py` all error until a fresh token (admin on both instructor orgs) is set. |
-| `GITHUB_TEMPLATE_REPO` / `GITHUB_REPO_OWNER` | Vercel (+ local `.env` for the owner fallback) | none | Config, not secrets — wrong values mis-target provisioning but leak nothing. |
+| `NEXT_PUBLIC_SUPABASE_URL` | Vercel + local `.env` | none | Not a secret (project URL). |
+| `SUPABASE_SERVICE_ROLE_KEY` | Vercel | none (until rotated in Supabase) | ALL server-side data access — rotate in Supabase, update Vercel, redeploy. |
+| `SESSION_SECRET` | Vercel | none | **Signs out everyone at once.** Rotate outside class hours. |
+| `ADMIN_PASSWORD` / `_PS` / `_YA` | Vercel | none | Only that admin login. |
+| `OPENROUTER_API_KEY` | Vercel + local `.env` | none | Open-part AI grading fails until updated. Also a **GitHub Actions repo secret** for the weekly `llm-slug-check` workflow. |
+| `CRON_SECRET` | Vercel | none | A mismatch silently stops `advance-sections` (watch `cron_health`). |
+| `GITHUB_INVITE_TOKEN` | local `.env` only (USC laptop) | **YES — fine-grained PAT; created fresh for invite waves and revoked after.** | `github_invites.py` only; nothing in the app. Never put it in Vercel. |
 | `DATABASE_URL` | local `.env` only (never Vercel) | none (rotates with the DB password) | Offline scripts only; the deployed app is unaffected. |
 
-## 14. Plan tiers — the upgrade schedule (set 2026-07-08)
+## 16. Preview mode — see the app as a student
+
+You have a persistent **preview account** ("Peng (preview)" / "Yeganeh
+(preview)", handles `S-PREVWP` / `S-PREVWY`; the super-admin login can drive
+either). It's a real account row, so everything works — but **nothing it does
+counts anywhere** (the live monitor marks its submissions "(preview)"). The
+admin **Delete** action refuses preview accounts.
+
+**Start a preview**: `/admin` → the **Preview as student** bar → pick a section
+(any, incl. your co-instructor's) + a quiz override ("Follow section" or a
+specific quiz) → **Start preview** (a new tab opens signed in as the preview
+account; your admin session is untouched). **Reset a quiz attempt** deletes the
+preview account's attempt so you can see a revised quiz fresh. **Exit preview**
+from the banner.
+
+## 17. Plan tiers — the upgrade schedule
 
 Capacity analysis: `development/log/2026-07-08-capacity-analysis.md`. Free
-tiers hold to roughly **~150 students**; the term runs **up to 350 across 5
-sections**. An adaptive-poll saving was built and then **deliberately
-reverted** — responsiveness beats invocation savings (flat 4s /class poll is
-the product decision). The plan is to PAY for headroom:
+tiers hold to ~150 students; the term runs up to 350 across 5 sections.
 
-### Vercel → Pro ($20/mo): **upgrade NOW — before the first week of class**
+- **Vercel → Pro ($20/mo): upgrade NOW.** Hobby's 1M invocations/mo is exceeded
+  ~4× at 350 students, and Hobby overage hard-pauses the feature ~30 days.
+  Repo-side changes: NONE (same team/project/domain/env vars).
+- **Supabase → Pro ($25/mo): needed during the term.** Decision rule: upgrade
+  by end of week 2 unless dashboards say sooner — and immediately if class-time
+  queries feel slow, egress pacing past ~60% mid-month, or DB past 400 MB. Hard
+  ceiling: before November (DB size). Repo-side changes: NONE. The Nano→Micro
+  compute change restarts the DB (~2 min) — do it outside class hours.
+  **Supabase Pro adds ~7-day platform backups; that is fine (they age out after
+  the term purge) — do NOT add PITR, and do not build a backup workflow: no
+  backups is the policy (§12).**
+- **Dashboards** (weekly weeks 1–3, then monthly): Vercel
+  https://vercel.com/peng-shi-s-projects/~/usage; Supabase
+  https://supabase.com/dashboard/org/_/usage. Free-tier gotcha until upgraded:
+  Supabase Free pauses projects after ~1 week of inactivity.
 
-- Why now: Hobby's 1M invocations/mo is exceeded ~4× at 350 students, and
-  Hobby overage = the feature is **hard-paused for ~30 days** (the app goes
-  dark mid-term; there is no pay-as-you-go on Hobby). Break-even is only
-  ~90–100 students. Also settles Hobby's non-commercial-use ambiguity.
-- **Repo-side changes needed: NONE.** Same team/project/domain/env vars —
-  upgrade the `peng-shi-s-projects` team in the dashboard and you're done.
-- Optional nice-to-have after upgrading (NOT required): Pro crons are
-  accurate (per-minute), so the 8 daily entries in `web/vercel.json` could
-  collapse to one `*/15 16-23 * * *` line — the lazy self-heal makes this
-  cosmetic either way.
+## 18. Next term / new instructor
 
-### Supabase → Pro ($25/mo): **needed during the term, not necessarily now**
-
-Timeline at 350 students, heavy usage (start ~30 MB):
-- **DB size** (500 MB cap): ~+25–30 MB/wk → crosses the 400 MB warning line
-  around **week 11–12 (~mid-November)**. Size alone would let you wait.
-- **Egress** (5 GB/mo cap): projected ~3.5–4.5 GB/mo from the **first full
-  month** — this, plus Nano-compute sluggishness during class peaks, is what
-  can bite early, and it's why "wait until November" is not guaranteed safe.
-- Supabase over-limit is a **soft** grace period (emails, then throttling) —
-  not Vercel's cliff — so deferring under watch is a legitimate choice.
-
-**Decision rule: upgrade Supabase by end of week 2 of the term (~2026-09-04)
-unless the dashboards say otherwise sooner** — and immediately if any of:
-class-time queries feel slow · egress pacing past ~60% mid-month · DB past
-400 MB. Hard ceiling either way: **before November** (DB size).
-- **Repo-side changes needed: NONE.** The project upgrades in place — same
-  URL, same `DATABASE_URL`, same service-role key. One caveat: the included
-  Nano→Micro compute change **restarts the DB (~2 min)** — do it outside
-  class hours. Pro adds daily backups (our `db-backup.yml` workflow stays as
-  belt-and-suspenders) and removes inactivity pausing.
-
-### Dashboards (check weekly during weeks 1–3, then monthly)
-
-- **Vercel**: https://vercel.com/peng-shi-s-projects/~/usage — Function
-  Invocations (1M/mo on Hobby), Active CPU (4 hr), Provisioned Memory
-  (360 GB-hr), Fast Data Transfer (100 GB). Vercel emails at 75%/100%.
-- **Supabase**: https://supabase.com/dashboard/org/_/usage and
-  https://supabase.com/dashboard/project/rnznybazgbrzdhxhwwbp/reports —
-  Database size, Egress, and Reports → Database (CPU/RAM during a class
-  hour).
-- Free-tier gotcha until upgraded: Supabase Free **pauses projects after ~1
-  week of inactivity** (winter break — restore from the dashboard).
-
-## 15. Next term / new instructor
-
-Next term checklist (all four move together — a unit test fails if term.ts
+Next-term checklist (all four move together — a unit test fails if term.ts
 moves and the code fallback doesn't):
 
 1. `web/src/lib/core/term.ts` — bump `TERM_FALL_YEAR` + `TERM_START_ISO`.
-2. `data/quiz_schedule.csv` — new quiz dates, then `uv run seed_core.py`
-   (`--dry-run` first).
+2. `data/quiz_schedule.csv` — new quiz dates, then `uv run seed_core.py`.
 3. `data/calendar.csv` — new session dates, then `uv run import_core.py`.
 4. `web/src/lib/quiz/schedule.ts` `SCHEDULE` (the empty-DB fallback) — the same
    new dates.
 
+Then run the pre-term account setup (§4). The DB is already clean if you ran the
+end-of-term purge (§13).
+
 Adding an instructor: append the id to `INSTRUCTOR_IDS` in
 `web/src/lib/core/instructors.ts`, set `ADMIN_PASSWORD_<ID>` in Vercel, and add
-the `instructors` DB row (`data/instructors.json` → `seed_core.py`) — full
+the `instructors` DB row (`data/instructors.json` → `seed_core.py`). No
+handle-space implications — just mint that section's accounts into it. Full
 walkthrough in [EXTENDING.md](EXTENDING.md) §2.
 
-## 16. Quiz content: seed, hand off, export (parts model)
+## 19. Calendar edits
+
+The calendar is CSV-owned, per section:
+
+1. Edit `data/calendar.csv` (columns:
+   `section_id,sort_order,session_label,date_text,unit,note`).
+2. `uv run import_core.py --dry-run` (validates), then `uv run import_core.py`.
+   Calendar sync is a **per-section replace**: only sections present in the CSV
+   are touched.
+3. Pull the live state back into a file: `uv run export_core.py` →
+   `scripts/out/calendar.csv`.
+
+Sections may diverge (that's the design) — edit just that section's rows.
+(`import_core.py` no longer reads or writes `enrollment_open` — that column was
+removed by the de-identification migration.)
+
+## 20. Quiz content: seed, hand off, export (parts model)
 
 Quiz content is file-owned — ONE authoring file per module,
 `data/quiz-NN.json` (markdown prompt + parts carrying their answer keys
 inline). Editing walkthrough: [EXTENDING.md](EXTENDING.md) §1.
 
 - **Seed** (script): `uv run seed_questions.py --dry-run --module quiz-NN`
-  validates the file (JSON Schema + the spec's 14 semantic checks — no DB,
-  `DATABASE_URL` not needed), then run without `--dry-run` to seed; `--all`
-  does every data file with a `"questions"` key. Re-seeding is safe
-  (idempotent upserts), and revisions self-invalidate: a changed question
-  drops its stale LLM-feedback cache, and an answer-key change re-grades
-  already-committed auto parts in the same transaction — no manual SQL.
-- **Generating content — the handoff**:
-  [QUIZ_BANK_SPEC.md](QUIZ_BANK_SPEC.md) is the self-contained authoring
-  contract (the six part kinds, answer-accept rules, worked examples, the
-  exact validation errors). For **expanding a finalized sample set into a
-  full bank**, use the reviewed generation prompt in
-  [QUIZ_BANK_GENERATION.md](QUIZ_BANK_GENERATION.md) — it defines the
-  whole workflow (parameters, where the agent works, verification
-  protocol, report, and the capability-request escalation when a question
-  shape isn't supported yet); the content agent validates with `--dry-run`
-  only, and Peng reviews the report, seeds, and previews (§11). This
-  replaces the old MCQ/interview-bank pipeline; per-option explanations
-  are now a REQUIRED authored field, so there is no enrich step anymore.
+  validates (JSON Schema + the spec's semantic checks — no DB), then run
+  without `--dry-run`; `--all` does every data file with a `"questions"` key.
+  Re-seeding is idempotent; revisions self-invalidate (stale LLM-feedback cache
+  dropped; an `answer_key` change re-grades already-committed auto parts).
+- **Generating content — the handoff**: [QUIZ_BANK_SPEC.md](QUIZ_BANK_SPEC.md)
+  is the self-contained authoring contract; for expanding a finalized sample
+  set into a full bank use the reviewed prompt in
+  [QUIZ_BANK_GENERATION.md](QUIZ_BANK_GENERATION.md) (dry-run only; Peng
+  reviews the report, seeds, and previews — §16).
 - **Exports** (script, see [ANALYTICS.md](ANALYTICS.md)):
-  `uv run pull_responses.py --module quiz-NN` — one Markdown grading copy
-  per student, every part rendered per its kind with the stored per-cell
-  ✓/✗ marks, answer keys, model answers, rubrics, and AI feedback.
-  `uv run export_grades.py --module quiz-NN` — `responses.csv` +
-  `summary.csv`, scored as **`auto_parts_correct` / `auto_parts_total`**
-  (plus open-parts-answered counts) — the replacement for the old `mcq_pct`;
-  a hybrid question with a perfect table but a wrong justification is NOT
-  presented as simply "Correct".
-- **Cutover step (one-time, per module)**: today's `quiz-NN.json` files were
-  machine-converted from the legacy banks onto the synthetic routes
-  **`MCQ` / `R1` / `R2`**. When a module's REAL bank file lands, purge the
-  placeholders first — while no real attempts exist, delete that module's
-  questions with `route in ('MCQ','R1','R2')` (or re-truncate) — then seed
-  the real file. **The DB purge and the removal of the legacy questions +
-  their draws from `data/quiz-NN.json` must land as ONE reviewed commit,
-  seeded immediately** — if the file still carries legacy content, the next
-  `seed_questions.py --all` (or `--module`) resurrects every purged
-  placeholder. Converted sources (`MCQ-*`/`R1-*`/`R2-*`) are disjoint from
-  real ones (`NN-QNN`), so they never upsert away on their own; the seeder's
-  stale-route warning is the tripwire if a purge is missed — note it fires
-  only on live seeds, never under `--dry-run`. After the last
-  module cuts over, delete the converter and its inputs
-  (`scripts/convert_legacy_bank.py`, `scripts/parsers.py`, `data/banks/`,
-  `data/mcqs-quiz-NN.json`, `scripts/enrich_mcq_explanations.py`,
-  `data/_module-template.json`) and drop the
+  `uv run pull_responses.py --module quiz-NN` (per-account Markdown grading
+  copies, handle-keyed) and `uv run export_grades.py --module quiz-NN`
+  (`responses.csv` + `summary.csv`, scored `auto_parts_correct` /
+  `auto_parts_total`).
+- **Legacy converter cutover** (one-time, per module): today's `quiz-NN.json`
+  files were machine-converted onto the synthetic routes `MCQ`/`R1`/`R2`. When
+  a module's REAL bank lands, purge the placeholders (delete that module's
+  `route in ('MCQ','R1','R2')` while no real attempts exist) and remove the
+  legacy content from the file in the SAME reviewed commit, then seed. After the
+  last module cuts over, delete the converter + its inputs
+  (`convert_legacy_bank.py`, `parsers.py`, `data/banks/`, `data/mcqs-quiz-NN.json`,
+  `enrich_mcq_explanations.py`, `data/_module-template.json`) and drop the
   `legacy_choice_explanations_snapshot` table.

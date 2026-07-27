@@ -1,28 +1,43 @@
 # Analytics — participation & offline analysis
 
+Everything here is **handle-keyed** — the app holds no names. To attach a name
+to a handle (for grading or outreach) you join the export against the OneDrive
+handle↔person mapping **offline**, on the USC laptop (see
+[OPERATIONS.md](OPERATIONS.md)). The handle is the join key.
+
 ## 1. The two participation numbers (the locked decision)
 
 Two plain sortable columns, **no composite score**. Both are whole-term /
-current-state; both appear in the admin Roster tab and in the offline
+current-state; both appear in the admin Accounts tab and in the offline
 `pull_responses.py --participation` CSV, computed from the same definitions.
 
 ### In-class participation (a rate)
 
 ```
-in_class_rate = (# of the student's icw_submissions whose SESSION belongs to
-                 the student's CURRENT section)
-                ÷ (# of icw_sessions ever held for that section, whole term)
+in_class_rate = (# of the account's icw_submissions whose SESSION belongs to
+                 the account's CURRENT section, warm-up sessions excluded)
+                ÷ (# of NON-WARM-UP icw_sessions ever held for that section,
+                   whole term)
 ```
 
 - "Held" = every session ever opened for the section — a currently-live
   session counts (it was held). No time-windowing.
-- One submission per session per student (DB unique key), so the numerator is
+- **Warm-up sessions (`icw_sessions.is_warmup = true`) are excluded from BOTH
+  sides** — the held count AND the submission count. Session 1 runs as a
+  warm-up so the codeless ~10% aren't penalized on day 1; a warm-up submission
+  changes neither number (unit-tested).
+- One submission per session per account (DB unique key), so the numerator is
   effectively "sessions participated in".
-- A student moved between sections is measured against their **current**
-  section only (submissions made in the old section don't count — accepted).
-- **Zero-sessions guard**: a section that has held no sessions (term start,
-  debug) has NO rate — `null`, never `NaN`/`∞`/0%. The UI shows "—", the CSV
-  leaves the cell blank.
+- An account moved between sections is measured against their **current**
+  section only. Accepted rounding (plan §2.2.3): a section-moved account's
+  denominator includes the new section's pre-move sessions — rare, and mostly
+  inside the chip-suppressed first two weeks.
+- **Late-enrollee fairness** (plan §2.4): the denominator counts only sessions
+  held on/after `accounts.created_on`, so a week-3 add isn't measured against
+  weeks it couldn't attend.
+- **Zero-sessions guard**: a section that has held no (non-warm-up) sessions
+  has NO rate — `null`, never `NaN`/`∞`/0%. The UI shows "—", the CSV leaves
+  the cell blank.
 
 Code: `web/src/lib/class/participation.ts` (`inClassRate`,
 `countHeldBySection`, `groupSubmissionsByStudent` — pure, unit-tested).
@@ -30,57 +45,74 @@ Code: `web/src/lib/class/participation.ts` (`inClassRate`,
 ### Quiz participation (a count vs a target)
 
 ```
-quiz_committed = # committed attempt_items on the student's section's
+quiz_committed = # committed attempt_items on the account's section's
                  CURRENT quiz (sections.current_module_id)
 ```
 
-shown against that module's `required_count` (e.g. "7 / 10"). Committed
-means the student pressed Commit — drafts don't count. There is no division
-here; a section with no current quiz set shows "—".
+shown against that module's `required_count` (e.g. "7 / 10"). Committed means
+the account pressed Commit — drafts don't count. **Late-enrollee fairness**:
+the quiz column counts only quizzes released on/after `accounts.created_on`.
+A section with no current quiz set shows "—".
 
 Code: `web/src/lib/quiz/participation.ts` (`currentModuleBySection`,
 `committedByStudentModule`, pure `groupCommittedByModule`).
 
 ### Where they surface
 
-- **Roster tab** (`/admin` → Roster): the two sortable columns; the "Low
-  participation" chip fires at <50% in-class or 0 committed quiz items.
-- **Roster CSV export** (`GET /api/admin/roster/export`): same columns, plus
-  access codes.
+- **Accounts tab** (`/admin` → Accounts): the two sortable columns; the "Low
+  participation" chip fires at <50% in-class or 0 committed quiz items —
+  **suppressed for accounts younger than ~14 days** (`created_on`) so a recent
+  add doesn't carry a false "behind" signal.
+- **At-risk export** (`GET /api/admin/accounts/export`): handle-keyed CSV —
+  section, chips/reasons (incl. **Never signed in**), latest check-in status +
+  date, participation ×2, note-set flag. **No access codes** (codes never
+  appear in list payloads); join with the mapping for Outlook mail-merge.
 - **Offline**: `uv run pull_responses.py --participation` →
-  `scripts/out/participation.csv` — per student: section, instructor,
-  `inclass_submitted`, `inclass_sessions_held`, `inclass_rate` (blank when
-  zero sessions), committed counts per module (`quiz-01`…`quiz-13`), and
-  `quiz_committed_total`. Preview students excluded.
+  `scripts/out/participation.csv` — per account: handle, section, instructor,
+  `inclass_submitted`, `inclass_sessions_held` (warm-ups excluded), `inclass_rate`
+  (blank when zero sessions), committed counts per module (`quiz-01`…`quiz-13`),
+  and `quiz_committed_total`. Preview accounts excluded.
 
-### Preview students are excluded everywhere
+### Preview accounts are excluded everywhere
 
-The two instructor **preview students** (`students.preview_owner IS NOT
-NULL` — see OPERATIONS.md §11) count in NONE of these numbers: not in either
-participation column, not in the live-class tally / non-submitter list /
-session CSV, not in the check-ins feed or overview counts, and not in any
-offline export below. The one place they appear is the live monitor's
-submissions list, explicitly marked "(preview)". So an instructor can rehearse
-a quiz or live question end-to-end without polluting the class's data.
+The two instructor **preview accounts** (`accounts.preview_owner IS NOT NULL`
+— see [DATA_MODEL.md](DATA_MODEL.md)) count in NONE of these numbers, nor in
+any offline export below. The one place they appear is the live monitor's
+submissions list, explicitly marked "(preview)".
 
-The Roster tab covers the **current** quiz only; the class-wide view of a
+The Accounts tab covers the **current** quiz only; the class-wide view of a
 **past** quiz is `pull_responses.py --participation` (per-module committed
 columns).
 
+### Date-only semantics
+
+There are no clock timestamps on account-linked rows. `attempt_items.committed_on`
+is a Pacific **date** (was `committed_at`); in-class submitted-vs-draft derives
+from the `icw_submissions.submitted` boolean OR the session having closed (the
+close time lives on `icw_sessions`, an instructor-action row that keeps clock
+time). Ordering within the two rebuilt bigserial tables (`icw_submissions`,
+`account_checkins`) is by `id`, not by time.
+
 ## 2. Offline-analysis exports
 
-All read-only, all excluding preview students (and non-real sections), all
-writing to the gitignored `scripts/out/`:
+All read-only, all excluding preview accounts (and non-real sections), all
+writing to the gitignored `scripts/out/`, all **handle-keyed** (no names):
 
 | Command | Output | What it's for |
 |---|---|---|
-| `uv run pull_responses.py --module quiz-NN` (or `--all`) | `out/<slug>/<student>.md`, one Markdown grading copy per student — prompts, the student's committed per-part answers with marks, answer keys, model answers, **rubrics**, and the stored AI evaluation | instructor records; the input for LLM-assisted review |
-| `uv run pull_responses.py --participation` | `out/participation.csv` | the participation table above |
-| `uv run export_grades.py --module quiz-NN` (or `--all`) | `out/<slug>/responses.csv` (row per student × committed question) + `summary.csv` (row per student) | spreadsheets |
-| `uv run export_students.py` | `out/students.csv` — roster + codes + repo status + progress vs the active quiz | code emails, quick roster audits |
+| `uv run pull_responses.py --module quiz-NN` (or `--all`) | `out/<slug>/<handle>.md`, one Markdown grading copy per account — prompts, committed per-part answers with marks, answer keys, model answers, **rubrics**, and the stored AI evaluation | instructor records; the input for LLM-assisted review |
+| `uv run pull_responses.py --participation` | `out/participation.csv` | the participation table above (warm-ups excluded both sides) |
+| `uv run export_grades.py --module quiz-NN` (or `--all`) | `out/<slug>/responses.csv` (row per account × committed question) + `summary.csv` (row per account, scored `auto_parts_correct`/`auto_parts_total`) | spreadsheets → grades into Brightspace after the mapping join |
+| `uv run export_accounts.py` | `out/accounts.csv` — one row per account: handle, section, chips (Never signed in / Low participation / Struggling), latest check-in, participation ×2, note-set flag | the **weekly glean + at-risk twin** (the durable OneDrive record AND the outreach list; see OPERATIONS) |
 
-These files contain instructor-only material (rubrics, keys, codes) — they
-are gitignored; keep them out of commits and out of anything students see.
+`--dry-run` on any of these prints the plan / compiles without touching the DB.
+These files contain instructor-only material (rubrics, keys) and the handle↔work
+mapping — they are gitignored; keep them on the USC laptop / OneDrive, out of
+commits and out of anything students see.
+
+**Grading joins happen OFFLINE.** The exports are handle-keyed; to produce a
+Brightspace-ready gradebook you join `out/*.csv` against the OneDrive mapping on
+the handle column — the app and these files never carry the name.
 
 ## 3. Example: LLM-assisted analysis workflow
 
@@ -92,16 +124,17 @@ Claude Code running in this repo) for reading, with the DB untouched:
 2. Ask, for example:
    - *"Read `scripts/out/quiz-05/*.md`. Which questions did students most
      often get wrong or only partially right, and what misconception does
-     each cluster share? Quote 2–3 anonymized answers per cluster."*
-   - *"Cross-reference `scripts/out/participation.csv`: list students in
+     each cluster share? Quote 2–3 answers per cluster (by handle)."*
+   - *"Cross-reference `scripts/out/participation.csv`: list handles in
      section `mon_wed` whose in-class rate is < 0.5 AND whose quiz-05
      committed count is below 5, so I can check in with them."*
    - *"Draft next week's mini-review: 3 short-answer prompts targeting the
      top two misconceptions you found."*
 3. Anything that should change the course then goes through the normal paths
    (question revisions per [EXTENDING.md](EXTENDING.md) §1 — same source id;
-   outreach via the Roster tab / dossier).
+   outreach via the Accounts tab / dossier, or an at-risk export + mapping
+   join + mail-merge).
 
 For ad-hoc SQL, connect with `DATABASE_URL` (read-only queries; the
 `export_responses` view is the convenient flat join, one row per attempt
-item, instructor columns included).
+item, handle-keyed, instructor columns included).
