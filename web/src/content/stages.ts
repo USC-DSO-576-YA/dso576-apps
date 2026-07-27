@@ -544,8 +544,7 @@ export function getStages(os: OS): Stage[] {
           id: "hw-pointer",
           title: "Your home base each week: the HW page",
           body:
-            "From the first week on, everything you need each week — the repo to clone, that week's instructions, and what's due — is on the HW page. That's your home base: check it every week. (Nothing to clone from here — your course material shows up there once you're signed in.)",
-          link: { href: "/hw", text: "Open the HW page" },
+            "From here on, each week's repo and what's due live on the HW page — that's your home base, so check it every week. (Nothing to clone here.)",
           note:
             "The test repo you cloned earlier was only to check your tools — it isn't course material. Your real weekly repos come from the HW page.",
         },

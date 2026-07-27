@@ -206,6 +206,11 @@
   background: var(--cardinal);
   color: #fff;
 }
+/* Active state — the selected OS on /setup/extras' "Commands for:" toggle. */
+.setup-area .modeswitch.on {
+  background: var(--cardinal);
+  color: #fff;
+}
 .setup-area .linkpill {
   font: inherit;
   font-size: var(--fs-1);
@@ -620,7 +625,7 @@
   border-radius: var(--radius);
   box-shadow: 0 12px 44px rgba(153, 0, 0, 0.1);
   padding: 30px 24px 24px;
-  margin: 8px 0 20px;
+  margin: 28px 0 20px;
 }
 .setup-area .done-badge {
   width: 54px;

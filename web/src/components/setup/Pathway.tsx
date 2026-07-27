@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CommandBlock } from "@/components/setup/CommandBlock";
 import { AccountStep } from "@/components/setup/AccountStep";
@@ -179,9 +178,6 @@ export function Pathway({ os }: { os: OS }) {
 
       {mode === "walk" ? (
         <div className="container walk">
-          {totalEss > 0 && pct === 100 && (
-            <OnboardingComplete signedIn={me !== null} />
-          )}
           <div className="walkprog">
             <div className="progress-bar">
               <i style={{ width: `${pct}%` }} />
@@ -262,19 +258,20 @@ export function Pathway({ os }: { os: OS }) {
                           </p>
                         )}
                       </>
-                    ) : (
-                      <p className="muted" style={{ marginTop: 14 }}>
-                        That&apos;s everything — you&apos;re done with setup. Optional{" "}
-                        <Link href="/setup/extras">add-ons</Link> are here when you need
-                        them. Bookmark this page — the <Link href="/help">Help page</Link>{" "}
-                        stays useful all semester.
-                      </p>
-                    )}
+                    ) : null}
                   </div>
                 )}
               </section>
             );
           })}
+          {/* THE finish card — one per mode, at the natural end of the flow.
+              Gated on all key steps done. Owns the Go-to-HW CTA + extras card so
+              nothing above competes with it (stage 9 keeps only the sign-in +
+              a short home-base line). Signing in mid-page flips the account step
+              to "Signed in ✓" and this card sits right below it. */}
+          {totalEss > 0 && pct === 100 && (
+            <OnboardingComplete signedIn={me !== null} />
+          )}
         </div>
       ) : (
         <div className="container flow">
