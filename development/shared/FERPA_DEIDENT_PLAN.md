@@ -1,7 +1,8 @@
-# FERPA de-identification — full implementation plan (v4)
+# FERPA de-identification — full implementation plan (v4, final)
 
-**Status: DRAFT v4 — round-2 findings folded in (all five axes, §12).
-Awaiting round 3 and Peng's sign-off. Nothing is implemented yet.**
+**Status: REVIEW COMPLETE — all five review axes SATISFIED (round 4 of
+10 authorized; full log §12). Awaiting Peng's sign-off. Nothing is
+implemented yet.**
 
 *2026-07-26. Companion brief: [`FERPA_compliance-prompt.md`](FERPA_compliance-prompt.md).
 Hard constraints: (a) FERPA — no identifiable student records outside
@@ -174,8 +175,15 @@ generative-AI tools — our OpenRouter payload carries no identifier.)
    counting starts at session 2** — mechanically: the question-open
    dialog gains a **"warm-up (doesn't count)" toggle** setting
    `icw_sessions.is_warmup` (an instructor-action row —
-   timestamp-policy-clean), excluded from every participation
-   denominator; also useful for future demo questions. (ANALYTICS
+   timestamp-policy-clean), **excluded from participation math
+   entirely — both the held count and the submission count** (in
+   `participation.ts`, the roster/at-risk export composition,
+   `pull_responses.py --participation`, and the ANALYTICS.md formula;
+   unit test: a warm-up submission changes neither side); also useful
+   for future demo questions. The OPERATIONS
+   day-1 checklist says explicitly: "open session 1's question with the
+   warm-up toggle ON" (forgetting it would hand the codeless ~10% a
+   participation miss that chip suppression doesn't cover). (ANALYTICS
    records the accepted rounding: a section-moved student's denominator
    includes the new section's pre-move sessions — rare, and mostly
    inside the chip-suppressed first two weeks.) Re-mint deliveries use
@@ -238,7 +246,12 @@ generative-AI tools — our OpenRouter payload carries no identifier.)
   student's fork or `git remote -v` output ("evidence on the first
   screen", Complete/Incomplete) — simultaneously assessing the git
   learning objective (which otherwise had no assessment) and verifying
-  account + username + invite acceptance ≥1 week before the flip;
+  **account + git use** ≥1 week before the flip (survey submission and
+  invite acceptance are covered by layers (d) and the invite-script
+  chase — three layers jointly, not the artifact alone). The week-2
+  instructions link the taught fork step as "how to produce this
+  evidence," so the artifact is a ramp for ZIP-only students, not a
+  wall;
   (c) weeks 2–3 `/hw` instructions carry the pre-flip note ("From
   <date> repos are private — by then: GitHub account → survey → accept
   the invite at github.com/notifications"); (d) OPERATIONS names the
@@ -405,7 +418,9 @@ after; `db/schema.sql` rewritten.
    inventories every consumer).
 5. **`access_codes`**: re-mint the two preview codes at 12 chars.
 6. **Timestamp/PK changes** per §2.5 (incl. `submitted` boolean, two
-   bigserial PKs, index rebuilds).
+   bigserial PKs, index rebuilds); `icw_sessions` gains
+   `is_warmup boolean not null default false` (§2.2.3; down-migration
+   drops it).
 7. **Drops**: `student_profiles`, `cw_repos`.
 8. **`hw_weeks`**: rename `template_repo`→`clone_repo`; drop
    `repo_prefix`.
@@ -670,11 +685,13 @@ on the root (delete non-preview rows, preserve the two preview rows —
    `--sync` → lookup sheets shared with co-instructor → Brightspace
    items live → syllabus shipped → GitHub-flip + invite-wave dates
    calendared → Supabase Pro only if capacity requires (no PITR).
+   (The §8.5 E2E also covers: open a warm-up question, confirm it is
+   absent from participation on both sides.)
 8. **End of term (ordered)**: final exports → **verify readable on
    OneDrive** (the purge is irreversible; there are no backups) → join
    with mapping → grades into Brightspace → `purge_term.py` →
    `check_deident.py` → remove student org members → shred lookup
-   sheets/cards.
+   sheets/cards → **the DB is now clean for next term's mint**.
 
 ## 9. Documentation updates (same change, not after)
 
@@ -706,7 +723,8 @@ the decision record.
   (§2.1).
 - scripts pytest: §5.3 matrix, exports, `check_deident.py` self-test
   (incl. direction: outbound tables NOT in the set), `purge_term.py`
-  dry-run (note-NULLing, preview preservation).
+  dry-run (non-preview account deletion incl. cascaded codes,
+  note-NULLing, preview preservation with re-minted codes).
 - Manual E2E per §8.5.
 
 ## 11. Risks & tradeoffs
@@ -725,7 +743,7 @@ the decision record.
 | Instructor-typed PII in notes | Editor hint; PII-scrub sweep includes notes; purge NULLs them. |
 | Physical artifacts (cards/sheets) | Gradebook-grade custody, shred deadlines (§1.3.8). |
 | In-class "who hasn't submitted" shows handles | Lookup sheets + click-to-copy + find-by-handle. Accepted. |
-| GitHub flip | Runway + validation + re-invites + chase list + ad-hoc zip bridge (git is required curriculum). |
+| GitHub flip | Forcing function via graded week-2 readiness artifact + due items; runway + validation + re-invites + dual chase lists; BOUNDED bridge (one BCC/week/section, one-week limit, logged as at-risk signal). |
 | Weekly artifact checking at 350 | Complete/Incomplete + first-screen rule + per-instructor split. |
 | Serial ordering; small cells; org member visibility | Documented accepted residuals (§1.3). |
 
@@ -810,9 +828,19 @@ visibility = normal cohort visibility (§2.3, §1.3.3, §6.6).
   §2.4/§5.5/§7; redact = content-clear, hash-before-clear → §2.4;
   late-enrollee rule extended to the quiz denominator → §2.4.
 
-### Round 4 — pending: logistics, ease-of-use, architecture verify the
-round-3 fold-ins (FERPA + pedagogy already SATISFIED; their minors are
-folded).
+### Round 4 (2026-07-26) — logistics, ease-of-use, architecture verify
+the round-3 fold-ins: **ALL THREE SATISFIED. Final tally: 5/5 axes
+SATISFIED after 4 of the authorized 10 rounds.** Their closing minors,
+folded: week-2 artifact claim softened to "account + git use" with
+three-layer chain coverage stated + fork-step link as the how-to →
+§2.3; §8.8 "DB clean for next term" close + §10 purge-test scope + §11
+flip-row consistency → §8.8/§10/§11; day-1 checklist "warm-up toggle
+ON" line → §2.2.3; `is_warmup` added to the §3 migration inventory +
+excluded from BOTH sides of participation math with a unit test +
+E2E step → §3.6/§2.2.3/§8.
+
+**The plan is final pending Peng's sign-off. No implementation has
+begun.**
 
 ## 13. Scope notes
 
