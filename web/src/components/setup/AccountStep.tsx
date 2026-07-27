@@ -4,7 +4,7 @@ import { useState } from "react";
 import { CommandBlock } from "@/components/setup/CommandBlock";
 import SignInCard from "@/components/shared/SignInCard";
 import { useAccountAuth } from "@/components/shared/useAccountAuth";
-import { maskCode } from "@/lib/core/maskCode";
+import { MASKED_CODE } from "@/lib/core/identifier";
 import { REPO_CLONE, REPO_FOLDER } from "@/content/site";
 
 // The account step inside the setup pathway (FERPA de-identification plan §4.2).
@@ -104,7 +104,7 @@ export function AccountStep({ onAuthChange }: { onAuthChange?: () => void }) {
         <div className="account-code">
           <span className="account-code-label">Your access code</span>
           <span className="account-code-row">
-            <code className="account-code-value">{revealedCode ?? maskCode("XXXXXXXXXXXX")}</code>
+            <code className="account-code-value">{revealedCode ?? MASKED_CODE}</code>
             <button type="button" className="account-code-btn" onClick={toggleReveal}>
               {revealedCode ? "Hide" : "Show"}
             </button>

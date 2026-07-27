@@ -2,7 +2,7 @@
 """De-identification guardrail (FERPA plan §7): assert the DB carries no
 identifiable student data and no time-of-day on account-linked rows.
 
-Three invariants, using the shared enforced table set (deident_tables.py):
+Four invariants, using the shared enforced table set (deident_tables.py):
 
   (a) NO IDENTITY COLUMNS on ANY public base table — the strictest read: the
       whole schema is swept for column names any of whose SEGMENTS (split on
@@ -161,7 +161,7 @@ def find_view_column_mismatch(actual: list[str]) -> tuple[list[str], list[str]] 
 
 # ---------------------------------------------------------------------------
 def run_checks(conn) -> list[str]:
-    """Run all three invariants; return a list of failure lines (empty = pass)."""
+    """Run all four invariants; return a list of failure lines (empty = pass)."""
     from sqlalchemy import text
 
     columns = [
@@ -236,7 +236,8 @@ def main() -> None:
 
     print(
         "de-identification check passed: no identity columns, no time-of-day on "
-        "the enforced set, export_responses column list matches the allowlist."
+        "the enforced set, no account-linked table outside the FK closure, "
+        "export_responses column list matches the allowlist."
     )
 
 

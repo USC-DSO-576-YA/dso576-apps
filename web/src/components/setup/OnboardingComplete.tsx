@@ -1,19 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { maskCode } from "@/lib/core/maskCode";
+import { MASKED_CODE } from "@/lib/core/identifier";
 
 // The reward at the finish line — shown once every key onboarding step is
 // checked off. Ported from course_website; the SSO hand-off buttons became
 // plain internal links (same origin now), and the code is no longer cached in
 // localStorage — it's fetched on [Show]/[Copy] via GET /api/auth/my-code
-// (signed-in students only; the cookie from signup is already set).
+// (signed-in students only; the cookie from sign-in is already set).
 
 export default function OnboardingComplete({
-  firstName,
   signedIn,
 }: {
-  firstName: string;
   signedIn: boolean;
 }) {
   const [code, setCode] = useState<string | null>(null); // transient only
@@ -61,7 +59,7 @@ export default function OnboardingComplete({
       <div className="done-badge" aria-hidden="true">
         ✓
       </div>
-      <h2 className="done-title">You&apos;re all set{firstName ? `, ${firstName}` : ""}!</h2>
+      <h2 className="done-title">You&apos;re all set!</h2>
       <p className="done-lead">
         Your laptop is ready for DSO-576. Keep one thing handy — your <b>access code</b>. It&apos;s
         how you sign in here all semester.
@@ -79,7 +77,7 @@ export default function OnboardingComplete({
                   : "Access code hidden"
               }
             >
-              {revealed && code ? code : maskCode("XXXXXXXX")}
+              {revealed && code ? code : MASKED_CODE}
             </span>
             <button
               type="button"

@@ -17,7 +17,7 @@ import { loadMode, saveMode, loadDone, saveDone, type Mode } from "@/lib/setup/p
 // The guided setup pathway (ported from course_website components/Pathway.tsx).
 // Step progression stays device-local (lib/setup/progress); the old
 // localStorage PROFILE cache died — signed-in state comes from /api/auth/me
-// (the account step signs students up via THE one signup function, plan §3).
+// (the account step signs students in via THE one sign-in function, plan §3).
 
 const ACK = "__ack"; // synthetic "I've read this" key for reading-only chapters
 
@@ -30,7 +30,7 @@ export function Pathway({ os }: { os: OS }) {
   const [done, setDone] = useState<Set<string>>(new Set());
   const [lockedHint, setLockedHint] = useState<string>(""); // stage id a user tried to skip to
   // Signed-in state comes from /api/auth/me (a failed check just renders the
-  // signed-out bar); refreshMe re-checks after the account step signs up.
+  // signed-out bar); refreshMe re-checks after the account step signs in.
   const { identity, sectionLabel, retry: refreshMe } = useAccountAuth();
   const me = identity ? { name: identity.handle, sectionLabel } : null;
 
@@ -138,8 +138,6 @@ export function Pathway({ os }: { os: OS }) {
     }
   }
 
-  const firstName = (me?.name ?? "").trim().split(/\s+/)[0] ?? "";
-
   return (
     <>
       {/* Every page needs exactly one h1 (a11y/landmark navigation); the
@@ -161,7 +159,7 @@ export function Pathway({ os }: { os: OS }) {
               onClick={jumpToAccount}
               title="Jump to the account step"
             >
-              Signed in: <b>{firstName || me.name}</b>
+              Signed in: <b>{me.name}</b>
               {me.sectionLabel ? ` · ${me.sectionLabel}` : ""} ✓
             </button>
           )}
@@ -181,7 +179,7 @@ export function Pathway({ os }: { os: OS }) {
       {mode === "walk" ? (
         <div className="container walk">
           {totalEss > 0 && pct === 100 && (
-            <OnboardingComplete firstName={firstName} signedIn={me !== null} />
+            <OnboardingComplete signedIn={me !== null} />
           )}
           <div className="walkprog">
             <div className="progress-bar">

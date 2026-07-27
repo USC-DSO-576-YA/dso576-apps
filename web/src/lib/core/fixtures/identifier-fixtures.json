@@ -5,7 +5,7 @@
     "ACCESS CODE (secret credential): alphabet, lengths, prefix, reserved",
     "preview handles, and normalization/classification test vectors.",
     "Consumed by BOTH web/src/lib/core/identity.test.ts AND",
-    "scripts/test_mint_accounts.py (pattern precedent:",
+    "scripts/test_identifiers.py (pattern precedent:",
     "web/src/lib/quiz/fixtures/answered-fixtures.json shared by parts.ts and",
     "answered.py). TS and Python implementations must pass every vector —",
     "change behavior HERE first, then both implementations.",

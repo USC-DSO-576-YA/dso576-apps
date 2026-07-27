@@ -8,7 +8,7 @@ import { useApiGet } from "@/components/shared/useApiGet";
 import { useAccountAuth } from "@/components/shared/useAccountAuth";
 import { formatWhen } from "@/components/shared/format";
 import PartList from "@/components/shared/quiz-parts/PartView";
-import { maskCode } from "@/lib/core/maskCode";
+import { MASKED_CODE } from "@/lib/core/identifier";
 import { isTermEndingSoon } from "@/lib/core/term";
 import { CHECKIN_LABELS, CHECKIN_MESSAGE_MAX, type CheckinStatus } from "@/lib/me/limits";
 import { quizHeading } from "@/lib/quiz/quizzes";
@@ -250,7 +250,7 @@ export function AccountCard({ handle }: { handle: string }) {
         <span className="me-code-label">Access code</span>
         <span className="me-code-row">
           <code className="me-code-value">
-            {revealed && code ? code : maskCode("XXXXXXXXXXXX")}
+            {revealed && code ? code : MASKED_CODE}
           </code>
           <button type="button" className="me-code-btn" onClick={() => void toggleReveal()}>
             {revealed ? "Hide" : "Reveal"}

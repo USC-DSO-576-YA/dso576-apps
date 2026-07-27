@@ -17,6 +17,11 @@ export const CODE_LENGTH = 12;
 export const HANDLE_PREFIX = "S-";
 export const HANDLE_BODY_LENGTH = 6;
 
+/** The fully-masked access-code placeholder (CODE_LENGTH bullets) shown before
+ *  the real code has been fetched/revealed. Derive every mask from this so the
+ *  bullet count can never drift from the real code length. */
+export const MASKED_CODE = "•".repeat(CODE_LENGTH);
+
 /** The verbatim guidance copy for an entry containing an excluded character. */
 export const BAD_CHARS_MESSAGE =
   "codes never contain 0, O, 1, I, L or U — check for a misread.";

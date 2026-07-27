@@ -440,6 +440,25 @@ def _insert_account(conn, handle: str, section_id: str, today: date) -> str:
     return str(row[0])
 
 
+def _upsert_account(conn, handle: str, section_id: str, today: date) -> str:
+    """Insert the account, or — if the handle row still exists (a status-flipped
+    drop that has NOT yet been DELETEd) — re-point its section and keep it. Never
+    touches created_on (the original mint date is preserved), so a reactivation
+    before the add/drop-deadline delete no longer trips the handle unique index."""
+    from sqlalchemy import text
+
+    row = conn.execute(
+        text(
+            "insert into accounts (handle, section_id, created_on) "
+            "values (:h, :s, :d) "
+            "on conflict (handle) do update set section_id = excluded.section_id "
+            "returning id"
+        ),
+        {"h": handle, "s": section_id, "d": today},
+    ).first()
+    return str(row[0])
+
+
 def fetch_db_handles(conn) -> dict[str, dict]:
     from sqlalchemy import text
 
@@ -485,17 +504,24 @@ def apply_plan(
         mapping.append(row)
         minted.append({"email": entry["email"], "handle": handle, "code": code})
 
-    # Reactivate: SAME handle, fresh account + code; mapping status -> active.
+    # Reactivate: SAME handle; mapping status -> active. If the DB row still
+    # exists (the drop was only a status flip — before the add/drop-deadline
+    # DELETE), keep it AND its existing code, only re-pointing the section. If
+    # the row is truly gone (deleted after the deadline), mint a FRESH code. The
+    # upsert makes the kept-row case idempotent instead of a unique violation.
     for entry in plan["reactivate"]:
-        acct_id = _insert_account(conn, entry["handle"], entry["section"], today)
-        code = _mint_code(conn, acct_id)
+        row_existed = entry["handle"] in db_handles
+        acct_id = _upsert_account(conn, entry["handle"], entry["section"], today)
         m = map_by_handle.get(entry["handle"]) or map_by_email.get(entry["email"])
         if m is not None:
             m["status"] = STATUS_ACTIVE
             m["section"] = entry["section"]
             if entry["name"]:
                 m["name"] = entry["name"]
-        minted.append({"email": entry["email"], "handle": entry["handle"], "code": code})
+        if not row_existed:
+            # Row was deleted: no code survives, so issue (and distribute) a new one.
+            code = _mint_code(conn, acct_id)
+            minted.append({"email": entry["email"], "handle": entry["handle"], "code": code})
 
     # Section moves: DB + mapping.
     for mv in plan["moves"]:
@@ -712,13 +738,16 @@ def main() -> None:
 
     db_handles: dict[str, dict] = {}
     if args.apply or args.sync:
-        # Need the DB to reconcile (sync) or to apply. Dry-run initial mint can
-        # run without the DB.
-        if args.apply:
-            from db import get_engine
-            engine = get_engine()
-            with engine.connect() as conn:
-                db_handles = fetch_db_handles(conn)
+        # Reconcile (--sync, even as a DRY RUN) and apply BOTH need the live DB
+        # handles — the three-way hard-stops compare the mapping against them, so
+        # fetching only under --apply made every --sync dry run see an empty DB
+        # and hard-stop on every active row. This read is harmless (SELECT only);
+        # the apply writes happen later in their own begin(). A dry-run INITIAL
+        # mint is the one mode that can run without the DB.
+        from db import get_engine
+        engine = get_engine()
+        with engine.connect() as conn:
+            db_handles = fetch_db_handles(conn)
 
     plan = reconcile(
         roster, mapping, db_handles,

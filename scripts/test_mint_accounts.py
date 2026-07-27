@@ -240,3 +240,117 @@ def test_lookup_sheets_both_sort_orders() -> None:
     assert body.index("Ann", by_name) < body.index("Zed", by_name)
     # By handle: S-AAAAAA before S-ZZZZZZ.
     assert body.index("S-AAAAAA", by_handle) < body.index("S-ZZZZZZ", by_handle)
+
+
+# ----------------------------------------------------- DB-apply fakes (no SQL)
+
+class _FakeResult:
+    """The subset of a SQLAlchemy Result the desk touches: .first() / .mappings()."""
+
+    def __init__(self, sql: str, params: dict, db_rows: list[dict]) -> None:
+        self._sql, self._params, self._db_rows = sql, params, db_rows
+
+    def first(self):
+        if "insert into accounts" in self._sql:
+            return (f"acct-{self._params['h']}",)
+        if "insert into access_codes" in self._sql:
+            return (self._params["c"],)
+        return None
+
+    def mappings(self):
+        if "from accounts" in self._sql and "preview_owner is null" in self._sql:
+            return iter(self._db_rows)
+        return iter([])
+
+
+class _FakeConn:
+    """Records every executed statement; serves fetch_db_handles from db_rows.
+    Doubles as its own context manager (engine.connect()/begin())."""
+
+    def __init__(self, db_rows: list[dict] | None = None) -> None:
+        self.statements: list[tuple[str, dict]] = []
+        self._db_rows = db_rows or []
+
+    def __enter__(self) -> "_FakeConn":
+        return self
+
+    def __exit__(self, *_a) -> bool:
+        return False
+
+    def execute(self, statement, params=None):
+        sql = str(statement)
+        self.statements.append((sql, params or {}))
+        return _FakeResult(sql, params or {}, self._db_rows)
+
+
+class _FakeEngine:
+    def __init__(self, conn: _FakeConn) -> None:
+        self._conn = conn
+
+    def connect(self) -> _FakeConn:
+        return self._conn
+
+    def begin(self) -> _FakeConn:
+        return self._conn
+
+
+# --------------------------------- fix: --sync dry run must not false-hard-stop
+
+def test_sync_dry_run_matching_db_no_hard_stop(tmp_path, monkeypatch, capsys) -> None:
+    """A --sync DRY RUN whose DB matches the mapping must reconcile cleanly and
+    write nothing — regression: db_handles was fetched only under --apply, so
+    every --sync dry run saw an empty DB and hard-stopped on every active row."""
+    roster = tmp_path / "roster.csv"
+    roster.write_text("name,email,section\nAda,ada@usc.edu,mon_wed\n", encoding="utf-8")
+    mapping = tmp_path / "map.csv"
+    mapping_text = (
+        "name,email,section,handle,status\n"
+        "Ada,ada@usc.edu,mon_wed,S-AAAAAA,active\n"
+    )
+    mapping.write_text(mapping_text, encoding="utf-8")
+    merge_dir = tmp_path / "merge"
+
+    conn = _FakeConn([{"id": "1", "handle": "S-AAAAAA",
+                       "section_id": "mon_wed", "first_login_on": None}])
+    monkeypatch.setattr("db.get_engine", lambda: _FakeEngine(conn))
+    monkeypatch.setattr(sys, "argv", [
+        "mint_accounts.py", "--roster", str(roster), "--mapping", str(mapping),
+        "--sync", "--merge-out", str(merge_dir),
+    ])
+
+    ma.main()  # must NOT raise SystemExit (the false hard-stop regression)
+
+    out = capsys.readouterr().out
+    assert "HARD STOP" not in out
+    # Read-only fetch, no writes: no INSERT/UPDATE/DELETE ran on the DB...
+    assert all(s.lstrip().lower().startswith("select") for s, _ in conn.statements)
+    # ...and the mapping file + merge dir are untouched.
+    assert mapping.read_text(encoding="utf-8") == mapping_text
+    assert not merge_dir.exists()
+
+
+# ------------------- fix: reactivation of a status-flipped (row-kept) drop
+
+def test_reactivation_keeps_existing_row_and_code() -> None:
+    """Drop = status flip with the DB row KEPT (pre add/drop delete); the same
+    person reappears. apply_plan must reactivate via upsert — no unique
+    violation — and must NOT mint a new code (the existing one is preserved)."""
+    mapping = [_map("Ada", "ada@usc.edu", "mon_wed", "S-AAAAAA",
+                    status="dropped 2026-08-20")]
+    db_handles = {"S-AAAAAA": {"id": "acct-1", "section_id": "mon_wed",
+                               "first_login_on": None}}
+    plan = {
+        "hard_stops": [], "mint": [], "moves": [], "drops": [], "unchanged": 0,
+        "reactivate": [{"name": "Ada", "email": "ada@usc.edu",
+                        "section": "mon_wed", "handle": "S-AAAAAA"}],
+    }
+    conn = _FakeConn()
+    minted = ma.apply_plan(conn, plan, mapping, db_handles,
+                           today=TODAY, apply_drops=False)
+
+    assert mapping[0]["status"] == ma.STATUS_ACTIVE  # reactivated in place
+    assert minted == []                              # no fresh code distributed
+    # Upsert (not a plain insert) so the kept row does not trip the unique index.
+    assert any("on conflict (handle)" in s for s, _ in conn.statements)
+    # The existing access code is untouched — no access_codes write happened.
+    assert not any("access_codes" in s for s, _ in conn.statements)

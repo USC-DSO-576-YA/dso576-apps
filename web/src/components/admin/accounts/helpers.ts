@@ -1,8 +1,9 @@
 // Pure display/filter helpers for the Accounts tab (split out of AccountsTab).
 
+import { MASKED_CODE } from "@/lib/core/identifier";
 import type { RosterRow } from "./types";
 
-export const MASK = "••••••••";
+export const MASK = MASKED_CODE;
 
 /** Days since a Pacific DATE string (YYYY-MM-DD); null date → Infinity (old). */
 export function daysSince(dateStr: string | null, now: number = Date.now()): number {

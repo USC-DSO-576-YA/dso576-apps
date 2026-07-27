@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { maskCode } from "@/lib/core/maskCode";
+import { MASKED_CODE } from "@/lib/core/identifier";
 import PreviewBanner from "./PreviewBanner";
 import { useAccountAuth } from "./useAccountAuth";
 
@@ -24,7 +24,7 @@ const TABS: { label: string; href: string }[] = [
 ];
 
 // Mask length shown before the real code has been fetched.
-const MASK_PLACEHOLDER = maskCode("XXXXXXXX");
+const MASK_PLACEHOLDER = MASKED_CODE;
 
 export default function TopBar() {
   const pathname = usePathname();

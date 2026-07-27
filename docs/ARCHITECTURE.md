@@ -43,7 +43,7 @@ outside components (`src/lib`, `src/content`, packages), and their own dir —
 by more than one area moves to `shared/` (e.g. `CheckinNudge`, `QuestionField`,
 `format.ts`). The shared hooks inventory: `useApiGet` (all client GET loads,
 through `lib/clientFetch.fetchRetry` so cold-start transients retry),
-`useStudentAuth` (the one `/api/auth/me` read), `useServerClock` /
+`useAccountAuth` (the one `/api/auth/me` read), `useServerClock` /
 `useLiveCountdown` + `fmtRemaining` (the server-authoritative countdown), and
 `useAntiCopy` / `blockSurfaceHandlers` (the anti-copy deterrent; per-area
 messages/rules stay in `quiz/messages.ts` and `StudentLive.tsx`).
@@ -149,7 +149,7 @@ endpoints only through the shared hooks in `web/src/components/shared/` —
 `useApiGet` (one implementation of loading/error/retry + the ok-check; a 2xx
 without `ok: true` is rejected as `bad_envelope`; requests go through
 `web/src/lib/clientFetch.ts` `fetchRetry`, so cold-start/platform transients
-are retried before an error surfaces) and `useStudentAuth` (the one
+are retried before an error surfaces) and `useAccountAuth` (the one
 reading of `GET /api/auth/me`; 401 = signed out, a state, not an error).
 Mutations stay hand-written in their components. New routes must return the
 envelope; new client loads must use the hooks.
@@ -190,7 +190,7 @@ real change):
   the active module/week runs `healSectionQuiz` (`lib/quiz/advance.ts`)
   first*. That is exactly three routes — `GET /api/quiz/attempt`, `GET
   /api/hw` (the homework week IS the section's current quiz), and `GET
-  /api/auth/me` (fetched on every page via `useStudentAuth`; drives the
+  /api/auth/me` (fetched on every page via `useAccountAuth`; drives the
   top-bar quiz label and /me's week reminder) — so any week-referring surface
   a student opens triggers the check, and because they all move the ONE
   shared `sections.current_module_id` pointer, one trigger fixes every view.
