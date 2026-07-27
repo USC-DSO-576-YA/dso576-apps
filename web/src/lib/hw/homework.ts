@@ -29,7 +29,8 @@ export const WEEK_COUNT = 13;
  * that week, so week N's repo is conventionally `<org>/<slug>` (e.g. week 3 →
  * `USC-DSO-576-PS/03-frame`). Keep this in sync with that directory. Weeks
  * 1–13 map to quizzes; week 14 (`14-rehearse`) has no quiz but is listed for
- * completeness.
+ * completeness. The pre-term setup test repo follows the same convention as
+ * week 0: `pengshi-usc/00-setup` (content/site.ts SETUP_TEST_REPO).
  */
 export const WEEK_SLUGS: Record<number, string> = {
   1: "01-onboard",

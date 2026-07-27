@@ -12,8 +12,8 @@ like, and what to do on failure.
 `cd ~/dso576` → `pwd` check, per-OS expected path) · 3. Create GitHub ·
 4. Claim AI benefits (kept REQUIRED, Peng's call) · 5. Install core software ·
 6. Set up Python/AI — rewritten around the PUBLIC setup TEST repo
-(`pengshi-usc/dso576-setup-test`): `cd ~/dso576` → pwd → `git clone …` →
-`cd dso576-setup-test` → pwd → `uv sync` (warns ~1 min) → `uv run hello.py`
+(`pengshi-usc/00-setup`): `cd ~/dso576` → pwd → `git clone …` →
+`cd 00-setup` → pwd → `uv sync` (warns ~1 min) → `uv run hello.py`
 (quotes the SUCCESS line) · 7. Check everything works — `bash check_setup.sh`,
 all-PASS expected, each FAIL names the step to redo · 8. Sign in & find your
 course material (optional SignInCard + "your home base is /hw", NO repo

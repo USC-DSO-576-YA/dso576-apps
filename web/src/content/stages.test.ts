@@ -78,7 +78,7 @@ describe("setup stages content", () => {
       const py = stages.find((s) => s.id === "python-ai")!;
       const toolchain = py.steps.find((st) => st.id === "course-toolchain")!;
       const blob = JSON.stringify(toolchain).toLowerCase();
-      expect(blob).toContain("dso576-setup-test");
+      expect(blob).toContain("00-setup");
       expect(blob).toContain("uv sync");
       expect(blob).toContain("uv run hello.py");
       const verify = stages.find((s) => s.id === "verify")!;

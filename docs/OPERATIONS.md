@@ -194,7 +194,7 @@ quarantine for the `DSO-576 access code` email).
   has been delivered. Sign-in is offered on the setup "Sign in & find your course
   material" chapter but never required; the code is only needed later for the
   practice quiz and in-class work. Setup does NOT clone a course repo — Stage 6
-  clones the **public setup TEST repo** `pengshi-usc/dso576-setup-test`
+  clones the **public setup TEST repo** `pengshi-usc/00-setup`
   (`SETUP_TEST_REPO` in `web/src/content/site.ts`) purely to prove the toolchain
   (`uv sync` → `uv run hello.py` → `bash check_setup.sh`). That repo already
   **exists and is verified** — no per-term "CONFIRM the repo constant" step

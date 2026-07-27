@@ -11,10 +11,10 @@ export const COURSE_TITLE = "Python and Agentic Coding for Business Analytics";
 // test the toolchain — it carries NO course material. Real course material is
 // per-section and comes from the HW page (hw_weeks.clone_repo), never here.
 // This repo is verified working; no per-term "CONFIRM" step remains.
-export const SETUP_TEST_REPO = "pengshi-usc/dso576-setup-test";
+export const SETUP_TEST_REPO = "pengshi-usc/00-setup";
 export const SETUP_TEST_REPO_URL = `https://github.com/${SETUP_TEST_REPO}`;
 export const SETUP_TEST_REPO_CLONE = `${SETUP_TEST_REPO_URL}.git`;
-export const SETUP_TEST_FOLDER = "dso576-setup-test";
+export const SETUP_TEST_FOLDER = "00-setup";
 
 // USC Brightspace — home of the Pre-Course Survey (preferred name, background,
 // project preferences, GitHub username; plan §6). Deep-linking the survey is
