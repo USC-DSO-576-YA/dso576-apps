@@ -41,6 +41,9 @@ export default function SignInCard({ onSignedIn }: { onSignedIn?: () => void }) 
   const [lostOpen, setLostOpen] = useState(false);
 
   const finish = () => {
+    // Let chrome that keeps its own auth state (TopBar) know immediately —
+    // otherwise the nav still shows "Sign in" until the next navigation.
+    window.dispatchEvent(new Event("dso:auth-changed"));
     if (onSignedIn) onSignedIn();
     else window.location.reload();
   };

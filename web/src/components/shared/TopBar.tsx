@@ -38,6 +38,15 @@ export default function TopBar() {
     void recheckAuth();
   }, [pathname, recheckAuth]);
 
+  // …and immediately when a SignInCard on the current page signs the student
+  // in (it dispatches this event) — otherwise the bar shows "Sign in" until
+  // the next navigation/reload.
+  useEffect(() => {
+    const onAuthChanged = () => void recheckAuth();
+    window.addEventListener("dso:auth-changed", onAuthChanged);
+    return () => window.removeEventListener("dso:auth-changed", onAuthChanged);
+  }, [recheckAuth]);
+
   // Close the menu on outside click / Escape; drop the fetched code with it.
   useEffect(() => {
     if (!menuOpen) return;
