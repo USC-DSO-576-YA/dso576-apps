@@ -166,11 +166,20 @@ generative-AI tools — our OpenRouter payload carries no identifier.)
    reused verbatim in the sign-in panel, `/help`, and the week-1
    slide — "search your USC inbox for DSO-576"; include check
    junk/quarantine); day-before reminder: "bring your code — you'll use
-   it in lecture 1." Each section's instructor brings that section's
-   unclaimed card pack to lecture 1; claim point before class/at the
-   break with ID check. **Session 1's live question is an ungraded
-   warm-up; participation counting starts at session 2** (pedagogy
-   adjustment, in scope). Re-mint deliveries use a distinct subject
+   it in lecture 1." The email/card body carries TWO links: "Sign in:
+   <URL>" and "Set up your laptop before week 1: <URL>/setup." Each
+   section's instructor brings that section's unclaimed card pack to
+   lecture 1; claim point before class/at the break with ID check.
+   **Session 1's live question is an ungraded warm-up; participation
+   counting starts at session 2** — mechanically: the question-open
+   dialog gains a **"warm-up (doesn't count)" toggle** setting
+   `icw_sessions.is_warmup` (an instructor-action row —
+   timestamp-policy-clean), excluded from every participation
+   denominator; also useful for future demo questions. (ANALYTICS
+   records the accepted rounding: a section-moved student's denominator
+   includes the new section's pre-move sessions — rare, and mostly
+   inside the chip-suppressed first two weeks.) Re-mint deliveries use
+   a distinct subject
    ("Your NEW DSO-576 access code — the old one no longer works");
    the lost-code panel says "use the newest email if you have more than
    one."
@@ -220,14 +229,43 @@ generative-AI tools — our OpenRouter payload carries no identifier.)
   content mirror**; the fallback for a stuck student is **ad hoc and
   temporary** (instructor emails that week's zip from USC email — a
   bridge, not an alternate path).
+- **The forcing function (converged pedagogy + logistics + ease-of-use
+  finding): GitHub readiness is driven through the existing graded
+  rhythm, before the flip** — (a) weeks 1–2 **due items** include
+  "create your GitHub account" and "submit the GitHub-username survey"
+  (authored text, zero code); (b) **the week-2 graded Brightspace
+  artifact IS GitHub-readiness evidence** — e.g., a screenshot of the
+  student's fork or `git remote -v` output ("evidence on the first
+  screen", Complete/Incomplete) — simultaneously assessing the git
+  learning objective (which otherwise had no assessment) and verifying
+  account + username + invite acceptance ≥1 week before the flip;
+  (c) weeks 2–3 `/hw` instructions carry the pre-flip note ("From
+  <date> repos are private — by then: GitHub account → survey → accept
+  the invite at github.com/notifications"); (d) OPERATIONS names the
+  **survey non-submitter chase** via Brightspace's non-completion view —
+  `github_invites.py`'s chase list only sees students who submitted a
+  username; the never-submitted cohort must be chased from Brightspace,
+  not discovered at the 404.
 - **Public→private flip** (~week 3): ≥2 weeks' runway; username survey
   due before the flip; `github_invites.py` validates usernames, invites,
-  re-sends expired invites, emits a chase list. Flip on a week boundary;
-  released public weeks stay public through their due date. `/hw`
-  private-week note: "Repo 404? Accept your org invite
+  re-sends expired invites (they lapse in 7 days), emits a chase list,
+  and accepts a single ad-hoc username (late adds: collect the username
+  at code hand-off, invite same-day — OPERATIONS late-add entry). Flip
+  on a week boundary; released public weeks stay public through their
+  due date. `/hw` private-week note: "Repo or ZIP not loading? You must
+  be signed in to GitHub and have accepted your org invite
   (github.com/notifications) — still stuck? email your instructor."
+- **The valve is bounded** (OPERATIONS): per week per section, the
+  instructor sends at most ONE bridge email (chase list as BCC, zip
+  attached — one action, not N); any student's bridge ends after one
+  week ("in the org by next week"); each bridge use is logged as an
+  at-risk signal in the weekly triage. Repeated bridge use = outreach
+  candidate, not a permanent alternate path.
 - Taught step (weeks 1–2): fork the course repo and push to your own
-  copy — the git habit; not graded, not maintained.
+  copy — the git habit that week 2's artifact then evidences. "Create a
+  (course-only is fine) GitHub account" stays an explicit `/setup`
+  stage (§4.4) — required curriculum doesn't vanish with the signup
+  machinery.
 
 ### 2.4 The teaching surface: preserved, plus what pseudonymity requires
 
@@ -255,22 +293,28 @@ Affordances:
   editor, `/me` banner): editor carries the admin-side hint **"handles
   only — no names; this text is stored outside USC systems."**
   `/api/auth/me` returns the note **text** (it's the student's own
-  account; presence-only can't render a banner). `purge_term.py`
-  explicitly NULLs `instructor_note` (accounts rows survive the purge
-  for preview continuity — see §5.5).
-- **Late-enrollee fairness**: participation denominators count only
-  sessions held **on/after `accounts.created_on`**, and the
+  account; presence-only can't render a banner). At term purge only the
+  two preview rows survive (§5.5), with notes NULLed.
+- **Late-enrollee fairness**: BOTH participation denominators are
+  filtered by `accounts.created_on` — in-class counts only sessions
+  held on/after it (filter on the kept `icw_sessions.opened_at`), and
+  the quiz column counts only quizzes released on/after it; the
   Low-participation chip is suppressed for accounts younger than ~2
   weeks — a week-3 add must not carry false "behind" signals all term.
 - **Weekly triage** (OPERATIONS): at-risk export + mapping join + **the
   per-section Brightspace Complete/Incomplete artifact view** (homework
   non-submission is no longer visible in-app; the runbook names it so
   the habit survives).
-- **PII scrub affordances** (FERPA remediation): per-row delete/redact
-  for check-ins and in-class responses from the dossier; clear-answer
-  for an open quiz part (removes the answer + its eval-cache row + AI
-  feedback). OPERATIONS "PII scrub" entry; syllabus invites students to
-  report accidental disclosure.
+- **PII scrub affordances** (FERPA remediation): **redact =
+  content-clear, never row-delete** — blank the check-in `message` /
+  the `icw_submissions.responses` jsonb / the open-part answer while
+  keeping the row and its `submitted`/committed flags, so **redaction
+  never costs participation credit**. Clear-answer computes
+  `openAnswersHash` from the stored answers BEFORE clearing (to delete
+  the `eval_cache` row — safe even if shared by an identical answer:
+  it's a cache, re-eval refills) and removes the AI feedback.
+  OPERATIONS "PII scrub" entry; syllabus invites students to report
+  accidental disclosure.
 - Every handle rendering is click-to-copy;
   `pull_responses.py --participation` survives, handle-keyed.
 - **"Not an archive" honesty**: `/me` history + quiz pages carry one
@@ -513,18 +557,26 @@ reports accepted/pending/invalid. Never touches the DB.
 ### 5.5 `purge_term.py` (end of term)
 
 Uses the **shared table-set helper** (§7): truncates the inbound-FK
-closure of `accounts` ∪ `{eval_cache}`, NULLs `accounts.instructor_note`,
-preserves the two preview accounts (fresh codes), prints its work.
-Confirm-gated + `--dry-run`.
+closure of `accounts` ∪ `{eval_cache}`, then **deletes all non-preview
+`accounts` rows** (cascading their `access_codes`) — the full-purge
+decision includes the root rows (handle + dates would otherwise remain
+joinable to the OneDrive mapping). The two `preview_owner` rows are
+kept with re-minted codes and NULLed `instructor_note`. Prints its
+work; confirm-gated + `--dry-run`.
 
 ## 6. Brightspace + syllabus
 
 - **Brightspace items** (pre-term): profile/background survey; per-week
   artifact assignments (Complete/Incomplete; "one file, evidence on the
   first screen"; format varies per week); GitHub-username survey (due
-  before the flip). Each instructor checks their own sections' weekly
-  artifacts. No handle-linking item; no content zips (GitHub-only
-  distribution, §2.3).
+  before the flip) whose own text carries the point-of-collection
+  notice: *"By providing your GitHub username you request an invitation
+  to the course GitHub org; your account will be visible to other
+  course members as an org member; a course-only/pseudonymous account
+  is fine."* (Every invite is thereby demonstrably student-requested
+  with informed notice.) Each instructor checks their own sections'
+  weekly artifacts. No handle-linking item; no content zips
+  (GitHub-only distribution, §2.3).
 - **Syllabus** (`course_contents`) — the FERPA-researched language set
   (round-2 FERPA review; guidance-anchored):
   1. **Course-tools notice (accurate: pseudonymous, NOT "anonymous")**:
@@ -569,11 +621,15 @@ Confirm-gated + `--dry-run`.
 ## 7. New invariants + structural enforcement
 
 **The enforced table set** (ONE shared helper used by `check_deident.py`
-AND `purge_term.py`): the **inbound FK closure** of `accounts` (every
-table with an FK path *to* `accounts`) **∪ `EXTRA_TABLES = {eval_cache}`**
-(answer-derived content with no FK path). The outbound direction is
-deliberately excluded — `sections`/`modules`/`icw_sessions` keep their
-timestamps by design.
+AND `purge_term.py`): the **inbound FK closure of `accounts`, INCLUDING
+the root `accounts` table itself** (the table most likely to grow an
+identity column) **∪ `EXTRA_TABLES = {eval_cache}`** (answer-derived
+content with no FK path). The outbound direction is deliberately
+excluded — `sections`/`modules`/`icw_sessions` keep their timestamps by
+design. `check_deident.py` applies both checks to the whole set;
+`purge_term.py` uses the same set with its documented row-level behavior
+on the root (delete non-preview rows, preserve the two preview rows —
+§5.5); the divergence is stated, not silent.
 
 1. **No identity columns** on the enforced set (name%/email%/github%/
    usc%; allowlist: `instructors.*`, `cron_health.name`).
@@ -725,9 +781,38 @@ axis; all NOT SATISFIED pending the following, now folded into v4:
 Brightspace content mirror (ad-hoc zip bridge only); org member
 visibility = normal cohort visibility (§2.3, §1.3.3, §6.6).
 
-### Round 3 — pending: all five re-review v4; logistics + ease-of-use
-explicitly re-assess the GitHub-distribution change (their round-1 #6
-dispositions referenced the now-removed Brightspace zip mirror).
+### Round 3 (2026-07-26) — five axes vs v4:
+
+- **FERPA: SATISFIED** (2 MINOR, folded): point-of-collection notice in
+  the username survey text → §6; purge scope disambiguated (delete
+  non-preview `accounts` rows; closure includes root) → §5.5/§7.
+  Verdict includes: the required-GitHub decision is FERPA-sound (no
+  education records reach GitHub; the pseudonymous-account allowance
+  puts the only disclosure under student control).
+- **Pedagogy: SATISFIED** (2 MINOR, folded): week-2 artifact as git
+  evidence + GitHub stage kept in `/setup` + bridge-use logged as
+  triage signal → §2.3/§4.4; warm-up "doesn't count" toggle
+  (`icw_sessions.is_warmup`) + ANALYTICS rounding notes → §2.2.3.
+  Verdict: GitHub-as-curriculum is better pedagogy than the mirror.
+- **Logistics: NOT SATISFIED** (1 MAJOR, 3 MINOR, all folded): the flip
+  needed a forcing function + a bounded valve → §2.3 (week-2 readiness
+  artifact; one-BCC-per-week bridge, one-week limit, triage logging);
+  late-add GitHub chain → §2.3/§5.4; ZIP copy → §2.3; purge ambiguity
+  → §5.5.
+- **Ease-of-use: NOT SATISFIED** (1 MAJOR — converged with logistics —
+  4 sub-parts + 2 MINOR, all folded): due items weeks 1–2, week-2
+  evidence artifact, pre-flip `/hw` note, survey non-submitter chase →
+  §2.3; email/card carries the `/setup` link → §2.2.3; ZIP failure
+  copy → §2.3.
+- **Architecture: NOT SATISFIED** (1 MAJOR, 2 MINOR, all folded): the
+  §5.5/§2.4/§6.7/§7 purge contradiction resolved (root-included
+  closure; delete non-preview rows; preview parenthetical fixed) →
+  §2.4/§5.5/§7; redact = content-clear, hash-before-clear → §2.4;
+  late-enrollee rule extended to the quiz denominator → §2.4.
+
+### Round 4 — pending: logistics, ease-of-use, architecture verify the
+round-3 fold-ins (FERPA + pedagogy already SATISFIED; their minors are
+folded).
 
 ## 13. Scope notes
 
