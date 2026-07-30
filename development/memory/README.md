@@ -1,0 +1,19 @@
+# Agent memory (repo-resident)
+
+Durable working knowledge for agents on DSO-576, kept IN the repo so it is
+versioned and readable from any machine (Peng's rule, 2026-07-30: memories go
+in repos by default; local ~/.claude memory holds only pointers here).
+
+- [module-bank-cutover-procedure.md](module-bank-cutover-procedure.md) — the
+  exact per-module bank cutover (modules 2–13); read before any bank work
+- [sample-quizzes-shipped.md](sample-quizzes-shipped.md) — the live S/E/R
+  sample-ladder semantics (required_count = per-sample size!)
+- [quiz-parts-model.md](quiz-parts-model.md) — parts model + content-handoff
+  workflow
+- [working-conventions.md](working-conventions.md) — how Peng wants agents to
+  work here (commits, delegation, review gates, environment)
+- [ui-qa-screenshots-not-text.md](ui-qa-screenshots-not-text.md) — browser-QA
+  rule: rendering verdicts need pixels
+
+Content-side memory (handouts, archive, stakeholder emails) lives in
+`dso576-course-contents/AGENT_MEMORY.md`.

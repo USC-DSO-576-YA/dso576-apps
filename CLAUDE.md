@@ -27,7 +27,8 @@ is no self-signup. Decision record: `development/shared/FERPA_DEIDENT_PLAN.md`.
 - `docs/` — the reference docs. **`docs/OVERVIEW.md` is the routing table**:
   "changing X? → edit code at Y, tests at Z, doc W". Start there.
 - `development/` — plans + dated logs (`development/log/YYYY-MM-DD-<topic>.md`).
-  History, not reference.
+  History, not reference. EXCEPT `development/memory/` — durable agent memory
+  (cutover procedures, working conventions); READ ITS README before major work.
 
 ## Definition of done — every change, no exceptions
 
