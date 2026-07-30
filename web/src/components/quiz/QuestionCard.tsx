@@ -60,6 +60,12 @@ export default function QuestionCard({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The parts whose latest values still need saving (flushed on debounce/commit).
   const pending = useRef<Map<string, PartAnswer | null>>(new Map());
+  // ALL draft saves ride this one promise chain, each awaiting the previous.
+  // Unserialized saves race: two rapid pick clicks fire two concurrent POSTs,
+  // and if they land out of order the server keeps the STALE earlier value —
+  // which commit then grades (observed in prod: a two-pick multi_select stored
+  // as one pick). doCommit awaits the whole chain before POSTing commit.
+  const saveChain = useRef<Promise<void>>(Promise.resolve());
 
   const promptId = `quiz-prompt-${q.id}`;
 
@@ -124,7 +130,12 @@ export default function QuestionCard({
   const flushPending = useCallback(() => {
     const partial = Object.fromEntries(pending.current);
     pending.current = new Map();
-    return save(partial);
+    // Queue behind every earlier save so drafts reach the server in click
+    // order. save() resolves on failure (it reports via saveStatus), but keep
+    // a catch anyway — one surprise rejection must not wedge the chain.
+    const queued = saveChain.current.then(() => save(partial));
+    saveChain.current = queued.catch(() => {});
+    return queued;
   }, [save]);
 
   const onChangePart = (partId: string, value: PartAnswer | null) => {
@@ -166,7 +177,11 @@ export default function QuestionCard({
     setCommitting(true);
     setCommitFailed(false);
     if (timer.current) clearTimeout(timer.current);
-    if (pending.current.size > 0) await flushPending();
+    if (pending.current.size > 0) flushPending();
+    // Await the FULL chain — queued and in-flight saves alike — before
+    // committing: /api/quiz/commit grades the server's stored draft, so an
+    // unfinished save means grading a stale answer.
+    await saveChain.current;
     try {
       const res = await fetchRetry("/api/quiz/commit", {
         method: "POST",

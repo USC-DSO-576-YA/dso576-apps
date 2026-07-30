@@ -336,6 +336,129 @@ describe("QuestionCard multi-part flow", () => {
   });
 });
 
+/** A lone multi_select part — the pick kind whose rapid clicks raced. */
+function multiSelectItem(): ClientItem {
+  return {
+    question: {
+      id: "q3",
+      route: "A",
+      title: "Pick two",
+      prompt: "Which of these are true?",
+      parts: [
+        {
+          id: "m",
+          kind: "multi_select",
+          options: [
+            { id: "o1", text: "First" },
+            { id: "o2", text: "Second" },
+            { id: "o3", text: "Third" },
+          ],
+          select_count: 2,
+        },
+      ],
+      order_index: 0,
+      is_homework: true,
+      is_coding: false,
+      has_open_parts: false,
+    },
+    answers: {},
+    is_committed: false,
+    reveal: null,
+  };
+}
+
+function deferred() {
+  let resolve!: (r: Response) => void;
+  const promise = new Promise<Response>((r) => (resolve = r));
+  return { promise, resolve };
+}
+
+describe("QuestionCard draft-save serialization (prod data-loss race)", () => {
+  it("serializes rapid pick saves: the 2nd POST waits for the 1st, so the last value wins", async () => {
+    // Two rapid checkbox clicks used to fire two CONCURRENT POSTs; landing out
+    // of order left the server holding the stale singleton. Serialized, the
+    // second save is not even ISSUED until the first resolves — order on the
+    // wire IS click order, whatever the network does.
+    const gates: Array<ReturnType<typeof deferred>> = [];
+    const responseBodies: unknown[] = [];
+    fetchMock.mockImplementation(async (url: unknown, init?: RequestInit) => {
+      if (url === "/api/quiz/response") {
+        responseBodies.push(JSON.parse(String(init?.body)));
+        const gate = deferred();
+        gates.push(gate);
+        return gate.promise; // resolved manually by the test
+      }
+      return okJson({ ok: true });
+    });
+    await act(async () => root!.render(<Host item0={multiSelectItem()} />));
+    const boxes = host!.querySelectorAll('input[type="checkbox"]');
+
+    // Two rapid clicks. The first save's response is still pending (gated)
+    // when the second click lands — the exact prod race window.
+    await act(async () => {
+      (boxes[0] as HTMLInputElement).click();
+    });
+    await act(async () => {
+      (boxes[2] as HTMLInputElement).click();
+    });
+    await settle();
+
+    // Only the FIRST save is on the wire; the second is queued behind it.
+    expect(responseBodies).toEqual([{ question_id: "q3", answers: { m: ["o1"] } }]);
+
+    // First save resolves (late — the "slow" response) → the queued save goes
+    // out carrying the LATEST merged value. That is the server's final state.
+    await act(async () => {
+      gates[0].resolve(okJson({ ok: true, saved_at: "now" }));
+    });
+    await settle();
+    expect(responseBodies).toEqual([
+      { question_id: "q3", answers: { m: ["o1"] } },
+      { question_id: "q3", answers: { m: ["o1", "o3"] } },
+    ]);
+
+    await act(async () => {
+      gates[1].resolve(okJson({ ok: true, saved_at: "now" }));
+    });
+    await settle();
+    expect(host!.textContent).toContain("Saved");
+  });
+
+  it("commit awaits the in-flight save before POSTing /api/quiz/commit", async () => {
+    const gate = deferred();
+    const calls: string[] = [];
+    fetchMock.mockImplementation(async (url: unknown) => {
+      calls.push(String(url));
+      if (url === "/api/quiz/response") return gate.promise;
+      if (url === "/api/quiz/commit") return okJson({ reveal: CHOICE_REVEAL });
+      return okJson({ ok: true });
+    });
+    await act(async () => root!.render(<Host item0={choiceItem()} />));
+
+    // A pick save goes in flight (unresolved), then commit is clicked.
+    const radio = host!.querySelectorAll('input[type="radio"]')[0];
+    await act(async () => {
+      (radio as HTMLInputElement).click();
+    });
+    await clickCommit();
+
+    // Commit must NOT have raced past the unfinished draft save — the server
+    // would grade a stale draft.
+    expect(calls).toContain("/api/quiz/response");
+    expect(calls).not.toContain("/api/quiz/commit");
+    expect(host!.querySelector(".reveal")).toBeNull();
+
+    // Save lands → commit proceeds and the reveal renders.
+    await act(async () => {
+      gate.resolve(okJson({ ok: true, saved_at: "now" }));
+    });
+    await settle();
+    expect(calls).toContain("/api/quiz/commit");
+    expect(calls.indexOf("/api/quiz/commit")).toBeGreaterThan(calls.indexOf("/api/quiz/response"));
+    expect(host!.querySelector(".reveal")).not.toBeNull();
+  });
+});
+
 describe("QuestionCard commit failure", () => {
   it("shows a persistent inline error that survives until a retry succeeds", async () => {
     // App-level JSON error (fetchRetry hands 4xx JSON straight back — no backoff).

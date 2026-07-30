@@ -265,6 +265,12 @@
   border-color: var(--bad);
   background: rgba(179, 38, 30, 0.08);
 }
+/* multi_select reveal: a correct option the student did NOT pick — amber with
+   a hollow ○ marker, so a missed pick never wears the picked-answer green ✓. */
+.quiz-area .choice.correct-missed {
+  border-color: var(--warn);
+  background: var(--warn-bg);
+}
 .reveal .choice { cursor: default; }
 
 .verdict-chip {

@@ -1,5 +1,6 @@
 "use client";
 
+import InlineText from "./InlineText";
 import type { ChoicePartConfig } from "@/lib/quiz/parts";
 import type { PartProps } from "./props";
 
@@ -7,6 +8,8 @@ import type { PartProps } from "./props";
 // AnswerInput). Reveal: per-option ✓/✗ from the key + rationale for the
 // correct option and the student's pick (full-coverage explanations are
 // authored, but only the relevant ones are shown — same policy as before).
+// The student's own pick is tagged "your pick" so a green ✓ on the key row
+// can't be misread as their answer when they picked something else.
 
 export default function ChoicePart({
   qid,
@@ -30,10 +33,11 @@ export default function ChoicePart({
             <div key={o.id} className={cls}>
               <span style={{ minWidth: 18 }}>{mark}</span>
               <span>
-                <strong>({o.id})</strong> {o.text}
+                <strong>({o.id})</strong> <InlineText text={o.text} />
+                {isPicked && <span className="small muted"> — your pick</span>}
                 {showRationale && rationale && (
                   <span className="small muted" style={{ display: "block", marginTop: 4 }}>
-                    {rationale}
+                    <InlineText text={rationale} />
                   </span>
                 )}
               </span>
@@ -62,7 +66,7 @@ export default function ChoicePart({
               onChange={() => onChange?.(o.id)}
             />
             <span>
-              <strong>({o.id})</strong> {o.text}
+              <strong>({o.id})</strong> <InlineText text={o.text} />
             </span>
           </label>
         );

@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment } from "react";
+import InlineText from "./InlineText";
 import type { BlanksPartConfig } from "@/lib/quiz/parts";
 import type { PartProps } from "./props";
 
@@ -8,7 +9,9 @@ import type { PartProps } from "./props";
 // (anything but undefined/"text") renders the template as fenced-code styling
 // with inline inputs; prose templates render as running text. Reveal: each
 // blank shows the student's value with ✓/✗ from the STORED grade + the
-// expected value when wrong.
+// expected value when wrong. Prose template text renders through InlineText
+// (`backtick` spans become <code> — the answer-summary templates lean on it,
+// e.g. "`r` = {{rv}} · type {{rt}}"); code templates stay raw (already code).
 
 const BLOCK_PASTE_MSG = "Pasting is disabled by design — type your own response.";
 
@@ -67,8 +70,22 @@ export default function BlanksPart({
     );
   };
 
+  // Prose separators: templates author " · " BETWEEN sub-part fragments. The
+  // space before the "·" is a line-break opportunity right where the wide
+  // inline-block blank slot forces wraps, so narrow screens rendered orphaned
+  // separators at line starts ("· type", "· divides by"). Binding that space
+  // non-breaking keeps each "·" glued to the fragment it closes; wrapped lines
+  // then start with the sub-part label, never a stray dot.
+  const proseText = (seg: string) => seg.replace(/ · /g, "\u00A0· ");
+
   const body = segs.map((seg, i) =>
-    i % 2 === 1 ? renderSlot(seg, i) : <Fragment key={i}>{seg}</Fragment>
+    i % 2 === 1 ? (
+      renderSlot(seg, i)
+    ) : isCode ? (
+      <Fragment key={i}>{seg}</Fragment>
+    ) : (
+      <InlineText key={i} text={proseText(seg)} />
+    )
   );
 
   if (isCode) {

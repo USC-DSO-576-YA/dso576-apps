@@ -74,7 +74,7 @@ describe("ChoicePart", () => {
     expect(onChange).toHaveBeenCalledWith("o2");
   });
 
-  it("reveal: ✓ on the key, ✗ on a wrong pick, rationales shown", async () => {
+  it("reveal: ✓ on the key, ✗ on a wrong pick, rationales shown, pick tagged", async () => {
     const reveal: PartReveal = {
       kind: "choice",
       correct: false,
@@ -87,7 +87,40 @@ describe("ChoicePart", () => {
     expect(host!.querySelector(".choice.incorrect")!.textContent).toContain("No");
     expect(host!.textContent).toContain("right because");
     expect(host!.textContent).toContain("wrong because");
+    // The student's own pick is tagged, so the key row's ✓ can't be misread
+    // as "what I answered".
+    expect(host!.querySelector(".choice.correct")!.textContent).not.toContain("your pick");
+    expect(host!.querySelector(".choice.incorrect")!.textContent).toContain("your pick");
     expect(host!.querySelectorAll("input")).toHaveLength(0); // read-only
+  });
+
+  it("renders `backtick` spans in option labels and rationales as <code>", async () => {
+    const cfg: ChoicePartConfig = {
+      id: "a",
+      kind: "choice",
+      options: [
+        { id: "o1", text: "run `git pull`" },
+        { id: "o2", text: "run `git fetch`" },
+      ],
+    };
+    // Input mode: labels are markdown-inline rendered.
+    await render(<ChoicePart qid="q1" part={cfg} value={null} reveal={null} onChange={() => {}} />);
+    const codes = [...host!.querySelectorAll("label code")].map((c) => c.textContent);
+    expect(codes).toEqual(["git pull", "git fetch"]);
+    expect(host!.textContent).not.toContain("`");
+
+    // Reveal mode: labels AND rationales get the same treatment.
+    const reveal: PartReveal = {
+      kind: "choice",
+      correct: true,
+      correct_option: "o1",
+      option_explanations: { o1: "`git pull` also merges" },
+      explanation: null,
+    };
+    await render(<ChoicePart qid="q1" part={cfg} value="o1" reveal={reveal} />);
+    expect(host!.textContent).toContain("also merges");
+    expect(host!.textContent).not.toContain("`");
+    expect(host!.querySelectorAll(".choice.correct code").length).toBeGreaterThanOrEqual(2);
   });
 });
 
@@ -135,7 +168,7 @@ describe("MultiSelectPart", () => {
     expect(host!.textContent).toContain("Select all that apply.");
   });
 
-  it("reveal: ✓ every correct option, ✗ wrong picks", async () => {
+  it("reveal: three states — picked+correct ✓, correct-but-missed ○, picked+wrong ✗", async () => {
     const reveal: PartReveal = {
       kind: "multi_select",
       correct: false,
@@ -144,9 +177,54 @@ describe("MultiSelectPart", () => {
       explanation: null,
     };
     await render(<MultiSelectPart qid="q1" part={multiCfg} value={["o1", "o2"]} reveal={reveal} />);
-    expect(host!.querySelectorAll(".choice.correct")).toHaveLength(2); // o1, o3
-    expect(host!.querySelectorAll(".choice.incorrect")).toHaveLength(1); // o2
+    // o1 picked+correct: the ONLY green ✓ row, tagged as the student's pick.
+    const correctRows = host!.querySelectorAll(".choice.correct");
+    expect(correctRows).toHaveLength(1);
+    expect(correctRows[0].textContent).toContain("✓");
+    expect(correctRows[0].textContent).toContain("your pick");
+    // o3 correct-but-missed: distinct state — hollow marker + explicit note,
+    // NEVER the same green ✓ as a pick (QA read a missed pick as credit).
+    const missed = host!.querySelectorAll(".choice.correct-missed");
+    expect(missed).toHaveLength(1);
+    expect(missed[0].textContent).toContain("○");
+    expect(missed[0].textContent).toContain("correct, you didn’t select it");
+    expect(missed[0].textContent).not.toContain("✓");
+    expect(missed[0].textContent).not.toContain("your pick");
+    // o2 picked+wrong: red ✗.
+    const wrong = host!.querySelectorAll(".choice.incorrect");
+    expect(wrong).toHaveLength(1);
+    expect(wrong[0].textContent).toContain("✗");
     expect(host!.textContent).toContain("out");
+  });
+
+  it("renders `backtick` spans in option labels as <code> (input + reveal)", async () => {
+    const cfg: MultiSelectPartConfig = {
+      ...multiCfg,
+      options: [
+        { id: "o1", text: "`git pull`" },
+        { id: "o2", text: "`git push`" },
+        { id: "o3", text: "plain" },
+      ],
+    };
+    await render(
+      <MultiSelectPart qid="q1" part={cfg} value={null} reveal={null} onChange={() => {}} />
+    );
+    expect([...host!.querySelectorAll("label code")].map((c) => c.textContent)).toEqual([
+      "git pull",
+      "git push",
+    ]);
+    expect(host!.textContent).not.toContain("`");
+
+    const reveal: PartReveal = {
+      kind: "multi_select",
+      correct: true,
+      correct_options: ["o1"],
+      option_explanations: { o1: "`pull` = fetch + merge" },
+      explanation: null,
+    };
+    await render(<MultiSelectPart qid="q1" part={cfg} value={["o1"]} reveal={reveal} />);
+    expect(host!.textContent).toContain("= fetch + merge");
+    expect(host!.textContent).not.toContain("`");
   });
 });
 
@@ -265,6 +343,58 @@ describe("BlanksPart", () => {
     expect(host!.querySelectorAll(".cell-good")).toHaveLength(1);
     expect(host!.querySelector(".cell-bad")!.textContent).toContain("→ 4");
     expect(host!.querySelectorAll("input")).toHaveLength(0);
+  });
+
+  // The multi-blank "answer summary" templates ("`r` = {{rv}} · type {{rt}}"):
+  // prose text renders backticks as <code> chips, and each " · " separator is
+  // bound to the preceding fragment with a no-break space so a wrapped line
+  // never starts with an orphaned "·".
+  it("prose template text: `backticks` become <code>; separators bind non-breaking", async () => {
+    const proseCfg: BlanksPartConfig = {
+      id: "b",
+      kind: "blanks",
+      template: "`same_day_rate` = {{val}} · type {{typ}} · divides by {{den}}",
+    };
+    const reveal: PartReveal = {
+      kind: "blanks",
+      correct: true,
+      cells: { val: true, typ: true, den: true },
+      expected: { val: "0.8", typ: "float", den: "tickets_opened" },
+      explanation: null,
+    };
+    await render(
+      <BlanksPart
+        qid="q1"
+        part={proseCfg}
+        value={{ val: "0.8", typ: "float", den: "tickets_opened" }}
+        reveal={reveal}
+      />
+    );
+    const code = host!.querySelector("p.blanks-prose code")!;
+    expect(code.textContent).toBe("same_day_rate");
+    expect(host!.textContent).not.toContain("`");
+    // "0.8 ·" and "float ·" hold together across line breaks (\u00A0 = nbsp).
+    expect(host!.textContent).toContain("\u00A0· type");
+    expect(host!.textContent).toContain("\u00A0· divides by");
+    expect(host!.textContent).not.toContain(" · "); // no breakable separator left
+
+    // Input mode gets the same treatment.
+    await render(
+      <BlanksPart qid="q1" part={proseCfg} value={null} reveal={null} onChange={() => {}} />
+    );
+    expect(host!.querySelector("p.blanks-prose code")!.textContent).toBe("same_day_rate");
+    expect(host!.textContent).toContain("\u00A0· type");
+  });
+
+  it("code templates keep their text raw (no inline-markdown pass)", async () => {
+    const cfg: BlanksPartConfig = {
+      id: "b",
+      kind: "blanks",
+      template: "s = `x` + {{b1}}", // backticks are CODE here, not markdown
+      language: "python",
+    };
+    await render(<BlanksPart qid="q1" part={cfg} value={null} reveal={null} onChange={() => {}} />);
+    expect(host!.querySelector("pre.blanks-code")!.textContent).toContain("s = `x` + ");
   });
 });
 
