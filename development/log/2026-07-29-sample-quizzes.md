@@ -50,3 +50,19 @@ shipped.
 - Rollout: migration → check_rls + check_deident → stamp → deploy → verify →
   flip quiz 1 to (S=2, E=6) via the admin card (NOT in the migration — fresh
   DBs migrate identically; deploy window behavior-identical).
+
+## Rollout — completed 2026-07-29
+
+1. 202616 applied to prod via psql (BEGIN..COMMIT clean); check_rls +
+   check_deident passed; all 13 modules grandfathered at expected_samples=1
+   (R unchanged), column default 6; marker stamped.
+2. Deployed: preview (SSO-protected, skipped click-through per the
+   API-level-QA convention) → production, aliased to dso576.vercel.app.
+3. Quiz 1 flipped via POST /api/admin/quiz/sample-settings →
+   S=2, E_eff=6, R=12, supports 76 samples.
+4. Verified on prod via admin preview account (S-PREVWP): pre-change frozen
+   attempt correctly re-chunked (old order, R=12, flip at 12); after
+   /api/admin/preview/reset, the FRESH attempt deals the rotation —
+   samples [A,B] [C,F] [MCQ,R1] [R2,A] [B,MCQ] [R1,R2], extras continue,
+   is_homework flips at 12. Client contract (sample_size 2,
+   expected_samples 6, required_total 12) confirmed in the live payload.
