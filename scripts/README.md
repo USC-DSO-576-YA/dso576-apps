@@ -26,8 +26,7 @@ Supabase **Session pooler** string; the direct connection is IPv6-only).
 > `mint_accounts.py` / `purge_term.py` scripts write to it — run them
 > deliberately (mint + purge are dry-run by default). `export_*`,
 > `pull_responses.py`, `check_rls.py`, and `check_deident.py` are read-only on
-> the DB; `github_invites.py` NEVER touches the DB; `convert_legacy_bank.py`
-> rewrites files under `data/` and never connects.
+> the DB; `github_invites.py` NEVER touches the DB.
 
 After the FERPA de-identification migration the app is **pseudonymous**: a row
 is an ACCOUNT keyed by a public HANDLE (`S-` + 6), never a name/email. The
@@ -45,7 +44,6 @@ handle↔person mapping lives ONLY in the OneDrive mapping file
 | `export_core.py` | Dump the core config to four editable files (`instructors.json`, `sections.json`, `quiz_schedule.csv`, `calendar.csv`) in `scripts/out/` (read-only; feed back via `import_core.py`). |
 | `seed_questions.py` | Seed a module's parts-model quiz content from `data/<slug>.json` (`--module`, or `--all` = every data file with a `"questions"` key; `--dry-run` = JSON Schema + the 14 QUIZ_BANK_SPEC.md semantic checks, no DB). Key-splits inline keys into student-safe `parts` + reveal-only `answer_key`, computes `required_count` from `draws`, auto-invalidates `eval_cache` on revision, and re-grades committed items' auto parts when `answer_key` changed. |
 | `grading.py` | Library: the Python mirror of the app's grading semantics in `web/src/lib/quiz/parts.ts` (normalization, Accept matching, per-kind `grade`) — powers the seeder's `answer_key` re-grade; the two implementations MUST agree exactly. |
-| `convert_legacy_bank.py` | **ONE-OFF converter** (will be retired at the content cutover, with its inputs): rewrote the legacy blueprint/MCQ/interview-bank content in place as parts-model `data/quiz-NN.json` files on the synthetic routes `MCQ`/`R1`/`R2` (`--snapshot-json` folds the pre-truncate `choice_explanations` snapshot into per-option explanations). |
 | `enrich_mcq_explanations.py` | **Legacy** (dead against the parts schema — the `choice_explanations` column is gone; will be deleted at the content cutover): per-option rationales are now a REQUIRED authored field (`explanations`) in the bank files, so its job moved to the content agent. |
 | `identifiers.py` | Library: THE shared HANDLE/CODE spec (alphabet, lengths, `generate_handle`/`generate_code`, `classify_identifier_input`, `format_code`) — loaded from the cross-language fixture `web/src/lib/core/fixtures/identifier-fixtures.json`, shared with `identity.test.ts`. |
 | `mint_accounts.py` | THE account desk: mint pseudonymous accounts from the roster + the canonical mapping CSV (name,email,section,handle,status — never codes). Dry-run by default; `--apply` executes. `--sync` = three-way reconcile (roster↔mapping↔DB) with hard-stops + section moves + drop candidates (`--apply-drops` deletes after the add/drop deadline; re-appearing person reactivates the SAME handle); `--rebuild` = recreate all from the mapping (fresh codes). Mass-change guard (>10%/section, `--force` to override). Outputs: updated mapping, mail-merge CSV (`--merge-out`), code-card file (never-signed-in), per-section lookup sheets. |
@@ -58,9 +56,8 @@ handle↔person mapping lives ONLY in the OneDrive mapping file
 | `deident_tables.py` | Library (imported by `check_deident.py` + `purge_term.py`): THE enforced table set = inbound FK closure of `accounts` ∪ `{eval_cache}`. |
 | `purge_term.py` | End-of-term purge (FERPA plan §5.5): truncate the enforced set (minus `accounts`), delete non-preview accounts (codes cascade), keep the two preview rows with fresh codes + NULLed notes. Dry-run by default; `--apply` requires a typed confirm phrase. |
 | `answered.py` | Library: the single offline "answered" definition (the soft-complete commit gate) — **kept in sync with the per-kind `isAnswered` in `web/src/lib/quiz/parts.ts` via the SHARED fixtures** `web/src/lib/quiz/fixtures/answered-fixtures.json` (one source of truth, two runners). |
-| `parsers.py` | **Legacy** library (converter input, will be deleted at the content cutover): parses the Round-1/Round-2 interview banks for `convert_legacy_bank.py` (`uv run python parsers.py <r1.md> <r2.md>` self-tests). |
 | `test_answered.py` | Runs every case in the shared `answered-fixtures.json` through `answered.py` (`parts.test.ts` runs the SAME cases through the app) — `uv run pytest test_answered.py`. |
-| `test_*.py` | Pure-function tests (no DB): core-config validation + schedule loader; the parts seeder + grading mirror; the identifier spec (`test_identifiers.py` — every classify vector + shape regexes); the account desk matrix (`test_mint_accounts.py` — fresh mint, sync add/move/drop, idempotent re-run, reconciliation hard-stops, reactivation, mass-change refusal, rebuild, duplicate-email, malformed-mapping refusal); the de-identification self-tests (`test_check_deident.py` — FK-closure direction, identity/time offenders, view allowlist); the purge plan (`test_purge_term.py`); the export pipelines + participation warm-up exclusion; the GitHub username helpers; the converter/legacy suites. `uv run pytest` runs everything. |
+| `test_*.py` | Pure-function tests (no DB): core-config validation + schedule loader; the parts seeder + grading mirror; the identifier spec (`test_identifiers.py` — every classify vector + shape regexes); the account desk matrix (`test_mint_accounts.py` — fresh mint, sync add/move/drop, idempotent re-run, reconciliation hard-stops, reactivation, mass-change refusal, rebuild, duplicate-email, malformed-mapping refusal); the de-identification self-tests (`test_check_deident.py` — FK-closure direction, identity/time offenders, view allowlist); the purge plan (`test_purge_term.py`); the export pipelines + participation warm-up exclusion; the GitHub username helpers. `uv run pytest` runs everything. |
 
 Support files: `scripts/out/` is the gitignored output directory; `codes*.csv`
 / `students*.csv` are gitignored because they carry access codes. The
@@ -73,12 +70,12 @@ the mapping — keep them on the USC laptop / OneDrive, never commit.
   `seed_questions.py` ingests `data/quiz-NN.json` (the authoring format of
   `docs/QUIZ_BANK_SPEC.md` + `data/quiz.schema.json` — parts with INLINE
   keys), key-splits into `parts`/`answer_key`, and upserts on
-  `(module_id, source)`. The legacy inputs (`data/mcqs-quiz-NN.json`,
-  `data/banks/`, `parsers.py`, `enrich_mcq_explanations.py`) survive only as
-  `convert_legacy_bank.py` inputs — the one-off that produced today's
-  synthetic `MCQ`/`R1`/`R2` routes — and all of them will be deleted together
-  at the content cutover, once every module's real bank file has landed and the
-  synthetic routes are purged (see `docs/OPERATIONS.md` §16).
+  `(module_id, source)`. Real banks are authored per `docs/QUIZ_BANK_SPEC.md`
+  (generation handoff: `docs/QUIZ_BANK_GENERATION.md`, run in the
+  course_contents repo) and replace a module's remaining machine-converted
+  `MCQ`/`R1`/`R2` content wholesale via `--replace-bank` — there is no
+  converter step (the 2025-era one-off `convert_legacy_bank.py` and its
+  inputs were deleted 2026-07-30; see `docs/OPERATIONS.md` §20).
 - **Keep the two app↔script mirrors in lockstep with
   `web/src/lib/quiz/parts.ts`**: `answered.py` (the soft-complete commit
   gate) syncs via the SHARED fixtures

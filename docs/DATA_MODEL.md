@@ -102,7 +102,7 @@ end-of-term wipe is `scripts/purge_term.py`.
 | `quiz_schedule` | Advance schedule, keyed `(instructor_id, meeting_days, quiz_number)`, DATE-only — switch time computed at read as `quiz_date @ section.meeting_time` (Pacific) | `seed_core.py` (3 tracks × 13 = 39) |
 | `cron_health` | Heartbeat, one row per cron name — a **system row**, keeps clock time | `last_success_at`, `last_status`, `detail` | cron route |
 | `quiz_change_log` | Durable paper trail: one row per real quiz advance (cron + manual + sync + heal) at the single `setSectionQuiz` choke point — a **system-action row**, keeps clock time | `"trigger"` (`'cron'`\|`'manual'`\|`'sync'`\|`'heal'`), `actor` | app |
-| `legacy_choice_explanations_snapshot` | **Transitional** (parts-model cutover): pre-truncate snapshot of legacy MCQ `choice_explanations` (+ `explanation`). Read by the one-off `convert_legacy_bank.py`; dropped at cutover with it | `202613_parts_model.sql` (once) |
+| `legacy_choice_explanations_snapshot` | **Transitional** (parts-model cutover): pre-truncate snapshot of legacy MCQ `choice_explanations` (+ `explanation`). Fed the one-off converter `convert_legacy_bank.py` (deleted 2026-07-30 with its inputs); the table has no remaining reader — drop it at the content cutover ([OPERATIONS.md](OPERATIONS.md) §20) | `202613_parts_model.sql` (once) |
 
 ### In-class (`icw_` prefix)
 

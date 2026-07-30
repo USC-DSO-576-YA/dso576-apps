@@ -662,15 +662,20 @@ now-retired questions) — that's by design, history is never rewritten.
 Pair it with the §2b weld: clear any `sample_size_override` and set expected
 samples on the admin card in the same operation.
 
-- **Legacy converter cutover** (one-time, per module): today's `quiz-NN.json`
-  files were machine-converted onto the synthetic routes `MCQ`/`R1`/`R2`. When
-  a module's REAL bank lands, purge the placeholders (delete that module's
-  `route in ('MCQ','R1','R2')` while no real attempts exist) and remove the
-  legacy content from the file in the SAME reviewed commit, then seed — and in
-  the same step raise the module's expected samples to 6 and clear any
-  sample-size override via the Quizzes tab's Sample quiz settings card (the
-  cutover weld, §2b; the seeder warns if you seed without it). After the
-  last module cuts over, delete the converter + its inputs
-  (`convert_legacy_bank.py`, `parsers.py`, `data/banks/`, `data/mcqs-quiz-NN.json`,
-  `enrich_mcq_explanations.py`, `data/_module-template.json`) and drop the
+- **Legacy-content cutover** (one-time, per module): today's `quiz-NN.json`
+  files still carry machine-converted legacy questions on the synthetic
+  routes `MCQ`/`R1`/`R2`. There is no converter step anymore — the 2025-era
+  one-off (`convert_legacy_bank.py`, `parsers.py`) and its inputs
+  (`data/banks/`, `data/mcqs-quiz-NN.json`) were deleted 2026-07-30; real
+  banks are authored directly per
+  [QUIZ_BANK_SPEC.md](QUIZ_BANK_SPEC.md) (generation handoff:
+  [QUIZ_BANK_GENERATION.md](QUIZ_BANK_GENERATION.md), run in the
+  course_contents repo). When a module's REAL bank lands, replace the file's
+  content in ONE reviewed commit and cut over with `--replace-bank` (above),
+  retiring the synthetic routes wholesale — and in the same step raise the
+  module's expected samples to 6 and clear any sample-size override via the
+  Quizzes tab's Sample quiz settings card (the cutover weld, §2b; the seeder
+  warns if you seed without it). After the last module cuts over, delete the
+  remaining legacy leftovers (`enrich_mcq_explanations.py`,
+  `data/_module-template.json`) and drop the
   `legacy_choice_explanations_snapshot` table.

@@ -101,8 +101,8 @@ def discover_data_slugs() -> list[str]:
     """Every module slug that has a data/<slug>.json in the NEW format.
 
     data/ also holds core-config files (instructors.json, sections.json, …)
-    and the legacy mcqs banks — a quiz file is a JSON OBJECT with a
-    "questions" key (the new-format envelope).
+    — a quiz file is a JSON OBJECT with a "questions" key (the new-format
+    envelope).
     """
     slugs = []
     for p in sorted(DATA_DIR.glob("*.json")):

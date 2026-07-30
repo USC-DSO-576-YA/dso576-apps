@@ -483,10 +483,11 @@ earnest:
 - If the part-kind set or spec checks change, update the spec first;
   this brief needs touching only when the *authoring philosophy* does.
 - The domain list and name-pool guidance are deliberately pruneable.
-- Cutover reminder (also in OPERATIONS §20): the DB purge of legacy
-  routes and the removal of legacy questions + draws from the data
-  files must land as ONE reviewed commit followed immediately by the
-  seed — otherwise the next `--all` seed resurrects the purged
+- Cutover reminder (also in OPERATIONS §20): the removal of legacy
+  questions + draws from the data file and the `--replace-bank` seed
+  that retires the legacy routes wholesale must land together — ONE
+  reviewed commit followed immediately by the seed — otherwise a later
+  `--all` seed of an unedited file resurrects the retired
   placeholders. The same step must raise the module's expected samples
   (and clear any sample-size override) via the admin Sample quiz
   settings card — the new bank's Σ draws is one sample's size, and

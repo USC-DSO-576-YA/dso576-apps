@@ -577,7 +577,7 @@ def test_discovery_keyed_on_questions_envelope(data_dir: Path) -> None:
     (data_dir / "quiz-01.json").write_text(json.dumps(_doc()), encoding="utf-8")
     (data_dir / "sections.json").write_text(json.dumps([{"id": "s"}]), encoding="utf-8")
     (data_dir / "instructors.json").write_text(json.dumps([{"id": "i"}]), encoding="utf-8")
-    (data_dir / "mcqs-quiz-01.json").write_text(json.dumps([{"id": "MCQ-01"}]), encoding="utf-8")
+    (data_dir / "some-array.json").write_text(json.dumps([{"id": "x"}]), encoding="utf-8")
     (data_dir / "legacy.json").write_text(json.dumps({"blueprint": []}), encoding="utf-8")
     (data_dir / "_module-template.json").write_text("{}", encoding="utf-8")
     (data_dir / "broken.json").write_text("{not json", encoding="utf-8")
