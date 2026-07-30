@@ -273,8 +273,11 @@ export default function QuizRunner({
 }
 
 /** The sample-ladder meter: "Sample quizzes: 2 of 6 · sample 3 in progress
- *  (question 1 of 2)"; past E_eff: "6 of 6 ✓ · +2 extra done". aria-valuetext
- *  mirrors the full sentence; the chip/✓ are real text. */
+ *  (question 1 of 2)"; past E_eff the same in-progress sub-state continues:
+ *  "6 of 6 ✓ · +2 extra done · sample 9 (extra) in progress (question 1 of
+ *  2)" — bare "6 of 6 ✓ …" only once the pool is fully committed (GenerateMore
+ *  takes over). aria-valuetext mirrors the full sentence; the chip/✓ are real
+ *  text. */
 function SampleMeter({ ui }: { ui: SampleUi }) {
   const text = meterText(ui);
   return (

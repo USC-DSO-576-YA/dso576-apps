@@ -123,18 +123,23 @@ export function questionHeading(
   return `${which} · Question ${j} of ${size}`;
 }
 
-/** The meter sentence — the in-progress sub-state means it never looks stuck;
- *  the ✓ and "+n extra done" chip are REAL TEXT (aria-valuetext mirrors this
- *  exact sentence). */
+/** The meter sentence — the in-progress sub-state means it never looks stuck,
+ *  on BOTH sides of the E_eff boundary (past E the current sample is tagged
+ *  "(extra)", mirroring questionHeading); the ✓ and "+n extra done" chip are
+ *  REAL TEXT (aria-valuetext mirrors this exact sentence). Once the pool is
+ *  fully committed (currentSample null) the fragment drops — the GenerateMore
+ *  endgame takes over. */
 export function meterText(ui: SampleUi): string {
-  if (ui.allExpectedDone) {
-    const extra = ui.extrasDone > 0 ? ` · +${ui.extrasDone} extra done` : "";
-    return `Sample quizzes: ${ui.expected} of ${ui.expected} ✓${extra}`;
-  }
   const inProgress =
     ui.currentSample !== null
-      ? ` · sample ${ui.currentSample + 1} in progress (question ${ui.currentQuestion} of ${ui.currentSampleSize})`
+      ? ` · sample ${ui.currentSample + 1}${
+          ui.currentSample >= ui.expected ? " (extra)" : ""
+        } in progress (question ${ui.currentQuestion} of ${ui.currentSampleSize})`
       : "";
+  if (ui.allExpectedDone) {
+    const extra = ui.extrasDone > 0 ? ` · +${ui.extrasDone} extra done` : "";
+    return `Sample quizzes: ${ui.expected} of ${ui.expected} ✓${extra}${inProgress}`;
+  }
   return `Sample quizzes: ${ui.doneShown} of ${ui.expected}${inProgress}`;
 }
 

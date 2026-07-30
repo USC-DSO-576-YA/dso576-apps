@@ -178,16 +178,39 @@ describe("QuizRunner header + meter (templated on E_eff)", () => {
     expect(host!.textContent).toContain("Sample quizzes: 1 of 2");
   });
 
-  it("extras: '(extra)' heading and the +n chip past E_eff", async () => {
+  it("extras: '(extra)' heading and the same in-progress sub-state past E_eff", async () => {
     await act(async () => root!.render(<Host initial={attempt(6, 4)} />));
     expect(host!.querySelector("h2")!.textContent).toBe(
       "Sample quiz 3 (extra) · Question 1 of 2"
     );
     const meter = host!.querySelector('[role="progressbar"]')!;
-    expect(meter.getAttribute("aria-valuetext")).toBe("Sample quizzes: 2 of 2 ✓");
+    expect(meter.getAttribute("aria-valuetext")).toBe(
+      "Sample quizzes: 2 of 2 ✓ · sample 3 (extra) in progress (question 1 of 2)"
+    );
     // ONE quiet steady-state line, not stacked duplicates.
     const quiet = (host!.textContent!.match(/recorded for participation/g) ?? []).length;
     expect(quiet).toBe(1);
+  });
+
+  it("mid-extra-sample: the meter tracks the half-done extra (the QA case)", async () => {
+    // 5 committed = E done + 1 of extra sample 3's 2 questions.
+    await act(async () => root!.render(<Host initial={attempt(6, 5)} />));
+    const meter = host!.querySelector('[role="progressbar"]')!;
+    expect(meter.getAttribute("aria-valuetext")).toBe(
+      "Sample quizzes: 2 of 2 ✓ · sample 3 (extra) in progress (question 2 of 2)"
+    );
+    expect(host!.textContent).toContain(
+      "Sample quizzes: 2 of 2 ✓ · sample 3 (extra) in progress (question 2 of 2)"
+    );
+  });
+
+  it("extras done + mid-next: chip and in-progress fragment together", async () => {
+    // Pool 8: E done + extra sample 3 done + 1 of extra sample 4.
+    await act(async () => root!.render(<Host initial={attempt(8, 7)} />));
+    const meter = host!.querySelector('[role="progressbar"]')!;
+    expect(meter.getAttribute("aria-valuetext")).toBe(
+      "Sample quizzes: 2 of 2 ✓ · +1 extra done · sample 4 (extra) in progress (question 2 of 2)"
+    );
   });
 });
 

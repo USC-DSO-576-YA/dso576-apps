@@ -139,14 +139,44 @@ describe("meterText", () => {
     );
   });
 
-  it("past E_eff: real-text ✓ and the '+n extra done' chip", () => {
+  it("past E_eff: ✓, the '+n extra done' chip, AND the extra in progress", () => {
     const ui = deriveSampleUi({ items: pool(20, 16), pool_size: 20, module: mod(2, 6, 12) });
-    expect(meterText(ui)).toBe("Sample quizzes: 6 of 6 ✓ · +2 extra done");
+    expect(meterText(ui)).toBe(
+      "Sample quizzes: 6 of 6 ✓ · +2 extra done · sample 9 (extra) in progress (question 1 of 2)"
+    );
   });
 
-  it("exactly at E_eff with no extras: ✓ without a chip", () => {
+  it("exactly at E_eff with no extras: ✓ + the next extra in progress, no chip", () => {
     const ui = deriveSampleUi({ items: pool(20, 12), pool_size: 20, module: mod(2, 6, 12) });
-    expect(meterText(ui)).toBe("Sample quizzes: 6 of 6 ✓");
+    expect(meterText(ui)).toBe(
+      "Sample quizzes: 6 of 6 ✓ · sample 7 (extra) in progress (question 1 of 2)"
+    );
+  });
+
+  it("mid-extra-sample: half of extra sample 7 committed (the QA case)", () => {
+    const ui = deriveSampleUi({ items: pool(20, 13), pool_size: 20, module: mod(2, 6, 12) });
+    expect(meterText(ui)).toBe(
+      "Sample quizzes: 6 of 6 ✓ · sample 7 (extra) in progress (question 2 of 2)"
+    );
+  });
+
+  it("extras done + mid-next: chip and in-progress fragment together", () => {
+    const ui = deriveSampleUi({ items: pool(20, 15), pool_size: 20, module: mod(2, 6, 12) });
+    expect(meterText(ui)).toBe(
+      "Sample quizzes: 6 of 6 ✓ · +1 extra done · sample 8 (extra) in progress (question 2 of 2)"
+    );
+  });
+
+  it("pool fully committed: NO stale in-progress — the endgame takes over", () => {
+    const exhausted = deriveSampleUi({
+      items: pool(20, 20),
+      pool_size: 20,
+      module: mod(2, 6, 12),
+    });
+    expect(meterText(exhausted)).toBe("Sample quizzes: 6 of 6 ✓ · +4 extra done");
+    // Exhaustion exactly AT the E boundary: bare ✓, no chip, no fragment.
+    const atE = deriveSampleUi({ items: pool(4, 4), pool_size: 4, module: mod(2, 2, 4) });
+    expect(meterText(atE)).toBe("Sample quizzes: 2 of 2 ✓");
   });
 });
 
