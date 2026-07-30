@@ -52,3 +52,18 @@ closes and wrapped lines start with the sub-part label.
 
 Verification: `npx tsc --noEmit` clean, `npx vitest run` 93 files / 926 passed
 (1 pre-existing skip), `npm run build` green.
+
+## Re-test resolution (2026-07-30, orchestrator pixel verification)
+
+A second Sonnet re-test reported items 1 (inline code) and 3b (missed-correct
+marker) as still failing. Direct screenshot inspection of the live prod
+reveal (the exact question from the original report) proves both FIXED and
+deployed: option labels/explanations render code chips with no raw
+backticks; picked-correct = green ✓ "your pick"; missed-correct = amber row,
+hollow ○, "correct, you didn't select it"; overall badge unambiguous. The
+re-test FAILs were text-extraction false negatives (accessibility/text dumps
+represent <code> content in ways the agent misread). Race fixes (rapid
+radio + rapid checkbox → commit) verified PASS by the same re-test. The
+"+1 extra done" non-update was a test-script error: the chip counts
+COMPLETED extra samples by design; one committed question of a 2-question
+extra sample correctly shows no chip.
