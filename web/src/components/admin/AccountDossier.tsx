@@ -33,7 +33,8 @@ interface Dossier {
     attempts: {
       quiz_number: number;
       label: string;
-      required_count: number;
+      /** R = min(S × E, pool) — the sample-quizzes participation target. */
+      required_total: number;
       homework_committed: number;
       pool_committed: number;
       pool_size: number;
@@ -286,7 +287,7 @@ export default function AccountDossier({ accountId }: { accountId: string }) {
             {d.quiz.attempts
               .map(
                 (a) =>
-                  `Q${a.quiz_number}: ${a.homework_committed}/${a.required_count} hw` +
+                  `Q${a.quiz_number}: ${a.homework_committed}/${a.required_total} hw` +
                   (a.pool_committed > a.homework_committed
                     ? ` (+${a.pool_committed - a.homework_committed} extra)`
                     : "")

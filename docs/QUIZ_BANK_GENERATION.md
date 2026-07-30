@@ -353,14 +353,24 @@ bug; a capability request is a fix.
   samples' route heading — adding NEW entries is required; editing
   existing ones is forbidden), and ensure the route appears in `draws`,
   adding `{ "route": "X", "count": 0 }` where missing (the spec
-  declares practice-only routes; it never omits them). Per-route
-  targets: {{ROUTE_TARGETS}} — if `none`, grow all routes
-  proportionally to the samples.
+  declares every route in `draws`, even at count 0; it never omits
+  them). Note there are no practice-only routes: every labeled route
+  rotates into students' sample quizzes — a count of 0 declares the
+  route without exempting it. Per-route targets: {{ROUTE_TARGETS}} —
+  if `none`, grow all routes proportionally to the samples.
+- **Route balance matters for rotation coverage, not draw
+  proportions.** At runtime the app deals one question per route per
+  pass, so a thin route exhausts early and later sample quizzes
+  over-represent the deep routes; draw counts do not weight what
+  students get. Keep the routes you grow comparably stocked (spec §8).
 - Draws instruction: {{DRAWS_INSTRUCTION}}. Never change any existing
-  nonzero draw count beyond it. Your report must print the final
-  `draws` and the implied required_count with one sentence stating
-  what changed (usually: "draws unchanged — all new questions are
-  practice-only until cutover").
+  nonzero draw count beyond it — Σ draw counts is the module's
+  per-sample size (the seeder-computed required_count), so changing it
+  resizes every student's sample quizzes. Your report must print the
+  final `draws` and the implied per-sample size (required_count =
+  Σ counts) with one sentence stating what changed (usually: "draws
+  unchanged — same per-sample size; new questions extend the rotation
+  pool").
 - Spoiler-free titles per the spec; put each question's descriptive
   catalog label in the novelty audit, not the JSON.
 - If `data/quiz-{{NN}}.json` does not exist in the new format, create
@@ -430,7 +440,7 @@ your report with the blocker. Never improvise around a blocker.
       misconception-inventory usage counts, numeric-value and
       entity-name frequency (machine-checkable lists, not prose).
    9. Difficulty histogram against the extracted rubric + anchors.
-   10. Final `draws` + required_count statement.
+   10. Final `draws` + per-sample size (required_count) statement.
    11. Immutability proof: parsed-object diff output showing every
        pre-existing source value-identical + `git diff --stat`.
    12. Capability requests (if any).
@@ -473,8 +483,12 @@ earnest:
 - If the part-kind set or spec checks change, update the spec first;
   this brief needs touching only when the *authoring philosophy* does.
 - The domain list and name-pool guidance are deliberately pruneable.
-- Cutover reminder (also in OPERATIONS §16): the DB purge of legacy
+- Cutover reminder (also in OPERATIONS §20): the DB purge of legacy
   routes and the removal of legacy questions + draws from the data
   files must land as ONE reviewed commit followed immediately by the
   seed — otherwise the next `--all` seed resurrects the purged
-  placeholders.
+  placeholders. The same step must raise the module's expected samples
+  (and clear any sample-size override) via the admin Sample quiz
+  settings card — the new bank's Σ draws is one sample's size, and
+  seeding without the settings change collapses the participation
+  target (OPERATIONS §2b; the seeder warns).

@@ -13,7 +13,8 @@ label, description, draws, route_labels) + questions whose parts carry their
      `answer_key` column = keys + explanations (reveal-only). Hard-fails if
      any reserved key name survives in the split parts (check 12);
   3. upserts questions on (module_id, source) and the module row (draws,
-     route_labels, required_count = Σ draws count);
+     route_labels, required_count = Σ draws count — the PER-SAMPLE size S;
+     the runtime homework target is min(S × expected_samples, pool));
   4. invalidates eval_cache for any question whose (prompt, parts,
      answer_key, rubric) changed — everything the grader's prompt ingests;
   5. re-grades committed items' auto parts, in the same transaction, when a
@@ -21,12 +22,19 @@ label, description, draws, route_labels) + questions whose parts carry their
      web/src/lib/quiz/parts.ts via grading.py) so stored grades and the
      reveal can never disagree;
   6. warns on DB rows whose route is absent from the file's draws (check 13,
-     the stale-content tripwire for the legacy-converter cutover).
+     the stale-content tripwire for the legacy-converter cutover);
+  7. warns when a module still on expected_samples = 1 would have its
+     homework target R collapse because the incoming Σ draws is smaller than
+     the DB row's current required_count (the bank-cutover time bomb — raise
+     expected_samples via the /admin sample-settings card in the same
+     operation).
 
 Usage:
   uv run seed_questions.py --module quiz-01
   uv run seed_questions.py --all                       # every data file with a "questions" key
   uv run seed_questions.py --dry-run --module quiz-01  # full validation, NO DB
+  uv run seed_questions.py --dry-run --module quiz-01 --data-dir <dir>
+                                                       # validate a bank in place
 """
 
 from __future__ import annotations
@@ -36,13 +44,17 @@ import ast
 import json
 import re
 from collections import Counter
+from pathlib import Path
 
 from db import REPO
 from grading import OPEN_KINDS, grade_parts
 
+# Default bank directory; overridable per run via --data-dir (the sanctioned
+# way to validate a course-contents bank in place).
 DATA_DIR = REPO / "data"
 # The machine contract; loaded fresh per validation run (cheap, and keeps the
-# path independent of DATA_DIR monkeypatching in tests).
+# path pinned to the app repo regardless of --data-dir or DATA_DIR
+# monkeypatching in tests).
 SCHEMA_PATH = REPO / "data" / "quiz.schema.json"
 
 # Check 14 / assertNoAnswerKeyPreCommit banned-key list (parts.ts
@@ -496,6 +508,28 @@ def stale_route_warnings(db_routes, doc: dict, fname: str) -> list[str]:
     ]
 
 
+def sample_collapse_warning(
+    db_required_count: int, db_expected_samples: int, incoming_sum: int, fname: str
+) -> str | None:
+    """Sample-collapse tripwire (warning only, the bank-cutover time bomb):
+    required_count is the per-sample size S and the runtime homework target is
+    R = min(S × expected_samples, pool). A module still on expected_samples = 1
+    (the migration-202616 grandfather default) keeps R = required_count, so
+    seeding a file whose Σ draws is SMALLER than the DB row's current
+    required_count silently collapses R (e.g. 10 → 2) unless expected_samples
+    is raised in the same operation. PURE — the caller supplies the module's
+    current DB row (pre-upsert)."""
+    if db_expected_samples == 1 and incoming_sum < db_required_count:
+        return (
+            f"WARN {fname}: Σ draws = {incoming_sum} is SMALLER than the module's "
+            f"current required_count = {db_required_count} while expected_samples = 1 "
+            f"— the homework target R will COLLAPSE {db_required_count} → "
+            f"{incoming_sum} on this seed unless expected_samples is raised via the "
+            f"/admin sample-settings card in the same operation."
+        )
+    return None
+
+
 # --------------------------------------------------------------- validate/load
 
 def required_count(doc: dict) -> int:
@@ -714,9 +748,46 @@ def regrade_committed(conn, module_id: str, changed: list[str], rows: list[dict]
     return len(items)
 
 
+def _sample_collapse_check(conn, slug: str, doc: dict, fname: str) -> None:
+    """DB side of the sample-collapse tripwire — reads the module's CURRENT
+    row BEFORE the upsert rewrites required_count. Degrades gracefully when
+    migration 202616_sample_settings is not applied yet (expected_samples
+    column missing): the probe runs in a SAVEPOINT so the failed statement
+    cannot poison the seed transaction, and the check is skipped with a note."""
+    from sqlalchemy import text
+    from sqlalchemy.exc import ProgrammingError
+
+    try:
+        with conn.begin_nested():
+            row = conn.execute(
+                text(
+                    "select required_count, expected_samples from modules "
+                    "where slug = :slug"
+                ),
+                {"slug": slug},
+            ).first()
+    except ProgrammingError:
+        print(
+            f"  note: {fname}: modules.expected_samples not found (migration "
+            f"202616_sample_settings not applied) — skipping the sample-collapse check."
+        )
+        return
+    if row is None:
+        return  # new module: nothing to collapse
+    warning = sample_collapse_warning(
+        row.required_count, row.expected_samples, required_count(doc), fname
+    )
+    if warning:
+        print(f"  {warning}")
+
+
 def seed_one(conn, slug: str) -> None:
     doc, rows = load_and_validate(slug)
     fname = f"{slug}.json"
+
+    # Sample-collapse tripwire — must run against the row BEFORE the upsert
+    # rewrites required_count.
+    _sample_collapse_check(conn, slug, doc, fname)
 
     module_id = upsert_module(conn, slug, doc)
 
@@ -746,6 +817,8 @@ def seed_one(conn, slug: str) -> None:
 
 
 def main() -> None:
+    global DATA_DIR
+
     ap = argparse.ArgumentParser(
         description="Seed a module's quiz content from data/<slug>.json (parts model)."
     )
@@ -761,7 +834,18 @@ def main() -> None:
         help="Schema + semantic validation only; NO DB (stops before any "
         "connection — DATABASE_URL not needed).",
     )
+    ap.add_argument(
+        "--data-dir",
+        type=Path,
+        default=DATA_DIR,
+        help="Directory holding the <slug>.json bank files (default: the app "
+        "repo's data/). The sanctioned way to validate a course-contents bank "
+        "in place; the schema stays pinned to the app repo's "
+        "data/quiz.schema.json.",
+    )
     args = ap.parse_args()
+
+    DATA_DIR = args.data_dir
 
     slugs = discover_data_slugs() if args.all else [args.module]
     if args.all:

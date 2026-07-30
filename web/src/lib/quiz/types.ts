@@ -18,8 +18,11 @@ export interface Choice {
   text: string;
 }
 
-/** One draw: pick `count` questions from bank route `route`. The draws array
- *  IS the graded "homework" set (Σ count = modules.required_count). */
+/** One draw: `count` questions from bank route `route` — sizing ONE sample
+ *  quiz (Σ count = modules.required_count = the per-sample size S). The
+ *  per-route counts feed the seeder's satisfiability checks; they no longer
+ *  shape runtime composition (the route-rotation dealer in selection.ts does —
+ *  see development/shared/SAMPLE_QUIZZES_PLAN.md, "Semantic shift"). */
 export interface Draw {
   route: string;
   count: number;
@@ -61,7 +64,7 @@ export interface ClientQuestion {
   /** Allowlist-rebuilt per-part configs (spec.clientConfig — see strip.ts). */
   parts: ClientPartConfig[];
   order_index: number;
-  is_homework: boolean; // order_index < required_count
+  is_homework: boolean; // order_index < R (ClientModule.required_total)
   // Derived facets (from parts — there is no stored type column):
   /** Any code part ⇒ the UI shows the Python-editor treatment / coding pill. */
   is_coding: boolean;
@@ -104,12 +107,22 @@ export interface ClientItem {
   reveal: ItemReveal | null; // present iff is_committed
 }
 
+/** Client-safe module summary. The sample-quiz sizing trio (S / E_eff / R) is
+ *  derived server-side via lib/quiz/samples.ts (SAMPLE_QUIZZES_PLAN.md,
+ *  "Client contract") — clients never recompute it from raw settings. */
 export interface ClientModule {
   slug: string;
   label: string;
   description: string | null;
   quiz_number: number;
-  required_count: number;
+  /** S — questions per sample quiz (admin override ?? seed required_count). */
+  sample_size: number;
+  /** E_eff — expected sample count, ALREADY capped server-side by what the
+   *  pool supports (never promises an unreachable "of 6"). */
+  expected_samples: number;
+  /** R — the homework/participation target in questions:
+   *  min(S × expected_samples, pool_size). is_homework = order_index < R. */
+  required_total: number;
   /** {route: human label} — section headers for the route-grouped display. */
   route_labels: Record<string, string>;
 }
@@ -121,7 +134,7 @@ export interface AttemptState {
   section_id: string | null;
   module: ClientModule;
   items: ClientItem[];
-  homework_committed: number; // committed among the first required_count
+  homework_committed: number; // committed among the first R (module.required_total)
   pool_committed: number; // committed across the whole pool
   pool_size: number;
 }

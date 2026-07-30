@@ -11,6 +11,7 @@ import PartList from "@/components/shared/quiz-parts/PartView";
 import { isTermEndingSoon } from "@/lib/core/term";
 import { CHECKIN_LABELS, CHECKIN_MESSAGE_MAX, type CheckinStatus } from "@/lib/me/limits";
 import { quizHeading } from "@/lib/quiz/quizzes";
+import { samplesCompleted } from "@/lib/quiz/samples";
 import type { ClientItem } from "@/lib/quiz/types";
 import { upcomingSession, type SessionRef } from "@/lib/hw/currentWeek";
 
@@ -39,12 +40,31 @@ type QuizItem = ClientItem;
 
 interface QuizAttempt {
   attempt_id: string;
-  module: { quiz_number: number; label: string; required_count: number };
+  // The server-derived sample trio (S / E_eff / R) rides along on the module
+  // (SAMPLE_QUIZZES_PLAN.md, "Client contract") — never recomputed here.
+  module: {
+    quiz_number: number;
+    label: string;
+    sample_size: number;
+    expected_samples: number;
+    required_total: number;
+  };
   homework_committed: number;
   pool_committed: number;
   pool_size: number;
   last_committed_on: string | null; // Pacific DATE — no time-of-day
   items: QuizItem[];
+}
+
+/** Fully-committed samples on a past attempt, from its committed items'
+ *  order_index positions (items are committed-only) via the samples helper.
+ *  Exported for the history render test. */
+export function attemptSamplesDone(a: QuizAttempt): number {
+  const flags = Array.from({ length: a.pool_size }, () => false);
+  for (const it of a.items) {
+    if (it.question.order_index < a.pool_size) flags[it.question.order_index] = true;
+  }
+  return samplesCompleted(flags, Math.max(1, a.module.sample_size));
 }
 
 export interface ClassItem {
@@ -102,7 +122,7 @@ export default function MePage() {
       : (quizzes ?? []).find((a) => a.module.quiz_number === activeQuizNumber) ?? null;
   const practiceDone =
     currentAttempt !== null &&
-    currentAttempt.homework_committed >= currentAttempt.module.required_count;
+    currentAttempt.homework_committed >= currentAttempt.module.required_total;
   const error = auth.error
     ? "Couldn't load your page — check your connection and reload."
     : null;
@@ -256,7 +276,7 @@ function WeekLine({
         {practiceDone && (
           <>
             {" · "}
-            <span className="good">Week&rsquo;s practice complete ✓ — recorded for participation</span>
+            <span className="good">Week&rsquo;s sample quizzes done ✓ — recorded for participation</span>
           </>
         )}
       </span>
@@ -374,7 +394,7 @@ export function QuizHistory({ attempts }: { attempts: QuizAttempt[] | null }) {
   );
   return (
     <section className="card me-card" aria-label="Past quizzes">
-      <h2>Past practice quizzes</h2>
+      <h2>Past sample quizzes</h2>
       {/* "Not an archive" honesty (plan §2.4): this app is not a backup. */}
       <p className="me-sub me-archive-note">
         Your work here isn&rsquo;t backed up and is deleted after the term — use
@@ -391,20 +411,26 @@ export function QuizHistory({ attempts }: { attempts: QuizAttempt[] | null }) {
       {list !== null && list.length === 0 && (
         <p className="muted">
           Nothing yet — your quiz history appears here after you open your first{" "}
-          <a href="/quiz">practice quiz</a>.
+          <a href="/quiz">sample quiz</a>.
         </p>
       )}
       {list !== null &&
-        list.map((a) => (
+        list.map((a) => {
+          // One unit system (SAMPLE_QUIZZES_PLAN.md): whole samples, never raw
+          // question counts (those stay admin-side).
+          const done = attemptSamplesDone(a);
+          const expected = a.module.expected_samples;
+          const extra = Math.max(0, done - expected);
+          return (
           <details key={a.attempt_id} className="me-history-item">
             <summary>
               {/* quizHeading de-dupes labels that already start "Quiz N — "
                   (the seed labels do) — never hand-compose this heading. */}
               <strong>{quizHeading(a.module.quiz_number, a.module.label)}</strong>
               <span className="me-history-meta">
-                {a.homework_committed}/{a.module.required_count} required practice ·{" "}
-                {a.pool_committed} committed
-                {a.last_committed_on ? <> · {formatWhen(a.last_committed_on)}</> : null}
+                {Math.min(done, expected)} of {expected} sample quizzes
+                {extra > 0 ? <> (+{extra} extra)</> : null}
+                {a.last_committed_on ? <> · last on {formatWhen(a.last_committed_on)}</> : null}
               </span>
             </summary>
             {a.items.length === 0 ? (
@@ -413,7 +439,8 @@ export function QuizHistory({ attempts }: { attempts: QuizAttempt[] | null }) {
               a.items.map((it, i) => <QuizItemView key={it.question.id} item={it} n={i + 1} />)
             )}
           </details>
-        ))}
+          );
+        })}
     </section>
   );
 }

@@ -14,7 +14,7 @@ export type Notice = { msg: string; kind: "error" | "notice" };
 
 export const ERROR_MESSAGES: Record<string, string> = {
   no_active_quiz:
-    "No quiz is open for your section yet — your first quiz opens at class time. Once a quiz opens, it stays open all week for practice.",
+    "Your section's sample quizzes for the week open at class time. Once they open, they stay open all week.",
   no_answer: "Answer the question before committing.",
   locked: "This question is already committed — its answer is final.",
   bad_request: "Something went wrong with that request. Please try again.",

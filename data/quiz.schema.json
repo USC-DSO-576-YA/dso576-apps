@@ -31,7 +31,7 @@
       "type": "array",
       "minItems": 1,
       "items": { "$ref": "#/$defs/draw" },
-      "description": "Homework blueprint: how many questions are drawn per route. count 0 marks a practice-only route."
+      "description": "Sizes ONE sample quiz: the sum of counts is the per-sample size (seeder-computed required_count). Per-route counts feed the seeder's satisfiability checks, not runtime composition — every labeled route rotates into sample quizzes; count 0 declares a route without exempting it (there are no practice-only routes)."
     },
     "route_labels": {
       "type": "object",

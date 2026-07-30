@@ -49,13 +49,20 @@ quiz_committed = # committed attempt_items on the account's section's
                  CURRENT quiz (sections.current_module_id)
 ```
 
-shown against that module's `required_count` (e.g. "7 / 10"). Committed means
-the account pressed Commit — drafts don't count. **Late-enrollee fairness**:
-the quiz column counts only quizzes released on/after `accounts.created_on`.
-A section with no current quiz set shows "—".
+shown against that module's **sample-quiz participation target
+R = min(S × expected_samples, pool size)** (e.g. "7 / 12"), where S is the
+per-sample size (`sample_size_override`, else the seed's `required_count`) —
+see [OPERATIONS.md](OPERATIONS.md) §2b for the model and where each factor is
+set. (Before the sample-quizzes change this was measured against
+`modules.required_count` directly.) Committed means the account pressed
+Commit — drafts don't count. **Late-enrollee fairness**: the quiz column
+counts only quizzes released on/after `accounts.created_on`. A section with
+no current quiz set shows "—".
 
 Code: `web/src/lib/quiz/participation.ts` (`currentModuleBySection`,
-`committedByStudentModule`, pure `groupCommittedByModule`).
+`committedByStudentModule`, pure `groupCommittedByModule`); the S/E/R math
+lives in `web/src/lib/quiz/samples.ts` (the single source of truth every
+consumer goes through).
 
 ### Where they surface
 
@@ -104,6 +111,10 @@ writing to the gitignored `scripts/out/`, all **handle-keyed** (no names):
 | `uv run pull_responses.py --participation` | `out/participation.csv` | the participation table above (warm-ups excluded both sides) |
 | `uv run export_grades.py --module quiz-NN` (or `--all`) | `out/<slug>/responses.csv` (row per account × committed question) + `summary.csv` (row per account, scored `auto_parts_correct`/`auto_parts_total`) | spreadsheets → grades into Brightspace after the mapping join |
 | `uv run export_accounts.py` | `out/accounts.csv` — one row per account: handle, section, chips (Never signed in / Low participation / Struggling), latest check-in, participation ×2, note-set flag | the **weekly glean + at-risk twin** (the durable OneDrive record AND the outreach list; see OPERATIONS) |
+
+Re-pulling recomputes `is_homework` under the **current** sample-quiz
+settings (S × E → R, [OPERATIONS.md](OPERATIONS.md) §2b), so a historical
+pull can differ from a fresh one after a settings change.
 
 `--dry-run` on any of these prints the plan / compiles without touching the DB.
 These files contain instructor-only material (rubrics, keys) and the handle↔work

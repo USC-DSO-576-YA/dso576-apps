@@ -50,7 +50,7 @@ function DownloadButton({ setToast }: { setToast: (s: string) => void }) {
           const blob = await res.blob();
           const cd = res.headers.get("Content-Disposition") ?? "";
           const match = /filename="?([^"]+)"?/i.exec(cd);
-          const filename = match ? match[1] : "practice-quiz.md";
+          const filename = match ? match[1] : "sample-quizzes.md";
           const url = URL.createObjectURL(blob);
           const a = document.createElement("a");
           a.href = url;
@@ -72,9 +72,14 @@ function DownloadButton({ setToast }: { setToast: (s: string) => void }) {
 export function GenerateMore({
   state,
   setToast,
+  celebrate = false,
 }: {
   state: AttemptState;
   setToast: (s: string) => void;
+  /** True when the E boundary coincided with pool exhaustion THIS visit —
+   *  the single celebration line then renders inside this card
+   *  (SAMPLE_QUIZZES_PLAN.md, "Endgame precedence"). */
+  celebrate?: boolean;
 }) {
   const prompt = generateMorePrompt({
     quizNumber: state.module.quiz_number,
@@ -84,10 +89,18 @@ export function GenerateMore({
   const [copied, setCopied] = useState(false);
   return (
     <div className="card generate-more">
-      <h1>Practice complete — copying allowed here ✅</h1>
+      <h1>Sample quizzes complete — copying allowed here ✅</h1>
+      {celebrate && (
+        <p className="good" role="status">
+          All {state.module.expected_samples} sample quizzes done — recorded for
+          participation ✓. Everything past this point is optional extra practice.
+          Got 30 seconds?{" "}
+          <a href="/me#checkin">Tell your instructor how it&rsquo;s going &rarr;</a>
+        </p>
+      )}
       <p className="muted">
-        You&apos;ve committed every question in Quiz {state.module.quiz_number}. Nice work. To keep
-        going, generate more with your school AI:
+        You&apos;ve committed every sample-quiz question in Quiz {state.module.quiz_number}. Nice
+        work. To keep going, generate more with your school AI:
       </p>
       <ol>
         {GENERATE_MORE_STEPS.map((s, i) => (

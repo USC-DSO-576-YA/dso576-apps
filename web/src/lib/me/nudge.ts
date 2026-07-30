@@ -9,9 +9,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * /quiz nudge: fire exactly when the homework set COMPLETES during this visit
- * — the committed count crosses the module's required_count. Loading a page
- * whose set was already complete does not nudge (that's not "just completed",
- * and it would nag on every visit).
+ * — the committed count crosses the threshold R = min(S × E, pool), the
+ * sample-quiz required_total (SAMPLE_QUIZZES_PLAN.md; callers pass
+ * module.required_total). Loading a page whose set was already complete does
+ * not nudge (that's not "just completed", and it would nag on every visit).
  */
 export function homeworkJustCompleted(
   prevCommitted: number,

@@ -30,6 +30,7 @@ function pillLabel(q: ClientQuestion): string {
 
 export default function QuestionCard({
   item,
+  routeLabel = null,
   skipConfirm,
   setSkipConfirm,
   onPatch,
@@ -37,6 +38,9 @@ export default function QuestionCard({
   notify,
 }: {
   item: ClientItem;
+  /** Route label for the pill row ("A · Expression reduction…") — the old
+   *  standalone route header, demoted here (SAMPLE_QUIZZES_PLAN.md). */
+  routeLabel?: string | null;
   skipConfirm: boolean;
   setSkipConfirm: (b: boolean) => void;
   onPatch: (patch: Partial<ClientItem>) => void;
@@ -204,6 +208,11 @@ export default function QuestionCard({
           {pillLabel(q)}
           {q.is_homework ? "" : " · extra practice"}
         </span>
+        {routeLabel && (
+          <span className="pill">
+            {q.route} · {routeLabel}
+          </span>
+        )}
       </div>
 
       <h2 className="qtitle">{q.title}</h2>

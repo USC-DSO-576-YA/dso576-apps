@@ -92,6 +92,7 @@ vi.mock("./llm", async (importOriginal) => {
 
 import {
   loadQuizContext,
+  getAttemptState,
   listPastAttempts,
   saveDraft,
   commitItem,
@@ -134,6 +135,9 @@ const MODULE_ROW = {
   draws: [{ route: "A", count: 2 }],
   route_labels: { A: "Trace plain Python" },
   required_count: 2,
+  // Grandfathered legacy shape (migration default): R = required_count × 1.
+  expected_samples: 1,
+  sample_size_override: null,
 };
 
 const ATTEMPT: AttemptRow = { id: "at1", account_id: "st1", module_id: "m3" };
@@ -224,6 +228,9 @@ describe("loadQuizContext (identity -> module + attempt)", () => {
         expect(call.filters.id).toBe("m3");
         expect(call.columns).toContain("draws");
         expect(call.columns).toContain("route_labels");
+        // The app-owned sample settings ride along (samples.ts needs them).
+        expect(call.columns).toContain("expected_samples");
+        expect(call.columns).toContain("sample_size_override");
         return { data: MODULE_ROW };
       }
       if (call.table === "attempts") {
@@ -267,6 +274,8 @@ function historyResolver() {
               label: "Quiz 2",
               description: null,
               required_count: 2,
+              expected_samples: 1,
+              sample_size_override: null,
               route_labels: { A: "Traces" },
             },
           },
@@ -280,6 +289,8 @@ function historyResolver() {
               label: "Quiz 1",
               description: null,
               required_count: 1,
+              expected_samples: 1,
+              sample_size_override: null,
               route_labels: {},
             },
           },
@@ -358,8 +369,12 @@ describe("listPastAttempts", () => {
     expect(calls.filter((c) => c.table === "attempt_items")).toHaveLength(1);
 
     const [q1, q2] = past;
-    // Quiz 1: the committed hybrid sits beyond required_count -> extra practice.
+    // Quiz 1: the committed hybrid sits beyond required_total -> extra practice.
     expect(q1.attempt_id).toBe("at1");
+    // Legacy shape (E=1): R = min(1 × 1, pool 1) = required_count.
+    expect(q1.module.sample_size).toBe(1);
+    expect(q1.module.expected_samples).toBe(1);
+    expect(q1.module.required_total).toBe(1);
     expect(q1.pool_committed).toBe(1);
     expect(q1.homework_committed).toBe(0);
     expect(q1.pool_size).toBe(1);
@@ -380,8 +395,10 @@ describe("listPastAttempts", () => {
     // Quiz 2: only the COMMITTED item appears; the draft stays private history.
     expect(q2.attempt_id).toBe("at2");
     expect(q2.pool_committed).toBe(1);
-    expect(q2.homework_committed).toBe(1); // order_index 0 < required_count 2
+    expect(q2.homework_committed).toBe(1); // order_index 0 < required_total 2
     expect(q2.pool_size).toBe(2); // pool size still counts every persisted item
+    expect(q2.module.sample_size).toBe(2);
+    expect(q2.module.required_total).toBe(2); // legacy E=1: R = required_count
     expect(q2.module.route_labels).toEqual({ A: "Traces" });
     expect(q2.items).toHaveLength(1);
     expect(q2.items[0].question.id).toBe("q1");
@@ -407,6 +424,8 @@ describe("listPastAttempts", () => {
                 label: "Quiz 1",
                 description: null,
                 required_count: 1,
+                expected_samples: 1,
+                sample_size_override: null,
                 route_labels: {},
               },
             },
@@ -425,6 +444,81 @@ describe("listPastAttempts", () => {
     expect(past[0].attempt_id).toBe("at1");
     expect(past[0].items).toEqual([]);
     expect(JSON.stringify(past)).not.toContain("rubric");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// getAttemptState — the sample-quiz sizing trio (S / E_eff / R) against the
+// attempt's persisted pool (SAMPLE_QUIZZES_PLAN.md, "Client contract").
+// ---------------------------------------------------------------------------
+
+/** One persisted pool row (auto-only question) at order_index i. */
+function poolRow(i: number, committed: boolean) {
+  return {
+    question_id: `q${i}`,
+    order_index: i,
+    answers: committed ? { a: "o1" } : {},
+    is_committed: committed,
+    is_correct: committed ? true : null,
+    part_correct: committed ? { a: { correct: true } } : null,
+    ai_evaluation: null,
+    questions: { ...Q_AUTO, id: `q${i}` },
+  };
+}
+
+function stateResolver(rows: unknown[]) {
+  return (call: QueryCall): QueryResult => {
+    if (call.table === "attempt_items" && call.op === "select") return { data: rows };
+    throw new Error(`unexpected ${call.table} ${call.op}`);
+  };
+}
+
+const STUDENT = { handle: "S-ADA234", section_id: "mon_wed" };
+
+describe("getAttemptState: S/E_eff/R from the module settings + pool", () => {
+  it("override module (seed 10, override 2, E 6, pool 151): R 12, is_homework flips at 12", async () => {
+    const mod = {
+      ...MODULE_ROW,
+      required_count: 10,
+      sample_size_override: 2,
+      expected_samples: 6,
+    };
+    // Committed: the first 12 (the whole homework target) + one extra at 20.
+    const rows = Array.from({ length: 151 }, (_, i) => poolRow(i, i < 12 || i === 20));
+    resolver = stateResolver(rows);
+
+    const state = await getAttemptState(ATTEMPT, mod, STUDENT);
+    expect(state.module.sample_size).toBe(2); // the admin override wins
+    expect(state.module.expected_samples).toBe(6); // pool supports it — uncapped
+    expect(state.module.required_total).toBe(12); // min(2 × 6, 151)
+    expect(state.items[11].question.is_homework).toBe(true);
+    expect(state.items[12].question.is_homework).toBe(false); // flips at R = 12
+    expect(state.homework_committed).toBe(12); // the extra at 20 doesn't count
+    expect(state.pool_committed).toBe(13);
+    expect(state.pool_size).toBe(151);
+  });
+
+  it("legacy module (E 1, no override): R = required_count — today's behavior", async () => {
+    const rows = Array.from({ length: 12 }, (_, i) => poolRow(i, i < 3));
+    resolver = stateResolver(rows); // MODULE_ROW: required_count 2, E 1
+    const state = await getAttemptState(ATTEMPT, MODULE_ROW, STUDENT);
+    expect(state.module.sample_size).toBe(2);
+    expect(state.module.expected_samples).toBe(1);
+    expect(state.module.required_total).toBe(2); // min(2 × 1, 12)
+    expect(state.items[1].question.is_homework).toBe(true);
+    expect(state.items[2].question.is_homework).toBe(false);
+    expect(state.homework_committed).toBe(2); // committed among the first R only
+  });
+
+  it("small pool (pool < S × E): R capped at the pool, E_eff capped honestly", async () => {
+    const mod = { ...MODULE_ROW, expected_samples: 6 }; // S 2, E 6 → wants 12
+    const rows = Array.from({ length: 5 }, (_, i) => poolRow(i, true));
+    resolver = stateResolver(rows);
+    const state = await getAttemptState(ATTEMPT, mod, STUDENT);
+    expect(state.module.required_total).toBe(5); // min(12, pool 5) — reachable
+    expect(state.module.expected_samples).toBe(3); // ceil(5/2), never "of 6"
+    expect(state.items.every((it) => it.question.is_homework)).toBe(true);
+    expect(state.homework_committed).toBe(5);
   });
 });
 

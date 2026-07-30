@@ -169,6 +169,53 @@ describe("MePage QuizHistory not-an-archive line (plan §2.4)", () => {
     expect(host!.textContent).toContain("isn’t backed up and is deleted after the term");
     expect(host!.textContent).toContain("use Download to keep copies");
   });
+
+  it("empty state speaks sample-quiz language", async () => {
+    await act(async () => root!.render(<QuizHistory attempts={[]} />));
+    expect(host!.textContent).toContain("Past sample quizzes");
+    expect(host!.textContent).toContain("your first sample quiz");
+    expect(host!.textContent).not.toContain("practice quiz");
+  });
+});
+
+describe("MePage QuizHistory sample-quiz meta (one unit system)", () => {
+  /** An attempt with `committed` sequentially-committed items (S=2, E=6). */
+  function attempt(committed: number, poolSize: number) {
+    const items = Array.from({ length: committed }, (_, i) => {
+      const it = autoOnlyItem();
+      it.question = { ...it.question, id: `q${i}`, order_index: i };
+      return it;
+    });
+    return {
+      attempt_id: "a1",
+      module: {
+        quiz_number: 1,
+        label: "Quiz 1 — Python Warm-up",
+        sample_size: 2,
+        expected_samples: 6,
+        required_total: 12,
+      },
+      homework_committed: Math.min(committed, 12),
+      pool_committed: committed,
+      pool_size: poolSize,
+      last_committed_on: "2026-07-27",
+      items,
+    };
+  }
+
+  it("mid-ladder: 'X of E sample quizzes · last on <date>' — samples, not question counts", async () => {
+    await act(async () => root!.render(<QuizHistory attempts={[attempt(5, 20)]} />));
+    const text = host!.textContent ?? "";
+    expect(text).toContain("2 of 6 sample quizzes");
+    expect(text).toContain("last on Jul 27");
+    expect(text).not.toContain("(+"); // no extras chip yet
+    expect(text).not.toContain("required practice"); // raw counts stay admin-side
+  });
+
+  it("past E_eff: extras chip in the same unit system", async () => {
+    await act(async () => root!.render(<QuizHistory attempts={[attempt(16, 20)]} />));
+    expect(host!.textContent).toContain("6 of 6 sample quizzes (+2 extra)");
+  });
 });
 
 describe("MePage QuizItemView (parts-era history)", () => {

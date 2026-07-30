@@ -23,6 +23,14 @@
 -- >>> the same in 202613_parts_model.sql) BEFORE treating this file as live
 -- >>> truth — it is only live once that migration is stamped applied.
 --
+-- >>> This file additionally reflects the SAMPLE-QUIZ SETTINGS of
+-- >>> db/migrations/202616_sample_settings.sql: two app-owned columns on
+-- >>> modules (expected_samples, sample_size_override) and the
+-- >>> export_responses is_homework rebuild (first R positions, R = S ×
+-- >>> expected_samples with S = coalesce(sample_size_override,
+-- >>> required_count)). 202616 is PENDING — its "applied:" marker is not yet
+-- >>> stamped; until then live prod matches the 202615 end-state.
+--
 -- Column order, constraint names, defaults, indexes and FKs below match live
 -- prod (migration-added columns therefore appear at the end of their tables).
 --
@@ -87,12 +95,21 @@ create table if not exists modules (
   id             uuid primary key default gen_random_uuid(),
   slug           text not null unique,      -- quiz-01 .. quiz-13 (= data file prefix)
   label          text not null,             -- human title, e.g. "Quiz 1 — Foundations"
-  draws          jsonb not null,            -- [{route, count}] — the graded "homework" set, drawn per route
-  required_count int  not null,             -- seeder-computed = Σ draws count; the homework target
+  draws          jsonb not null,            -- [{route, count}] — sizes ONE sample (Σ count = S), drawn per route
+  required_count int  not null,             -- seeder-computed = Σ draws count; the PER-SAMPLE size S.
+                                            -- The homework target is DERIVED: R = min(S × expected_samples, pool),
+                                            -- with S = coalesce(sample_size_override, required_count) (202616).
   created_at     timestamptz not null default now(),
   quiz_number    int  not null,             -- 1..13 (the section "marker" target); unique via index below
   description    text,                      -- skills + question types, shown on landing
-  route_labels   jsonb not null default '{}'::jsonb  -- {route: human label}, e.g. {"A": "Trace plain Python"}
+  route_labels   jsonb not null default '{}'::jsonb,  -- {route: human label}, e.g. {"A": "Trace plain Python"}
+  -- Sample-quiz settings (202616_sample_settings.sql). APP-OWNED runtime
+  -- knobs, set from the admin Quizzes tab: NOT in the seeder upsert list
+  -- (scripts/seed_questions.py), so re-seeding a bank PRESERVES them.
+  expected_samples int not null default 6   -- samples counting for participation; migration added it with
+    check (expected_samples > 0),           --   default 1 (grandfathers existing rows), then flipped default to 6
+  sample_size_override int                  -- runtime override of S; null = use the seed's required_count
+    check (sample_size_override > 0)
 );
 
 -- live prod enforces quiz_number uniqueness via this named index (not an
@@ -235,7 +252,11 @@ create index if not exists attempts_module_idx on attempts (module_id);
 -- -----------------------------------------------------------------------------
 -- attempt_items  (the persisted question set + draft answers + reveal/AI state)
 --   * The FULL module pool is persisted on first attempt creation, ordered.
---     The first `required_count` rows (by order_index) are the homework set.
+--     The first R rows (by order_index) are the homework set, where
+--     R = min(S × expected_samples, pool) and S = coalesce(
+--     modules.sample_size_override, modules.required_count) — the sample-quiz
+--     ladder of 202616 (samples are presentation-layer chunks of this order;
+--     no per-sample rows exist here).
 --   * Draft autosave merges partial {partId: value} maps into `answers`;
 --     empty entries are omitted (missing = unanswered).
 --   * Commit flips is_committed, grades auto parts into part_correct, records
@@ -501,6 +522,10 @@ create index if not exists account_checkins_account_idx
 --   REBUILT by 202614: handle instead of name/email, committed_on instead of
 --   committed_at; preview accounts excluded at the source. Column list is
 --   asserted by scripts/check_deident.py.
+--   is_homework REBUILT by 202616 (same column list/order): first
+--   S × expected_samples positions, S = coalesce(sample_size_override,
+--   required_count) — i.e. order_index < R (the pool cap in
+--   R = min(S × E, pool) is implicit: order_index never reaches the pool size).
 -- -----------------------------------------------------------------------------
 create or replace view export_responses
   with (security_invoker = on)
@@ -515,7 +540,7 @@ select
   m.quiz_number,
   ai.question_id,
   ai.order_index,
-  (ai.order_index < m.required_count) as is_homework,
+  (ai.order_index < coalesce(m.sample_size_override, m.required_count) * m.expected_samples) as is_homework,
   q.route,
   q.title,
   q.prompt,

@@ -85,7 +85,7 @@ beforeEach(() => {
   currentModuleMock
     .mockReset()
     .mockResolvedValue(
-      new Map([["ya_a", { module_id: "m2", quiz_number: 2, required_count: 5 }]])
+      new Map([["ya_a", { module_id: "m2", quiz_number: 2, required_total: 5 }]])
     );
   listSessionsMock.mockReset().mockResolvedValue([
     { id: "sess1", section_id: "ya_a", opened_at: new Date().toISOString(), closed_at: null },

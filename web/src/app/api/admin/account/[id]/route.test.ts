@@ -94,7 +94,9 @@ function attempt(
       label: `Quiz ${quizNumber}`,
       description: null,
       quiz_number: quizNumber,
-      required_count: 10,
+      sample_size: 10,
+      expected_samples: 1,
+      required_total: 10,
     },
     homework_committed: Math.min(poolCommitted, 10),
     pool_committed: poolCommitted,
@@ -154,7 +156,7 @@ beforeEach(() => {
   moduleBySectionMock
     .mockReset()
     .mockResolvedValue(
-      new Map([["mon_wed", { module_id: "mod-2", quiz_number: 2, required_count: 10 }]])
+      new Map([["mon_wed", { module_id: "mod-2", quiz_number: 2, required_total: 10 }]])
     );
   listAccountHistoryMock.mockReset().mockResolvedValue([
     {

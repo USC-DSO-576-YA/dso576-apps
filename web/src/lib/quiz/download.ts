@@ -5,6 +5,7 @@ import {
   type PartKey,
   type PartReveal,
 } from "./parts";
+import { sampleIndexOf } from "./samples";
 import type { ClientItem } from "./types";
 
 // Server-side Markdown builder for the student "download everything" (parts
@@ -28,6 +29,11 @@ export interface DownloadInput {
   // <YOUR_ANSWER>…</YOUR_ANSWER> markers (admin export / effort-checking). The
   // student-facing download leaves this false so its bytes are unchanged.
   markAnswers?: boolean;
+  /** S — questions per sample quiz (ClientModule.sample_size). When provided
+   *  (> 0), the doc groups items under "## Sample quiz k" headers with
+   *  "Sample k · Qj" numbering (SAMPLE_QUIZZES_PLAN.md, "Student UI");
+   *  callers that don't pass it get the flat legacy numbering. */
+  sampleSize?: number;
 }
 
 /** Rebuild a PartKey from a committed item's reveal payload (same material). */
@@ -180,7 +186,7 @@ export function buildDownloadMarkdown(
     .sort((a, b) => a.question.order_index - b.question.order_index);
 
   const out: string[] = [];
-  out.push(`# ${input.moduleLabel} — Practice Quiz`);
+  out.push(`# ${input.moduleLabel} — Sample quizzes`);
   out.push("");
   out.push(`- **Handle:** ${input.handle}`);
   out.push(`- **Quiz:** ${input.quizNumber} (${input.moduleSlug})`);
@@ -201,12 +207,30 @@ export function buildDownloadMarkdown(
     return out.join("\n").trimEnd() + "\n";
   }
 
+  // Grouped-by-sample assembly when the caller knows S; flat otherwise. Both
+  // paths keep the amortized-O(1) cache property: a cached block is reused
+  // verbatim except for ONE regex fix-up of its leading heading number.
+  const sampleSizeS =
+    input.sampleSize !== undefined && input.sampleSize > 0 ? input.sampleSize : null;
+  let lastSample: number | null = null;
   committed.forEach((item, i) => {
     // The cache holds UNMARKED blocks, so it is only reusable when not marking.
     const cached = input.markAnswers ? undefined : cache?.get(item.question.id);
-    const block = cached
-      ? cached.replace(/^### \d+\./, `### ${i + 1}.`) // fix up numbering only
-      : renderRevealItem(item, i + 1, input.markAnswers ?? false);
+    const raw = cached ?? renderRevealItem(item, i + 1, input.markAnswers ?? false);
+    let block: string;
+    if (sampleSizeS !== null) {
+      const k = sampleIndexOf(item.question.order_index, sampleSizeS);
+      const j = item.question.order_index - k * sampleSizeS + 1;
+      if (k !== lastSample) {
+        // Samples never straddle R, so is_homework marks whole-sample extras.
+        out.push(`## Sample quiz ${k + 1}${item.question.is_homework ? "" : " (extra)"}`);
+        out.push("");
+        lastSample = k;
+      }
+      block = raw.replace(/^### \d+\./, `### Sample ${k + 1} · Q${j} —`);
+    } else {
+      block = cached ? raw.replace(/^### \d+\./, `### ${i + 1}.`) : raw;
+    }
     out.push(block);
     out.push("---");
     out.push("");

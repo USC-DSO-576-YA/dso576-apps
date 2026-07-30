@@ -89,6 +89,59 @@ may set it — it's a benign global):
 Stored in `app_settings.landing_mode` (no deploy needed; takes effect on the
 next `/` visit). `/setup` and `/hw` stay reachable by direct URL in every mode.
 
+## 2b. Sample-quiz sizing (S × E → R)
+
+Each weekly quiz is served to students as a ladder of **sample quizzes** —
+small, real-quiz-shaped chunks. Three factors govern it, per quiz:
+
+- **S — questions per sample.** The seed value is the sum of the module's
+  `draws` counts in `data/quiz-NN.json` (seeder-owned
+  `modules.required_count`); the admin card can override it per quiz
+  (`sample_size_override`) without re-seeding.
+- **E — expected samples** (`modules.expected_samples`, default 6). Completing
+  the first E samples is what counts for participation; everything after is
+  extra practice.
+- **R = min(S × E, pool size)** — the participation target. Done-state,
+  nudges, meters, and roster denominators all use R; a pool smaller than
+  S × E caps the target honestly instead of demanding the impossible.
+
+**Where each factor lives.** S's seed value comes from the authoring file via
+`seed_questions.py` (re-seeding recomputes it); the two runtime knobs —
+override and expected samples — are app-owned `modules` columns that
+re-seeding never clobbers, set from `/admin` → **Quizzes** → the **Sample
+quiz settings (per quiz)** card. No deploy, no re-seed; live attempts
+re-chunk on their next load (a client already open recomputes on reload).
+
+**Reading the card.** Per quiz it shows the seed sample size, the override,
+expected samples, the pool size, the displayed required-total (that quiz's
+R), and **"supports K samples"** — K = ⌈pool ÷ S⌉, the most samples the bank
+can actually fill. A visible warning appears when K < E: the settings are
+accepted, but students are shown and targeted at K samples ("of K", not "of
+E") until the pool grows. POST rejects only nonsense (E outside 1..50,
+override outside 1..200).
+
+**Quiz 1's override is a legacy-bank shim.** Quiz 1 carries
+`sample_size_override = 2` so the legacy converted bank (whose Σ draws is
+the old whole-homework size) serves 2-question samples. **CLEAR the override
+when quiz 1's new per-sample bank finally seeds** — after cutover the seed's
+own `required_count` IS the sample size and the shim is stale.
+
+**The bank-cutover weld (do these together, per module).** A new per-sample
+bank shrinks Σ draws from "the whole homework set" to "one sample" — so
+seeding it alone, with `expected_samples` still 1, silently collapses R to a
+couple of questions. Per-module cutover is ONE step: seed the new bank **and**
+raise expected samples to 6 (and clear any override) via the admin card. The
+seeder now warns when it sees this shape (existing `expected_samples` = 1 and
+incoming Σ draws smaller than the DB's `required_count`) — treat that warning
+as "go set the card now". Decision record:
+`development/shared/SAMPLE_QUIZZES_PLAN.md`.
+
+**Re-pulls recompute.** `pull_responses.py` / `export_grades.py` derive
+`is_homework` from the settings **at pull time** — re-pulling grading copies
+after an S/E change can re-classify which items count as homework, so a
+historical pull and a fresh one may differ. Pull, grade, and record from the
+same settings state.
+
 ## 3. Homework week: edit + clone repo
 
 Distribution is **clone-only** — each week has ONE shared course repo students
@@ -560,7 +613,10 @@ inline). Editing walkthrough: [EXTENDING.md](EXTENDING.md) §1.
   files were machine-converted onto the synthetic routes `MCQ`/`R1`/`R2`. When
   a module's REAL bank lands, purge the placeholders (delete that module's
   `route in ('MCQ','R1','R2')` while no real attempts exist) and remove the
-  legacy content from the file in the SAME reviewed commit, then seed. After the
+  legacy content from the file in the SAME reviewed commit, then seed — and in
+  the same step raise the module's expected samples to 6 and clear any
+  sample-size override via the Quizzes tab's Sample quiz settings card (the
+  cutover weld, §2b; the seeder warns if you seed without it). After the
   last module cuts over, delete the converter + its inputs
   (`convert_legacy_bank.py`, `parsers.py`, `data/banks/`, `data/mcqs-quiz-NN.json`,
   `enrich_mcq_explanations.py`, `data/_module-template.json`) and drop the

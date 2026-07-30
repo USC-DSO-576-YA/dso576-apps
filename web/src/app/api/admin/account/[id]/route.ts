@@ -89,7 +89,9 @@ export async function GET(
         attempts: attempts.map((a) => ({
           quiz_number: a.module.quiz_number,
           label: a.module.label,
-          required_count: a.module.required_count,
+          // Per-attempt R (min(S × E, pool) against the attempt's OWN pool) —
+          // flows straight from listPastAttempts (lib/quiz/samples.ts).
+          required_total: a.module.required_total,
           homework_committed: a.homework_committed,
           pool_committed: a.pool_committed,
           pool_size: a.pool_size,
@@ -107,7 +109,7 @@ export async function GET(
           ? {
               quiz_number: currentQuiz.quiz_number,
               committed: currentQuizCommitted,
-              required: currentQuiz.required_count,
+              required: currentQuiz.required_total,
             }
           : null,
         note: "In-class and current-quiz numbers match the Accounts tab columns.",

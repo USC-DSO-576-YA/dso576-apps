@@ -11,6 +11,7 @@ import {
   type PartGrade,
 } from "./parts";
 import { openAnswersHash } from "./parts-server";
+import { effectiveExpected, requiredTotal, sampleSize } from "./samples";
 import { gradeOpenParts, promptVersion, type GradeInput, type GradePartInput } from "./llm";
 import { todayPacificDate } from "../core/pacific";
 import type { AccountIdentity } from "../core/identity";
@@ -40,11 +41,16 @@ export interface ModuleRow {
   description: string | null;
   draws: Draw[];
   route_labels: Record<string, string>;
+  /** Seeder-owned Σ draws — the default per-sample size S. */
   required_count: number;
+  /** App-owned sample settings (202616_sample_settings.sql) — never clobbered
+   *  by re-seeds; lib/quiz/samples.ts derives S/E_eff/R from these + the pool. */
+  expected_samples: number;
+  sample_size_override: number | null;
 }
 
 const MODULE_COLUMNS =
-  "id, slug, quiz_number, label, description, draws, route_labels, required_count";
+  "id, slug, quiz_number, label, description, draws, route_labels, required_count, expected_samples, sample_size_override";
 
 export async function getModuleById(moduleId: string): Promise<ModuleRow | null> {
   const db = getServiceClient();
@@ -73,13 +79,25 @@ export async function getModuleByQuizNumber(
   return (data as ModuleRow) ?? null;
 }
 
-export function toClientModule(mod: ModuleRow): ClientModule {
+/** The module fields toClientModule needs (ModuleRow minus id/draws) — the
+ *  history join in listPastAttempts selects exactly this shape. */
+export type ClientModuleSource = Omit<ModuleRow, "id" | "draws" | "route_labels"> & {
+  route_labels: Record<string, string> | null;
+};
+
+/** Map a module row to its client contract. The sample trio (S / E_eff / R)
+ *  depends on the POOL SIZE — for a live attempt that is the persisted
+ *  attempt_items count, so a pool smaller than S × E caps R honestly
+ *  (SAMPLE_QUIZZES_PLAN.md, "Client contract"). */
+export function toClientModule(mod: ClientModuleSource, poolSize: number): ClientModule {
   return {
     slug: mod.slug,
     label: mod.label,
     description: mod.description,
     quiz_number: mod.quiz_number,
-    required_count: mod.required_count,
+    sample_size: sampleSize(mod),
+    expected_samples: effectiveExpected(mod, poolSize),
+    required_total: requiredTotal(mod, poolSize),
     route_labels: mod.route_labels ?? {},
   };
 }
@@ -166,7 +184,7 @@ async function persistPool(attemptId: string, mod: ModuleRow): Promise<void> {
     .eq("module_id", mod.id);
   if (error) throw error;
 
-  const ordered = buildPoolOrder(mod.draws, (pool ?? []) as QuestionMeta[]);
+  const ordered = buildPoolOrder((pool ?? []) as QuestionMeta[]);
   const rows = ordered.map((o) => ({
     attempt_id: attemptId,
     question_id: o.question_id,
@@ -205,12 +223,14 @@ interface ItemJoinRow {
   questions: QuestionJoin | null;
 }
 
-/** Map one joined attempt_item row to its client-safe ClientItem. */
-function toClientItem(r: ItemJoinRow, requiredCount: number): ClientItem {
+/** Map one joined attempt_item row to its client-safe ClientItem.
+ *  `requiredTotalR` is R = min(S × expected_samples, pool) from samples.ts —
+ *  is_homework is derived at read time, never stored. */
+function toClientItem(r: ItemJoinRow, requiredTotalR: number): ClientItem {
   if (!r.questions) {
     throw new Error(`attempt_item ${r.question_id} has no joined question`);
   }
-  const isHomework = r.order_index < requiredCount;
+  const isHomework = r.order_index < requiredTotalR;
   const reveal: ItemReveal | null = r.is_committed
     ? buildReveal(r.questions, {
         part_correct: r.part_correct,
@@ -246,10 +266,15 @@ export async function getAttemptState(
   if (error) throw error;
 
   const rows = (data ?? []) as unknown as ItemJoinRow[];
-  const items: ClientItem[] = rows.map((r) => toClientItem(r, mod.required_count));
+  // R against THIS attempt's persisted pool. Admin S/E changes re-chunk live
+  // attempts at next load; homework_committed recomputes against the new R
+  // automatically (derived at read time — plan, "Compatibility").
+  const poolSize = rows.length;
+  const rTotal = requiredTotal(mod, poolSize);
+  const items: ClientItem[] = rows.map((r) => toClientItem(r, rTotal));
 
   const homeworkCommitted = rows.filter(
-    (r) => r.order_index < mod.required_count && r.is_committed
+    (r) => r.order_index < rTotal && r.is_committed
   ).length;
   const poolCommitted = rows.filter((r) => r.is_committed).length;
 
@@ -258,11 +283,11 @@ export async function getAttemptState(
     // real name (no identity ever lives on an account-linked row — plan §2.6).
     handle: student.handle,
     section_id: student.section_id,
-    module: toClientModule(mod),
+    module: toClientModule(mod, poolSize),
     items,
     homework_committed: homeworkCommitted,
     pool_committed: poolCommitted,
-    pool_size: rows.length,
+    pool_size: poolSize,
   };
 }
 
@@ -290,15 +315,7 @@ export interface PastAttempt {
 interface PastAttemptJoinRow {
   id: string;
   module_id: string;
-  modules: {
-    id: string;
-    slug: string;
-    quiz_number: number;
-    label: string;
-    description: string | null;
-    required_count: number;
-    route_labels: Record<string, string> | null;
-  } | null;
+  modules: (ClientModuleSource & { id: string }) | null;
 }
 
 export async function listPastAttempts(accountId: string): Promise<PastAttempt[]> {
@@ -306,7 +323,7 @@ export async function listPastAttempts(accountId: string): Promise<PastAttempt[]
   const { data, error } = await db
     .from("attempts")
     .select(
-      "id, module_id, modules(id, slug, quiz_number, label, description, required_count, route_labels)"
+      "id, module_id, modules(id, slug, quiz_number, label, description, required_count, expected_samples, sample_size_override, route_labels)"
     )
     .eq("account_id", accountId);
   if (error) throw error;
@@ -336,6 +353,10 @@ export async function listPastAttempts(accountId: string): Promise<PastAttempt[]
     const m = a.modules!;
     const rows = byAttempt.get(a.id) ?? [];
     const committed = rows.filter((r) => r.is_committed);
+    // R per attempt, from ITS OWN persisted pool (item count) — an old
+    // attempt's pool may differ from what the module would deal today.
+    const poolSize = rows.length;
+    const rTotal = requiredTotal(m, poolSize);
     let last: string | null = null;
     for (const r of committed) {
       // Date-only strings ("YYYY-MM-DD") compare lexicographically = chronologically.
@@ -343,21 +364,13 @@ export async function listPastAttempts(accountId: string): Promise<PastAttempt[]
     }
     return {
       attempt_id: a.id,
-      module: {
-        slug: m.slug,
-        label: m.label,
-        description: m.description,
-        quiz_number: m.quiz_number,
-        required_count: m.required_count,
-        route_labels: m.route_labels ?? {},
-      },
-      homework_committed: committed.filter((r) => r.order_index < m.required_count)
-        .length,
+      module: toClientModule(m, poolSize),
+      homework_committed: committed.filter((r) => r.order_index < rTotal).length,
       pool_committed: committed.length,
-      pool_size: rows.length,
+      pool_size: poolSize,
       last_committed_on: last,
       // History shows only what the student already saw: committed items.
-      items: committed.map((r) => toClientItem(r, m.required_count)),
+      items: committed.map((r) => toClientItem(r, rTotal)),
     };
   });
 

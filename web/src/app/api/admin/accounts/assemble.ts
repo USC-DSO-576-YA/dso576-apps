@@ -24,7 +24,8 @@ import { latestCheckins, type CheckinFeedRow } from "@/lib/me/checkins";
 // TWO plain sortable columns, NO composite score:
 //   In-class = non-warmup submissions ÷ non-warmup sessions held for their
 //              section on/after created_on (late-enrollee fairness; zero → null)
-//   Quiz     = committed items on the section's CURRENT quiz (vs required)
+//   Quiz     = committed items on the section's CURRENT quiz (vs required_total,
+//              the sample-quiz R = min(S × E, pool) — lib/quiz/samples.ts)
 
 export interface RosterApiRow extends RosterAccount {
   section_label: string | null;
@@ -94,7 +95,7 @@ export function buildRosterRows(
       quiz: {
         quiz_number: quizInfo?.quiz_number ?? null,
         committed,
-        required: quizInfo?.required_count ?? null,
+        required: quizInfo?.required_total ?? null,
       },
     };
   });

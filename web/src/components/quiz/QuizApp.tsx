@@ -2,16 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import SignInCard from "@/components/shared/SignInCard";
-import CheckinNudge from "@/components/shared/CheckinNudge";
 import { useAntiCopy } from "@/components/shared/useAntiCopy";
-import { homeworkJustCompleted } from "@/lib/me/nudge";
 import { fetchRetry } from "@/lib/clientFetch";
 import type { AttemptState } from "@/lib/quiz/types";
 import QuizRunner from "./QuizRunner";
 import { Toast } from "./extras";
 import { BLOCK_MESSAGES, ERROR_MESSAGES, QUIZ_ANTI_COPY_RULES, type Notice } from "./messages";
 
-// The practice-quiz client entry (ported from practice_quiz_demo StudentApp.tsx,
+// The sample-quiz client entry (ported from practice_quiz_demo StudentApp.tsx,
 // split into per-piece files: QuizRunner → QuestionCard → AnswerInput/Reveal,
 // ReviewSummary, extras, messages). The old entry/code-entry/SSO machinery is
 // GONE (plan §3): when signed out we render the shared inline SignInCard (the
@@ -31,23 +29,10 @@ export default function QuizApp() {
   // Track the quiz number we loaded so a mid-session section flip is detectable.
   const loadedQuiz = useRef<number | null>(null);
   const [movedTo, setMovedTo] = useState<number | null>(null);
-  // One-time check-in nudge (plan §5b): fires when the homework set COMPLETES
-  // during this visit (committed count crosses required_count). Dismissal is
-  // visit-only by design — nothing is persisted.
-  const prevHomework = useRef<number | null>(null);
-  const [nudge, setNudge] = useState(false);
-
-  useEffect(() => {
-    if (!state) return;
-    const prev = prevHomework.current;
-    prevHomework.current = state.homework_committed;
-    if (
-      prev !== null &&
-      homeworkJustCompleted(prev, state.homework_committed, state.module.required_count)
-    ) {
-      setNudge(true);
-    }
-  }, [state]);
+  // The old completion-time CheckinNudge moved into QuizRunner: the E-boundary
+  // celebration is the single completion moment and absorbs the check-in ask
+  // (inline /me link), so no separate banner fires here anymore
+  // (SAMPLE_QUIZZES_PLAN.md, "Student UI").
 
   const setToast = useCallback((msg: string) => setToastState({ msg, kind: "error" }), []);
   const notify = useCallback((msg: string) => setToastState({ msg, kind: "notice" }), []);
@@ -110,10 +95,10 @@ export default function QuizApp() {
   if (phase === "signin") {
     return (
       <>
-        <h1>Practice quiz</h1>
+        <h1>Sample quizzes</h1>
         <p className="muted" style={{ marginBottom: 20 }}>
-          Closed-book practice with instant feedback. Sign in to see your
-          section&apos;s current quiz.
+          Short, closed-book sample quizzes with instant feedback. Sign in to
+          see this week&apos;s set for your section.
         </p>
         <SignInCard
           onSignedIn={() => {
@@ -128,12 +113,6 @@ export default function QuizApp() {
   return (
     <>
       {toast && <Toast notice={toast} onClose={clearToast} />}
-      {nudge && (
-        <CheckinNudge
-          message="Week's practice complete — nice work. Got 30 seconds? Tell your instructor how it's going."
-          onDismiss={() => setNudge(false)}
-        />
-      )}
       {movedTo !== null && (
         <div className="banner" role="alert">
           Your section moved to Quiz {movedTo}.{" "}
@@ -146,11 +125,10 @@ export default function QuizApp() {
         <QuizRunner state={state} setState={setState} setToast={setToast} notify={notify} />
       ) : (
         <div className="card">
-          <h1>No quiz open yet</h1>
+          <h1>No sample quizzes open yet</h1>
           <p className="muted">
-            You&apos;re signed in, but your section doesn&apos;t have a quiz open yet —
-            your first quiz opens at class time. Once a quiz opens, it stays open
-            all week for practice.
+            You&apos;re signed in, but your section&apos;s sample quizzes haven&apos;t
+            opened yet — they open at class time, then stay open all week.
           </p>
         </div>
       )}

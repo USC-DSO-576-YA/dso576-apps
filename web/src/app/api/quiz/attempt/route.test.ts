@@ -44,7 +44,9 @@ const STATE = {
   module: {
     quiz_number: 3,
     label: "Quiz 3 — Loops",
-    required_count: 5,
+    sample_size: 2,
+    expected_samples: 6,
+    required_total: 12,
     route_labels: { A: "Trace plain Python" },
   },
   items: [],

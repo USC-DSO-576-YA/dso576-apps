@@ -42,11 +42,18 @@ unchanged.
 **Add a new quiz module**
 
 1. Write `data/quiz-NN.json` per the spec (copy a sibling file's envelope):
-   `draws` = `[{route, count}]` — the homework set, drawn per route
-   (`required_count` is seeder-computed = Σ count); `route_labels` must
-   cover every route present; practice-only routes (count 0) are legal.
-   Then the questions (or hand the spec to the content agent and review its
-   output).
+   `draws` = `[{route, count}]` — the size of **one sample quiz**
+   (`required_count` is seeder-computed = Σ count = S, the per-sample size).
+   The per-route counts feed the seeder's satisfiability checks, NOT runtime
+   composition: at runtime the route-rotation dealer
+   (`web/src/lib/quiz/selection.ts`) deals every labeled route into samples,
+   so there are no practice-only routes (a count of 0 stays schema-legal but
+   only declares the route). The homework/participation target is
+   R = min(S × expected_samples, pool) — expected samples and any per-quiz
+   size override are runtime settings on the `/admin` Quizzes tab's "Sample
+   quiz settings" card ([OPERATIONS.md](OPERATIONS.md) §2b); `route_labels`
+   must cover every route present. Then the questions (or hand the spec to
+   the content agent and review its output).
 2. `uv run seed_questions.py --dry-run --module quiz-NN`, then without
    `--dry-run` (`--all` seeds every data file with a `"questions"` envelope
    key).

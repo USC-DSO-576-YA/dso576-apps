@@ -181,3 +181,51 @@ describe("buildDownloadMarkdown (parts model)", () => {
     expect(md).toContain("### 1. Which keyword defines a function?");
   });
 });
+
+describe("buildDownloadMarkdown grouped by sample (SAMPLE_QUIZZES_PLAN.md)", () => {
+  /** A third committed item in sample 2 (order 2), past R → extra. */
+  function extraItem(): ClientItem {
+    const it = choiceItem(true);
+    it.question = { ...it.question, id: "q3", order_index: 2, is_homework: false };
+    return it;
+  }
+
+  it("titles the doc 'Sample quizzes' and groups under '## Sample quiz k'", () => {
+    const md = buildDownloadMarkdown({
+      ...meta,
+      items: [choiceItem(true), hybridItem(), extraItem()],
+      sampleSize: 2,
+    });
+    expect(md).toContain("# Quiz 1 — Sample quizzes");
+    expect(md).toContain("## Sample quiz 1");
+    // A whole sample past R is marked extra (samples never straddle R).
+    expect(md).toContain("## Sample quiz 2 (extra)");
+    // Numbering WITHIN the sample: "Sample k · Qj".
+    expect(md).toContain(
+      "### Sample 1 · Q1 — Which keyword defines a function? (Multiple choice)"
+    );
+    expect(md).toContain("### Sample 1 · Q2 — Trace and justify (Multi-part)");
+    expect(md).toContain(
+      "### Sample 2 · Q1 — Which keyword defines a function? (Multiple choice)"
+    );
+    // No flat numbering left over.
+    expect(md).not.toMatch(/^### \d+\./m);
+  });
+
+  it("reuses cached blocks with the per-sample heading fixed up (O(1) fixup)", () => {
+    const block = renderRevealItem(hybridItem(), 0); // cached with placeholder n
+    const cache = new Map([["q2", block]]);
+    const md = buildDownloadMarkdown(
+      { ...meta, items: [choiceItem(true), hybridItem()], sampleSize: 2 },
+      cache
+    );
+    expect(md).toContain("### Sample 1 · Q2 — Trace and justify (Multi-part)");
+    expect(md).not.toContain("### 0.");
+  });
+
+  it("no sampleSize → the flat legacy numbering is unchanged", () => {
+    const md = buildDownloadMarkdown({ ...meta, items: [choiceItem(true), hybridItem()] });
+    expect(md).toContain("### 1. Which keyword defines a function? (Multiple choice)");
+    expect(md).not.toContain("## Sample quiz");
+  });
+});

@@ -10,7 +10,8 @@ import type { CheckinFeedRow } from "@/lib/me/checkins";
 // columns, NO composite score), tested through the pure route-layer merge:
 // In-class = non-warmup submissions ÷ non-warmup sessions held for THEIR
 // section on/after created_on (late-enrollee fairness; zero-sessions guard) ·
-// Quiz = committed items on the section's CURRENT quiz vs required.
+// Quiz = committed items on the section's CURRENT quiz vs required_total
+// (the sample-quiz R, computed inside currentModuleBySection).
 
 function account(over: Partial<RosterAccount>): RosterAccount {
   return {
@@ -52,7 +53,7 @@ function sessionsFor(sectionId: string, n: number, opened_on = "2026-07-01"): Se
 }
 
 const currentModule = new Map<string, SectionQuizInfo | null>([
-  ["mon_wed", { module_id: "m3", quiz_number: 3, required_count: 5 }],
+  ["mon_wed", { module_id: "m3", quiz_number: 3, required_total: 5 }],
   ["tue_thu", null], // no current quiz set
 ]);
 

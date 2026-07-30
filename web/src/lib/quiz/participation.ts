@@ -1,11 +1,14 @@
 import { getServiceClient } from "../db";
 import { chunk, fetchAllRows } from "../core/chunk";
+import { requiredTotal } from "./samples";
 
 // Quiz participation reads for the admin Roster tab (plan §6, DECIDED: two
 // plain sortable columns, NO composite score). The quiz column is
 //
 //   committed items on the CURRENT quiz (the student's section's
-//   current_module_id), shown against the module's required_count
+//   current_module_id), shown against the module's required_total — R =
+//   min(S × expected_samples, pool) from lib/quiz/samples.ts
+//   (SAMPLE_QUIZZES_PLAN.md, "Client contract")
 //
 // Ported from the old course_website lib/adminRoster.ts loadQuizParticipation
 // (the sanctioned cross-area read pattern), keyed by module_id so each
@@ -16,29 +19,57 @@ import { chunk, fetchAllRows } from "../core/chunk";
 export interface SectionQuizInfo {
   module_id: string;
   quiz_number: number;
-  required_count: number;
+  /** R — the roster's "committed vs required" denominator. */
+  required_total: number;
 }
 
-/** Each section's current quiz module (id + number + required), null if unset. */
+/** Each section's current quiz module (id + number + required R), null if
+ *  unset. R needs each module's pool size, read here with ONE grouped
+ *  question count across the current modules. */
 export async function currentModuleBySection(): Promise<Map<string, SectionQuizInfo | null>> {
   const db = getServiceClient();
   const { data, error } = await db
     .from("sections")
-    .select("id, modules(id, quiz_number, required_count)");
+    .select("id, modules(id, quiz_number, required_count, expected_samples, sample_size_override)");
   if (error) throw new Error(error.message);
+  type ModuleJoin = {
+    id: string;
+    quiz_number: number;
+    required_count: number;
+    expected_samples: number;
+    sample_size_override: number | null;
+  };
+  const rows = (data ?? []) as unknown as { id: string; modules: ModuleJoin | null }[];
+
+  // Pool size per current module — one paginated read (fetchAllRows: the
+  // PostgREST 1000-row cap would silently shrink R on big banks), counted
+  // per module_id in memory.
+  const moduleIds = [...new Set(rows.filter((r) => r.modules).map((r) => r.modules!.id))];
+  const poolSize = new Map<string, number>();
+  if (moduleIds.length > 0) {
+    const questions = await fetchAllRows((from, to) =>
+      db
+        .from("questions")
+        .select("id, module_id")
+        .in("module_id", moduleIds)
+        .order("id", { ascending: true })
+        .range(from, to)
+    );
+    for (const q of questions) {
+      const moduleId = String((q as { module_id: unknown }).module_id);
+      poolSize.set(moduleId, (poolSize.get(moduleId) ?? 0) + 1);
+    }
+  }
+
   const out = new Map<string, SectionQuizInfo | null>();
-  for (const s of data ?? []) {
-    const rec = s as unknown as {
-      id: string;
-      modules: { id: string; quiz_number: number; required_count: number } | null;
-    };
+  for (const rec of rows) {
     out.set(
       rec.id,
       rec.modules
         ? {
             module_id: rec.modules.id,
             quiz_number: rec.modules.quiz_number,
-            required_count: rec.modules.required_count,
+            required_total: requiredTotal(rec.modules, poolSize.get(rec.modules.id) ?? 0),
           }
         : null
     );

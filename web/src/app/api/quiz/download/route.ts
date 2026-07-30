@@ -31,6 +31,7 @@ export async function GET(req: NextRequest) {
       quizNumber: ctx.module.quiz_number,
       dateISO: todayPacificDate(),
       items: state.items,
+      sampleSize: state.module.sample_size,
     });
 
     const suffix = ctx.attempt.id.slice(0, 4);

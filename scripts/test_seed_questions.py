@@ -625,3 +625,85 @@ def test_warnings_print_but_do_not_fail(
     sq.load_and_validate("quiz-01")
     out = capsys.readouterr().out
     assert "WARN 01-Q01" in out and "validation OK" in out
+
+
+# ------------------------------------------------------------------ --data-dir
+
+def test_data_dir_flag_validates_bank_from_arbitrary_dir(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    """--data-dir points load_and_validate at an arbitrary directory (the
+    in-place course-contents validation path). The default DATA_DIR is left
+    EMPTY so success proves the flag is what resolved the file."""
+    bank = data_dir / "course-contents-module"
+    bank.mkdir()
+    (bank / "quiz-01.json").write_text(json.dumps(_doc()), encoding="utf-8")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["seed_questions.py", "--dry-run", "--module", "quiz-01", "--data-dir", str(bank)],
+    )
+    sq.main()
+    out = capsys.readouterr().out
+    assert "[quiz-01] validation OK: 2 questions, 1 route(s), required_count=2." in out
+    assert "dry-run: validation OK — no DB writes." in out
+
+
+def test_data_dir_flag_drives_all_discovery(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    bank = data_dir / "bank"
+    bank.mkdir()
+    (bank / "quiz-01.json").write_text(json.dumps(_doc()), encoding="utf-8")
+    (data_dir / "quiz-02.json").write_text(json.dumps(_doc()), encoding="utf-8")  # decoy
+    monkeypatch.setattr(
+        sys, "argv", ["seed_questions.py", "--dry-run", "--all", "--data-dir", str(bank)]
+    )
+    sq.main()
+    out = capsys.readouterr().out
+    assert "Validating modules: ['quiz-01']" in out
+
+
+def test_data_dir_flag_missing_file_fails_with_flagged_path(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bank = data_dir / "empty-bank"
+    bank.mkdir()
+    (data_dir / "quiz-01.json").write_text(json.dumps(_doc()), encoding="utf-8")  # decoy
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["seed_questions.py", "--dry-run", "--module", "quiz-01", "--data-dir", str(bank)],
+    )
+    with pytest.raises(SystemExit, match="not found"):
+        sq.main()
+
+
+def test_data_dir_defaults_to_module_data_dir(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    (data_dir / "quiz-01.json").write_text(json.dumps(_doc()), encoding="utf-8")
+    monkeypatch.setattr(
+        sys, "argv", ["seed_questions.py", "--dry-run", "--module", "quiz-01"]
+    )
+    sq.main()
+    out = capsys.readouterr().out
+    assert "[quiz-01] validation OK" in out
+
+
+# --------------------------------------------------- sample-collapse warning
+
+def test_sample_collapse_warns_when_sum_draws_shrinks_at_expected_samples_1() -> None:
+    w = sq.sample_collapse_warning(10, 1, 2, "quiz-01.json")
+    assert w is not None and w.startswith("WARN quiz-01.json:")
+    assert "COLLAPSE 10 → 2" in w
+    assert "/admin sample-settings" in w
+
+
+def test_sample_collapse_silent_when_expected_samples_raised() -> None:
+    assert sq.sample_collapse_warning(10, 6, 2, "quiz-01.json") is None
+
+
+def test_sample_collapse_silent_when_sum_draws_not_smaller() -> None:
+    assert sq.sample_collapse_warning(10, 1, 10, "quiz-01.json") is None
+    assert sq.sample_collapse_warning(10, 1, 12, "quiz-01.json") is None

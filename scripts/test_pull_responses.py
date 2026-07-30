@@ -183,7 +183,8 @@ def _item() -> dict:
 META = {
     "handle": "S-K4M7X2", "code": "ABCDEFGHJKMN",
     "section": "mon_wed", "slug": "quiz-01", "label": "Quiz 1 — Test",
-    "quiz_number": 1, "committed": 1, "committed_homework": 1, "required": 5,
+    "quiz_number": 1, "committed": 1, "committed_homework": 1,
+    "required": 5,  # the EFFECTIVE homework target R (see effective_required)
 }
 
 
@@ -225,6 +226,92 @@ def test_render_item_handles_jsonb_strings() -> None:
     md = "\n".join(pr.render_item_md(1, item))
     assert "### Part a — Multiple choice" in md
     assert "**Auto parts:** 1 / 1 correct" in md
+
+
+# ------------------------------------------------- effective homework target
+
+def test_effective_required_legacy_unchanged() -> None:
+    """Grandfathered rows (expected_samples=1, no override): R = required_count,
+    exactly the pre-202616 behavior."""
+    assert pr.effective_required(5, None, 1, 12) == 5
+
+
+def test_effective_required_expected_samples() -> None:
+    # S=2 per sample × 6 expected samples, pool of 20 → R = 12
+    assert pr.effective_required(2, None, 6, 20) == 12
+
+
+def test_effective_required_override_wins_over_seed() -> None:
+    # seed says 12/sample, admin override S=2: R = 2 × 6, not 12 × 6
+    assert pr.effective_required(12, 2, 6, 20) == 12
+
+
+def test_effective_required_caps_at_pool() -> None:
+    # 2 × 6 = 12 wanted but only 9 questions exist → completion stays reachable
+    assert pr.effective_required(2, None, 6, 9) == 9
+
+
+class _FakeFirst:
+    def __init__(self, row):
+        self._row = row
+
+    def first(self):
+        return self._row
+
+
+class _FakeMappings:
+    def __init__(self, rows):
+        self._rows = rows
+
+    def mappings(self):
+        return self
+
+    def all(self):
+        return self._rows
+
+
+class _FakeConn:
+    """Stands in for the SQLAlchemy connection in iter_student_grading: serves
+    the module row for the `from modules` query, the view rows otherwise."""
+
+    def __init__(self, module_row, response_rows):
+        self._module_row = module_row
+        self._rows = response_rows
+
+    def execute(self, clause, params=None):
+        if "from modules" in str(clause):
+            return _FakeFirst(self._module_row)
+        return _FakeMappings(self._rows)
+
+
+def _view_row(order_index: int, is_homework: bool) -> dict:
+    return {
+        "account_id": "acc1", "handle": "S-K4M7X2", "section_id": "mon_wed",
+        "order_index": order_index, "is_homework": is_homework,
+        "route": "A", "title": "T", "prompt": "P",
+        "parts": [], "answers": {}, "part_correct": None, "is_correct": None,
+        "ai_evaluation": None, "ai_model": None, "committed_on": None,
+        "answer_key": None, "rubric": None, "code": "ABCDEFGHJKMN",
+    }
+
+
+def test_iter_student_grading_required_is_effective_r() -> None:
+    """Module row = (id, label, quiz_number, required_count, override,
+    expected_samples, question_count): override S=2 × E=6 on a 20-question
+    pool → required 12; is_homework arrives precomputed from the view."""
+    module_row = ("mid", "Quiz 1 — Test", 1, 5, 2, 6, 20)
+    rows = [_view_row(0, True), _view_row(1, True), _view_row(12, False)]
+    (meta, items), = pr.iter_student_grading(_FakeConn(module_row, rows), "quiz-01")
+    assert meta["required"] == 12
+    assert meta["committed_homework"] == 2
+    assert meta["committed"] == 3 and len(items) == 3
+
+
+def test_iter_student_grading_legacy_module_unchanged() -> None:
+    # expected_samples=1, no override: required = required_count, as before
+    module_row = ("mid", "Quiz 1 — Test", 1, 5, None, 1, 20)
+    (meta, _), = pr.iter_student_grading(_FakeConn(module_row, [_view_row(0, True)]), "quiz-01")
+    assert meta["required"] == 5
 
 
 # ------------------------------------------------------------- participation

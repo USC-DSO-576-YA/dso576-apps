@@ -1,18 +1,19 @@
-import type { Draw, QuestionMeta } from "./types";
+import type { QuestionMeta } from "./types";
 
-// Route-draw, equivalent-per-student selection (parts-model plan §7). This
-// module is PURE: given the module's draws and a candidate pool it returns the
-// picks. Stability across reloads comes from persisting these picks in
-// attempt_items, NOT from a seeded RNG — so plain Math.random is fine here.
-// The DB wrapper that persists the result lives in lib/quiz/attempt.ts.
+// Route-rotation dealer (sample-quizzes plan — development/shared/
+// SAMPLE_QUIZZES_PLAN.md, "Pool ordering"). This module is PURE: given the
+// module's full question pool it returns the persisted order. Stability
+// across reloads comes from persisting the result in attempt_items, NOT from
+// a seeded RNG — so plain Math.random is fine here. The DB wrapper that
+// persists the result lives in lib/quiz/attempt.ts.
+//
+// The former Draw-based selection (`selectQuestions` + a "homework-first"
+// route-grouped tail) is RETIRED: samples chunk this ONE persisted order,
+// draws now only size a sample (S = Σ counts) for the seeder's
+// satisfiability checks, and is_homework is derived at read time
+// (order_index < R via lib/quiz/samples.ts), never stored.
 
-const byId = (a: QuestionMeta, b: QuestionMeta) =>
-  a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-
-const byRoute = (a: Draw, b: Draw) =>
-  a.route < b.route ? -1 : a.route > b.route ? 1 : 0;
-
-/** Fisher-Yates shuffle returning a new array (used for display order). */
+/** Fisher-Yates shuffle returning a new array (per-student within-route order). */
 export function randomPermutation<T>(arr: T[], rand: () => number = Math.random): T[] {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {
@@ -22,81 +23,47 @@ export function randomPermutation<T>(arr: T[], rand: () => number = Math.random)
   return a;
 }
 
-/**
- * Choose exactly `count` distinct questions per draw route, never repeating a
- * question. NO widening: the seeder guarantees satisfiability (draws ≤ bank
- * per route), so an unsatisfiable draw here is a data bug — throw loudly
- * rather than silently substitute another route's question.
- */
-export function selectQuestions(
-  draws: Draw[],
-  pool: QuestionMeta[],
-  rand: () => number = Math.random
-): string[] {
-  const picks: string[] = [];
-  for (const draw of [...draws].sort(byRoute)) {
-    // Deterministic candidate set before the random picks.
-    const candidates = pool.filter((q) => q.route === draw.route).sort(byId);
-    if (candidates.length < draw.count) {
-      throw new Error(
-        `route "${draw.route}" draw wants ${draw.count} question(s) but the pool has ${candidates.length}`
-      );
-    }
-    for (let n = 0; n < draw.count; n++) {
-      const i = Math.floor(rand() * candidates.length);
-      picks.push(candidates[i].id);
-      candidates.splice(i, 1);
-    }
-  }
-  return picks;
-}
-
 export interface OrderedItem {
   question_id: string;
   order_index: number;
-  is_homework: boolean;
-}
-
-// Display ordering within a phase: group by route (sorted ascending — the
-// bank's A, B, … progression), shuffled WITHIN each route for per-student
-// variety. Route section headers come from modules.route_labels.
-function orderByRoute(metas: QuestionMeta[], rand: () => number): QuestionMeta[] {
-  return randomPermutation(metas, rand).sort((a, b) =>
-    a.route < b.route ? -1 : a.route > b.route ? 1 : 0
-  );
 }
 
 /**
- * Persisted ordering: the FULL module pool, homework-first. The draw picks
- * (the required_count "homework" set) get order_index 0..R-1; the remaining
- * bank questions are appended in shuffled, route-grouped order (practice
- * more). `is_homework` is purely a function of position
- * (order_index < required_count), so it never needs to be stored. PURE —
- * stability comes from persisting this.
+ * Persisted ordering: the FULL module pool, dealt by route rotation. Group
+ * the pool by route and shuffle WITHIN each route (per-student variety);
+ * then deal one question per route per pass — routes ascending by route id,
+ * skipping exhausted routes — until the pool is empty.
+ *
+ * Properties (plan, "Pool ordering"): consecutive samples rotate through the
+ * route families; ALL students share the same ROUTE sequence
+ * (equivalent-per-student) with per-student choice within routes; and every
+ * position is filled from the homework-eligible (= entire) pool, so
+ * position-based is_homework is sound.
  */
 export function buildPoolOrder(
-  draws: Draw[],
   pool: QuestionMeta[],
   rand: () => number = Math.random
 ): OrderedItem[] {
-  const metaById = new Map(pool.map((q) => [q.id, q]));
-  const picks = selectQuestions(draws, pool, rand);
-  const homeworkIds = new Set(picks);
-  const required = picks.length;
+  const buckets = new Map<string, QuestionMeta[]>();
+  for (const q of pool) {
+    const bucket = buckets.get(q.route);
+    if (bucket) bucket.push(q);
+    else buckets.set(q.route, [q]);
+  }
+  const routes = [...buckets.keys()].sort();
+  const queues = routes.map((r) => randomPermutation(buckets.get(r)!, rand));
+  const cursors = queues.map(() => 0);
 
-  const homeworkMetas = picks
-    .map((id) => metaById.get(id))
-    .filter((m): m is QuestionMeta => !!m);
-  const restMetas = pool.filter((q) => !homeworkIds.has(q.id));
-
-  const ordered = [
-    ...orderByRoute(homeworkMetas, rand),
-    ...orderByRoute(restMetas, rand),
-  ];
-
-  return ordered.map((m, i) => ({
-    question_id: m.id,
-    order_index: i,
-    is_homework: i < required,
-  }));
+  const out: OrderedItem[] = [];
+  while (out.length < pool.length) {
+    for (let r = 0; r < queues.length; r++) {
+      if (cursors[r] < queues[r].length) {
+        out.push({
+          question_id: queues[r][cursors[r]++].id,
+          order_index: out.length,
+        });
+      }
+    }
+  }
+  return out;
 }

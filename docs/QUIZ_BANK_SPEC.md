@@ -47,10 +47,12 @@ containing an envelope and a list of questions:
 ```
 
 - `slug` MUST match the pattern `quiz-NN` and agree with `quiz_number`.
-- `draws` is the homework blueprint: how many questions the app draws per
-  route for the graded set. Every question not drawn is still served as
-  practice. A route listed with `"count": 0` is a declared **practice-only
-  route** (see section 8).
+- `draws` sizes **one sample quiz**: the sum of counts is the per-sample
+  size, and the per-route counts feed the seeder's satisfiability checks
+  (section 8). They do NOT shape runtime composition — the app's
+  route-rotation dealer serves every labeled route into sample quizzes (and
+  therefore homework). There is no practice-only route: `"count": 0` is
+  legal but only declares the route, it does not exempt it (section 8).
 - `route_labels` MUST provide a human label for every route that appears on
   any question or draw.
 
@@ -107,8 +109,9 @@ the file's `quiz_number`. This is the question's permanent identity:
   content. You MUST NOT author them.
 
 **`route`** — the bank's Route/Group letter for this question (`"A"`,
-`"B"`, …). It is the selection stratum: the app draws per-route, groups the
-display per-route, and labels each group with `route_labels[route]`.
+`"B"`, …). It is the rotation stratum: the app shuffles within each route
+and rotates across routes when dealing sample quizzes, labeling each
+question with `route_labels[route]`.
 
 **`title`** — a short, student-facing heading. It MUST be **spoiler-free**:
 it is visible before (and while) the student answers.
@@ -2095,17 +2098,27 @@ JSON strings. The classic failure modes:
 - **Coverage.** Every route appearing on any question or draw MUST have a
   `route_labels` entry.
 - **≥ 2 per route.** Routes with a single question generate a warning:
-  every student sees the same item with no practice variety. Author at
-  least two questions per drawn route; more is better (undrawn items feed
-  the practice-more pool).
-- **Practice-only routes are legal.** A route you want served only as
-  practice gets `{ "route": "X", "count": 0 }` in `draws`. Declare it —
-  don't just omit it — so the stale-content tripwire (check 13) can tell
-  "intentionally practice-only" from "leftover content whose draw was
-  removed".
-- Draw counts are per-route; the sum of counts is the graded homework size.
-  You do not control question order within the quiz (the app groups by
-  route and shuffles within route).
+  every student sees the same item with no variety. Author at least two
+  questions per route; more is better (everything beyond the expected
+  sample quizzes serves as extra practice).
+- **There are no practice-only routes.** Every labeled route rotates into
+  sample quizzes — and therefore into the homework set — regardless of its
+  draw count. A `{ "route": "X", "count": 0 }` entry is still legal and
+  still worth declaring — don't just omit the route — so the stale-content
+  tripwire (check 13) can tell "declared, zero draw pressure" from
+  "leftover content whose draw was removed". It no longer keeps route X
+  out of the graded set.
+- Draw counts are per-route; the sum of counts is the size of **one sample
+  quiz** (the app's per-sample size S). The homework/participation target
+  is R = min(S × expected samples, pool size) — a runtime setting the
+  instructor controls in the app, not something you author.
+- **Balance routes for rotation coverage, not draw proportions.** The
+  dealer serves one question per route per pass, so draw counts no longer
+  weight the graded set: a thin route exhausts early and later samples
+  over-represent the deep routes. Aim for comparable question counts
+  across routes you want evenly represented.
+- You do not control question order within the quiz (the app rotates
+  across routes and shuffles within each route).
 
 ## 9. AI-graded parts
 
@@ -2344,8 +2357,10 @@ Accept = `"string"` · `["alt1", "alt2"]` ·
   triggers auto-grading and unlocks the reveal.
 - **commit gate** — per-part minimum for a commit: selection made, ≥1 cell
   filled (soft), or `min_chars` reached (hard, text/code).
-- **draw** — `{route, count}`: how many questions the app randomly selects
-  from a route for the graded homework set.
+- **draw** — `{route, count}`: a route's share of ONE sample quiz's size
+  (Σ counts = the per-sample size); consumed by the seeder's satisfiability
+  check, not by runtime selection — every labeled route rotates into
+  sample quizzes.
 - **envelope** — the file's top level: slug, numbering, labels, draws,
   questions.
 - **grader** — the AI that evaluates text/code parts asynchronously, using
@@ -2360,8 +2375,9 @@ Accept = `"string"` · `["alt1", "alt2"]` ·
 - **pool** — a part-wide option list turning every blank cell of a table
   into a dropdown; enables matching/adjudication and the unused-pool
   reveal.
-- **practice-more** — after the graded draw, remaining bank questions are
-  served as extra practice; undrawn content is still student-facing.
+- **practice-more** — past the expected sample quizzes, remaining bank
+  questions keep being served as extra sample quizzes; ALL bank content is
+  student-facing.
 - **prompt** — student-visible markdown stem (question level) or
   instruction (part level).
 - **reveal** — the post-commit view: per-cell marks, expected values,

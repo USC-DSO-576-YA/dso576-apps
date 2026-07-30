@@ -19,6 +19,11 @@ by the seeder) — this script never re-grades. Non-real sections and the
 instructor PREVIEW students are excluded (via pull_responses.
 iter_student_grading — the shared reader).
 
+Sample-quiz semantics (202616): is_homework and the `required` column come
+from the shared reader under the CURRENT module settings (expected_samples /
+sample_size_override) — re-exporting after an admin changes those settings
+can differ from an earlier, historical export.
+
 Usage:
   uv run export_grades.py --module quiz-01
   uv run export_grades.py --all

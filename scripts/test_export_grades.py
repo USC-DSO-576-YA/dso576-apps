@@ -20,7 +20,8 @@ import export_grades as eg  # noqa: E402
 META = {
     "handle": "S-K4M7X2", "code": "ABCDEFGHJKMN",
     "section": "mon_wed", "slug": "quiz-01", "label": "Quiz 1 — Test",
-    "quiz_number": 1, "committed": 2, "committed_homework": 2, "required": 5,
+    "quiz_number": 1, "committed": 2, "committed_homework": 2,
+    "required": 5,  # the EFFECTIVE homework target R (see effective_required)
 }
 
 
@@ -101,6 +102,27 @@ def test_build_rows_summary_replaces_mcq_pct() -> None:
     assert summary["open_parts_answered"] == 1
     assert summary["open_parts_total"] == 1
     assert summary["committed_homework"] == 2 and summary["required"] == 5
+
+
+def test_summary_required_reflects_sample_settings() -> None:
+    """`required` in summary.csv is the effective R from the shared reader
+    (202616 sample-quiz semantics), not the raw seed required_count."""
+    from pull_responses import effective_required
+
+    # expected_samples > 1: S=2 per sample × E=6, pool 20 → R = 12
+    meta = {**META, "required": effective_required(2, None, 6, 20)}
+    _, summary = eg.build_rows("quiz-01", meta, [_auto_item()])
+    assert summary["required"] == 12
+
+    # admin override: seed S=12 overridden to 2 → same R = 12
+    meta = {**META, "required": effective_required(12, 2, 6, 20)}
+    _, summary = eg.build_rows("quiz-01", meta, [_auto_item()])
+    assert summary["required"] == 12
+
+    # legacy module (E=1, no override): output unchanged, R = required_count
+    meta = {**META, "required": effective_required(5, None, 1, 20)}
+    _, summary = eg.build_rows("quiz-01", meta, [_auto_item()])
+    assert summary["required"] == 5
 
 
 def test_build_rows_null_is_correct_blank_cell() -> None:

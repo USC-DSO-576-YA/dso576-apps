@@ -3,8 +3,9 @@
 One Supabase Postgres project. `db/schema.sql` is the canonical record of the
 **20 tables + the `export_responses` view** after the FERPA de-identification
 cutover (`db/migrations/202614_deidentify.sql`) plus the tiny `app_settings`
-store (`db/migrations/202615_app_settings.sql`). That first migration made the
-app
+store (`db/migrations/202615_app_settings.sql`) and the per-quiz sample-quiz
+settings (`db/migrations/202616_sample_settings.sql` — pending until its
+`applied:` marker is stamped). That first migration made the app
 **fully pseudonymous**: `students` → `accounts` (identity columns dropped, a
 public `handle` added), `student_checkins` → `account_checkins`,
 `student_profiles` + `cw_repos` DROPPED (the whole per-student GitHub
@@ -91,7 +92,7 @@ end-of-term wipe is `scripts/purge_term.py`.
 
 | Table | Purpose | Key columns | Written by |
 |---|---|---|---|
-| `modules` | One quiz (1..13) | `slug` unique (`quiz-NN` = data file prefix), `draws` jsonb (`[{route, count}]`), `route_labels` jsonb, `required_count` (seeder-computed = Σ draws count), `quiz_number` unique | `seed_questions.py` |
+| `modules` | One quiz (1..13) | `slug` unique (`quiz-NN` = data file prefix), `draws` jsonb (`[{route, count}]` — sizes ONE sample), `route_labels` jsonb, `required_count` (seeder-computed = Σ draws count = the **per-sample size** since the sample-quiz cutover), `quiz_number` unique. **Sample-quiz settings** (`202616_sample_settings.sql`, app-owned — set from the admin Quizzes tab, NOT in the seeder's upsert column list, so they **survive re-seeds** (the upsert lists only its six columns; nothing else rewrites `modules`)): `expected_samples int not null check (> 0)` — added with default **1** (grandfathering all existing rows at R = required_count × 1 = their old targets), then default flipped to **6** for future rows; `sample_size_override int check (> 0)` — null = use the seed's `required_count`. Derived sizing everywhere: **S = sample_size_override ?? required_count**, homework/participation target **R = min(S × expected_samples, pool)** | `seed_questions.py` (seeder columns); admin sample-settings card (the two app-owned columns) |
 | `questions` | Question bank — **parts model**: markdown `prompt` + ordered jsonb `parts` (`PartConfig[]`; kinds `choice`/`multi_select`/`table`/`blanks`/`text`/`code`), `route`, spoiler-free `title`. No stored `type`. Upsert key `(module_id, source)`; key-material tiers: `answer_key` jsonb (**REVEAL_ONLY**), `rubric` (**NEVER_CLIENT** — its own column so the reveal path cannot select it) | `seed_questions.py` |
 | `attempts` | Exactly one per (account, module) — `unique(account_id, module_id)`, never deleted, so /me history survives quiz advances (`account_id`, née `student_id`; `started_at` dropped) | app (`ensureAttempt`) |
 | `attempt_items` | Persisted question set + drafts + reveal/AI state | FK `attempt_id`/`question_id` cascade (**never prune questions**), `answers` jsonb, `is_committed`, `part_correct` jsonb (auto parts graded at commit; the reveal renders from these STORED grades), `is_correct` = AND over auto parts, `ai_evaluation` jsonb — success `{feedback_markdown, prompt_version}`, failure `{error:true, message, attempts, prompt_version}` (**no `at` field** — timestamp policy), `ai_model`, `committed_on date` (née `committed_at`; 202614 dropped `updated_at`/`ai_evaluated_at`) | app (autosave/commit/evaluate); seeder (auto-part re-grade on `answer_key` revision) |
@@ -127,6 +128,13 @@ questions × modules × accounts, **including instructor-only columns**
 `committed_at`; preview accounts excluded at the source
 (`where acc.preview_owner is null`). Its exact column list is asserted by
 `check_deident.py` (a leaked name/email/`committed_at` would fail the check).
+**`is_homework` rebuilt by `202616_sample_settings.sql`** (same column
+list/order, still `security_invoker = on`): `order_index <
+coalesce(sample_size_override, required_count) * expected_samples` — i.e. the
+first R positions of the persisted pool, R = min(S × expected_samples, pool)
+with the pool cap implicit (`order_index` never reaches the pool size). While
+every row still has `expected_samples = 1` this reduces to the old
+`order_index < required_count`, so the deploy window is behavior-identical.
 
 ## Timestamp policy
 

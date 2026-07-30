@@ -12,6 +12,11 @@ Accounts are pseudonymous (FERPA plan §2.6): rows are keyed by the public
 HANDLE, never a name or email. Join the handle to a person offline via the
 OneDrive mapping.
 
+Sample-quiz semantics (202616): `is_homework` and the required target are
+computed under the CURRENT module settings (modules.expected_samples /
+sample_size_override) at pull time — re-pulling after an admin changes those
+settings can label/count items differently from an earlier, historical pull.
+
 Per-part rendering follows the part semantics in docs/QUIZ_BANK_SPEC.md §3:
   choice/multi_select -> options with the account's pick + the correct id(s)
   table/blanks        -> per-cell value vs expected, ✓/✗ from the STORED
@@ -72,6 +77,21 @@ def _as_obj(value):
         return None
 
 
+def effective_required(
+    required_count: int,
+    sample_size_override: int | None,
+    expected_samples: int,
+    question_count: int,
+) -> int:
+    """Homework target R under the sample-quiz model (202616; mirrors
+    web/src/lib/quiz/samples.ts): S = coalesce(sample_size_override,
+    required_count) is the per-sample size, R = min(S × expected_samples,
+    pool). Legacy rows (expected_samples=1, no override) keep
+    R = required_count."""
+    s = sample_size_override if sample_size_override is not None else required_count
+    return min(s * expected_samples, question_count)
+
+
 def iter_student_grading(conn, slug: str):
     """Yield (meta, items) per real account with a committed item for the quiz.
 
@@ -79,15 +99,30 @@ def iter_student_grading(conn, slug: str):
     are handle-keyed (no name/email); the view already excludes preview accounts
     at the source. Items carry route/title/parts/answers/part_correct plus the
     instructor-only answer_key / rubric, the stored AI evaluation, and the
-    date-only committed_on.
+    date-only committed_on. meta['required'] is the EFFECTIVE homework target
+    R (effective_required), matching the view's is_homework flag.
     """
     md = conn.execute(
-        text("select id, label, quiz_number, required_count from modules where slug = :s"),
+        text(
+            """
+            select m.id, m.label, m.quiz_number, m.required_count,
+                   m.sample_size_override, m.expected_samples,
+                   (select count(*) from questions q where q.module_id = m.id)
+            from modules m
+            where m.slug = :s
+            """
+        ),
         {"s": slug},
     ).first()
     if not md:
         raise SystemExit(f"module '{slug}' not found")
-    label, quiz_number, required = str(md[1]), int(md[2]), int(md[3])
+    label, quiz_number = str(md[1]), int(md[2])
+    required = effective_required(
+        int(md[3]),
+        int(md[4]) if md[4] is not None else None,
+        int(md[5]),
+        int(md[6]),
+    )
 
     rows = conn.execute(
         text(

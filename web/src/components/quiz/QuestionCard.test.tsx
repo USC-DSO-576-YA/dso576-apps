@@ -191,6 +191,31 @@ describe("QuestionCard free-text notice (plan §4.7)", () => {
   });
 });
 
+describe("QuestionCard route pill (sample-quizzes plan: route header demoted)", () => {
+  it("renders the route label in the pill row when provided", async () => {
+    await act(async () =>
+      root!.render(
+        <QuestionCard
+          item={choiceItem()}
+          routeLabel="Expression reduction"
+          skipConfirm={true}
+          setSkipConfirm={() => {}}
+          onPatch={() => {}}
+          setToast={() => {}}
+          notify={() => {}}
+        />
+      )
+    );
+    const pills = [...host!.querySelectorAll(".pill")].map((p) => p.textContent);
+    expect(pills).toContain("A · Expression reduction");
+  });
+
+  it("omits the route pill when no label exists", async () => {
+    await act(async () => root!.render(<Host item0={choiceItem()} />));
+    expect(host!.querySelectorAll(".pill")).toHaveLength(1);
+  });
+});
+
 describe("QuestionCard a11y", () => {
   it("labels a lone choice part's radiogroup by the question prompt", async () => {
     await act(async () => root!.render(<Host item0={choiceItem()} />));

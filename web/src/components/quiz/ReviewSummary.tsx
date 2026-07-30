@@ -3,12 +3,15 @@
 import PromptView from "@/components/shared/PromptView";
 import Reveal from "./Reveal";
 import { buildDownloadMarkdown, slugifyHandle } from "@/lib/quiz/download";
+import { sampleIndexOf } from "@/lib/quiz/samples";
 import type { AttemptState } from "@/lib/quiz/types";
 import { ERROR_MESSAGES, blockHandlers } from "./messages";
 
 // Review: every committed item (prompt + answer + reveal), served from in-memory
-// state. "Save to Markdown" builds the doc client-side, reusing mdCache so only
-// changed items are re-rendered (no DB round-trip).
+// state and GROUPED BY SAMPLE ("Sample quiz k" headers, "Sample k · Qj"
+// numbering — SAMPLE_QUIZZES_PLAN.md). "Save to Markdown" builds the doc
+// client-side, reusing mdCache so only changed items are re-rendered (no DB
+// round-trip).
 
 export default function ReviewSummary({
   state,
@@ -26,6 +29,7 @@ export default function ReviewSummary({
   const committed = [...state.items]
     .filter((it) => it.is_committed)
     .sort((a, b) => a.question.order_index - b.question.order_index);
+  const sampleSizeS = Math.max(1, state.module.sample_size);
 
   const onSave = () => {
     try {
@@ -37,6 +41,7 @@ export default function ReviewSummary({
           quizNumber: state.module.quiz_number,
           dateISO: new Date().toISOString().slice(0, 10),
           items: state.items,
+          sampleSize: state.module.sample_size,
         },
         mdCache.current
       );
@@ -82,20 +87,31 @@ export default function ReviewSummary({
           You haven&apos;t committed any questions yet.
         </p>
       ) : (
-        committed.map((it, i) => (
-          <div key={it.question.id} style={{ marginTop: 20 }}>
-            <div className="spread" style={{ marginBottom: 8 }}>
-              <span className="pill">
-                {i + 1}. {it.question.title}
-                {it.question.is_homework ? "" : " · extra practice"}
-              </span>
+        committed.map((it, i) => {
+          const k = sampleIndexOf(it.question.order_index, sampleSizeS);
+          const j = it.question.order_index - k * sampleSizeS + 1;
+          const prevK =
+            i > 0 ? sampleIndexOf(committed[i - 1].question.order_index, sampleSizeS) : null;
+          return (
+            <div key={it.question.id} style={{ marginTop: 20 }}>
+              {k !== prevK && (
+                <h3 style={{ margin: "4px 0 8px" }}>
+                  Sample quiz {k + 1}
+                  {it.question.is_homework ? "" : " (extra)"}
+                </h3>
+              )}
+              <div className="spread" style={{ marginBottom: 8 }}>
+                <span className="pill">
+                  Sample {k + 1} · Q{j} — {it.question.title}
+                </span>
+              </div>
+              <div className="qcontent" {...blockHandlers(notify)}>
+                <PromptView text={it.question.prompt} />
+              </div>
+              <Reveal item={it} answers={it.answers} setToast={setToast} />
             </div>
-            <div className="qcontent" {...blockHandlers(notify)}>
-              <PromptView text={it.question.prompt} />
-            </div>
-            <Reveal item={it} answers={it.answers} setToast={setToast} />
-          </div>
-        ))
+          );
+        })
       )}
     </div>
   );

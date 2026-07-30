@@ -1,124 +1,104 @@
 import { describe, it, expect } from "vitest";
-import { selectQuestions, randomPermutation, buildPoolOrder } from "./selection";
-import type { Draw, QuestionMeta } from "./types";
+import { randomPermutation, buildPoolOrder } from "./selection";
+import type { QuestionMeta } from "./types";
 
-// Route-draw selection invariants (parts-model plan §7): per-route counts with
-// NO widening, homework-first pool order, route-grouped display, determinism
-// only by persistence (so every random run must satisfy the same structure).
+// Route-rotation dealer invariants (SAMPLE_QUIZZES_PLAN.md, "Pool ordering"):
+// one question per route per pass (routes ascending), exhausted routes
+// skipped, whole pool dealt exactly once, and the ROUTE sequence identical
+// for every student — randomness only reorders questions WITHIN a route.
 
-const draws: Draw[] = [
-  { route: "B", count: 1 },
-  { route: "A", count: 2 },
-  { route: "C", count: 2 },
-];
-const REQUIRED = draws.reduce((n, d) => n + d.count, 0);
+/** Deterministic LCG so within-route choice is reproducible in tests. */
+function seededRand(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 2 ** 32;
+  };
+}
 
-/** Pool with `perRoute` questions in each drawn route + a practice-only route
- *  (zero draws — legal per §7) the homework picks must never touch. */
-function buildPool(perRoute = 4): QuestionMeta[] {
+/** Pool with the given per-route sizes, e.g. { A: 3, B: 2 }. */
+function buildPool(sizes: Record<string, number>): QuestionMeta[] {
   const pool: QuestionMeta[] = [];
-  let n = 0;
-  for (const route of ["A", "B", "C"]) {
-    for (let i = 0; i < perRoute; i++) {
-      pool.push({ id: `Q${String(n++).padStart(4, "0")}`, route });
+  for (const [route, count] of Object.entries(sizes)) {
+    for (let i = 0; i < count; i++) {
+      pool.push({ id: `${route}-${String(i).padStart(2, "0")}`, route });
     }
-  }
-  for (let i = 0; i < 3; i++) {
-    pool.push({ id: `P${String(i).padStart(4, "0")}`, route: "Z" }); // practice-only
   }
   return pool;
 }
 
-describe("selectQuestions: per-route draws, no widening", () => {
-  const pool = buildPool();
+const routeSequence = (pool: QuestionMeta[], rand: () => number) => {
   const byId = new Map(pool.map((q) => [q.id, q]));
+  return buildPoolOrder(pool, rand).map((o) => byId.get(o.question_id)!.route);
+};
 
-  it("every random run picks exactly the drawn count per route, no dups", () => {
-    for (let run = 0; run < 300; run++) {
-      const picks = selectQuestions(draws, pool);
-      expect(picks).toHaveLength(REQUIRED);
-      expect(new Set(picks).size).toBe(picks.length);
-      const routeCounts: Record<string, number> = {};
-      for (const id of picks) {
-        const q = byId.get(id)!;
-        routeCounts[q.route] = (routeCounts[q.route] ?? 0) + 1;
+describe("buildPoolOrder: route-rotation dealer", () => {
+  it("deals one per route per pass, skipping exhausted routes: A(3),B(2),C(1) → A,B,C,A,B,A", () => {
+    const pool = buildPool({ A: 3, B: 2, C: 1 });
+    expect(routeSequence(pool, seededRand(1))).toEqual(["A", "B", "C", "A", "B", "A"]);
+  });
+
+  it("routes rotate in ascending route-id order regardless of pool order", () => {
+    // Same pool, reversed input order — the dealer sorts routes itself.
+    const pool = buildPool({ A: 3, B: 2, C: 1 }).reverse();
+    expect(routeSequence(pool, seededRand(7))).toEqual(["A", "B", "C", "A", "B", "A"]);
+  });
+
+  it("deals the entire pool exactly once with contiguous order_index", () => {
+    const pool = buildPool({ A: 5, B: 3, C: 4, D: 1 });
+    for (let run = 0; run < 50; run++) {
+      const ordered = buildPoolOrder(pool);
+      expect(ordered).toHaveLength(pool.length);
+      expect(new Set(ordered.map((o) => o.question_id)).size).toBe(pool.length);
+      expect(ordered.map((o) => o.order_index)).toEqual(ordered.map((_, i) => i));
+    }
+  });
+
+  it("the ROUTE sequence is identical across different rands (equivalent-per-student)", () => {
+    const pool = buildPool({ A: 4, B: 1, C: 3, F: 2 });
+    const seqA = routeSequence(pool, seededRand(42));
+    const seqB = routeSequence(pool, seededRand(1337));
+    expect(seqB).toEqual(seqA);
+    // ... and matches plain Math.random runs too.
+    for (let run = 0; run < 25; run++) {
+      expect(routeSequence(pool, Math.random)).toEqual(seqA);
+    }
+  });
+
+  it("randomness only permutes WITHIN a route: each route's own questions fill its slots", () => {
+    const pool = buildPool({ A: 3, B: 2 });
+    const byId = new Map(pool.map((q) => [q.id, q]));
+    for (let run = 0; run < 50; run++) {
+      const ordered = buildPoolOrder(pool);
+      const dealtByRoute: Record<string, string[]> = {};
+      for (const o of ordered) {
+        const q = byId.get(o.question_id)!;
+        (dealtByRoute[q.route] ??= []).push(q.id);
       }
-      expect(routeCounts).toEqual({ A: 2, B: 1, C: 2 });
+      expect([...dealtByRoute.A].sort()).toEqual(["A-00", "A-01", "A-02"]);
+      expect([...dealtByRoute.B].sort()).toEqual(["B-00", "B-01"]);
     }
   });
 
-  it("never picks from a route with zero draws (practice-only routes)", () => {
-    for (let run = 0; run < 50; run++) {
-      const picks = selectQuestions(draws, pool);
-      expect(picks.every((id) => byId.get(id)!.route !== "Z")).toBe(true);
-    }
+  it("handles a lopsided partial pool: long tail after short routes exhaust", () => {
+    const pool = buildPool({ A: 1, B: 4 });
+    expect(routeSequence(pool, seededRand(3))).toEqual(["A", "B", "B", "B", "B"]);
   });
 
-  it("a draw wanting 2 from a route yields 2 DISTINCT questions", () => {
-    for (let run = 0; run < 50; run++) {
-      const picks = selectQuestions(draws, pool).map((id) => byId.get(id)!);
-      const aPicks = picks.filter((q) => q.route === "A").map((q) => q.id);
-      expect(new Set(aPicks).size).toBe(2);
-    }
+  it("single-route pool: dealt straight through", () => {
+    const pool = buildPool({ A: 4 });
+    const ordered = buildPoolOrder(pool, seededRand(9));
+    expect(ordered).toHaveLength(4);
+    expect(routeSequence(pool, seededRand(9))).toEqual(["A", "A", "A", "A"]);
   });
 
-  it("throws when a route draw is unsatisfiable — NO widening to other routes", () => {
-    const sparse: QuestionMeta[] = [
-      { id: "X1", route: "A" }, // A wants 2, has 1
-      { id: "X2", route: "B" },
-      { id: "X3", route: "C" },
-      { id: "X4", route: "C" },
-      { id: "X5", route: "Z" }, // plenty elsewhere must NOT satisfy A
-    ];
-    expect(() => selectQuestions(draws, sparse)).toThrow(/route "A"/);
+  it("empty pool deals nothing", () => {
+    expect(buildPoolOrder([])).toEqual([]);
   });
 
   it("randomPermutation keeps the same elements", () => {
     const arr = [1, 2, 3, 4, 5];
     const p = randomPermutation(arr);
-    expect(p.sort()).toEqual(arr);
-  });
-});
-
-describe("buildPoolOrder: full-pool, homework-first, route-grouped", () => {
-  const pool = buildPool(4);
-  const byId = new Map(pool.map((q) => [q.id, q]));
-
-  it("orders the entire pool, homework first, no dups, contiguous indices", () => {
-    const ordered = buildPoolOrder(draws, pool);
-    // The whole pool is persisted (homework + the rest), each question once.
-    expect(ordered).toHaveLength(pool.length);
-    expect(new Set(ordered.map((o) => o.question_id)).size).toBe(pool.length);
-    expect(ordered.map((o) => o.order_index)).toEqual(ordered.map((_, i) => i));
-
-    const homework = ordered.filter((o) => o.is_homework);
-    expect(homework).toHaveLength(REQUIRED); // == required_count
-    // is_homework is purely positional.
-    expect(homework.every((o) => o.order_index < REQUIRED)).toBe(true);
-    expect(
-      ordered.filter((o) => !o.is_homework).every((o) => o.order_index >= REQUIRED)
-    ).toBe(true);
-  });
-
-  it("the homework block satisfies the draws (delegates to selectQuestions)", () => {
-    const homework = buildPoolOrder(draws, pool)
-      .filter((o) => o.is_homework)
-      .map((o) => byId.get(o.question_id)!);
-    const routeCounts: Record<string, number> = {};
-    for (const q of homework) routeCounts[q.route] = (routeCounts[q.route] ?? 0) + 1;
-    expect(routeCounts).toEqual({ A: 2, B: 1, C: 2 });
-  });
-
-  it("display order is route-grouped ascending within homework AND within the rest", () => {
-    for (let run = 0; run < 25; run++) {
-      const ordered = buildPoolOrder(draws, pool);
-      const routesOf = (items: typeof ordered) =>
-        items.map((o) => byId.get(o.question_id)!.route);
-      const homework = routesOf(ordered.filter((o) => o.is_homework));
-      const rest = routesOf(ordered.filter((o) => !o.is_homework));
-      expect([...homework].sort()).toEqual(homework); // A…A B C…C
-      expect([...rest].sort()).toEqual(rest); // …ends with the practice-only Z
-      expect(rest[rest.length - 1]).toBe("Z");
-    }
+    expect([...p].sort()).toEqual(arr);
   });
 });

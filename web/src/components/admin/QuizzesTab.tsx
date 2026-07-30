@@ -32,6 +32,26 @@ interface ScheduleEntry {
   advance_at: string; // Pacific wall-clock "YYYY-MM-DDTHH:MM"
 }
 
+/** One row from GET /api/admin/quiz/sample-settings (lib/quiz/sampleSettings). */
+interface SampleSettingsRow {
+  module_id: string;
+  quiz_number: number;
+  label: string;
+  required_count: number; // seed S (Σ draws)
+  sample_size_override: number | null;
+  expected_samples: number;
+  pool_size: number;
+  sample_size: number; // S = override ?? seed
+  samples_supported: number; // ceil(pool / S)
+  effective_expected: number; // E_eff = min(E, supported)
+  required_total: number; // R = min(S × E, pool)
+}
+
+interface SampleSettingsResponse {
+  ok?: boolean;
+  rows: SampleSettingsRow[];
+}
+
 interface Status {
   ok?: boolean;
   rows: StatusRow[];
@@ -265,6 +285,218 @@ export default function QuizzesTab({ scope }: { scope: string }) {
             })
         )}
       </div>
+
+      <SampleSettingsCard />
     </>
+  );
+}
+
+// -----------------------------------------------------------------------------
+// Sample quiz settings (per quiz) — SAMPLE_QUIZZES_PLAN.md "Admin control".
+// Per-module runtime sizing knobs in app-owned modules columns (re-seeding
+// never clobbers them): override for the per-sample size S (blank = the
+// seed's Σ draws) and expected_samples E. The computed columns make an
+// R-collapse visible AT EDIT TIME: "supports K samples" warns when the pool
+// can't fill E samples (settings still save — E_eff caps the ladder), and
+// "required total" is the participation target R students must reach.
+// -----------------------------------------------------------------------------
+
+/** In-progress input text per module (unparsed, so partial typing survives). */
+interface SampleEdit {
+  override: string;
+  expected: string;
+}
+
+function SampleSettingsCard() {
+  const { data, error: loadErr, retry: load, setData } =
+    useApiGet<SampleSettingsResponse>("/api/admin/quiz/sample-settings");
+  const [edits, setEdits] = useState<Record<string, SampleEdit>>({});
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busyModule, setBusyModule] = useState<string | null>(null);
+
+  const editFor = (r: SampleSettingsRow): SampleEdit =>
+    edits[r.module_id] ?? {
+      override: r.sample_size_override == null ? "" : String(r.sample_size_override),
+      expected: String(r.expected_samples),
+    };
+
+  const save = async (r: SampleSettingsRow) => {
+    const edit = editFor(r);
+    // Blank override = use the seed; everything else is validated server-side
+    // (bad_settings for non-integers / out of 1..50 / 1..200).
+    const override = edit.override.trim() === "" ? null : Number(edit.override);
+    const expected = Number(edit.expected);
+    setBusyModule(r.module_id);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/admin/quiz/sample-settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          module_id: r.module_id,
+          sample_size_override: override,
+          expected_samples: expected,
+        }),
+      });
+      const d = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        row?: SampleSettingsRow;
+        error?: string;
+      } | null;
+      if (!res.ok || !d?.ok || !d.row) {
+        setNotice(`Could not save Quiz ${r.quiz_number} (${d?.error ?? res.status}).`);
+        return;
+      }
+      const row = d.row;
+      // The POST returns the refreshed computed row — patch it in place.
+      setData((prev) =>
+        prev
+          ? { ...prev, rows: prev.rows.map((x) => (x.module_id === row.module_id ? row : x)) }
+          : prev
+      );
+      setEdits((p) => {
+        const next = { ...p };
+        delete next[r.module_id];
+        return next;
+      });
+      setNotice(
+        `Quiz ${r.quiz_number} saved: ${row.sample_size} question(s) per sample × ` +
+          `${row.expected_samples} expected → required total ${row.required_total}` +
+          (row.samples_supported < row.expected_samples
+            ? ` — pool only supports ${row.samples_supported} sample(s), so students see “of ${row.effective_expected}”.`
+            : ".")
+      );
+    } catch {
+      setNotice(`Could not save Quiz ${r.quiz_number} — network problem.`);
+    } finally {
+      setBusyModule(null);
+    }
+  };
+
+  if (loadErr && !data) {
+    return (
+      <div className="card">
+        <p className="admin-error" role="alert">
+          Couldn&rsquo;t load the sample quiz settings.
+        </p>
+        <button type="button" className="btn btn-small" onClick={() => void load()}>
+          Try again
+        </button>
+      </div>
+    );
+  }
+  if (!data) {
+    return (
+      <div className="card">
+        <h2>Sample quiz settings (per quiz)</h2>
+        <p className="muted">Loading…</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="card">
+      <h2>Sample quiz settings (per quiz)</h2>
+      <p className="small muted">
+        Each quiz&rsquo;s pool is chunked into sample quizzes of <strong>S</strong> questions
+        (blank override = the seed&rsquo;s size); completing the first <strong>expected</strong>{" "}
+        samples counts for participation. These knobs live in app-owned columns —{" "}
+        <strong>re-seeding a bank never clobbers them</strong>. Watch{" "}
+        <em>required total</em> when editing: that is the number of questions students must
+        commit (capped by the pool, so completion stays reachable).
+      </p>
+      {notice && (
+        <p className="admin-notice" role="status">
+          {notice}
+        </p>
+      )}
+      <div className="admin-table-wrap">
+        <table className="admin-table">
+          <thead>
+            <tr>
+              <th>Quiz</th>
+              <th>Label</th>
+              <th>Seed sample size</th>
+              <th>Override</th>
+              <th>Expected samples</th>
+              <th>Pool</th>
+              <th>Supports</th>
+              <th>Required total</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.rows.map((r) => {
+              const edit = editFor(r);
+              const shortfall = r.samples_supported < r.expected_samples;
+              return (
+                <tr key={r.module_id}>
+                  <td>Quiz {r.quiz_number}</td>
+                  <td className="muted small">{r.label}</td>
+                  <td>{r.required_count}</td>
+                  <td>
+                    <input
+                      type="number"
+                      min={1}
+                      max={200}
+                      placeholder="seed"
+                      aria-label={`Sample size override for Quiz ${r.quiz_number} (blank = seed size ${r.required_count})`}
+                      value={edit.override}
+                      style={{ width: "5em" }}
+                      onChange={(e) =>
+                        setEdits((p) => ({
+                          ...p,
+                          [r.module_id]: { ...edit, override: e.target.value },
+                        }))
+                      }
+                    />
+                  </td>
+                  <td>
+                    <input
+                      type="number"
+                      min={1}
+                      max={50}
+                      aria-label={`Expected samples for Quiz ${r.quiz_number}`}
+                      value={edit.expected}
+                      style={{ width: "5em" }}
+                      onChange={(e) =>
+                        setEdits((p) => ({
+                          ...p,
+                          [r.module_id]: { ...edit, expected: e.target.value },
+                        }))
+                      }
+                    />
+                  </td>
+                  <td>{r.pool_size}</td>
+                  <td className={shortfall ? "admin-diverge" : "muted small"}>
+                    supports {r.samples_supported}
+                    {shortfall && (
+                      <span
+                        title={`The pool can only fill ${r.samples_supported} of the ${r.expected_samples} expected samples — students see “of ${r.effective_expected}”. Seed more questions or lower the expectation.`}
+                        aria-label="pool smaller than expected samples"
+                      >
+                        {" "}
+                        ⚠
+                      </span>
+                    )}
+                  </td>
+                  <td>required total: {r.required_total}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className="btn btn-small"
+                      disabled={busyModule === r.module_id}
+                      onClick={() => void save(r)}
+                    >
+                      Save
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
