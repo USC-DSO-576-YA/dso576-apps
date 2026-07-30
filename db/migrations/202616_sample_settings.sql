@@ -33,7 +33,7 @@
 -- clock time. check_rls.py + check_deident.py after (the latter asserts the
 -- view's exact column list, which is unchanged).
 --
--- applied: NOT YET (stamp after the prod apply)
+-- applied: 2026-07-29 (prod, via psql; check_rls + check_deident passed)
 -- =============================================================================
 
 begin;

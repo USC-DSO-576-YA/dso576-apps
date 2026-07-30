@@ -24,12 +24,11 @@
 -- >>> truth — it is only live once that migration is stamped applied.
 --
 -- >>> This file additionally reflects the SAMPLE-QUIZ SETTINGS of
--- >>> db/migrations/202616_sample_settings.sql: two app-owned columns on
--- >>> modules (expected_samples, sample_size_override) and the
--- >>> export_responses is_homework rebuild (first R positions, R = S ×
--- >>> expected_samples with S = coalesce(sample_size_override,
--- >>> required_count)). 202616 is PENDING — its "applied:" marker is not yet
--- >>> stamped; until then live prod matches the 202615 end-state.
+-- >>> db/migrations/202616_sample_settings.sql (applied 2026-07-29): two
+-- >>> app-owned columns on modules (expected_samples, sample_size_override)
+-- >>> and the export_responses is_homework rebuild (first R positions,
+-- >>> R = S × expected_samples with S = coalesce(sample_size_override,
+-- >>> required_count)).
 --
 -- Column order, constraint names, defaults, indexes and FKs below match live
 -- prod (migration-added columns therefore appear at the end of their tables).
