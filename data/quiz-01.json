@@ -72,7 +72,7 @@
       "source": "01-Q01",
       "route": "01",
       "title": "Reduce two lines in Python's order",
-      "prompt": "Reduce this in Python's order, one step per line.\n\n```python\ncost = 8\nbonus = (cost < 10) * 3 ** 2\nscore = cost + bonus / 2 + (cost == '8')\n```",
+      "prompt": "Reduce this in Python's order, one step per line.\n\n```python\ncost = 8\nbonus = (cost < 10) + 3 ** 2\nscore = cost + bonus / 2 + (cost == '8')\n```",
       "parts": [
         {
           "id": "a",
@@ -131,11 +131,11 @@
               "s1_type": "bool",
               "s2_val": "9",
               "s2_type": "int",
-              "s3_val": "9",
+              "s3_val": "10",
               "s3_type": "int"
             }
           },
-          "explanation": "`**` outranks `*`, so `3 ** 2` is reduced to `9` before the multiplication; then `True * 9` is `9` — the `bool` acting as 1."
+          "explanation": "`**` outranks `+`, so `3 ** 2` is reduced to `9` before the addition; then `True + 9` is `10` — the `bool` acting as 1. Reading left to right instead gives `(True + 3) ** 2` = `16`, a different number — the ladder, not reading order, decides."
         },
         {
           "id": "b",
@@ -191,20 +191,20 @@
           "key": {
             "blanks": {
               "t1_val": [
-                "4.5",
-                "4.50"
+                "5.0",
+                "5.00"
               ],
               "t1_type": "float",
               "t2_val": "False",
               "t2_type": "bool",
               "t3_val": [
-                "12.5",
-                "12.50"
+                "13.0",
+                "13.00"
               ],
               "t3_type": "float"
             }
           },
-          "explanation": "`/` always gives a `float`, so `9 / 2` is `4.5`. `(cost == '8')` is `False`, which counts as 0. The two `+` are on the same rung and run left to right: `8 + 4.5` is `12.5`, then `12.5 + False` is `12.5`. The type is half the answer — **12.5**, not `12`."
+          "explanation": "`/` always gives a `float`, so `10 / 2` is `5.0` — not the `int` `5`, even though it divides evenly. `(cost == '8')` is `False`, which counts as 0. The two `+` are on the same rung and run left to right: `8 + 5.0` is `13.0`, then `13.0 + False` is `13.0`. The type is half the answer — **13.0**, not `13`."
         },
         {
           "id": "c",
@@ -216,7 +216,7 @@
           }
         }
       ],
-      "rubric": "Grade (c) against the traced values in (a) and (b). Full credit requires BOTH: naming `False` as what `(cost == '8')` produces, AND saying that `==` across types is a legal comparison rather than an error. Naming only one of the two earns half. Do not accept \"Python converts the string to a number\" — no conversion happens; the comparison is simply False. A student who correctly says `False` but wrote `12` for `score` in (b) should be told the reasoning is right and the type is what cost the mark."
+      "rubric": "Grade (c) against the traced values in (a) and (b). Full credit requires BOTH: naming `False` as what `(cost == '8')` produces, AND saying that `==` across types is a legal comparison rather than an error. Naming only one of the two earns half. Do not accept \"Python converts the string to a number\" — no conversion happens; the comparison is simply False. A student who correctly says `False` but wrote `13` for `score` in (b) should be told the reasoning is right and the type is what cost the mark."
     },
     {
       "source": "01-Q02",
