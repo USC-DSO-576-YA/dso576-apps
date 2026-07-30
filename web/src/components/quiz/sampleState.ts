@@ -143,6 +143,12 @@ export function signpostText(expected: number): string {
   return `${expected} sample quizzes each week — completing all ${expected} counts for participation. More are available after.`;
 }
 
+/** Title-card honor statement — the syllabus/handout rule ("typed by hand, no
+ *  pasting, and on your honour without AI", 01-handout.md; syllabus AI Policy
+ *  "The practice quiz is on your honor"), stated ONCE under the signpost. */
+export const HONOR_TEXT =
+  "Typed by hand, no pasting, and on your honour without AI — this is your training for the in-class quiz. Tutoring with your agent outside the quiz is separate, and encouraged.";
+
 /** The quiet steady-state one-liner once the participation set is done —
  *  rendered ONCE (the loud version lives in the one-time celebration card). */
 export function practiceDoneMessage(expected: number): string {

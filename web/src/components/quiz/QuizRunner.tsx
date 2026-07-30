@@ -9,6 +9,7 @@ import { quizHeading } from "@/lib/quiz/quizzes";
 import { homeworkJustCompleted } from "@/lib/me/nudge";
 import {
   deriveSampleUi,
+  HONOR_TEXT,
   meterText,
   practiceDoneMessage,
   questionHeading,
@@ -138,6 +139,8 @@ export default function QuizRunner({
       )}
       {/* Stakes signpost — once, gently, templated on E_eff. */}
       <p className="muted small">{signpostText(ui.expected)}</p>
+      {/* Honor statement — the syllabus/handout rule, once, muted. */}
+      <p className="muted small">{HONOR_TEXT}</p>
 
       <SampleMeter ui={ui} />
 

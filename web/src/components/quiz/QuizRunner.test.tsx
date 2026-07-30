@@ -152,6 +152,10 @@ describe("QuizRunner header + meter (templated on E_eff)", () => {
     expect(text).toContain(
       "2 sample quizzes each week — completing all 2 counts for participation. More are available after."
     );
+    // The honor statement (syllabus/handout rule) sits under the signpost.
+    expect(text).toContain(
+      "Typed by hand, no pasting, and on your honour without AI — this is your training for the in-class quiz. Tutoring with your agent outside the quiz is separate, and encouraged."
+    );
     expect(host!.querySelector("h2")!.textContent).toBe(
       "Sample quiz 1 of 2 · Question 1 of 2"
     );
