@@ -897,7 +897,10 @@ body.projector-mode .topbar {
 }
 
 .projector-count strong {
-  color: var(--cardinal);
+  /* inherit, not cardinal: the count must stay readable even when the row
+     renders over/adjacent to the maroon topbar (projector-mode applies via
+     effect, so the bar can be visible for a beat — QA saw the digit vanish). */
+  color: inherit;
   font-variant-numeric: tabular-nums;
 }
 
