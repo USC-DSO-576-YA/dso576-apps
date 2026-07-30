@@ -33,7 +33,7 @@
 -- date-only matches the repo's FERPA timestamp convention anyway.
 -- check_rls.py + check_deident.py after.
 --
--- applied: NOT YET
+-- applied: 2026-07-29 (prod, via psql; check_rls + check_deident passed) — was: NOT YET
 -- =============================================================================
 
 begin;
