@@ -107,7 +107,10 @@ def iter_student_grading(conn, slug: str):
             """
             select m.id, m.label, m.quiz_number, m.required_count,
                    m.sample_size_override, m.expected_samples,
-                   (select count(*) from questions q where q.module_id = m.id)
+                   -- ACTIVE pool only (202617 question retirement): retired
+                   -- rows are undealt, so they must not inflate R.
+                   (select count(*) from questions q
+                     where q.module_id = m.id and q.retired_on is null)
             from modules m
             where m.slug = :s
             """

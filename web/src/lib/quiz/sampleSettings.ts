@@ -77,13 +77,15 @@ export function buildSampleSettingsRow(
   };
 }
 
-/** Pool size for one module: a head-count of its questions rows (no payload). */
+/** Pool size for one module: a head-count of its ACTIVE questions rows
+ *  (no payload; retired rows — 202617 — are out of the dealable pool). */
 async function poolSizeFor(moduleId: string): Promise<number> {
   const db = getServiceClient();
   const { count, error } = await db
     .from("questions")
     .select("id", { count: "exact", head: true })
-    .eq("module_id", moduleId);
+    .eq("module_id", moduleId)
+    .is("retired_on", null);
   if (error) throw error;
   return count ?? 0;
 }

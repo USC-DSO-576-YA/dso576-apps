@@ -43,7 +43,8 @@ export async function currentModuleBySection(): Promise<Map<string, SectionQuizI
 
   // Pool size per current module — one paginated read (fetchAllRows: the
   // PostgREST 1000-row cap would silently shrink R on big banks), counted
-  // per module_id in memory.
+  // per module_id in memory. ACTIVE rows only (202617): retired questions
+  // are out of the dealable pool, so they must not inflate R.
   const moduleIds = [...new Set(rows.filter((r) => r.modules).map((r) => r.modules!.id))];
   const poolSize = new Map<string, number>();
   if (moduleIds.length > 0) {
@@ -52,6 +53,7 @@ export async function currentModuleBySection(): Promise<Map<string, SectionQuizI
         .from("questions")
         .select("id, module_id")
         .in("module_id", moduleIds)
+        .is("retired_on", null)
         .order("id", { ascending: true })
         .range(from, to)
     );

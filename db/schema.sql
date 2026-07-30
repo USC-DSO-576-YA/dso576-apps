@@ -30,6 +30,17 @@
 -- >>> R = S × expected_samples with S = coalesce(sample_size_override,
 -- >>> required_count)).
 --
+-- >>> This file additionally reflects QUESTION RETIREMENT of
+-- >>> db/migrations/202617_question_retirement.sql (CHECK its "applied:"
+-- >>> marker): questions.retired_on date (null = active). Retired rows keep
+-- >>> their uuid — attempt_items FKs stay valid and old attempts still render
+-- >>> their original content (reads by question id never filter); only POOL
+-- >>> reads (new-attempt assembly, pool counts, participation R, offline
+-- >>> effective-R) filter `retired_on is null`. Stamped ONLY by
+-- >>> scripts/seed_questions.py --replace-bank, which also archives `source`
+-- >>> under zz-retired-<YYYYMMDD>-<id8>/ to free the (module_id, source)
+-- >>> namespace for the incoming bank.
+--
 -- Column order, constraint names, defaults, indexes and FKs below match live
 -- prod (migration-added columns therefore appear at the end of their tables).
 --
@@ -214,19 +225,25 @@ create table if not exists app_settings (
 --   separate column precisely so the reveal path cannot name it. No stored
 --   `type` — question facets (auto-only / has-async-eval / coding) are derived
 --   from parts. route/title/parts/answer_key were migration-added, hence
---   trailing positions.
+--   trailing positions. retired_on (202617_question_retirement.sql): null =
+--   active; a retired row keeps its uuid (attempt_items FKs stay valid, old
+--   attempts still render) but is excluded from every POOL read. Never
+--   DELETE questions — retire via seed_questions.py --replace-bank.
 -- -----------------------------------------------------------------------------
 create table if not exists questions (
   id                  uuid primary key default gen_random_uuid(),
   module_id           uuid not null references modules(id) on delete cascade,
   prompt              text not null,               -- markdown (GFM tables + fenced code)
-  source              text not null,               -- bank id NN-QNN (unique PER MODULE; upsert key)
+  source              text not null,               -- bank id NN-QNN (unique PER MODULE; upsert key);
+                                                   --   archived to zz-retired-<YYYYMMDD>-<id8>/<source> at retirement
   rubric              text,                         -- null unless open parts  *** NEVER sent to client ***
   created_at          timestamptz not null default now(),
   route               text  not null,              -- bank Route/Group letter; selection stratum
   title               text  not null,              -- student-facing, spoiler-free heading
   parts               jsonb not null,              -- PartConfig[] — student-safe config ONLY
-  answer_key          jsonb not null               -- AnswerKey  *** reveal-only ***
+  answer_key          jsonb not null,              -- AnswerKey  *** reveal-only ***
+  retired_on          date                         -- null = active; date-only (FERPA convention). Seeder-stamped
+                                                   --   (--replace-bank); pool reads filter `retired_on is null`
 );
 
 create unique index if not exists questions_module_source_uniq

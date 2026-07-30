@@ -32,6 +32,10 @@ function makeBuilder(table: string) {
       call.filters[k] = v;
       return b;
     },
+    is(k: string, v: unknown) {
+      call.filters[k] = v; // .is("retired_on", null) records as a null filter
+      return b;
+    },
     in(k: string, v: unknown[]) {
       call.inFilters[k] = v;
       return b;
@@ -120,6 +124,9 @@ function sectionsResolver(sections: unknown[], questions: unknown[]) {
       return { data: sections };
     }
     if (call.table === "questions") {
+      // The R denominator counts ACTIVE questions only (202617 retirement):
+      // the pool read must carry .is("retired_on", null).
+      expect(call.filters.retired_on).toBeNull();
       return {
         data: questions.filter((q) =>
           (call.inFilters.module_id ?? []).includes((q as { module_id: string }).module_id)

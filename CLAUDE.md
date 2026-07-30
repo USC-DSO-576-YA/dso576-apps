@@ -58,8 +58,11 @@ is no self-signup. Decision record: `development/shared/FERPA_DEIDENT_PLAN.md`.
   appear in list payloads.
 - Admin routes: `requireAdmin` first line, `canActOnSection` before any
   section-keyed read/write.
-- Quiz questions are revised under the **same `source` id**; never prune
-  `questions` (cascade kills student history).
+- Quiz questions are revised under the **same `source` id** (the normal edit
+  path); never DELETE `questions` rows (cascade kills student history) —
+  wholesale bank replacement retires instead, via
+  `seed_questions.py --replace-bank` (202617: `retired_on` stamped, `source`
+  archived) so attempt history survives.
 - **Pseudonymity (FERPA plan §7 — enforced by `check_deident.py` + the web
   identity-sweep test)**: no identity columns (`name%`/`email%`/`github%`/
   `usc%`) and no time-of-day columns on the enforced set (inbound-FK closure of

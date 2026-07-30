@@ -22,16 +22,30 @@ label, description, draws, route_labels) + questions whose parts carry their
      web/src/lib/quiz/parts.ts via grading.py) so stored grades and the
      reveal can never disagree;
   6. warns on DB rows whose route is absent from the file's draws (check 13,
-     the stale-content tripwire for the legacy-converter cutover);
+     the stale-content tripwire for the legacy-converter cutover); retired
+     rows (below) are invisible to this check and to revision detection;
   7. warns when a module still on expected_samples = 1 would have its
      homework target R collapse because the incoming Σ draws is smaller than
      the DB row's current required_count (the bank-cutover time bomb — raise
      expected_samples via the /admin sample-settings card in the same
-     operation).
+     operation);
+  8. --replace-bank (requires --module; migration 202617_question_retirement
+     must be applied): the sanctioned WHOLESALE bank replacement. Inside the
+     seed transaction, BEFORE the upsert, every currently-active row of the
+     module is RETIRED — `retired_on = today` (date-only, FERPA convention)
+     and `source` archived under zz-retired-<YYYYMMDD>-<id8>/ so the
+     (module_id, source) namespace is freed and colliding incoming ids insert
+     as FRESH rows. Never a DELETE: retired rows keep their uuid, so
+     attempt_items FKs stay valid and old attempts still render their
+     original content; the app's pool reads filter `retired_on is null`.
+     One deliberate run per cutover — re-running retires the fresh rows and
+     re-inserts (harmless to the pool, but it accumulates archived rows).
 
 Usage:
   uv run seed_questions.py --module quiz-01
   uv run seed_questions.py --all                       # every data file with a "questions" key
+  uv run seed_questions.py --module quiz-01 --replace-bank
+                                                       # retire active rows, then seed fresh
   uv run seed_questions.py --dry-run --module quiz-01  # full validation, NO DB
   uv run seed_questions.py --dry-run --module quiz-01 --data-dir <dir>
                                                        # validate a bank in place
@@ -44,6 +58,7 @@ import ast
 import json
 import re
 from collections import Counter
+from datetime import date
 from pathlib import Path
 
 from db import REPO
@@ -608,11 +623,18 @@ def upsert_module(conn, slug: str, doc: dict) -> str:
     return str(row[0])
 
 
-def _existing_rows(conn, module_id: str) -> dict[str, dict]:
+def _existing_rows(conn, module_id: str, *, active_only: bool = False) -> dict[str, dict]:
     """source -> {prompt, parts, answer_key, rubric, route} for the module's
-    current DB rows (the pre-upsert snapshot for invalidation/re-grade)."""
+    current DB rows (the pre-upsert snapshot for invalidation/re-grade).
+
+    With active_only (migration 202617 applied) RETIRED rows are excluded, so
+    the stale-route check (13) and revision detection see only the live pool —
+    an archived zz-retired-*/ source never matches an incoming id anyway."""
     from sqlalchemy import text
 
+    where = "module_id = :m"
+    if active_only:
+        where += " and retired_on is null"
     return {
         r.source: {
             "prompt": r.prompt,
@@ -624,11 +646,74 @@ def _existing_rows(conn, module_id: str) -> dict[str, dict]:
         for r in conn.execute(
             text(
                 "select source, prompt, parts, answer_key, rubric, route "
-                "from questions where module_id = :m"
+                f"from questions where {where}"
             ),
             {"m": module_id},
         )
     }
+
+
+# ---------------------------------------------------------------- retirement
+
+# The one retirement sweep (--replace-bank step 1). Date-only stamp (the
+# repo's FERPA convention — no clock time); the source prefix frees the
+# (module_id, source) namespace so colliding incoming ids insert as FRESH
+# rows, and the first 8 uuid chars keep repeat same-day runs collision-free
+# under questions_module_source_uniq. `source` is text (no length limit); the
+# prefix adds a fixed 29 chars.
+RETIREMENT_UPDATE = """
+    update questions
+       set retired_on = :today,
+           source = 'zz-retired-' || :stamp || '-' || left(id::text, 8) || '/' || source
+     where module_id = :m
+       and retired_on is null
+"""
+
+
+def retirement_stamp(today: date) -> str:
+    """The <YYYYMMDD> piece of the archived-source prefix. PURE."""
+    return today.strftime("%Y%m%d")
+
+
+def retirement_applied(conn) -> bool:
+    """True once migration 202617_question_retirement (questions.retired_on)
+    is live in the connected DB."""
+    from sqlalchemy import text
+
+    row = conn.execute(
+        text(
+            "select 1 from information_schema.columns "
+            "where table_schema = 'public' and table_name = 'questions' "
+            "and column_name = 'retired_on'"
+        )
+    ).first()
+    return row is not None
+
+
+def ensure_retirement_applied(conn) -> None:
+    """--replace-bank hard-requires the retirement column — fail CLEARLY
+    before any write rather than mid-transaction."""
+    if not retirement_applied(conn):
+        raise SystemExit(
+            "--replace-bank requires migration 202617_question_retirement "
+            "(questions.retired_on) — apply "
+            "db/migrations/202617_question_retirement.sql first."
+        )
+
+
+def retire_active_questions(conn, module_id: str, today: date) -> int:
+    """Retire every currently-ACTIVE question of the module (RETIREMENT_UPDATE,
+    one statement): stamp retired_on = today and archive the source under
+    zz-retired-<YYYYMMDD>-<id8>/. Returns how many rows were retired. Never
+    deletes — attempt_items keep their FK targets and old attempts still
+    render; already-retired rows are skipped (retired_on is null guard)."""
+    from sqlalchemy import text
+
+    result = conn.execute(
+        text(RETIREMENT_UPDATE),
+        {"m": module_id, "today": today, "stamp": retirement_stamp(today)},
+    )
+    return result.rowcount or 0
 
 
 def upsert_questions(conn, module_id: str, rows: list[dict]) -> None:
@@ -781,7 +866,7 @@ def _sample_collapse_check(conn, slug: str, doc: dict, fname: str) -> None:
         print(f"  {warning}")
 
 
-def seed_one(conn, slug: str) -> None:
+def seed_one(conn, slug: str, *, replace_bank: bool = False) -> None:
     doc, rows = load_and_validate(slug)
     fname = f"{slug}.json"
 
@@ -791,8 +876,26 @@ def seed_one(conn, slug: str) -> None:
 
     module_id = upsert_module(conn, slug, doc)
 
+    # Retirement-aware reads: with 202617 applied, every "current pool" look
+    # (stale routes, revision detection) counts ACTIVE rows only.
+    has_retirement = retirement_applied(conn)
+
+    n_retired = 0
+    if replace_bank:
+        ensure_retirement_applied(conn)
+        # Retire BEFORE the snapshot/upsert: the archived sources free the
+        # (module_id, source) namespace, so the whole incoming bank inserts
+        # as fresh rows (nothing upsert-collides with legacy content).
+        n_retired = retire_active_questions(conn, module_id, date.today())
+        print(
+            f"[{slug}] --replace-bank: retired {n_retired} active question(s) "
+            f"(retired_on stamped, source archived under "
+            f"zz-retired-{retirement_stamp(date.today())}-<id8>/)."
+        )
+
     # Snapshot BEFORE the upsert: check 13 (stale routes) + revision detection.
-    before = _existing_rows(conn, module_id)
+    # After a replace-bank retirement this is empty — the incoming bank is new.
+    before = _existing_rows(conn, module_id, active_only=has_retirement)
     for w in stale_route_warnings({b["route"] for b in before.values()}, doc, fname):
         print(f"  {w}")
 
@@ -814,6 +917,8 @@ def seed_one(conn, slug: str) -> None:
         )
 
     print(f"[{slug}] seeded (id={module_id}) with {len(rows)} questions.")
+    if replace_bank:
+        print(f"[{slug}] replace-bank summary: {n_retired} retired, {len(rows)} inserted.")
 
 
 def main() -> None:
@@ -835,6 +940,17 @@ def main() -> None:
         "connection — DATABASE_URL not needed).",
     )
     ap.add_argument(
+        "--replace-bank",
+        action="store_true",
+        help="WHOLESALE bank replacement (requires --module; migration "
+        "202617_question_retirement applied): first RETIRE every currently-"
+        "active question of the module (retired_on stamped, source archived "
+        "under zz-retired-<YYYYMMDD>-<id8>/ — never a delete, attempt history "
+        "survives), then seed the incoming bank as fresh rows. One deliberate "
+        "run per cutover (docs/OPERATIONS.md §20). Ignored under --dry-run "
+        "(which stops before any DB work).",
+    )
+    ap.add_argument(
         "--data-dir",
         type=Path,
         default=DATA_DIR,
@@ -844,6 +960,12 @@ def main() -> None:
         "data/quiz.schema.json.",
     )
     args = ap.parse_args()
+
+    if args.replace_bank and not args.module:
+        ap.error(
+            "--replace-bank requires --module "
+            "(one deliberate module per cutover — never --all)"
+        )
 
     DATA_DIR = args.data_dir
 
@@ -864,7 +986,7 @@ def main() -> None:
     engine = get_engine()
     with engine.begin() as conn:
         for slug in slugs:
-            seed_one(conn, slug)
+            seed_one(conn, slug, replace_bank=args.replace_bank)
 
 
 if __name__ == "__main__":

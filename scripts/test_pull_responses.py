@@ -314,6 +314,26 @@ def test_iter_student_grading_legacy_module_unchanged() -> None:
     assert meta["required"] == 5
 
 
+def test_iter_student_grading_pool_count_excludes_retired() -> None:
+    """The effective-R pool subquery counts ACTIVE questions only (202617
+    question retirement) — retired rows are undealt and must not inflate R."""
+
+    class _RecordingConn(_FakeConn):
+        def __init__(self, module_row, rows):
+            super().__init__(module_row, rows)
+            self.clauses: list[str] = []
+
+        def execute(self, clause, params=None):
+            self.clauses.append(str(clause))
+            return super().execute(clause, params)
+
+    conn = _RecordingConn(("mid", "Quiz 1 — Test", 1, 5, None, 6, 12), [_view_row(0, True)])
+    (meta, _), = pr.iter_student_grading(conn, "quiz-01")
+    assert meta["required"] == 12  # min(5 × 6, ACTIVE pool 12)
+    module_clause = next(c for c in conn.clauses if "from modules" in c)
+    assert "q.retired_on is null" in module_clause
+
+
 # ------------------------------------------------------------- participation
 
 def _sessions():

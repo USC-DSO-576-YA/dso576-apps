@@ -691,6 +691,112 @@ def test_data_dir_defaults_to_module_data_dir(
     assert "[quiz-01] validation OK" in out
 
 
+# ------------------------------------------------- --replace-bank retirement
+
+from datetime import date  # noqa: E402
+
+
+class _FakeResult:
+    """Stands in for a SQLAlchemy CursorResult: first()/iteration/rowcount."""
+
+    def __init__(self, row=None, rows=(), rowcount=0):
+        self._row = row
+        self._rows = list(rows)
+        self.rowcount = rowcount
+
+    def first(self):
+        return self._row
+
+    def __iter__(self):
+        return iter(self._rows)
+
+
+class _FakeConn:
+    """Records every (sql, params) executed; serves canned results in order."""
+
+    def __init__(self, results):
+        self.calls: list[tuple[str, dict | None]] = []
+        self._results = list(results)
+
+    def execute(self, clause, params=None):
+        self.calls.append((str(clause), params))
+        return self._results.pop(0)
+
+
+def test_retirement_stamp_is_compact_date() -> None:
+    assert sq.retirement_stamp(date(2026, 7, 29)) == "20260729"
+
+
+def test_retirement_update_statement_shape() -> None:
+    """The one sweep statement: stamps retired_on, archives the source with a
+    per-row uuid disambiguator (same-day re-runs stay unique), and only ever
+    touches ACTIVE rows of the one module."""
+    sql = sq.RETIREMENT_UPDATE
+    assert "set retired_on = :today" in sql
+    assert "'zz-retired-' || :stamp || '-' || left(id::text, 8) || '/' || source" in sql
+    assert "where module_id = :m" in sql
+    assert "and retired_on is null" in sql  # already-retired rows are skipped
+    assert "delete" not in sql.lower()  # retire, NEVER delete
+
+
+def test_retire_active_questions_binds_module_and_date_and_reports_count() -> None:
+    conn = _FakeConn([_FakeResult(rowcount=5)])
+    n = sq.retire_active_questions(conn, "mod-1", date(2026, 7, 29))
+    assert n == 5
+    sql, params = conn.calls[0]
+    assert sql == sq.RETIREMENT_UPDATE
+    assert params == {"m": "mod-1", "today": date(2026, 7, 29), "stamp": "20260729"}
+
+
+def test_retirement_applied_probes_information_schema() -> None:
+    applied = _FakeConn([_FakeResult(row=(1,))])
+    assert sq.retirement_applied(applied) is True
+    assert "information_schema.columns" in applied.calls[0][0]
+    assert "retired_on" in applied.calls[0][0]
+    missing = _FakeConn([_FakeResult(row=None)])
+    assert sq.retirement_applied(missing) is False
+
+
+def test_ensure_retirement_applied_fails_clearly_without_the_migration() -> None:
+    conn = _FakeConn([_FakeResult(row=None)])
+    with pytest.raises(SystemExit, match="202617_question_retirement"):
+        sq.ensure_retirement_applied(conn)
+    # And is a no-op once the column exists.
+    sq.ensure_retirement_applied(_FakeConn([_FakeResult(row=(1,))]))
+
+
+def test_existing_rows_active_only_filters_retired() -> None:
+    conn = _FakeConn([_FakeResult(rows=[])])
+    sq._existing_rows(conn, "mod-1", active_only=True)
+    assert "retired_on is null" in conn.calls[0][0]
+    conn = _FakeConn([_FakeResult(rows=[])])
+    sq._existing_rows(conn, "mod-1")  # pre-migration default: no filter
+    assert "retired_on" not in conn.calls[0][0]
+
+
+def test_replace_bank_requires_module(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["seed_questions.py", "--all", "--replace-bank"])
+    with pytest.raises(SystemExit):
+        sq.main()
+    assert "--replace-bank requires --module" in capsys.readouterr().err
+
+
+def test_replace_bank_dry_run_still_validates_without_db(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    (data_dir / "quiz-01.json").write_text(json.dumps(_doc()), encoding="utf-8")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["seed_questions.py", "--dry-run", "--module", "quiz-01", "--replace-bank"],
+    )
+    sq.main()
+    out = capsys.readouterr().out
+    assert "dry-run: validation OK — no DB writes." in out
+
+
 # --------------------------------------------------- sample-collapse warning
 
 def test_sample_collapse_warns_when_sum_draws_shrinks_at_expected_samples_1() -> None:

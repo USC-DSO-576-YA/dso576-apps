@@ -178,10 +178,15 @@ export async function ensureAttempt(
 
 async function persistPool(attemptId: string, mod: ModuleRow): Promise<void> {
   const db = getServiceClient();
+  // ACTIVE questions only (202617_question_retirement.sql): a NEW pool never
+  // deals retired rows. Existing attempt_items keep hydrating their question
+  // by id unfiltered — retirement changes what gets dealt, never what an old
+  // attempt renders.
   const { data: pool, error } = await db
     .from("questions")
     .select("id, route")
-    .eq("module_id", mod.id);
+    .eq("module_id", mod.id)
+    .is("retired_on", null);
   if (error) throw error;
 
   const ordered = buildPoolOrder((pool ?? []) as QuestionMeta[]);

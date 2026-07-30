@@ -62,6 +62,10 @@ function makeBuilder(table: string) {
       call.filters[k] = v;
       return b;
     },
+    is(k: string, v: unknown) {
+      call.filters[k] = v; // .is("retired_on", null) records as a null filter
+      return b;
+    },
     in(k: string, v: unknown[]) {
       call.inFilters[k] = v;
       return b;
@@ -92,6 +96,7 @@ vi.mock("./llm", async (importOriginal) => {
 
 import {
   loadQuizContext,
+  ensureAttempt,
   getAttemptState,
   listPastAttempts,
   saveDraft,
@@ -103,6 +108,7 @@ import {
   clearOpenAnswers,
   __resetEvalRetryCooldown,
   type AttemptRow,
+  type ModuleRow,
 } from "./attempt";
 import { promptVersion } from "./llm";
 import { openAnswersHash } from "./parts-server";
@@ -519,6 +525,67 @@ describe("getAttemptState: S/E_eff/R from the module settings + pool", () => {
     expect(state.module.expected_samples).toBe(3); // ceil(5/2), never "of 6"
     expect(state.items.every((it) => it.question.is_homework)).toBe(true);
     expect(state.homework_committed).toBe(5);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Question retirement (202617_question_retirement.sql): NEW-pool reads filter
+// `retired_on is null`; hydration of EXISTING attempt_items (by id join) must
+// NOT filter — an old attempt keeps rendering a since-retired question.
+// ---------------------------------------------------------------------------
+
+describe("question retirement: pool reads filter, item hydration doesn't", () => {
+  it("persistPool deals only ACTIVE questions (retired_on is null) into a new attempt", async () => {
+    resolver = (call) => {
+      if (call.table === "attempts" && call.op === "select") return { data: null };
+      if (call.table === "attempts" && call.op === "insert") return { data: ATTEMPT };
+      if (call.table === "attempt_items" && call.op === "select") return { count: 0 };
+      if (call.table === "questions") {
+        expect(call.filters.module_id).toBe("m3");
+        // The .is("retired_on", null) active-only filter — retired rows are
+        // never dealt into a fresh pool.
+        expect("retired_on" in call.filters).toBe(true);
+        expect(call.filters.retired_on).toBeNull();
+        return { data: [{ id: "q1", route: "A" }, { id: "q2", route: "A" }] };
+      }
+      if (call.table === "attempt_items" && call.op === "insert") return { data: [] };
+      throw new Error(`unexpected ${call.table} ${call.op}`);
+    };
+    const attempt = await ensureAttempt("st1", MODULE_ROW as ModuleRow);
+    expect(attempt.id).toBe("at1");
+    // The persisted pool is exactly the active rows the filtered read returned.
+    const insert = calls.find((c) => c.table === "attempt_items" && c.op === "insert")!;
+    const inserted = insert.values as { question_id: string; order_index: number }[];
+    expect(inserted.map((r) => r.question_id).sort()).toEqual(["q1", "q2"]);
+  });
+
+  it("an existing attempt still renders a since-RETIRED question (no filter on the id join)", async () => {
+    resolver = (call) => {
+      if (call.table === "attempt_items" && call.op === "select") {
+        // Hydration is keyed by attempt_id only — deliberately NO retired_on
+        // filter, so history/live attempts keep their original content.
+        expect("retired_on" in call.filters).toBe(false);
+        return {
+          data: [
+            {
+              question_id: "q1",
+              order_index: 0,
+              answers: { a: "o1" },
+              is_committed: true,
+              is_correct: true,
+              part_correct: { a: { correct: true } },
+              ai_evaluation: null,
+              questions: Q_AUTO, // the joined row rides along even once retired
+            },
+          ],
+        };
+      }
+      throw new Error(`unexpected ${call.table} ${call.op}`);
+    };
+    const state = await getAttemptState(ATTEMPT, MODULE_ROW as ModuleRow, STUDENT);
+    expect(state.items).toHaveLength(1);
+    expect(state.items[0].question.title).toBe("Does it run?");
+    expect(state.items[0].reveal?.is_correct).toBe(true);
   });
 });
 

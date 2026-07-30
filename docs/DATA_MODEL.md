@@ -3,9 +3,11 @@
 One Supabase Postgres project. `db/schema.sql` is the canonical record of the
 **20 tables + the `export_responses` view** after the FERPA de-identification
 cutover (`db/migrations/202614_deidentify.sql`) plus the tiny `app_settings`
-store (`db/migrations/202615_app_settings.sql`) and the per-quiz sample-quiz
+store (`db/migrations/202615_app_settings.sql`), the per-quiz sample-quiz
 settings (`db/migrations/202616_sample_settings.sql` — pending until its
-`applied:` marker is stamped). That first migration made the app
+`applied:` marker is stamped) and question retirement
+(`db/migrations/202617_question_retirement.sql`, `questions.retired_on` —
+same applied-marker caveat). That first migration made the app
 **fully pseudonymous**: `students` → `accounts` (identity columns dropped, a
 public `handle` added), `student_checkins` → `account_checkins`,
 `student_profiles` + `cw_repos` DROPPED (the whole per-student GitHub
@@ -93,7 +95,7 @@ end-of-term wipe is `scripts/purge_term.py`.
 | Table | Purpose | Key columns | Written by |
 |---|---|---|---|
 | `modules` | One quiz (1..13) | `slug` unique (`quiz-NN` = data file prefix), `draws` jsonb (`[{route, count}]` — sizes ONE sample), `route_labels` jsonb, `required_count` (seeder-computed = Σ draws count = the **per-sample size** since the sample-quiz cutover), `quiz_number` unique. **Sample-quiz settings** (`202616_sample_settings.sql`, app-owned — set from the admin Quizzes tab, NOT in the seeder's upsert column list, so they **survive re-seeds** (the upsert lists only its six columns; nothing else rewrites `modules`)): `expected_samples int not null check (> 0)` — added with default **1** (grandfathering all existing rows at R = required_count × 1 = their old targets), then default flipped to **6** for future rows; `sample_size_override int check (> 0)` — null = use the seed's `required_count`. Derived sizing everywhere: **S = sample_size_override ?? required_count**, homework/participation target **R = min(S × expected_samples, pool)** | `seed_questions.py` (seeder columns); admin sample-settings card (the two app-owned columns) |
-| `questions` | Question bank — **parts model**: markdown `prompt` + ordered jsonb `parts` (`PartConfig[]`; kinds `choice`/`multi_select`/`table`/`blanks`/`text`/`code`), `route`, spoiler-free `title`. No stored `type`. Upsert key `(module_id, source)`; key-material tiers: `answer_key` jsonb (**REVEAL_ONLY**), `rubric` (**NEVER_CLIENT** — its own column so the reveal path cannot select it) | `seed_questions.py` |
+| `questions` | Question bank — **parts model**: markdown `prompt` + ordered jsonb `parts` (`PartConfig[]`; kinds `choice`/`multi_select`/`table`/`blanks`/`text`/`code`), `route`, spoiler-free `title`. No stored `type`. Upsert key `(module_id, source)`; key-material tiers: `answer_key` jsonb (**REVEAL_ONLY**), `rubric` (**NEVER_CLIENT** — its own column so the reveal path cannot select it). **`retired_on date`** (`202617_question_retirement.sql`; null = active): a retired row keeps its uuid — `attempt_items` FKs stay valid and old attempts/exports still render its content (id-joins never filter) — but every **pool** read (new-attempt assembly, pool counts, participation R, offline effective-R) filters `retired_on is null`. Stamped only by `seed_questions.py --replace-bank`, which also archives `source` under `zz-retired-<YYYYMMDD>-<id8>/` to free the id namespace | `seed_questions.py` |
 | `attempts` | Exactly one per (account, module) — `unique(account_id, module_id)`, never deleted, so /me history survives quiz advances (`account_id`, née `student_id`; `started_at` dropped) | app (`ensureAttempt`) |
 | `attempt_items` | Persisted question set + drafts + reveal/AI state | FK `attempt_id`/`question_id` cascade (**never prune questions**), `answers` jsonb, `is_committed`, `part_correct` jsonb (auto parts graded at commit; the reveal renders from these STORED grades), `is_correct` = AND over auto parts, `ai_evaluation` jsonb — success `{feedback_markdown, prompt_version}`, failure `{error:true, message, attempts, prompt_version}` (**no `at` field** — timestamp policy), `ai_model`, `committed_on date` (née `committed_at`; 202614 dropped `updated_at`/`ai_evaluated_at`) | app (autosave/commit/evaluate); seeder (auto-part re-grade on `answer_key` revision) |
 | `eval_cache` | Cross-account open-part grade dedup — successes only | `unique(question_id, answer_hash)`; `answer_hash` = `openAnswersHash`. Held in the de-identification enforced set anyway (`EXTRA_TABLES`; no FK path): a redacted answer's row is deleted by hash, and the term purge truncates it. `created_at` dropped | app (evaluate); admin force re-eval / clear-answer redaction deletes the row |
@@ -202,7 +204,14 @@ Revise a question **in place under the same `source` id** in
 `data/quiz-NN.json` — the upsert key is `(module_id, source)`. A renamed
 source is a NEW question; the old row stays in the pool (that's fine).
 **Never add a prune step**: `attempt_items` cascade-delete from `questions`,
-so deleting a question destroys account history. Stale-content invalidation is
+so deleting a question destroys account history. When a module's bank must be
+**replaced wholesale** (colliding sources with different content, or a pool
+that must shrink), the sanctioned path is **retirement**, not deletion:
+`seed_questions.py --replace-bank --module quiz-NN` stamps `retired_on` on
+every active row and archives its `source` under `zz-retired-<YYYYMMDD>-<id8>/`
+before seeding the incoming bank fresh — pool reads drop the retired rows,
+while attempt history keeps rendering them (runbook:
+[OPERATIONS.md](OPERATIONS.md) §20). Stale-content invalidation is
 **automatic** in the seeder's upsert transaction: a question where any of
 **`(prompt, parts, answer_key, rubric)`** changed has its `eval_cache` rows
 deleted so no stale LLM grade is served. An **`answer_key` change additionally

@@ -49,6 +49,25 @@ with live preview, JSON import/export, "Import starter bank"). A question may
 include **Code (Python)** fields — students type a draft in the paste-blocked
 editor (nothing runs), shown as a code block in the monitor and dossier.
 
+**Authoring in-class questions (the version-controlled path).** Prepared
+per-module ICW sets live in git, in the bundled seed bank
+`web/src/lib/class/questions.seed.json`, alongside the generic starter
+templates — slug-prefixed `mNN-` (e.g. `m01-s1-reveal-poll`), so module content
+review covers them. To author or revise: edit the seed JSON (format =
+the import shape: `slug`, `title`, `prompt` markdown, optional copyable
+`inputs`, `fields` of `text`/`mcq`/`code`; MCQ `correct_choice` stays
+server-side and drives the projector's "Reveal answer"), let the colocated
+seed tests check it (`web/src/lib/class/questions.test.ts` parses the bank and
+pins the verified answers), deploy, then in the **Questions** tab click
+**Import starter bank (seed)**. Import upserts **by slug** — existing slugs are
+updated, new ones appended, nothing is ever deleted or archived by the seed
+path — and past sessions are unaffected (content snapshots at open). The
+Questions-tab editor remains right for ad-hoc, same-day items; anything worth
+keeping across terms belongs in the seed file (use export → paste into the
+JSON if it was born in the editor). Note the copy rules on `/class`: the
+prompt is copy-blocked, the `inputs` box is the one copyable region — put
+anything students must paste (e.g. Module 1's agent run prompt) in `inputs`.
+
 ## 2. Advance / verify quizzes (weekly sanity check)
 
 Normally automatic, two layers: the advance **self-heals when a student opens
@@ -609,6 +628,40 @@ inline). Editing walkthrough: [EXTENDING.md](EXTENDING.md) §1.
   copies, handle-keyed) and `uv run export_grades.py --module quiz-NN`
   (`responses.csv` + `summary.csv`, scored `auto_parts_correct` /
   `auto_parts_total`).
+### Replacing a module's bank (`--replace-bank`)
+
+**Normal edits never need this.** Revising questions **in place under the same
+`source` id** and re-seeding is the standard path — the upsert rewrites the
+row, invalidates stale LLM feedback, and re-grades committed auto parts.
+Reach for `--replace-bank` only when a bank must be replaced **wholesale**:
+incoming sources collide with rows that are *different questions* (id reuse),
+or the pool must genuinely shrink (e.g. a legacy converted bank giving way to
+the authored one). Deleting rows is never an option — `attempt_items`
+cascade-delete from `questions`, so a prune destroys student history.
+
+```
+uv run seed_questions.py --module quiz-NN --replace-bank
+```
+
+In ONE transaction it first **retires** every currently-active question of the
+module — `retired_on` stamped with today's date and the `source` archived
+under `zz-retired-<YYYYMMDD>-<id8>/` (freeing the id namespace) — then seeds
+the incoming bank as fresh rows. Retired rows keep their uuid: existing
+attempts and grading exports still render them; they simply stop being dealt
+(every pool read filters `retired_on is null`). Requires migration
+`202617_question_retirement.sql`; without it the script refuses with a clear
+error before writing anything.
+
+**One deliberate run per cutover.** Re-running retires the just-inserted bank
+and re-inserts it — harmless to what students see (the pool ends up
+identical), but each run accumulates another layer of archived rows, so don't
+script it into a loop. Students' NEW attempts get the new pool; an attempt
+opened before the cutover keeps its already-persisted pool (including
+now-retired questions) — that's by design, history is never rewritten.
+
+Pair it with the §2b weld: clear any `sample_size_override` and set expected
+samples on the admin card in the same operation.
+
 - **Legacy converter cutover** (one-time, per module): today's `quiz-NN.json`
   files were machine-converted onto the synthetic routes `MCQ`/`R1`/`R2`. When
   a module's REAL bank lands, purge the placeholders (delete that module's
