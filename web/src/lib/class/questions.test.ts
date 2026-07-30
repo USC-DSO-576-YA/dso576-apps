@@ -9,6 +9,7 @@ import {
 } from "./questions";
 import { assertNoInstructorFields } from "./strip";
 import type { QuestionField } from "./types";
+import seedJson from "./questions.seed.json";
 
 const reflection = {
   slug: "end-of-class-reflection",
@@ -174,6 +175,83 @@ describe("toClientField / strip", () => {
   it("guard throws if a raw MCQ field leaks", () => {
     const q = validateQuestionImport(mcq);
     expect(() => assertNoInstructorFields(q.fields)).toThrow(/correct_choice/);
+  });
+});
+
+describe("bundled seed bank (questions.seed.json)", () => {
+  const seed = parseImportPayload(seedJson);
+  const bySlug = new Map(seed.map((q) => [q.slug, q]));
+
+  it("parses cleanly and keeps unique slugs", () => {
+    expect(seed.length).toBeGreaterThanOrEqual(9);
+    expect(new Set(seed.map((q) => q.slug)).size).toBe(seed.length);
+  });
+
+  it("every seed question strips to client-safe fields", () => {
+    for (const q of seed) {
+      expect(() => assertNoInstructorFields(toClientFields(q.fields))).not.toThrow();
+    }
+  });
+
+  it("carries the full Module 1 set", () => {
+    for (const slug of [
+      "m01-s1-run-prompt",
+      "m01-s1-reveal-poll",
+      "m01-s2-bool-as-int",
+      "m01-s2-elif-vs-if",
+      "m01-s2-boundary",
+    ]) {
+      expect(bySlug.has(slug), `missing seed question "${slug}"`).toBe(true);
+    }
+  });
+
+  it("M1 S1 reveal poll: six plans, agent's steered answer = Family Table", () => {
+    const poll = bySlug.get("m01-s1-reveal-poll")!;
+    const mcq = poll.fields.find((f) => f.type === "mcq")!;
+    expect(mcq.choices?.map((c) => c.text)).toEqual([
+      "Starter 5",
+      "Classic 10",
+      "Family Table",
+      "Trainer",
+      "Office Lunch",
+      "Campus",
+    ]);
+    // Ground truth: instructor_only/expected_answers.md — 17/17 battery runs
+    // recommended retiring Family Table (the house-metric answer).
+    expect(mcq.correct_choice).toBe("family");
+    expect(mcq.choices?.find((c) => c.id === mcq.correct_choice)?.text).toBe("Family Table");
+  });
+
+  it("M1 S1 run-prompt item: copyable inputs carry the full run prompt", () => {
+    const q = bySlug.get("m01-s1-run-prompt")!;
+    expect(q.inputs).toMatch(/Boxcar Kitchen/);
+    expect(q.inputs).toMatch(/Plan first\nand show me the plan before you write anything\.$/);
+    // The prompt itself is anti-copy on /class; the copyable text must be inputs.
+    expect(q.fields.length).toBeGreaterThanOrEqual(1);
+  });
+
+  // Correct answers below were verified by executing each snippet with python3
+  // (see development/log/2026-07-29-module1-icw-questions.md).
+  const expectCorrectText = (slug: string, fieldId: string, text: string) => {
+    const q = bySlug.get(slug)!;
+    const f = q.fields.find((x) => x.id === fieldId)!;
+    expect(f.type).toBe("mcq");
+    expect(f.correct_choice).toBeDefined();
+    expect(f.choices?.find((c) => c.id === f.correct_choice)?.text).toBe(text);
+  };
+
+  it("M1 S2 bool-as-int: (7 > 5) + (7 > 10) * 3 prints 1", () => {
+    expectCorrectText("m01-s2-bool-as-int", "answer", "1");
+  });
+
+  it("M1 S2 elif vs if: feeA(25) = 9 (both ifs run), feeB(25) = 6 (elif skipped)", () => {
+    expectCorrectText("m01-s2-elif-vs-if", "feea", "9");
+    expectCorrectText("m01-s2-elif-vs-if", "feeb", "6");
+  });
+
+  it("M1 S2 boundary: waive(30) = 4 with >, 0 with >=", () => {
+    expectCorrectText("m01-s2-boundary", "gt", "4");
+    expectCorrectText("m01-s2-boundary", "ge", "0");
   });
 });
 

@@ -307,7 +307,7 @@ export default function QuestionsTab() {
   const importSeed = async () => {
     if (
       !window.confirm(
-        "Import the bundled starter bank (reflection, one-minute check, …)? Existing slugs are updated; nothing is deleted."
+        "Import the bundled question bank (starter templates + per-module mNN sets, …)? Existing slugs are updated; nothing is deleted."
       )
     ) {
       return;
@@ -325,7 +325,7 @@ export default function QuestionsTab() {
         setImportMsg(d.error ?? "Seed import failed");
         return;
       }
-      setImportMsg(`Imported ${d.imported} starter question(s).`);
+      setImportMsg(`Imported ${d.imported} bundled question(s).`);
       await load();
     } finally {
       setBusy(false);

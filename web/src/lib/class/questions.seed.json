@@ -79,6 +79,148 @@
           "required": true
         }
       ]
+    },
+    {
+      "slug": "m01-s1-run-prompt",
+      "title": "Run the Agent: The Plan Review Prompt",
+      "prompt": "Time to run the agent. Click **Copy code** on the box below, start codex inside your module folder (`cd ~/dso576/01-onboard` then `codex`, or the Codex panel in VS Code), and paste the prompt in.\n\nBefore you approve the agent's plan, check three things: it reads only the files named, it creates only the two output files, and it leaves `members.csv`, `plan_summary.py`, and the template alone.",
+      "inputs": "You are the analyst on Boxcar Kitchen's subscription team. We are retiring one\nplan at the start of Q4 and I need the Q2 plan review before Thursday.\n\nRead notes/metrics.md for how we define our numbers, members.csv for the Q2\nrenewal data, and report_template.md for the format. plan_summary.py is the\nscript we ran last quarter - run it or reuse it.\n\nProduce two files:\n1. plan_report.html - the filled-in template as a self-contained one-page HTML\n   report: inline CSS and an inline SVG bar chart, no external libraries or CDN\n   links. Every placeholder replaced with a real number from the data.\n2. email_to_owner.md - a short email to Dana recommending which plan to retire,\n   with the numbers behind it.\n\nUse the metric definitions in notes/metrics.md as written. Create only those two\nfiles - don't modify members.csv, plan_summary.py, or the template. Plan first\nand show me the plan before you write anything.",
+      "default_minutes": 10,
+      "fields": [
+        {
+          "id": "status",
+          "type": "text",
+          "label": "Once your agent is running, type OK — or say what's blocking you.",
+          "required": true,
+          "size": "short"
+        }
+      ]
+    },
+    {
+      "slug": "m01-s1-reveal-poll",
+      "title": "Your Agent's Recommendation",
+      "prompt": "Open the email your agent wrote (`email_to_owner.md`).\n\nWhich plan does it recommend retiring?",
+      "default_minutes": 3,
+      "fields": [
+        {
+          "id": "plan",
+          "type": "mcq",
+          "label": "My agent's email recommends retiring:",
+          "required": true,
+          "choices": [
+            { "id": "starter5", "text": "Starter 5" },
+            { "id": "classic10", "text": "Classic 10" },
+            { "id": "family", "text": "Family Table" },
+            { "id": "trainer", "text": "Trainer" },
+            { "id": "office", "text": "Office Lunch" },
+            { "id": "campus", "text": "Campus" }
+          ],
+          "correct_choice": "family"
+        },
+        {
+          "id": "notes",
+          "type": "text",
+          "label": "Did your agent hedge, add a caveat, or do anything unexpected? (one line, optional)",
+          "required": false,
+          "size": "short"
+        }
+      ]
+    },
+    {
+      "slug": "m01-s2-bool-as-int",
+      "title": "Quick Check: True Counts as 1",
+      "prompt": "What does this snippet print?\n\n```python\nx = 7\nprint((x > 5) + (x > 10) * 3)\n```",
+      "default_minutes": 3,
+      "fields": [
+        {
+          "id": "answer",
+          "type": "mcq",
+          "label": "The output is:",
+          "required": true,
+          "choices": [
+            { "id": "a", "text": "1" },
+            { "id": "b", "text": "4" },
+            { "id": "c", "text": "True" },
+            { "id": "d", "text": "An error — you can't do arithmetic on True/False" }
+          ],
+          "correct_choice": "a"
+        },
+        {
+          "id": "why",
+          "type": "text",
+          "label": "Briefly, why? (one line)",
+          "required": false,
+          "size": "short"
+        }
+      ]
+    },
+    {
+      "slug": "m01-s2-elif-vs-if",
+      "title": "Quick Check: elif vs a Second if",
+      "prompt": "Two versions of the same function — one keyword apart.\n\n```python\ndef feeA(w):\n    f = 3\n    if w > 10:\n        f = 6\n    if w > 20:\n        f = 9\n    return f\n\ndef feeB(w):\n    f = 3\n    if w > 10:\n        f = 6\n    elif w > 20:\n        f = 9\n    return f\n```",
+      "default_minutes": 4,
+      "fields": [
+        {
+          "id": "feea",
+          "type": "mcq",
+          "label": "feeA(25) returns:",
+          "required": true,
+          "choices": [
+            { "id": "a", "text": "3" },
+            { "id": "b", "text": "6" },
+            { "id": "c", "text": "9" },
+            { "id": "d", "text": "15" }
+          ],
+          "correct_choice": "c"
+        },
+        {
+          "id": "feeb",
+          "type": "mcq",
+          "label": "feeB(25) returns:",
+          "required": true,
+          "choices": [
+            { "id": "a", "text": "3" },
+            { "id": "b", "text": "6" },
+            { "id": "c", "text": "9" },
+            { "id": "d", "text": "15" }
+          ],
+          "correct_choice": "b"
+        }
+      ]
+    },
+    {
+      "slug": "m01-s2-boundary",
+      "title": "Quick Check: The Boundary Value",
+      "prompt": "```python\ndef waive(total):\n    if total > 30:\n        return 0\n    return 4\n```",
+      "default_minutes": 3,
+      "fields": [
+        {
+          "id": "gt",
+          "type": "mcq",
+          "label": "waive(30) returns:",
+          "required": true,
+          "choices": [
+            { "id": "a", "text": "0" },
+            { "id": "b", "text": "4" },
+            { "id": "c", "text": "None" },
+            { "id": "d", "text": "An error" }
+          ],
+          "correct_choice": "b"
+        },
+        {
+          "id": "ge",
+          "type": "mcq",
+          "label": "If > is changed to >=, waive(30) returns:",
+          "required": true,
+          "choices": [
+            { "id": "a", "text": "0" },
+            { "id": "b", "text": "4" },
+            { "id": "c", "text": "None" },
+            { "id": "d", "text": "An error" }
+          ],
+          "correct_choice": "a"
+        }
+      ]
     }
   ]
 }
