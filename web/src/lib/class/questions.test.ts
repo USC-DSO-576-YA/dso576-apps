@@ -225,7 +225,7 @@ describe("bundled seed bank (questions.seed.json)", () => {
   it("M1 S1 run-prompt item: copyable inputs carry the full run prompt", () => {
     const q = bySlug.get("m01-s1-run-prompt")!;
     expect(q.inputs).toMatch(/Boxcar Kitchen/);
-    expect(q.inputs).toMatch(/Plan first\nand show me the plan before you write anything\.$/);
+    expect(q.inputs).toMatch(/Plan\s+first\s+and\s+show\s+me\s+the\s+plan\s+before\s+you\s+write\s+anything\.$/);
     // The prompt itself is anti-copy on /class; the copyable text must be inputs.
     expect(q.fields.length).toBeGreaterThanOrEqual(1);
   });

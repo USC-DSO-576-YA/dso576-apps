@@ -19,7 +19,7 @@ export const SETUP_TEST_FOLDER = "00-setup";
 // USC Brightspace — home of the Pre-Course Survey (preferred name, background,
 // project preferences, GitHub username; plan §6). Deep-linking the survey is
 // per-term/per-instance, so we link the stable Brightspace home and tell the
-// student to open "the Pre-Course Survey" there. CONFIRM before term.
+// student to open "the Pre-Course Survey" there. Confirmed 2026-07-30 (Peng).
 export const BRIGHTSPACE_URL = "https://brightspace.usc.edu";
 
 // Help / escalation contacts (from the syllabus).
