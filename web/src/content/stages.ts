@@ -2,7 +2,7 @@ import type { Stage } from "./types";
 import {
   OS,
   OS_LABEL,
-  BRIGHTSPACE_URL,
+  PRE_COURSE_SURVEY_URL,
   SETUP_TEST_REPO_CLONE,
   SETUP_TEST_FOLDER,
 } from "./site";
@@ -285,7 +285,8 @@ export function getStages(os: OS): Stage[] {
           title: "Pick a professional username",
           body:
             "Choose a password, then a username you wouldn't mind a future employer seeing — your real name or initials work well.",
-          note: "Write your username and password somewhere safe. You'll sign in again later, from the terminal, when you install the core software.",
+          note:
+            "Write your username and password somewhere safe. You need the username in the very next chapter — the Pre-Course Survey asks for it — and you'll sign in again later, from the terminal, when you install the core software.",
         },
         {
           id: "verify",
@@ -293,26 +294,33 @@ export function getStages(os: OS): Stage[] {
           body:
             "GitHub emails you a code. Enter it to confirm your address. (You can't create projects until your email is verified.) If asked to personalize, you can click \"Skip personalization.\"",
           note:
-            "Because you used your USC email, GitHub may now show a \"Join GitHub Education\" banner or button on your home page. You don't need to act on it here — claiming that benefit is exactly what the next chapter walks you through. Just continue below.",
+            "Because you used your USC email, GitHub may now show a \"Join GitHub Education\" banner or button on your home page. You don't need to act on it here — a later chapter walks you through claiming that benefit. Just continue below.",
         },
       ],
     },
 
     // ===================== STAGE 4: Pre-Course Survey (early — so it's not forgotten) =====================
+    // Deliberately sits RIGHT AFTER the GitHub-account chapter: the survey's
+    // key field is the GitHub username the student just picked, so we ask for
+    // it while it's fresh (and long before the week-3 org-invite flip).
     {
       id: "pre-course-survey",
       num: 4,
       title: "Answer the Pre-Course Survey",
-      intro: "A ~5-minute Brightspace survey — do it now, while the GitHub username it asks for is fresh.",
+      intro:
+        "A ~5-minute survey — do it now, while the GitHub username it asks for is fresh.",
       steps: [
         {
           id: "survey",
-          title: "Complete the Pre-Course Survey on Brightspace",
+          title: "Complete the Pre-Course Survey",
+          why: "The ~5-minute survey that carries your GitHub username — it's what gets you invited to the course repos.",
           body:
-            "On Brightspace, open the Pre-Course Survey and complete it (~5 minutes). It collects your preferred name and background, your project preferences, and your GitHub username — which is how you get access to the course repos after week 2.",
-          link: { href: BRIGHTSPACE_URL, text: "Open Brightspace" },
+            "Open the survey and complete it (~5 minutes). It collects your preferred name and background, your project preferences, and — the important one — the GitHub username you just picked. That username is how you're invited to the course GitHub organization, so you can still open the repos after week 2, when they turn private.",
+          link: { href: PRE_COURSE_SURVEY_URL, text: "Open the Pre-Course Survey" },
           note:
-            "Give the same GitHub username you just created. Doing this now means your repo access is ready before the week-2 flip to private repos, and you won't forget it later. Check this step off once you've submitted it.",
+            "Type your GitHub username exactly as you just created it — a typo means the invite goes nowhere. Doing this now means your repo access is ready before the flip to private repos, and you won't forget it later. Check this step off once you've submitted it.",
+          didntWork:
+            "The survey opens in a new tab — if nothing happened, your browser may have blocked the popup, so allow it and click again. Already submitted it and want to fix your username? Submit the survey a second time with the correct one, and tell your instructor.",
         },
       ],
     },

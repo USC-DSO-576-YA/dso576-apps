@@ -27,10 +27,10 @@ export const HELP_ENTRIES: HelpEntry[] = [
   },
   {
     id: "pre-course-survey",
-    title: "The Pre-Course Survey (on Brightspace)",
+    title: "The Pre-Course Survey",
     symptom: "What's the survey the setup guide mentions?",
     fix:
-      "Early in setup, complete the Pre-Course Survey on Brightspace (~5 minutes). It collects your preferred name and background, your project preferences, and your GitHub username — the username is how you're invited to the course GitHub organization so you can still open the repos after week 2, when they turn private. Use the same GitHub username you created during setup, and submit it early so your access is ready before the flip.",
+      "It's a short USC Qualtrics form, linked from the setup guide's \"Answer the Pre-Course Survey\" chapter — the one right after you create your GitHub account (~5 minutes). It collects your preferred name and background, your project preferences, and your GitHub username — the username is how you're invited to the course GitHub organization so you can still open the repos after week 2, when they turn private. Give the same GitHub username you just created, spelled exactly, and submit it early so your access is ready before the flip.",
   },
   {
     id: "lost-access-code",
@@ -136,7 +136,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
     id: "no-org-invite",
     title: "I never got my invitation to the course GitHub organization",
     symptom: "No email about the course GitHub org (private-repo weeks).",
-    fix: "First submit the GitHub-username survey (that's how the invite is sent) if you haven't. Then check your USC email inbox and spam, and look at github.com/notifications while signed in to GitHub — pending invitations show up there even if the email got lost. Still nothing? Email your instructor your exact GitHub username.",
+    fix: "First submit the Pre-Course Survey (that's how the invite is sent — it carries your GitHub username) if you haven't. Then check your USC email inbox and spam, and look at github.com/notifications while signed in to GitHub — pending invitations show up there even if the email got lost. Still nothing? Email your instructor your exact GitHub username.",
   },
   {
     id: "access-code-rejected",

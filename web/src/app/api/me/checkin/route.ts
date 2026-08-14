@@ -11,8 +11,9 @@ export const dynamic = "force-dynamic";
 //
 //   GET  → the student's recent check-in history (newest first, by bigserial
 //          id). This is /me's one check-in read + the /hw nudge's staleness
-//          signal (checkins[0].created_on). The in-app profile survey is gone
-//          (moved to Brightspace), so there is no /api/me/profile anymore.
+//          signal (checkins[0].created_on). The in-app profile survey is gone (it is
+//          now the out-of-app Pre-Course Survey), so there is no
+//          /api/me/profile anymore.
 //   POST → record one check-in. Light rate limit keyed on the STUDENT (not IP —
 //          they're already authenticated) so a stuck client can't flood the
 //          history.

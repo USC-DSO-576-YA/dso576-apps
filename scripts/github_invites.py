@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
 """Invite course GitHub usernames to a per-instructor org (FERPA plan §5.4).
 
-LOCAL-ONLY and it NEVER touches the DB. It reads the Brightspace
-GitHub-username survey export (a CSV the student fills in — the survey's own
-text carries the point-of-collection notice, plan §6), validates each username
+LOCAL-ONLY and it NEVER touches the DB. It reads the **Pre-Course Survey**
+export (a CSV the student fills in — the survey's own text carries the
+point-of-collection notice, plan §6), validates each username
 against GitHub, invites it to the instructor's org, re-sends invitations that
 have expired (org invites lapse after 7 days), and reports
 accepted / pending / invalid. A single ad-hoc username can be invited directly
 (late adds — collect the username at code hand-off, invite same day).
 
-GitHub identity never enters the app: usernames live in Brightspace and org
+The survey is a USC Qualtrics form as of 2026-08-14 (it was on Brightspace
+before). Both the column matcher and the preamble skipper handle a Qualtrics
+export: headers are the QUESTION TEXT, matched as substrings, and the two
+metadata rows above the responses are dropped (strip_export_preamble).
+`--col-username` / `--col-email` still override if a header is ambiguous.
+
+GitHub identity never enters the app: usernames live in the survey and org
 membership, both under the student's control (a course-only / pseudonymous
 GitHub account is explicitly fine).
 
@@ -44,6 +50,14 @@ USERNAME_HEADERS = [
 ]
 EMAIL_HEADERS = ["email", "usc email", "email address", "e-mail"]
 
+# Qualtrics exports the QUESTION TEXT as the column header ("What is your
+# GitHub username?"), so an exact header match never fires. These are matched
+# as SUBSTRINGS, only after every exact match above has missed. Kept
+# deliberately narrow — short tokens like "gh" or "handle" are too collision-
+# prone to substring-match ("gh" is inside "through").
+USERNAME_HEADER_CONTAINS = ["github username", "github_username", "github"]
+EMAIL_HEADER_CONTAINS = ["usc email", "email address", "email"]
+
 
 # ---------------------------------------------------------------------------
 # Pure parsing / validation (unit-tested; no network).
@@ -64,7 +78,8 @@ def is_valid_username(name: str) -> bool:
     return bool(GH_RE.match(name or ""))
 
 
-def _pick(fieldnames: list[str], override: str | None, candidates: list[str]) -> str | None:
+def _pick(fieldnames: list[str], override: str | None, candidates: list[str],
+          contains: list[str] | None = None) -> str | None:
     if override:
         if override in fieldnames:
             return override
@@ -76,25 +91,47 @@ def _pick(fieldnames: list[str], override: str | None, candidates: list[str]) ->
     for c in candidates:
         if c in low:
             return low[c]
+    # Fallback for question-text headers (Qualtrics). Exact wins first, always.
+    for c in contains or []:
+        for name_low, name in low.items():
+            if c in name_low:
+                return name
     return None
+
+
+def strip_export_preamble(rows: list[dict]) -> list[dict]:
+    """PURE: drop a survey tool's metadata rows above the real responses.
+
+    A Qualtrics CSV export carries THREE header lines: the question text (which
+    csv.DictReader consumes as the header), a repeat of it, and a row of
+    `{"ImportId": ...}` JSON. Left in, those two extra rows parse as bogus
+    students. The ImportId row is self-identifying, so we find it and drop it
+    together with everything above it. A non-Qualtrics CSV has no such row and
+    passes through untouched.
+    """
+    for i, r in enumerate(rows):
+        if any(str(v).strip().startswith('{"ImportId') for v in r.values() if v):
+            return rows[i + 1:]
+    return rows
 
 
 def read_survey(path: Path, col_username: str | None = None,
                 col_email: str | None = None) -> list[dict]:
     """Parse the survey to [{username, email}] — username normalized, deduped
-    (first occurrence wins); blank-username rows skipped."""
+    (first occurrence wins); blank-username rows skipped. Tolerates a Qualtrics
+    export's metadata preamble (see strip_export_preamble)."""
     if not path.exists():
         raise SystemExit(f"survey file not found: {path}")
     with path.open(newline="", encoding="utf-8-sig") as f:
         reader = csv.DictReader(f)
         fieldnames = [fn for fn in (reader.fieldnames or []) if fn is not None]
-        user_c = _pick(fieldnames, col_username, USERNAME_HEADERS)
-        email_c = _pick(fieldnames, col_email, EMAIL_HEADERS)
+        user_c = _pick(fieldnames, col_username, USERNAME_HEADERS, USERNAME_HEADER_CONTAINS)
+        email_c = _pick(fieldnames, col_email, EMAIL_HEADERS, EMAIL_HEADER_CONTAINS)
         if not user_c:
             raise SystemExit(f"could not find a username column; headers are {fieldnames}")
         out: list[dict] = []
         seen: set[str] = set()
-        for r in reader:
+        for r in strip_export_preamble(list(reader)):
             username = normalize_github(r.get(user_c, ""))
             if not username:
                 continue
@@ -180,7 +217,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(
         description="Validate + invite GitHub usernames to the course org (local-only, no DB)."
     )
-    ap.add_argument("--survey", help="Brightspace username-survey CSV export.")
+    ap.add_argument("--survey", help="Pre-Course Survey CSV export (Qualtrics).")
     ap.add_argument("--username", help="Invite a single ad-hoc username (late add).")
     ap.add_argument("--org", help="The per-instructor GitHub org (e.g. USC-DSO-576-PS).")
     ap.add_argument("--col-username")

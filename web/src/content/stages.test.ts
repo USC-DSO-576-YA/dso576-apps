@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getStages, getExtras } from "./stages";
-import { OS } from "./site";
+import { OS, PRE_COURSE_SURVEY_URL } from "./site";
 
 // Expert ("Show all commands") mode drops beginnerOnly stages/steps and the
 // body text of steps that have commands or a widget (Pathway.tsx StepView).
@@ -85,6 +85,35 @@ describe("setup stages content", () => {
       expect(blob).toContain("github username");
     }
   );
+
+  it.each(["mac", "windows", "linux"] as OS[])(
+    "the Pre-Course Survey deep-links the Qualtrics form — no Brightspace anywhere in setup (%s)",
+    (os) => {
+      const stages = getStages(os);
+      const step = stages
+        .find((s) => s.id === "pre-course-survey")!
+        .steps.find((st) => st.id === "survey")!;
+      // The link is the form itself (the old Brightspace link was a homepage
+      // the student then had to search). One constant, one edit per term.
+      expect(step.link?.href).toBe(PRE_COURSE_SURVEY_URL);
+      expect(PRE_COURSE_SURVEY_URL).toMatch(/^https:\/\/usc\.qualtrics\.com\/jfe\/form\/SV_/);
+      // The survey moved off Brightspace (2026-08-14): no stale mention may
+      // survive anywhere in the pathway, in any OS variant.
+      const all = JSON.stringify([...stages, getExtras(os)]).toLowerCase();
+      expect(all).not.toContain("brightspace");
+    }
+  );
+
+  it("the GitHub chapter hands off to the survey (the username is the handoff)", () => {
+    const gh = getStages("mac").find((s) => s.id === "github-account")!;
+    // Picking the username must tell the student the very next chapter needs it.
+    const username = gh.steps.find((st) => st.id === "username")!;
+    expect(username.note?.toLowerCase()).toContain("pre-course survey");
+    // ...and the email-verify note must NOT still claim the NEXT chapter is
+    // GitHub Education — the survey took that slot when it moved earlier.
+    const verify = gh.steps.find((st) => st.id === "verify")!;
+    expect(verify.note?.toLowerCase()).not.toContain("next chapter");
+  });
 
   it.each(["mac", "windows", "linux"] as OS[])(
     "condensed mode is self-contained: every expert-visible command/widget step carries a title + a why or descriptive body (%s)",

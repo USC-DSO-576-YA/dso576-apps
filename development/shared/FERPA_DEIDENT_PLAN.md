@@ -41,10 +41,10 @@ the pivot on all five axes.
 | Who a student is (name, USC email, USC id, section membership truth) | Roster + Brightspace + USC OneDrive/laptop only. Never in the app. |
 | Pseudonym ↔ identity mapping | Produced at mint time; ONE canonical file on USC OneDrive (name, email, section, handle, status — **no codes**). |
 | Access codes | In the app, plaintext server-side (RLS-denied): **plaintext is required by the admin Reveal feature**, not by login (login could hash) — accepted because codes unlock only pseudonymous data. Transient copies: the mail-merge file (deleted after send verification) and USC Outlook Sent Items (USC system — fine, documented). |
-| Profile info (preferred name, background, interests, goals) | Brightspace survey. In-app profile deleted. |
+| Profile info (preferred name, background, interests, goals) | Pre-Course Survey, a **USC Qualtrics** form (was Brightspace; channel changed 2026-08-14 — Qualtrics is equally a USC system, so the analysis below is unchanged). In-app profile deleted. |
 | Graded work (weekly artifact, project) | Brightspace submissions. |
 | Practice work (quiz attempts, auto-grades, AI feedback, in-class responses, check-ins) | Supabase, keyed to the pseudonymous account; date granularity only (§2.5). |
-| GitHub usernames | Brightspace survey → org invites run from the USC laptop. Never in the app. |
+| GitHub usernames | Pre-Course Survey (USC Qualtrics) → org invites run from the USC laptop. Never in the app. |
 | Weekly gleaned records (participation, grading pulls) | Exported weekly, pruned, stored on USC OneDrive — the only durable record. |
 | DB backups | **None, by policy** (GitHub workflow deleted; no reliance on Supabase backups). Loss absorbed by the participation-flexibility policy (§2.8). |
 
@@ -240,7 +240,8 @@ generative-AI tools — our OpenRouter payload carries no identifier.)
 - **The forcing function (converged pedagogy + logistics + ease-of-use
   finding): GitHub readiness is driven through the existing graded
   rhythm, before the flip** — (a) weeks 1–2 **due items** include
-  "create your GitHub account" and "submit the GitHub-username survey"
+  "create your GitHub account" and "submit the Pre-Course Survey" (which
+  carries the GitHub username)
   (authored text, zero code); (b) **the week-2 graded Brightspace
   artifact IS GitHub-readiness evidence** — e.g., a screenshot of the
   student's fork or `git remote -v` output ("evidence on the first
@@ -255,11 +256,16 @@ generative-AI tools — our OpenRouter payload carries no identifier.)
   (c) weeks 2–3 `/hw` instructions carry the pre-flip note ("From
   <date> repos are private — by then: GitHub account → survey → accept
   the invite at github.com/notifications"); (d) OPERATIONS names the
-  **survey non-submitter chase** via Brightspace's non-completion view —
-  `github_invites.py`'s chase list only sees students who submitted a
-  username; the never-submitted cohort must be chased from Brightspace,
-  not discovered at the 404.
-- **Public→private flip** (~week 3): ≥2 weeks' runway; username survey
+  **survey non-submitter chase** — `github_invites.py`'s chase list only
+  sees students who submitted a username; the never-submitted cohort must
+  be chased deliberately, not discovered at the 404. **Channel change
+  2026-08-14:** the survey moved from Brightspace to USC Qualtrics, and
+  this is the one operational detail that actually changes. Brightspace
+  had a non-completion view (who owes one); Qualtrics reports *responses*
+  only, so the cohort is now derived by **subtracting the response roster
+  from the enrolled roster** — which requires the form to ask for USC
+  email/ID as a required question. See OPERATIONS §9.
+- **Public→private flip** (~week 3): ≥2 weeks' runway; the Pre-Course Survey
   due before the flip; `github_invites.py` validates usernames, invites,
   re-sends expired invites (they lapse in 7 days), emits a chase list,
   and accepts a single ad-hoc username (late adds: collect the username
@@ -579,19 +585,24 @@ joinable to the OneDrive mapping). The two `preview_owner` rows are
 kept with re-minted codes and NULLed `instructor_note`. Prints its
 work; confirm-gated + `--dry-run`.
 
-## 6. Brightspace + syllabus
+## 6. Out-of-app collection (survey + Brightspace) + syllabus
 
-- **Brightspace items** (pre-term): profile/background survey; per-week
-  artifact assignments (Complete/Incomplete; "one file, evidence on the
-  first screen"; format varies per week); GitHub-username survey (due
-  before the flip) whose own text carries the point-of-collection
-  notice: *"By providing your GitHub username you request an invitation
+- **Pre-Course Survey** (pre-term; a **USC Qualtrics** form as of
+  2026-08-14, Brightspace before that — both USC systems, so the §1.2
+  determination is unchanged). ONE form: profile/background AND the
+  GitHub username (due before the flip). Its own text carries the
+  point-of-collection notice: *"By providing your GitHub username you request an invitation
   to the course GitHub org; your account will be visible to other
   course members as an org member; a course-only/pseudonymous account
   is fine."* (Every invite is thereby demonstrably student-requested
-  with informed notice.) Each instructor checks their own sections'
-  weekly artifacts. No handle-linking item; no content zips
-  (GitHub-only distribution, §2.3).
+  with informed notice.) The form must also ask for USC email/ID as a
+  required question — that is what makes the non-submitter chase
+  possible on Qualtrics (§2.3).
+- **Brightspace items** (pre-term): per-week artifact assignments
+  (Complete/Incomplete; "one file, evidence on the first screen"; format
+  varies per week). Each instructor checks their own sections' weekly
+  artifacts. No handle-linking item; no content zips (GitHub-only
+  distribution, §2.3).
 - **Syllabus** (`course_contents`) — **COMPACT set (Peng, 2026-07-26:
   disclose what's needed, don't over-emphasize; FERPA imposes no
   syllabus-disclosure duty here — the compliance work is done by the

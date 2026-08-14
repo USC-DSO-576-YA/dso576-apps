@@ -23,7 +23,7 @@ import { upcomingSession, type SessionRef } from "@/lib/hw/currentWeek";
 // the weekly check-in widget (three statuses + optional note + history, carrying
 // the shared free-text notice); (4) ONE compact week/session reminder line;
 // (5) past progress: quizzes + in-class work. The in-app profile survey and the
-// per-student repos section are GONE (profile → Brightspace; shared clone repos
+// per-student repos section are GONE (profile → the Pre-Course Survey; shared clone repos
 // live on /hw now). Signed out → the shared inline SignInCard.
 
 // ---- payload types (mirroring the APIs, client-safe) ------------------------

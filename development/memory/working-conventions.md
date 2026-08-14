@@ -25,7 +25,12 @@ metadata:
   before use. This catches real defects every time it runs.
 - **Environment**: Linux Chrome extension works for browser QA but can wedge
   mid-session (clicks/screenshots time out; fresh tabs recover) — if it
-  crashes, switch to the Mac browser. Deploys via Vercel CLI (`cd web &&
+  crashes, switch to the Mac browser. **`resize_window` is a no-op on the
+  Linux box** — it reports success while the WM keeps the window at 2560px
+  (confirmed 2026-08-14 via `window.innerWidth`), so *narrow-viewport QA is
+  not possible there*: use the Mac browser for mobile checks, and always
+  confirm a resize with `innerWidth` before trusting a "mobile" screenshot.
+  Deploys via Vercel CLI (`cd web &&
   npx vercel deploy --prod`); prod DB ops via `psql "$DATABASE_URL"` /
   seeder with repo-root `.env` sourced.
 - **Memory location rule (2026-07-30)**: durable agent memories are written

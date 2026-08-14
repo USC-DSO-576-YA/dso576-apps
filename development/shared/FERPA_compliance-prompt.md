@@ -64,7 +64,9 @@ legitimate alternative to weigh). Don't invent artificial constraints.
    responsible for activity under their account (syllabus policy). Cannot
    be prevented for willing collusion.
 7. **Profile info moves out**: preferred name, background, interests,
-   goals — collected via Brightspace surveys. The app's profile page and
+   goals — collected via the out-of-app Pre-Course Survey (a USC Qualtrics
+   form; was Brightspace until 2026-08-14 — both are USC systems, so the
+   analysis is unchanged). The app's profile page and
    `student_profiles` table are removed. **`/me` stays** — students still
    see their past responses, history, and check-ins; check-ins and the
    whole current teaching surface stay in-app, just pseudonymous. Ideal
@@ -80,8 +82,8 @@ legitimate alternative to weigh). Don't invent artificial constraints.
    everything is under development; make it right.
 10. **GitHub: no per-student repo provisioning, ever.** Students clone
     shared per-week course repos. Weeks 1–2 public; later weeks private —
-    students provide a GitHub username **via Brightspace** (never the
-    app) and are invited to the org for read access. **A GitHub account
+    students provide a GitHub username **via the Pre-Course Survey**
+    (a USC Qualtrics form — never the app) and are invited to the org for read access. **A GitHub account
     is required course infrastructure** (free; a course-only/pseudonymous
     account is explicitly fine — the student controls what identity they
     expose). **No Brightspace mirroring of course content** (decided

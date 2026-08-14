@@ -271,16 +271,25 @@ quarantine for the `DSO-576 access code` email).
   (`uv sync` → `uv run hello.py` → `bash check_setup.sh`). That repo already
   **exists and is verified** — no per-term "CONFIRM the repo constant" step
   remains. Real course material is per-section and lives on `/hw`.
-- **Create the Pre-Course Survey on Brightspace** (the one survey that replaces
-  the old in-app profile + the separate GitHub-username survey). It collects each
-  student's **preferred name and background, project preferences, and GitHub
-  username** (the username drives the org invites at the week-3 flip, §9). The
-  setup guide's "Answer the Pre-Course Survey" stage points students at it, so
-  it must exist before the site goes live. Keep it named **"Pre-Course Survey"**
-  everywhere (setup guide, `/help`, this runbook). Confirm the Brightspace link in
-  `site.ts` (`BRIGHTSPACE_URL`) — it points at the Brightspace home by default.
+- **Create the Pre-Course Survey in USC Qualtrics** (the one survey that
+  replaces the old in-app profile + the separate GitHub-username survey). It
+  moved off Brightspace to Qualtrics 2026-08-14; USC Qualtrics is a USC system,
+  so this is a channel change, not a FERPA question — the survey data still
+  never enters this app. It collects each student's **preferred name and
+  background, project preferences, and GitHub username** (the username drives
+  the org invites at the week-3 flip, §9). The setup guide's "Answer the
+  Pre-Course Survey" chapter — chapter 4, right after the GitHub account, so the
+  username is fresh — **deep-links the form**, so it must be published and open
+  to responses before the site goes live. Keep it named **"Pre-Course Survey"**
+  everywhere (setup guide, `/help`, this runbook).
+- **PER-TERM: reissue the form and update the URL.** The deep link is
+  `PRE_COURSE_SURVEY_URL` in `web/src/content/site.ts` — one constant, one edit.
+  Ship a new term with last term's link and you collect this term's answers into
+  last term's response set. Open the URL yourself once after deploying: an
+  unpublished or closed Qualtrics form still returns a page, just not the form.
 - Other pre-term Brightspace items are unchanged (per-week Complete/Incomplete
-  artifact assignments; §9).
+  artifact assignments; §9) — Brightspace remains the weekly-artifact and
+  gradebook channel; only the Pre-Course Survey moved.
 
 ## 5. Day-1 checklist
 
@@ -362,8 +371,8 @@ is no in-app self-reveal. Recovery is one of two paths:
 
 Working with git/GitHub is a **course learning requirement**; distribution is
 GitHub-only (no Brightspace content mirror). GitHub identity never enters the
-app — usernames live in Brightspace and org membership, under the student's
-control (a course-only/pseudonymous GitHub account is explicitly fine).
+app — usernames live in the Qualtrics survey and org membership, under the
+student's control (a course-only/pseudonymous GitHub account is explicitly fine).
 
 ### Weeks 1–2 (drive readiness through the graded rhythm)
 
@@ -373,10 +382,15 @@ control (a course-only/pseudonymous GitHub account is explicitly fine).
   (e.g. a screenshot of a fork / `git remote -v`; Complete/Incomplete) — it
   assesses the git objective AND verifies account + git use ≥1 week before the
   flip.
-- **Survey non-submitter chase comes FROM BRIGHTSPACE** — `github_invites.py`'s
+- **Survey non-submitter chase comes FROM QUALTRICS** — `github_invites.py`'s
   chase list only sees students who submitted a username in the Pre-Course
-  Survey; the never-submitted cohort must be found in Brightspace's
-  non-completion view.
+  Survey, so the never-submitted cohort has to come from the survey tool itself.
+  Qualtrics has no Brightspace-style "non-completion" view: it reports
+  *responses*, not *who owes one*. Export the responses, then **subtract that
+  roster from the enrolled roster** (the OneDrive mapping) to get the chase
+  list. An anonymous-link form gives you no identity to subtract on, so the
+  form MUST ask for the student's USC email/ID as a required question — check
+  that before the term opens.
 
 ### The flip (~week 3, on a week boundary)
 

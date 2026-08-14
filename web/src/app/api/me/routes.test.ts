@@ -5,8 +5,8 @@ import { HttpError } from "@/lib/http";
 // /api/me/checkin route tests: requireAccount is the FIRST line of every verb
 // (no cookie → 401 before any lib call); the GET returns the check-in history;
 // the POST is rate-limited per STUDENT and surfaces the lib's validation
-// errors. The in-app profile survey is DELETED (moved to Brightspace), so there
-// is no /api/me/profile route anymore. lib/me/checkins itself is covered in
+// errors. The in-app profile survey is DELETED (it is now the out-of-app
+// Pre-Course Survey), so there is no /api/me/profile route anymore. lib/me/checkins itself is covered in
 // lib/me/checkins.test.ts and mocked here.
 
 const requireAccountMock = vi.fn();

@@ -4,7 +4,7 @@ import { scopedSectionIds, type AdminScope } from "../core/sections";
 
 // me/checkins.ts (FERPA de-identification plan §2.5/§4.3) — student check-ins,
 // and ONLY those. The in-app profile survey (preferred_name/background/…) is
-// DELETED — that info now lives in a Brightspace survey — so the old
+// DELETED — that info now lives in the out-of-app Pre-Course Survey — so the old
 // me/profile.ts is gone and this module owns the check-in read/write path.
 //
 // Schema (migration 202614): account_checkins has a bigserial `id` and a

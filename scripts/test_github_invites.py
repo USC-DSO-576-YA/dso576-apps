@@ -53,6 +53,37 @@ def test_read_survey_normalizes_and_dedups(tmp_path: Path) -> None:
     assert rows[0]["email"] == "ada@usc.edu"
 
 
+def test_read_survey_reads_a_qualtrics_export(tmp_path: Path) -> None:
+    """Qualtrics: question-text headers + a two-row metadata preamble whose
+    second row is `{"ImportId": ...}`. Both must be handled with no flags."""
+    p = tmp_path / "qualtrics.csv"
+    p.write_text(
+        '"Recipient Email","What is your GitHub username?"\n'
+        '"Recipient Email","What is your GitHub username?"\n'
+        '"{""ImportId"":""RecipientEmail""}","{""ImportId"":""QID7""}"\n'
+        '"ada@usc.edu","https://github.com/ada-lovelace"\n'
+        '"dee@usc.edu","@octocat"\n',
+        encoding="utf-8",
+    )
+    rows = gi.read_survey(p)
+    # The two preamble rows must NOT show up as students.
+    assert [r["username"] for r in rows] == ["ada-lovelace", "octocat"]
+    assert rows[0]["email"] == "ada@usc.edu"
+
+
+def test_strip_export_preamble_leaves_a_plain_csv_alone() -> None:
+    rows = [{"GitHub Username": "octocat"}, {"GitHub Username": "ada"}]
+    assert gi.strip_export_preamble(rows) == rows
+
+
+def test_exact_header_match_beats_the_substring_fallback() -> None:
+    # A Qualtrics-ish long header AND an exact one: the exact one wins.
+    fields = ["What is your GitHub username?", "github username"]
+    assert gi._pick(fields, None, gi.USERNAME_HEADERS, gi.USERNAME_HEADER_CONTAINS) == (
+        "github username"
+    )
+
+
 def test_partition_by_format() -> None:
     rows = [
         {"username": "octocat", "email": ""},

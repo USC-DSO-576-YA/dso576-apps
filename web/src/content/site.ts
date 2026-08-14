@@ -16,11 +16,15 @@ export const SETUP_TEST_REPO_URL = `https://github.com/${SETUP_TEST_REPO}`;
 export const SETUP_TEST_REPO_CLONE = `${SETUP_TEST_REPO_URL}.git`;
 export const SETUP_TEST_FOLDER = "00-setup";
 
-// USC Brightspace — home of the Pre-Course Survey (preferred name, background,
-// project preferences, GitHub username; plan §6). Deep-linking the survey is
-// per-term/per-instance, so we link the stable Brightspace home and tell the
-// student to open "the Pre-Course Survey" there. Confirmed 2026-07-30 (Peng).
-export const BRIGHTSPACE_URL = "https://brightspace.usc.edu";
+// The Pre-Course Survey — a USC Qualtrics form (preferred name, background,
+// project preferences, GitHub username; plan §6). Moved OFF Brightspace to
+// Qualtrics 2026-08-14 (Peng): USC Qualtrics is a USC system, so this is a
+// channel change, not a FERPA question — the survey data still never enters
+// this app. Unlike the old Brightspace home link, this deep-links the form
+// itself, so the setup guide sends students straight to it.
+// PER-TERM: reissue the form each term and update this URL (OPERATIONS.md §4.5).
+export const PRE_COURSE_SURVEY_URL =
+  "https://usc.qualtrics.com/jfe/form/SV_9RFWer8kWbr5SK2";
 
 // Help / escalation contacts (from the syllabus).
 export const HELPDESK_PHONE = "(213) 740-3000";
