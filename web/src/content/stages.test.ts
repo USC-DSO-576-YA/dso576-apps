@@ -70,19 +70,30 @@ describe("setup stages content", () => {
   });
 
   it.each(["mac", "windows", "linux"] as OS[])(
-    "the Pre-Course Survey comes right after the GitHub account, and course-material is the finish line (Peng 2026-07-27) (%s)",
+    "the Pre-Course Survey sits after the whole install pathway, immediately before the finish line (Peng 2026-08-16) (%s)",
     (os) => {
       const stages = getStages(os);
-      const ghIdx = stages.findIndex((s) => s.id === "github-account");
       const surveyIdx = stages.findIndex((s) => s.id === "pre-course-survey");
-      // Survey moved early (easy to forget at the end); it sits right after the
-      // GitHub account, which is where the username it asks for was just made.
-      expect(surveyIdx).toBe(ghIdx + 1);
-      // The flow ends on the /hw home-base pointer — "they end with /hw, done".
+      const verifyIdx = stages.findIndex((s) => s.id === "verify");
+      const finishIdx = stages.findIndex((s) => s.id === "course-material");
+      // Moved 2026-08-16 (was right after the GitHub account): the laptop is
+      // working by the time we ask, so the survey is the last thing they OWE
+      // rather than a detour mid-install.
+      expect(surveyIdx).toBe(verifyIdx + 1);
+      expect(surveyIdx).toBe(finishIdx - 1);
+      // The flow still ends on the /hw home-base pointer.
       expect(stages[stages.length - 1].id).toBe("course-material");
       const blob = JSON.stringify(stages[surveyIdx]).toLowerCase();
       expect(blob).toContain("pre-course survey");
       expect(blob).toContain("github username");
+    }
+  );
+
+  it.each(["mac", "windows", "linux"] as OS[])(
+    "stage numbers are 1..N in render order — no gap or repeat after a reorder (%s)",
+    (os) => {
+      const nums = getStages(os).map((s) => s.num);
+      expect(nums).toEqual(nums.map((_, i) => i + 1));
     }
   );
 
@@ -104,15 +115,17 @@ describe("setup stages content", () => {
     }
   );
 
-  it("the GitHub chapter hands off to the survey (the username is the handoff)", () => {
-    const gh = getStages("mac").find((s) => s.id === "github-account")!;
-    // Picking the username must tell the student the very next chapter needs it.
+  it("the GitHub chapter's forward references match the actual chapter order", () => {
+    const stages = getStages("mac");
+    const gh = stages.find((s) => s.id === "github-account")!;
+    // The username is needed much later (the survey is now the penultimate
+    // chapter), so the note must still tell them to write it down and say why.
     const username = gh.steps.find((st) => st.id === "username")!;
     expect(username.note?.toLowerCase()).toContain("pre-course survey");
-    // ...and the email-verify note must NOT still claim the NEXT chapter is
-    // GitHub Education — the survey took that slot when it moved earlier.
-    const verify = gh.steps.find((st) => st.id === "verify")!;
-    expect(verify.note?.toLowerCase()).not.toContain("next chapter");
+    // "the next chapter" claims in this stage must be TRUE: with the survey
+    // moved to the end, GitHub Education really is the chapter that follows.
+    const ghIdx = stages.findIndex((s) => s.id === "github-account");
+    expect(stages[ghIdx + 1].id).toBe("github-education");
   });
 
   it.each(["mac", "windows", "linux"] as OS[])(

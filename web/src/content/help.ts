@@ -30,7 +30,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
     title: "The Pre-Course Survey",
     symptom: "What's the survey the setup guide mentions?",
     fix:
-      "It's a short USC Qualtrics form, linked from the setup guide's \"Answer the Pre-Course Survey\" chapter — the one right after you create your GitHub account (~5 minutes). It collects your preferred name and background, your project preferences, and your GitHub username — the username is how you're invited to the course GitHub organization so you can still open the repos after week 2, when they turn private. Give the same GitHub username you just created, spelled exactly, and submit it early so your access is ready before the flip.",
+      "It's a short USC Qualtrics form (~5 minutes), linked from the setup guide's \"Answer the Pre-Course Survey\" chapter — near the end, right after the setup check and before the sign-in chapter. It collects your preferred name and background, your project preferences, and your GitHub username — the username is how you're invited to the course GitHub organization so you can still open the repos after week 2, when they turn private. Give the GitHub username you created during setup, spelled exactly (gh auth status prints it), and submit it early so your access is ready before the flip.",
   },
   {
     id: "lost-access-code",
@@ -97,7 +97,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
     id: "codex-limits",
     title: "Codex says I've hit my usage limit",
     symptom: "Codex stops working / reports the usage limit is reached.",
-    fix: "Sign Codex out and back in with your personal ChatGPT account to use your $100 of student credits (Setup Stage 3). When those run out too, upgrading that account to the $20/month plan covers the rest of the semester — but careful usage (manage context, don't use heavyweight models for simple tasks) often makes that unnecessary. Edu limits also reset over time, so switching back later works.",
+    fix: "Sign Codex out and back in with your personal ChatGPT account to use your $100 of student credits (setup's \"Claim your free student AI benefits\" chapter). When those run out too, upgrading that account to the $20/month plan covers the rest of the semester — but careful usage (manage context, don't use heavyweight models for simple tasks) often makes that unnecessary. Edu limits also reset over time, so switching back later works.",
   },
   {
     id: "windows-cli-odd",

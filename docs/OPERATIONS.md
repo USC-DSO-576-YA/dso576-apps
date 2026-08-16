@@ -278,9 +278,11 @@ quarantine for the `DSO-576 access code` email).
   never enters this app. It collects each student's **preferred name and
   background, project preferences, and GitHub username** (the username drives
   the org invites at the week-3 flip, §9). The setup guide's "Answer the
-  Pre-Course Survey" chapter — chapter 4, right after the GitHub account, so the
-  username is fresh — **deep-links the form**, so it must be published and open
-  to responses before the site goes live. Keep it named **"Pre-Course Survey"**
+  Pre-Course Survey" chapter — **chapter 8** as of 2026-08-16, after the whole
+  install pathway and just before the sign-in finish line, so it reads as the
+  last thing a student owes rather than a detour mid-install — **deep-links the
+  form**, so it must be published and open to responses before the site goes
+  live. Keep it named **"Pre-Course Survey"**
   everywhere (setup guide, `/help`, this runbook).
 - **PER-TERM: reissue the form and update the URL.** The deep link is
   `PRE_COURSE_SURVEY_URL` in `web/src/content/site.ts` — one constant, one edit.

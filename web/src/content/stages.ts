@@ -13,7 +13,7 @@ export function getStages(os: OS): Stage[] {
   const term = os === "windows" ? "PowerShell" : "Terminal";
   const osName = OS_LABEL[os];
 
-  // ---- Stage 2: open the terminal (per-OS) ----
+  // ---- "Meet your computer" chapter: open the terminal (per-OS) ----
   const openTerminal =
     os === "mac"
       ? "Press Cmd + Space, type Terminal, and press Enter. A text window opens — this is where you paste commands."
@@ -35,7 +35,7 @@ export function getStages(os: OS): Stage[] {
       ? 'a path that ENDS in "\\dso576" — like C:\\Users\\you\\dso576.'
       : 'a path that ENDS in "/dso576" — like /home/you/dso576.';
 
-  // ---- Stage 5: install core software (per-OS) ----
+  // ---- "Install the core software" chapter (per-OS) ----
   const installCoreSteps =
     os === "mac"
       ? [
@@ -159,7 +159,7 @@ export function getStages(os: OS): Stage[] {
           },
         ];
 
-  // ---- Stage 6: per-OS installers for uv and the AI tools ----
+  // ---- "Set up Python and your AI tools" chapter (per-OS installers) ----
   const uvInstall =
     os === "windows"
       ? 'powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"'
@@ -286,7 +286,7 @@ export function getStages(os: OS): Stage[] {
           body:
             "Choose a password, then a username you wouldn't mind a future employer seeing — your real name or initials work well.",
           note:
-            "Write your username and password somewhere safe. You need the username in the very next chapter — the Pre-Course Survey asks for it — and you'll sign in again later, from the terminal, when you install the core software.",
+            "Write your username and password somewhere safe. You'll sign in again later, from the terminal, when you install the core software — and the Pre-Course Survey at the end of this guide asks for the username.",
         },
         {
           id: "verify",
@@ -294,41 +294,15 @@ export function getStages(os: OS): Stage[] {
           body:
             "GitHub emails you a code. Enter it to confirm your address. (You can't create projects until your email is verified.) If asked to personalize, you can click \"Skip personalization.\"",
           note:
-            "Because you used your USC email, GitHub may now show a \"Join GitHub Education\" banner or button on your home page. You don't need to act on it here — a later chapter walks you through claiming that benefit. Just continue below.",
+            "Because you used your USC email, GitHub may now show a \"Join GitHub Education\" banner or button on your home page. You don't need to act on it here — claiming that benefit is exactly what the next chapter walks you through. Just continue below.",
         },
       ],
     },
 
-    // ===================== STAGE 4: Pre-Course Survey (early — so it's not forgotten) =====================
-    // Deliberately sits RIGHT AFTER the GitHub-account chapter: the survey's
-    // key field is the GitHub username the student just picked, so we ask for
-    // it while it's fresh (and long before the week-3 org-invite flip).
-    {
-      id: "pre-course-survey",
-      num: 4,
-      title: "Answer the Pre-Course Survey",
-      intro:
-        "A ~5-minute survey — do it now, while the GitHub username it asks for is fresh.",
-      steps: [
-        {
-          id: "survey",
-          title: "Complete the Pre-Course Survey",
-          why: "The ~5-minute survey that carries your GitHub username — it's what gets you invited to the course repos.",
-          body:
-            "Open the survey and complete it (~5 minutes). It collects your preferred name and background, your project preferences, and — the important one — the GitHub username you just picked. That username is how you're invited to the course GitHub organization, so you can still open the repos after week 2, when they turn private.",
-          link: { href: PRE_COURSE_SURVEY_URL, text: "Open the Pre-Course Survey" },
-          note:
-            "Type your GitHub username exactly as you just created it — a typo means the invite goes nowhere. Doing this now means your repo access is ready before the flip to private repos, and you won't forget it later. Check this step off once you've submitted it.",
-          didntWork:
-            "The survey opens in a new tab — if nothing happened, your browser may have blocked the popup, so allow it and click again. Already submitted it and want to fix your username? Submit the survey a second time with the correct one, and tell your instructor.",
-        },
-      ],
-    },
-
-    // ===================== STAGE 5: free student AI benefits =====================
+    // ===================== STAGE 4: free student AI benefits =====================
     {
       id: "github-education",
-      num: 5,
+      num: 4,
       title: "Claim your free student AI benefits",
       intro:
         "Two free student offers: GitHub Education (free Copilot completions) and $100 of OpenAI Codex credits. Claim both now — they can approve in the background.",
@@ -381,10 +355,10 @@ export function getStages(os: OS): Stage[] {
       ],
     },
 
-    // ===================== STAGE 6: install the core software =====================
+    // ===================== STAGE 5: install the core software =====================
     {
       id: "core-software",
-      num: 6,
+      num: 5,
       title: "Install the core software",
       intro: `Install VS Code, git, and the GitHub tool. This is the only chapter that may ask for a password. Use the ${term}.`,
       steps: [
@@ -420,10 +394,10 @@ export function getStages(os: OS): Stage[] {
       ],
     },
 
-    // ===================== STAGE 7: Python + AI tools =====================
+    // ===================== STAGE 6: Python + AI tools =====================
     {
       id: "python-ai",
-      num: 7,
+      num: 6,
       title: "Set up Python and your AI tools",
       intro: "No password needed from here on. All copy-and-paste.",
       steps: [
@@ -502,12 +476,12 @@ export function getStages(os: OS): Stage[] {
       ],
     },
 
-    // ===================== STAGE 8: check everything works =====================
+    // ===================== STAGE 7: check everything works =====================
     {
       id: "verify",
-      num: 8,
+      num: 7,
       title: "Check everything works",
-      intro: "One command checks every tool at once. When it all passes, you're ready.",
+      intro: "One command checks every tool at once — the last install step.",
       steps: [
         {
           id: "check",
@@ -528,7 +502,36 @@ export function getStages(os: OS): Stage[] {
           id: "done",
           title: "Your tools are ready",
           body:
-            "When check_setup.sh says ALL CHECKS PASSED (15/15), your laptop is fully set up for the course. One last chapter: sign in (optional) and find your weekly home base.",
+            "When check_setup.sh says ALL CHECKS PASSED (15/15), your laptop is fully set up for the course. Two short chapters left: the Pre-Course Survey, then sign in (optional) and find your weekly home base.",
+        },
+      ],
+    },
+
+    // ===================== STAGE 8: Pre-Course Survey =====================
+    // Sits AFTER the whole install pathway and BEFORE the finish line (Peng,
+    // 2026-08-16). The student has a working laptop by now, so the survey is
+    // the last thing they OWE rather than a detour mid-install; it still lands
+    // before the sign-in chapter so the pathway ends on "your home base is /hw".
+    // The GitHub username it asks for was created back in chapter 3 — the
+    // username step tells them to write it down for exactly this reason.
+    {
+      id: "pre-course-survey",
+      num: 8,
+      title: "Answer the Pre-Course Survey",
+      intro:
+        "A ~5-minute survey — the one thing left to hand in before class.",
+      steps: [
+        {
+          id: "survey",
+          title: "Submit it — with your exact GitHub username",
+          why: "The ~5-minute survey that carries your GitHub username — it's what gets you invited to the course repos.",
+          body:
+            "It collects your preferred name and background, your project preferences, and — the important one — the GitHub username you created back in the GitHub chapter. That username is how you're invited to the course GitHub organization, so you can still open the repos after week 2, when they turn private.",
+          link: { href: PRE_COURSE_SURVEY_URL, text: "Open the Pre-Course Survey" },
+          note:
+            "Type your GitHub username exactly as you created it — a typo means the invite goes nowhere. Not sure what you picked? Run gh auth status in your terminal and it prints your username. Check this step off once you've submitted it.",
+          didntWork:
+            "The survey opens in a new tab — if nothing happened, your browser may have blocked the popup, so allow it and click again. Already submitted it and want to fix your username? Submit the survey a second time with the correct one, and tell your instructor.",
         },
       ],
     },
@@ -565,7 +568,7 @@ export function getStages(os: OS): Stage[] {
   const ESSENTIAL_IDS = new Set([
     "make-folder", // created the ~/dso576 course folder
     "verify", // created + verified GitHub account
-    "survey", // Pre-Course Survey (early — right after the GitHub account)
+    "survey", // Pre-Course Survey (after the install pathway, before the finish line)
     "apply", // started GitHub Education
     "chatgpt-personal", "codex-credits", // personal ChatGPT account + $100 student credits
     "xcode", "homebrew-1", "apt", "vscode", "gh", // installs (per-OS; mac+win merge VS Code/git/gh into "vscode")

@@ -5,7 +5,8 @@
 export const COURSE = "DSO-576";
 export const COURSE_TITLE = "Python and Agentic Coding for Business Analytics";
 
-// The PUBLIC setup TEST repo students clone during setup (Stage 6) to prove
+// The PUBLIC setup TEST repo students clone during setup (the "Set up Python
+// and your AI tools" chapter — named, not numbered: chapters get reordered) to prove
 // their toolchain works: clone → `uv sync` → `uv run hello.py` (prints the
 // SUCCESS line) → `bash check_setup.sh` (PASS/FAIL per tool). It exists ONLY to
 // test the toolchain — it carries NO course material. Real course material is
