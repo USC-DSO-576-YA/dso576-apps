@@ -36,7 +36,7 @@
 
   --btn-bg: var(--card);
   --btn-ink: var(--text);
-  --btn-border: var(--border-strong);
+  --btn-border: var(--border-control);
   --btn-bg-hover: var(--panel);
 
   --btn-primary-bg: var(--cardinal);
@@ -192,7 +192,7 @@
   align-items: flex-start;
   min-height: var(--tap-target);
   padding: 10px 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);  /* interactive: 3.0:1 boundary */
   border-radius: var(--radius-sm);
   margin-bottom: 8px;
   cursor: pointer;
@@ -217,20 +217,36 @@
   outline: 2px solid var(--cardinal);
 }
 
+/* Copy button on the shared InputsBox (renders on /quiz, /class AND both admin
+   previews — so it lives here, not in quiz.css where it was scoped to
+   .quiz-area and left unstyled everywhere else). */
+.copy-btn {
+  font-size: 0.78rem;
+  padding: 4px 10px;
+  background: transparent;
+  border: 1px solid var(--border-control);
+  color: var(--muted);
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 0;
+}
+.copy-btn:hover {
+  background: var(--card);
+  color: var(--text);
+}
+
 /* Autosave status line (shared SaveIndicator — /class and /quiz). */
 .work-area .saveind { font-size: 0.8rem; color: var(--muted); min-height: 1.2em; }
 .work-area .retry-toast { display: inline-flex; gap: 10px; align-items: center; }
+/* SIZE modifier ONLY — it must not carry colour, or it would override whatever
+   look class it is combined with by source order. The one user is
+   SaveIndicator's `secondary small-btn` retry control, which stays quiet. */
 .work-area button.small-btn {
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-ink);
-  border: none;
-  border-radius: var(--btn-radius);
   padding: 6px 12px;
   font-size: 0.85rem;
-  font-weight: var(--btn-weight);
-  cursor: pointer;
+  min-height: 0;
 }
-.work-area button.small-btn:hover { background: var(--btn-primary-bg-hover); }
 
 /* Toast — red error / amber heads-up notice. */
 .work-area .toast {

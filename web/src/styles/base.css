@@ -83,6 +83,13 @@ small,
 }
 
 /* Forms: inputs never below 16px (iOS zoom guard); comfortable targets. */
+/* The UA default placeholder is ~4.1:1 on --panel (the work-area textarea
+   ground) — under AA. Pin it to --muted: 6.4:1 there, 7.2:1 on white. */
+::placeholder {
+  color: var(--muted);
+  opacity: 1; /* Firefox dims placeholders by default */
+}
+
 input,
 select,
 textarea,
@@ -97,7 +104,7 @@ select,
 textarea {
   width: 100%;
   padding: 10px 12px;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-sm);
   background: var(--card);
   color: var(--text);

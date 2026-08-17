@@ -83,7 +83,7 @@
 .me-area .me-checkin-choice {
   background: var(--panel);
   color: var(--text);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-control);  /* interactive: 3.0:1 boundary */
   border-radius: 999px;
   padding: 10px 18px;
   min-height: var(--tap-target);

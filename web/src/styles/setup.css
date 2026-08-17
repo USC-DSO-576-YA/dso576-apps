@@ -355,8 +355,12 @@
 .setup-area .nextbtn {
   margin-top: 16px;
 }
+/* Disabled: a real colour pair (6.4:1), not group opacity — `opacity` fades the
+   text AND its background together, which took this button to 2.7:1 (2026-08-17). */
 .setup-area .nextbtn:disabled {
-  opacity: 0.45;
+  background: var(--muted);
+  border-color: var(--muted);
+  color: var(--panel);
   cursor: not-allowed;
 }
 .setup-area .nexthint {
@@ -364,10 +368,11 @@
   margin: 7px 0 0;
 }
 
-/* Locked / gated chapters */
+/* Locked / gated chapters. Muted TEXT, not group opacity — at 0.62 the subtitle
+   fell to 2.9:1 and the chapter number to 2.7:1 (2026-08-17). */
 .setup-area .wchapter.locked {
-  opacity: 0.62;
   box-shadow: none;
+  color: var(--muted);
 }
 .setup-area .wchapter.locked .wchapter-h {
   cursor: not-allowed;
@@ -509,9 +514,12 @@
   width: 30px;
   height: 30px;
   border-radius: 8px;
-  border: 2px solid var(--border-strong);
+  /* The UNCHECKED state's only affordance is this border, so it needs the
+     control tone (3.0:1), not the decorative one (1.6:1). The tick is white
+     only once .on paints a --good ground under it. */
+  border: 2px solid var(--border-control);
   background: var(--card);
-  color: #fff;
+  color: var(--muted);
   font-size: 17px;
   font-weight: 800;
   line-height: 1;
@@ -526,6 +534,7 @@
 .setup-area .checkbtn.on {
   background: var(--good);
   border-color: var(--good);
+  color: #fff;  /* 6.1:1 on the new --good */
 }
 .setup-area .step2.done > .step2-top h4 {
   color: var(--muted);

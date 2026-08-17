@@ -156,17 +156,7 @@
   margin: 0 0 10px;
 }
 
-/* --- Copy button on the inputs box --------------------------------------- */
-.quiz-area .copy-btn {
-  font-size: 0.78rem;
-  padding: 4px 10px;
-  background: transparent;
-  border: 1px solid var(--border);
-  color: var(--muted);
-  border-radius: 6px;
-  font-weight: 600;
-}
-.quiz-area .copy-btn:hover { background: var(--card); color: var(--text); }
+/* (.copy-btn lives in components.css — it is a shared component.) */
 
 /* --- Prism Python token colors (dark) ------------------------------------ */
 .qcontent .token.comment,
@@ -419,6 +409,15 @@
   color: var(--text);
 }
 .blanks-code .cell-mark { padding: 0 2px; }
+/* The .cell-* colours are authored for a LIGHT ground (the .blanks-prose and
+   table paths). Inside .blanks-code the ground is --code-bg, where those same
+   tokens fall to 2.3-3.8:1 — the "correct answer" text would be the least
+   readable thing on the page. Light variants for the dark block. This path goes
+   live the first time a blanks part sets `language: "python"`
+   (data/quiz.schema.json documents it; no bank uses it yet — 2026-08-17). */
+.blanks-code .cell-good { color: #7ee2a8; }             /* 9.6:1 on --code-bg */
+.blanks-code .cell-bad { color: #ff9b8f; }              /* 7.5:1 */
+.blanks-code .cell-expected { color: var(--code-fg); }  /* 14.4:1 */
 
 /* Verdict chips reused for the auto-parts summary. */
 .verdict-chip.good { color: var(--good); border-color: var(--good); background: rgba(26, 127, 55, 0.06); }
