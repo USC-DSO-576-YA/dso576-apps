@@ -5,10 +5,11 @@
 // ACCESS CODE (secret credential) lives in
 // src/lib/core/fixtures/identifier-fixtures.json; this file MUST agree with
 // every `classify_vectors` entry there (identity.test.ts pins that), and the
-// Python minter (scripts/mint_accounts.py) mirrors the same fixture.
+// Python side (scripts/identifiers.py) mirrors the same fixture.
 //
-// Handle  = `S-` + 6 chars of the alphabet   (pseudonym; instructor-side only —
-//                                              admin console, never the student surface)
+// Handle  = `S-` + 6 chars of the alphabet   (PUBLIC pseudonym; shown to the
+//                                              student — top-bar menu, /me,
+//                                              setup — and everywhere in admin)
 // Code    = 12 chars of the alphabet          (secret; login only, XXXX-XXXX-XXXX)
 // Alphabet = 30 unambiguous symbols (no 0/O/1/I/L/U).
 

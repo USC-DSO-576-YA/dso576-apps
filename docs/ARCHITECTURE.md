@@ -73,8 +73,9 @@ normalization/classification test vector live in ONE cross-language fixture
 `core/identity.test.ts` and the Python `scripts/identifiers.py` pytest — the TS
 and Python minters cannot drift.
 
-**Accounts are pre-assigned offline.** `scripts/mint_accounts.py` mints from
-the official roster on the USC laptop before term; the emergency in-app Add
+**Accounts are pre-assigned offline.** `scripts/provision_codes.py` mints them
+on the USC laptop before term, as anonymous handle+code pairs (no roster is
+read and no identity is stored); the emergency in-app Add
 (Accounts tab) is the only other creation path. **There is no self-signup
 route** — login is the only unauthenticated write surface.
 
@@ -230,7 +231,8 @@ real change):
 There is no repo-provisioning cron and no provisioning at all — each week has
 ONE shared `hw_weeks.clone_repo` students clone (see
 [OPERATIONS.md](OPERATIONS.md) §3). The GitHub public→private flip and org
-invites are run offline (`scripts/github_invites.py`), never by the app.
+invites are run offline (a `gh` CLI block on the laptop — OPERATIONS §9),
+never by the app.
 
 ## 4. Invariants (do not break these)
 
@@ -308,8 +310,11 @@ timestamps).
   explicit allowlist (asserted by `check_deident.py`); a leaked
   name/email/`committed_at` would show up there.
 - **Codes never in list payloads** (above) **and never displayed on the student
-  surface** (admin `CodeCell` Reveal only); **handles never render on the student
-  surface either** (instructor-side only). **The handle/code spec has a single
+  surface** (admin `CodeCell` Reveal only). **Handles DO render on the student
+  surface** (2026-08-17): the top-bar account menu, the `/me` account card and
+  the setup signed-in indicator — the handle is the student's name in this app,
+  emailed to them with their code, and the surface they use to confirm which
+  account they are in. **The handle/code spec has a single
   source of truth** — the shared fixture
   `web/src/lib/core/fixtures/identifier-fixtures.json`, consumed by
   `core/identity.ts` (TS) and `scripts/identifiers.py` (Python).

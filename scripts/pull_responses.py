@@ -10,7 +10,7 @@ Never shown to students.
 
 Accounts are pseudonymous (FERPA plan §2.6): rows are keyed by the public
 HANDLE, never a name or email. Join the handle to a person offline via the
-OneDrive mapping.
+record the instructor keeps outside this repo.
 
 Sample-quiz semantics (202616): `is_homework` and the required target are
 computed under the CURRENT module settings (modules.expected_samples /

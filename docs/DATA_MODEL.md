@@ -71,11 +71,11 @@ Three ownership classes:
    overwrites it).
 3. **App-written runtime data** — everything accounts and sessions produce.
 
-**Accounts have exactly two creators**: `scripts/mint_accounts.py` (offline,
-pre-term, from the roster) and the **emergency admin Add** (Accounts tab, an
+**Accounts have exactly two creators**: `scripts/provision_codes.py` (offline,
+pre-term, as anonymous handle+code pairs) and the **emergency admin Add** (Accounts tab, an
 in-person hand-mint). **There is no self-signup.** Both mint via the shared
 handle/code fixture rules. Section moves and drops go through
-`mint_accounts.py --sync` or the admin UI (mirroring official enrollment);
+a top-up run or the admin UI (mirroring official enrollment);
 end-of-term wipe is `scripts/purge_term.py`.
 
 ## The 20 live tables
@@ -86,8 +86,8 @@ end-of-term wipe is `scripts/purge_term.py`.
 |---|---|---|---|
 | `instructors` | `ps` / `ya` + their GitHub org | `id` (text PK), `github_org`, `sort_order`. The ONE table exempt from de-identification (real name/email allowed; allowlisted in `check_deident.py`) | `seed_core.py` |
 | `sections` | THE control unit — holds the current quiz for its students | `id` (text PK, e.g. `mon_wed`, `ya_a`), `instructor_id` FK, `current_module_id` FK→modules, `meeting_days`/`meeting_time` (key the schedule; display strings are rendered, never baked into `label`), `is_real` (false = hidden from grades, never auto-advanced). **`enrollment_open` was DROPPED by 202614** (no self-signup to gate) | `seed_core.py` (attributes); cron + Quizzes tab (`current_module_id`) |
-| `accounts` (née `students`) | The one shared roster — the pseudonymous account | `id` uuid PK, `section_id` FK, `handle` (unique, **PUBLIC pseudonym** `S-` + 6 alphabet chars), `pinned_module_id` (quiz pin, wins over section quiz — set by the admin Preview control), `preview_owner` (unique FK→instructors; NULL for everyone, `ps`/`ya` on the two preview accounts), `instructor_note` (dossier-editable, shown on `/me`; handles-only, NULLed at purge), `created_on date` (Pacific; feeds late-enrollee fairness), `first_login_on date` (set once on first login; NULL = "Never signed in"). **No `name`/`email`/`github_username`/`on_roster`/`created_at`** — dropped by 202614 | `mint_accounts.py`, emergency admin Add, Preview control (`section_id`/`pinned_module_id` of preview rows); the app sets `first_login_on` |
-| `access_codes` | ONE per account — the only credential | `account_id` unique FK cascade, `code` unique (**secret 12-char** login code, 30-symbol alphabet, displayed `XXXX-XXXX-XXXX`). Login only; never in list payloads; Reveal is a guarded per-account POST | `mint_accounts.py` mint/re-mint, admin Re-mint, `purge_term.py` (preview re-mint) |
+| `accounts` (née `students`) | The one shared roster — the pseudonymous account | `id` uuid PK, `section_id` FK, `handle` (unique, **PUBLIC pseudonym** `S-` + 6 alphabet chars), `pinned_module_id` (quiz pin, wins over section quiz — set by the admin Preview control), `preview_owner` (unique FK→instructors; NULL for everyone, `ps`/`ya` on the two preview accounts), `instructor_note` (dossier-editable, shown on `/me`; handles-only, NULLed at purge), `created_on date` (Pacific; feeds late-enrollee fairness), `first_login_on date` (set once on first login; NULL = "Never signed in"). **No `name`/`email`/`github_username`/`on_roster`/`created_at`** — dropped by 202614 | `provision_codes.py`, emergency admin Add, Preview control (`section_id`/`pinned_module_id` of preview rows); the app sets `first_login_on` |
+| `access_codes` | ONE per account — the only credential | `account_id` unique FK cascade, `code` unique (**secret 12-char** login code, 30-symbol alphabet, displayed `XXXX-XXXX-XXXX`). Login only; never in list payloads; Reveal is a guarded per-account POST | `provision_codes.py` mint, admin Re-mint, `purge_term.py` (preview re-mint) |
 | `app_settings` | Tiny GLOBAL runtime-knob store (added by `202615_app_settings.sql`) — the identity-free successor to the dropped `enrollment_open` flag | `key` text PK, `value` jsonb, `updated_at` timestamptz. Known key: `landing_mode` (`"auto"`\|`"setup"`\|`"hw"`; missing row = `"auto"`) drives the signed-out `/` landing. **No FK to accounts, no identity** — an instructor/system config row, so clock time on `updated_at` is allowed (plan §2.5) | admin Overview tab → `POST /api/admin/settings/landing` (`web/src/lib/core/settings.ts`) |
 
 ### Quiz
@@ -177,18 +177,18 @@ reserved handles **`S-PREVWP` / `S-PREVWY`** (alphabet-valid). Code derives
   (`export_accounts.py`, `export_grades.py`, `pull_responses.py`). Where a
   monitor deliberately shows them, they carry a "(preview)" mark.
 - **Delete refuses them.** The admin Delete action (drop an account) errors on
-  `preview_owner IS NOT NULL` (route-tested). `mint_accounts.py` never
+  `preview_owner IS NOT NULL` (route-tested). `provision_codes.py` never
   mints/drops them; `purge_term.py` PRESERVES them (fresh codes, NULLed notes)
   while deleting all other accounts.
 
 ## Account lifecycle & the term purge
 
-- **Mint** (pre-term): `mint_accounts.py` inserts handle + section +
-  `created_on` + a fresh code, and records the person in the OneDrive mapping.
-- **Churn**: `mint_accounts.py --sync` (three-way reconcile) adds new people,
-  applies section moves, and lists drop candidates — **no drop deletions until
-  after the USC add/drop deadline**; a re-appearing dropped person reactivates
-  the SAME handle. Emergency admin Add is the in-person fallback.
+- **Mint** (pre-term): `provision_codes.py` inserts handle + section +
+  `created_on` + a fresh code. WHO receives it is recorded outside this repo.
+- **Churn**: a top-up run adds accounts to a section; section moves happen in
+  the admin Accounts tab; drops are just left alone — **no deletions until
+  after the USC add/drop deadline**, then never-signed-in rows are pruned.
+  Emergency admin Add is the in-person fallback.
 - **Purge** (end of term): `scripts/purge_term.py` (confirm-gated, dry-run by
   default) truncates the enforced set minus `accounts` (`access_codes`,
   `attempts`, `attempt_items`, `icw_submissions`, `account_checkins`,

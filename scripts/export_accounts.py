@@ -19,8 +19,9 @@ Chips mirror the admin Accounts tab:
   - "Struggling"         -> latest check-in status is 'struggling'.
 
 WARM-UP sessions are excluded from the participation math (shared with
-pull_responses). Join a handle to a person offline via the OneDrive mapping,
-then Outlook mail-merge the outreach list. Non-real sections and the two
+pull_responses). Join a handle to a person offline against whatever record the
+instructor keeps OUTSIDE this repo (this app stores no names), then do the
+outreach from USC email. Non-real sections and the two
 instructor PREVIEW accounts are excluded.
 
 Writes to `scripts/out/accounts.csv` (gitignored). LOCAL-ONLY, read-only DB.

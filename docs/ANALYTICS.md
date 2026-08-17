@@ -73,7 +73,7 @@ consumer goes through).
 - **At-risk export** (`GET /api/admin/accounts/export`): handle-keyed CSV —
   section, chips/reasons (incl. **Never signed in**), latest check-in status +
   date, participation ×2, note-set flag. **No access codes** (codes never
-  appear in list payloads); join with the mapping for Outlook mail-merge.
+  appear in list payloads); join to people outside this repo for outreach.
 - **Offline**: `uv run pull_responses.py --participation` →
   `scripts/out/participation.csv` — per account: handle, section, instructor,
   `inclass_submitted`, `inclass_sessions_held` (warm-ups excluded), `inclass_rate`
@@ -122,7 +122,8 @@ mapping — they are gitignored; keep them on the USC laptop / OneDrive, out of
 commits and out of anything students see.
 
 **Grading joins happen OFFLINE.** The exports are handle-keyed; to produce a
-Brightspace-ready gradebook you join `out/*.csv` against the OneDrive mapping on
+Brightspace-ready gradebook you join `out/*.csv` against your own handle↔student
+record (kept on USC systems, never in this repo) on
 the handle column — the app and these files never carry the name.
 
 ## 3. Example: LLM-assisted analysis workflow
@@ -144,7 +145,7 @@ Claude Code running in this repo) for reading, with the DB untouched:
 3. Anything that should change the course then goes through the normal paths
    (question revisions per [EXTENDING.md](EXTENDING.md) §1 — same source id;
    outreach via the Accounts tab / dossier, or an at-risk export + mapping
-   join + mail-merge).
+   join + USC email).
 
 For ad-hoc SQL, connect with `DATABASE_URL` (read-only queries; the
 `export_responses` view is the convenient flat join, one row per attempt

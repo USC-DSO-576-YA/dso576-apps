@@ -4,10 +4,11 @@ import SignInCard from "@/components/shared/SignInCard";
 import { useAccountAuth } from "@/components/shared/useAccountAuth";
 
 // The account widget inside setup Stage 8 ("Sign in & find your course
-// material"). FERPA plan §4.2, amended by Peng 2026-07-27: /setup is FULLY
-// PUBLIC and code-optional. Sign-in here is OPTIONAL and does nothing but
-// confirm the session — the app NEVER shows a student the handle or the access
-// code (the code stays in their USC email).
+// material"). FERPA plan §4.2, amended by Peng 2026-07-27 (public setup) and
+// 2026-08-17 (handle visible): /setup is FULLY PUBLIC and code-optional.
+// Sign-in here is OPTIONAL and confirms the session — showing the HANDLE, so a
+// student can see WHICH account they just signed into. The access code is never
+// shown (it stays in their USC email).
 //
 // This widget no longer renders any clone command: the setup TEST repo is
 // cloned back in Stage 6, and real per-week COURSE repos live on the HW page
@@ -28,12 +29,19 @@ export function AccountStep({ onAuthChange }: { onAuthChange?: () => void }) {
         <div className="account-saved">
           <p className="account-linked">
             <b>Signed in ✓</b>
+            {auth.identity ? (
+              <>
+                {" · "}
+                <span className="account-handle">{auth.identity.handle}</span>
+              </>
+            ) : null}
             {auth.sectionLabel ? ` · ${auth.sectionLabel}` : ""}
           </p>
           <p className="note">
-            You&rsquo;re all set — your quiz and in-class work will save to your
-            account. Your access code isn&rsquo;t shown here; it stays in your USC
-            email (subject &ldquo;DSO-576 access code&rdquo;) for next time.
+            You&rsquo;re all set — your quiz and in-class work will save to that
+            handle (your name in this app). Your access code isn&rsquo;t shown
+            here; it stays in your USC email (subject &ldquo;DSO-576 access
+            code&rdquo;) for next time.
           </p>
         </div>
       ) : (

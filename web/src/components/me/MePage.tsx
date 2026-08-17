@@ -16,10 +16,10 @@ import type { ClientItem } from "@/lib/quiz/types";
 import { upcomingSession, type SessionRef } from "@/lib/hw/currentWeek";
 
 // /me — the student HOME page (FERPA de-identification plan §4.3, as amended
-// by Peng 2026-07-27), in visit order: (1) the ACCOUNT CARD — a quiet
-// where-your-code-lives reminder (students see NEITHER their handle nor their
-// code in-app; both are instructor-side); (2) an instructor-note banner when
-// set; (3)
+// by Peng 2026-08-17), in visit order: (1) the ACCOUNT CARD — the student's
+// HANDLE (their name in this app, also emailed to them) plus the
+// where-your-code-lives reminder (the CODE is still never shown in-app);
+// (2) an instructor-note banner when set; (3)
 // the weekly check-in widget (three statuses + optional note + history, carrying
 // the shared free-text notice); (4) ONE compact week/session reminder line;
 // (5) past progress: quizzes + in-class work. The in-app profile survey and the
@@ -156,7 +156,7 @@ export default function MePage() {
 
       {error && <p className="me-error">{error}</p>}
 
-      {identity && <AccountCard />}
+      {identity && <AccountCard handle={identity.handle} />}
 
       <InstructorNoteBanner note={identity?.instructor_note ?? null} />
 
@@ -200,19 +200,28 @@ export default function MePage() {
 
 // ---------------------------------------------------------------------------
 /**
- * The account card (plan §4.3 as amended by Peng 2026-07-27): the app shows
- * students NEITHER identifier. The handle is instructor-side only (admin
- * console + the instructor's paper lookup table); the access code is never
- * displayed in-app to anyone (admin has a masked Reveal in the console; the
- * student's own copy lives in their USC "DSO-576 access code" email). This
- * card is just the quiet where-things-are reminder.
+ * The account card (plan §4.3, amended by Peng 2026-08-17): the HANDLE is shown
+ * — it is the student's name in this app, emailed to them alongside their code,
+ * and this is where they confirm which account they are in. The ACCESS CODE is
+ * still never displayed in-app to anyone (admin has a masked Reveal in the
+ * console; the student's own copy lives in their USC "DSO-576 access code"
+ * email). Handle first, then the where-your-code-lives reminder.
  */
-export function AccountCard() {
+export function AccountCard({ handle }: { handle: string }) {
   return (
     <section className="card me-card me-account-card" aria-label="Your account">
+      <div className="me-handle-block">
+        <h2 className="me-handle-label">Your handle</h2>
+        <p className="me-handle-value">{handle}</p>
+        <p className="me-sub">
+          This is your name in this app — no real names are stored here. Your
+          quiz and in-class work save under it, and your instructor grades by
+          it, so quote it when you email about the course.
+        </p>
+      </div>
       <p className="me-sub">
-        Your access code is your password for this app — it&rsquo;s never
-        shown on screen. Need it? It&rsquo;s in your USC email (subject
+        Your access code is different: it&rsquo;s your password, and it&rsquo;s
+        never shown on screen. Need it? It&rsquo;s in your USC email (subject
         &ldquo;DSO-576 access code&rdquo;); lost that too? See your
         instructor after class or email from your USC address for a new one.
       </p>

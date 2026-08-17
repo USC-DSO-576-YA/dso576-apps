@@ -133,14 +133,14 @@ Core config is file-owned in `data/`:
 
 1. `data/instructors.json` — add `{id, name, email, github_org, sort_order}`
    (a NEW instructor also needs their GitHub org created; the org name goes in
-   `github_org` and is what `scripts/github_invites.py --org` invites students
+   `github_org` and is the org the §9 invite block invites students
    to at the flip — there is no provisioning token anymore).
 2. `data/sections.json` — add
    `{id, instructor_id, meeting_days, meeting_time, section_number, label,
    is_real}`. The section `id` is opaque and permanent; `meeting_days` +
    `instructor_id` key the quiz schedule. **No handle-space implications** —
    handles are global and random; a new section just has its accounts minted
-   into it (`scripts/mint_accounts.py`, keyed by `section_number` or section
+   into it (`scripts/provision_codes.py`, keyed by section id or section
    id — see [OPERATIONS.md](OPERATIONS.md) §4).
 3. `data/quiz_schedule.csv` — 13 rows for the new
    `(instructor_id, meeting_days)` track if it doesn't exist yet.

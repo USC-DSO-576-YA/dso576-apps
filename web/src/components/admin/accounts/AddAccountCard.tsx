@@ -59,9 +59,9 @@ export default function AddAccountCard({
     <form className="card admin-addcard" onSubmit={submit}>
       <h3>Emergency in-person mint</h3>
       <p className="small muted">
-        Record the student in the mapping file immediately — the next{" "}
-        <code>mint_accounts.py --sync</code> will flag unmapped accounts. Bulk
-        creation is the offline minter, not this button.
+        Hand the student the handle + code shown after minting, and note who got
+        it in your own records — this app stores no names. Bulk creation is the
+        offline minter (<code>provision_codes.py</code>), not this button.
       </p>
       <div className="admin-row">
         <label className="admin-inline-label">

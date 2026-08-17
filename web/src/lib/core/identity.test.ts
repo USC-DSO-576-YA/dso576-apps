@@ -93,7 +93,7 @@ beforeEach(() => {
 
 // ---------------------------------------------------------------------------
 // classifyIdentifierInput — driven by the SHARED cross-language fixture so the
-// TS and Python (scripts/mint_accounts.py) implementations cannot drift. The
+// TS and Python (scripts/identifiers.py) implementations cannot drift. The
 // vectors ARE the contract.
 // ---------------------------------------------------------------------------
 

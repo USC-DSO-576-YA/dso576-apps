@@ -10,6 +10,11 @@ in repos by default; local ~/.claude memory holds only pointers here).
   sample-ladder semantics (required_count = per-sample size!)
 - [quiz-parts-model.md](quiz-parts-model.md) — parts model + content-handoff
   workflow
+- [no-identities-anonymous-accounts.md](no-identities-anonymous-accounts.md) —
+  **the rule**: this repo handles anonymous handle+code pairs only (no rosters,
+  names, emails, GitHub usernames), plus the live Fall 2026 pack
+- [handle-is-student-visible.md](handle-is-student-visible.md) — students see
+  their handle (2026-08-17); the code is still never rendered
 - [working-conventions.md](working-conventions.md) — how Peng wants agents to
   work here (commits, delegation, review gates, environment)
 - [ui-qa-screenshots-not-text.md](ui-qa-screenshots-not-text.md) — browser-QA

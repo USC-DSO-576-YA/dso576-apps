@@ -2,10 +2,14 @@
 
 ONE app now (the 2026-07 consolidation). The three old apps are deleted; their
 code exists only in git history. Do not resurrect old paths, envs, or SSO.
-The app is **fully pseudonymous** (the 2026-07 FERPA de-identification cutover):
-an account is a public **handle** (`S-` + 6) + a secret **access code**, minted
-offline from the roster; the DB stores no name/email/GitHub username, and there
-is no self-signup. Decision record: `development/shared/FERPA_DEIDENT_PLAN.md`.
+The app is **fully pseudonymous** (the 2026-07 FERPA de-identification cutover,
+completed 2026-08-17): an account is a public **handle** (`S-` + 6) + a secret
+**access code**, provisioned offline as ANONYMOUS handle+code pairs, N per
+section. **No identity anywhere in this repo** — no roster, no name↔handle
+mapping, no emails, no GitHub usernames; who holds which code is decided outside
+the repo, on USC systems. The student SEES their handle (top-bar menu, /me,
+setup) — it is their name in this app; the code is never rendered. There is no
+self-signup. Decision record: `development/shared/FERPA_DEIDENT_PLAN.md`.
 
 ## Repo map
 
@@ -20,11 +24,12 @@ is no self-signup. Decision record: `development/shared/FERPA_DEIDENT_PLAN.md`.
 - `data/` — quiz content + core config (instructors/sections/schedule/
   calendar). Source of truth; synced by scripts.
 - `scripts/` — offline Python pipeline (`cd scripts && uv run <script> --help`).
-  Account desk + de-identification: `mint_accounts.py` (roster mint/sync/rebuild),
-  `provision_codes.py` (roster-free card packs: N unassigned codes/section),
-  `export_accounts.py` (weekly glean/at-risk), `github_invites.py` (org invites
-  at the flip), `purge_term.py` (end-of-term wipe), `check_deident.py` (the
-  guard), `identifiers.py` (the shared handle/code spec).
+  Account desk + de-identification: `provision_codes.py` (THE minter — N
+  anonymous handle+code pairs per section), `export_accounts.py` (weekly
+  glean/at-risk), `purge_term.py` (end-of-term wipe), `check_deident.py` (the
+  guard), `identifiers.py` (the shared handle/code spec). **Never add a script
+  that reads names, emails or GitHub usernames** — that is why the roster desk
+  (`mint_accounts.py`) and `github_invites.py` were deleted on 2026-08-17.
 - `docs/` — the reference docs. **`docs/OVERVIEW.md` is the routing table**:
   "changing X? → edit code at Y, tests at Z, doc W". Start there.
 - `development/` — plans + dated logs (`development/log/YYYY-MM-DD-<topic>.md`).
@@ -73,7 +78,9 @@ is no self-signup. Decision record: `development/shared/FERPA_DEIDENT_PLAN.md`.
   the shared fixture `web/src/lib/core/fixtures/identifier-fixtures.json`
   (TS `identity.ts` ⇄ Python `identifiers.py`). Codes never appear in list
   payloads and are never displayed on the student surface (admin CodeCell
-  reveal only); handles never render on the student surface either. There is
+  reveal only). The HANDLE, by contrast, IS shown to the student (2026-08-17):
+  top-bar menu, /me account card, setup signed-in indicator — it is their name
+  in this app, and they were emailed it with their code. There is
   no signup surface (login is the only unauthenticated
   write); redaction is content-clear, never row-delete (participation credit
   survives); warm-up sessions (`icw_sessions.is_warmup`) are excluded from BOTH
@@ -81,8 +88,8 @@ is no self-signup. Decision record: `development/shared/FERPA_DEIDENT_PLAN.md`.
 - Dead env vars stay dead: `INTERNAL_API_SECRET`, `QUIZ_APP_URL`,
   `GITHUB_REPO_PREFIX`, `GITHUB_PAT`, `GITHUB_PROVISION_TOKEN`,
   `GITHUB_TEMPLATE_REPO`, `GITHUB_REPO_OWNER` (per-student provisioning is
-  gone; the offline `github_invites.py` uses its own local
-  `GITHUB_INVITE_TOKEN`, never in Vercel).
+  gone; org invites are a `gh` CLI copy/paste block on the USC laptop —
+  docs/OPERATIONS.md §9 — never a repo script and never in Vercel).
 
 Secrets live in gitignored `.env` (repo root) + `web/.env.local` — never
 commit them; templates are `.env.example` / `web/.env.example`.

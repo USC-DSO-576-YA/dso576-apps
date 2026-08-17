@@ -16,7 +16,7 @@ import {
 // secret access CODE and a section — this module knows NO name, email, or
 // GitHub username (plan §2.6). Account CREATION is mintAccount (core/identity)
 // — the emergency Add and the
-// offline mint_accounts.py. Cross-AREA participation reads (quiz committed,
+// offline provision_codes.py. Cross-AREA participation reads (quiz committed,
 // in-class rate, check-ins) do NOT live here — the route layer composes them
 // (the layer guard forbids core importing feature areas).
 

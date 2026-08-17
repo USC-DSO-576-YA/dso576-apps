@@ -124,17 +124,24 @@ function hybridItem(): ClientItem {
   };
 }
 
-describe("MePage AccountCard (plan §4.3 as amended 2026-07-27)", () => {
-  it("shows NO identifiers: neither handle nor code, no reveal — just the reminder", async () => {
-    await act(async () => root!.render(<AccountCard />));
+describe("MePage AccountCard (plan §4.3 as amended 2026-08-17)", () => {
+  it("shows the HANDLE — the student's name in this app", async () => {
+    await act(async () => root!.render(<AccountCard handle="S-K4M7X2" />));
     const text = host!.textContent ?? "";
-    // Students see neither identifier in-app (instructor-side only).
-    expect(text).not.toMatch(/S-[2-9A-HJKMNP-Z]{6}/); // no handle-shaped string
+    expect(host!.querySelector(".me-handle-value")?.textContent).toBe("S-K4M7X2");
+    expect(text).toContain("Your handle");
+  });
+
+  it("still shows NO access code: no value, no reveal, no copy", async () => {
+    await act(async () => root!.render(<AccountCard handle="S-K4M7X2" />));
+    const text = host!.textContent ?? "";
+    // The code is the one identifier the student surface never renders.
+    expect(text).not.toMatch(/[2-9A-HJKMNP-Z]{12}/); // no code-shaped string
     expect(text).not.toContain("Reveal");
     expect(text).not.toContain("Copy");
     expect(host!.querySelector(".me-code-value")).toBeNull();
-    // The reminder says where the code lives.
-    expect(text).toContain("never");
+    // The reminder still says where the code lives.
+    expect(text).toContain("never shown on screen");
     expect(text).toContain("DSO-576 access code");
     expect(text).toContain("instructor");
   });

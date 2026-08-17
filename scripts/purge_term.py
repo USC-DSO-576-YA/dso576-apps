@@ -8,13 +8,14 @@ of accounts ∪ {eval_cache}) with the documented row-level behavior on the root
      attempt_items, icw_submissions, account_checkins, eval_cache) — one
      multi-table truncate, FK ordering moot.
   2. DELETE all NON-PREVIEW `accounts` rows — the full purge includes the root
-     (handle + dates would otherwise stay joinable to the OneDrive mapping);
+     (handle + dates would otherwise stay joinable to whatever record the
+     instructor keeps outside this repo);
      their access_codes are already gone from step 1's truncate.
   3. KEEP the two preview_owner rows, but NULL their instructor_note and
      RE-MINT a fresh 12-char code each (truncate removed the old ones).
 
 After this the DB holds only the two instructor preview accounts (fresh codes,
-no notes) and the content tables — ready for next term's mint_accounts.py.
+no notes) and the content tables — ready for next term's provision_codes.py.
 
 IRREVERSIBLE and there are NO backups: run final exports and verify them on
 OneDrive FIRST (plan §8.8). Guarded two ways — dry-run by DEFAULT (prints the

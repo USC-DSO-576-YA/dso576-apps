@@ -14,9 +14,9 @@ export const dynamic = "force-dynamic";
 //   POST   { section_id }  → EMERGENCY hand-mint (in-person add): create a
 //          pseudonymous account (random handle) in a scoped section + mint its
 //          12-char code. The RAW code + handle are returned once so the
-//          instructor can hand them over. The student MUST be recorded in the
-//          mapping file immediately (UI copy) — the next mint_accounts.py --sync
-//          flags unmapped accounts.
+//          instructor can hand them over. Nothing records WHO got it — the
+//          instructor keeps that association on USC systems, outside this repo
+//          (2026-08-17: no roster, no mapping file, no identity anywhere here).
 //   PATCH  { id, section_id } → section move only (super-admin scope, enforced).
 //   DELETE { id }          → delete a CONFIRMED DROP (cascades). REFUSES the two
 //          preview accounts (preview_owner IS NOT NULL → 400).

@@ -31,9 +31,10 @@ export function Pathway({ os }: { os: OS }) {
   // Signed-in state comes from /api/auth/me (a failed check just renders the
   // signed-out bar); refreshMe re-checks after the account step signs in.
   const { identity, sectionLabel, retry: refreshMe } = useAccountAuth();
-  // Signed-in indicator only — the app never shows students their handle or
-  // access code (Peng, 2026-07-27); the pill carries the section label at most.
-  const me = identity ? { sectionLabel } : null;
+  // Signed-in indicator: the pill carries the HANDLE (Peng, 2026-08-17 — the
+  // student's name in this app, so they can see which account they are in) and
+  // the section label. The access code is never shown anywhere.
+  const me = identity ? { handle: identity.handle, sectionLabel } : null;
 
   const key = (stageId: string, stepId: string) => `${stageId}/${stepId}`;
 
@@ -160,7 +161,8 @@ export function Pathway({ os }: { os: OS }) {
               onClick={jumpToAccount}
               title="Jump to the account step"
             >
-              Signed in{me.sectionLabel ? <> · <b>{me.sectionLabel}</b></> : ""} ✓
+              Signed in · <b>{me.handle}</b>
+              {me.sectionLabel ? <> · {me.sectionLabel}</> : ""} ✓
             </button>
           )}
 

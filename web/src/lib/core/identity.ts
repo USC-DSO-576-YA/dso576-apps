@@ -9,7 +9,7 @@ import { generateCode, generateHandle } from "./identifier";
 // login — the whole self-registration + identity-recovery cluster was DELETED.
 //
 // Two creation paths only, both minting via the shared identifier fixture
-// (§2.1): mintAccount (admin emergency Add) and the offline mint_accounts.py.
+// (§2.1): mintAccount (admin emergency Add) and the offline provision_codes.py.
 // Login is code-only, rate-limited, and the sole unauthenticated write surface.
 //
 // The pure identifier helpers (alphabet/lengths/classify/format/generators)
@@ -109,7 +109,7 @@ export async function remintPersonalCode(accountId: string): Promise<string> {
 }
 
 // ---------------------------------------------------------------------------
-// Minting a whole account (admin emergency Add + parity with mint_accounts.py).
+// Minting a whole account (admin emergency Add + parity with provision_codes.py).
 // ---------------------------------------------------------------------------
 
 /**

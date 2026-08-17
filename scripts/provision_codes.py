@@ -1,23 +1,27 @@
 #!/usr/bin/env python3
-"""Pre-provision UNASSIGNED access codes — a card pack per section.
+"""THE account minter — provision access codes, N per section.
 
-The roster-free half of the account desk. `mint_accounts.py` mints one account
-per known person (roster + OneDrive mapping); this script mints a POOL of
-anonymous accounts per section — handle + code, attached to nobody — so cards
-can be handed out at lecture 1 without a roster and without ever recording who
-took which card. An account becomes "someone's" only when its card is claimed;
-the DB never learns more than it does today (handle + section + created_on).
+An account here is ANONYMOUS: a public HANDLE (`S-` + 6) + a secret 12-char
+CODE, and nothing else. This repo never sees a name, an email, or a GitHub
+username (2026-08-17: the roster desk `mint_accounts.py`, with its roster CSV,
+name↔handle mapping and mail-merge, was DELETED for exactly that reason).
+
+Who gets which code is decided OUTSIDE this repo: the instructor takes the
+generated pack and emails each student their handle + code from their own
+roster, on USC systems. The DB therefore holds only handle + section +
+`created_on`, and the app shows the student their handle so they can confirm
+which account they are in.
 
 Each provisioned account is a normal account: DB rows in `accounts` (handle,
 section_id, created_on) + `access_codes` (the 12-char secret). Login,
-participation, quizzes all work the moment a card is claimed.
+participation and quizzes work the moment the code reaches its student.
 
 Output: ONE csv (`--out`, default `scripts/codes-<today>.csv`) with
   section_id, section_number, section_label, handle, code
-rows GROUPED by section and SHUFFLED within each section (SystemRandom), so
-neither mint order nor any other ordering signal survives into the pack. The
-file is gitignored (`**/scripts/codes*.csv`) — it holds live credentials; keep
-it exactly where secrets are kept, and never commit it.
+rows GROUPED by section and SHUFFLED within each section (SystemRandom), so no
+mint order survives into the pack. The file is gitignored
+(`**/scripts/codes*.csv`) — it holds live credentials; keep it where secrets are
+kept, and never commit it.
 
 Guards:
   DRY RUN by DEFAULT — prints the plan; nothing is written. --apply executes.
@@ -28,7 +32,7 @@ Guards:
 
 This script only ADDS accounts; re-running tops a section up rather than
 replacing it. Unclaimed (never-signed-in) leftovers should be deleted after the
-add/drop deadline — see docs/OPERATIONS.md §4.6.
+add/drop deadline — see docs/OPERATIONS.md §4.
 
 Usage:
   uv run provision_codes.py --count 65                     # dry run, all real sections
@@ -46,17 +50,74 @@ from datetime import date
 from pathlib import Path
 
 from db import REPO, ROOT
-from identifiers import RESERVED_HANDLES, format_code
-from mint_accounts import (
-    SECTIONS_JSON,
-    _insert_account,
-    _mint_code,
-    assign_handles,
-    fetch_db_handles,
-)
+from identifiers import RESERVED_HANDLES, format_code, generate_code, generate_handle
 
+SECTIONS_JSON = REPO / "data" / "sections.json"
 CODE_COLS = ["section_id", "section_number", "section_label", "handle", "code"]
 MAX_PER_SECTION = 200  # sanity ceiling; --force overrides
+
+
+# ---------------------------------------------------------------------------
+# Minting primitives (formerly shared with the deleted roster desk
+# mint_accounts.py — 2026-08-17: this script is now the ONE account minter).
+# ---------------------------------------------------------------------------
+def assign_handles(n: int, taken: set[str], generator=generate_handle) -> list[str]:
+    """Return n fresh handles not in `taken` (grows `taken`). The DB unique
+    index is the real backstop; this pre-dedupes within a batch."""
+    out: list[str] = []
+    for _ in range(n):
+        for _try in range(50):
+            h = generator()
+            if h not in taken:
+                taken.add(h)
+                out.append(h)
+                break
+        else:
+            raise SystemExit("could not assign a unique handle after retries")
+    return out
+
+
+def insert_account(conn, handle: str, section_id: str, today: date) -> str:
+    from sqlalchemy import text
+
+    row = conn.execute(
+        text(
+            "insert into accounts (handle, section_id, created_on) "
+            "values (:h, :s, :d) returning id"
+        ),
+        {"h": handle, "s": section_id, "d": today},
+    ).first()
+    return str(row[0])
+
+
+def mint_code(conn, account_id: str) -> str:
+    """Insert a fresh code, retrying against the unique index."""
+    from sqlalchemy import text
+
+    for _ in range(20):
+        code = generate_code()
+        row = conn.execute(
+            text(
+                "insert into access_codes (account_id, code) values (:a, :c) "
+                "on conflict (code) do nothing returning code"
+            ),
+            {"a": account_id, "c": code},
+        ).first()
+        if row:
+            return str(row[0])
+    raise SystemExit("could not mint a unique code after retries")
+
+
+def fetch_db_handles(conn) -> set[str]:
+    """Every non-preview handle already in the DB (the collision set)."""
+    from sqlalchemy import text
+
+    return {
+        str(r[0])
+        for r in conn.execute(
+            text("select handle from accounts where preview_owner is null")
+        )
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -170,18 +231,19 @@ def provision(conn, plan: list[dict], *, today: date) -> list[dict]:
     """Mint the pool and return the shuffled CSV rows (grouped by section).
 
     Handles are pre-deduped against every handle already in the DB AND the
-    reserved preview handles (fetch_db_handles excludes preview rows); the
-    unique indexes on accounts.handle / access_codes.code are the real backstop.
+    reserved preview handles (fetch_db_handles excludes preview rows, so the two
+    instructor previews are seeded explicitly); the unique indexes on
+    accounts.handle / access_codes.code are the real backstop.
     """
-    taken = set(fetch_db_handles(conn)) | set(RESERVED_HANDLES)
+    taken = fetch_db_handles(conn) | set(RESERVED_HANDLES)
     rows: list[dict] = []
     for entry in plan:
         section = entry["section"]
         handles = assign_handles(entry["count"], taken)
         credentials: list[tuple[str, str]] = []
         for handle in handles:
-            acct_id = _insert_account(conn, handle, section["id"], today)
-            credentials.append((handle, _mint_code(conn, acct_id)))
+            acct_id = insert_account(conn, handle, section["id"], today)
+            credentials.append((handle, mint_code(conn, acct_id)))
         rows.extend(build_rows(section, credentials))
     return rows
 

@@ -23,14 +23,14 @@ export const HELP_ENTRIES: HelpEntry[] = [
     title: "How your account works",
     symptom: "What's my access code, and where do I find it?",
     fix:
-      "You sign in with one thing: your ACCESS CODE — 12 characters, delivered to your USC email (subject \"DSO-576 access code\"). Treat it like a password: keep it to yourself and don't share it. The app never shows your code on screen, so if you lose it, search that email or ask your instructor for a new one. No names are stored in this app — behind the scenes your account is a pseudonym your instructor uses for grading (they may mention it at office hours), but you never need to see or type it. The only thing you use is the code.",
+      "Your account has two parts, and the same email gave you both. Your HANDLE (like S-K4M7X2) is your name in this app — no real names are stored here, your work saves under it, and your instructor grades by it, so quote it whenever you email about the course. You can always see it: open the \"Logged in\" menu in the top bar, or look at the top of My page. Your ACCESS CODE is your password — 12 characters, from your USC email (subject \"DSO-576 access code\"). You sign in with the CODE only; the handle is not typed anywhere. Treat the code like any password: keep it to yourself, and don't share it. The app never shows your code on screen, so if you lose it, search that email or ask your instructor for a new one.",
   },
   {
     id: "pre-course-survey",
     title: "The Pre-Course Survey",
     symptom: "What's the survey the setup guide mentions?",
     fix:
-      "It's a short USC Qualtrics form (~5 minutes), linked from the setup guide's \"Answer the Pre-Course Survey\" chapter — near the end, right after the setup check and before the sign-in chapter. It collects your preferred name and background, your project preferences, and your GitHub username — the username is how you're invited to the course GitHub organization so you can still open the repos after week 2, when they turn private. Give the GitHub username you created during setup, spelled exactly (gh auth status prints it), and submit it early so your access is ready before the flip.",
+      "A USC Qualtrics form (~4 minutes), linked from the setup guide's chapter \"Read what the course is about — and introduce yourself\", near the end. Worth opening even if you think you know what it is: it starts with the clearest statement of what this course teaches — why directing an AI coding agent is becoming a baseline analyst skill, why you still learn Python when the agent writes the code, the Envision → Decompose → Validate → Refine loop you'll practise all semester, why the weekly quizzes are closed-book, and that no prior programming experience is assumed. The syllabus is linked there too. Then it asks your preferred name, background, what you want from the course, your experience level, and your GitHub username. Your instructor reads the answers to form project teams. Give the GitHub username you created during setup, spelled exactly (gh auth status prints it) — that one is how you're invited to the course GitHub organization so you can still open the repos after week 2, when they turn private — and submit early so your access is ready before the flip.",
   },
   {
     id: "lost-access-code",

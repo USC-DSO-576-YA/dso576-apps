@@ -1,9 +1,10 @@
-"""Pure test matrix for the card-pack desk (provision_codes.py): section
+"""Pure test matrix for THE account minter (provision_codes.py): section
 selection, the add-only plan, row shaping + shuffle, the never-overwrite guard,
 the CSV round trip, and the DB apply against the fake connection (handles/codes
 unique, reserved preview handles avoided, one code per account).
 
-NO real DB. Run: uv run pytest test_provision_codes.py
+NO real DB, and no identities anywhere: an account is a handle + a code.
+Run: uv run pytest test_provision_codes.py
 """
 
 from __future__ import annotations
@@ -19,7 +20,47 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import provision_codes as pc  # noqa: E402
 from identifiers import CODE_REGEX, HANDLE_REGEX, RESERVED_HANDLES  # noqa: E402
-from test_mint_accounts import _FakeConn  # noqa: E402
+
+
+# ----------------------------------------------------- DB fakes (no real SQL)
+
+class _FakeResult:
+    """The subset of a SQLAlchemy Result the minter touches: .first() / rows."""
+
+    def __init__(self, sql: str, params: dict, handles: list[str]) -> None:
+        self._sql, self._params, self._handles = sql, params, handles
+
+    def first(self):
+        if "insert into accounts" in self._sql:
+            return (f"acct-{self._params['h']}",)
+        if "insert into access_codes" in self._sql:
+            return (self._params["c"],)
+        return None
+
+    def __iter__(self):
+        if "select handle from accounts" in self._sql:
+            return iter([(h,) for h in self._handles])
+        return iter([])
+
+
+class _FakeConn:
+    """Records every executed statement; serves fetch_db_handles from `handles`.
+    Doubles as its own context manager (engine.connect()/begin())."""
+
+    def __init__(self, handles: list[str] | None = None) -> None:
+        self.statements: list[tuple[str, dict]] = []
+        self._handles = handles or []
+
+    def __enter__(self) -> "_FakeConn":
+        return self
+
+    def __exit__(self, *_a) -> bool:
+        return False
+
+    def execute(self, statement, params=None):
+        sql = str(statement)
+        self.statements.append((sql, params or {}))
+        return _FakeResult(sql, params or {}, self._handles)
 
 TODAY = date(2026, 8, 24)
 
@@ -146,7 +187,6 @@ def test_provision_avoids_reserved_and_existing_handles(monkeypatch) -> None:
         pc, "assign_handles",
         lambda n, taken: real_assign(n, taken, generator=lambda: next(proposals)),
     )
-    conn = _FakeConn([{"id": "1", "handle": "S-TAKEN2",
-                       "section_id": "mon_wed", "first_login_on": None}])
+    conn = _FakeConn(["S-TAKEN2"])
     rows = pc.provision(conn, pc.build_plan(SECTIONS[:1], 1, {}), today=TODAY)
     assert [r["handle"] for r in rows] == ["S-FRESH2"]

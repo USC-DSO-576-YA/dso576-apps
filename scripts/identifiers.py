@@ -15,7 +15,7 @@ with parts.ts.)
 
 Minting uses the `secrets` module and retries on the DB unique index exactly
 like the web side — the unique indexes on accounts.handle / access_codes.code
-are the shared backstop (mint_accounts.py drives the retry loop).
+are the shared backstop (provision_codes.py drives the retry loop).
 """
 
 from __future__ import annotations
@@ -64,7 +64,7 @@ def generate_code() -> str:
 # Display formatting.
 # ---------------------------------------------------------------------------
 def format_code(code: str) -> str:
-    """Group a 12-char code as XXXX-XXXX-XXXX for cards / mail-merge / display.
+    """Group a 12-char code as XXXX-XXXX-XXXX for the code pack / display.
 
     A value that is not exactly 12 chars is returned unchanged (defensive —
     display formatting never invents structure).

@@ -132,6 +132,21 @@
   padding: 6px 16px 10px;
   border-bottom: 1px solid var(--border);
 }
+/* The handle (2026-08-17): shown only inside the OPENED menu, so students can
+   confirm which account they are in. Monospace + letter-spacing so `S-K4M7X2`
+   is readable aloud and transcribable; the code is never rendered here. */
+.topbar .menu .menu-handle-label {
+  font-size: var(--fs-1);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.topbar .menu .menu-handle {
+  font-family: var(--font-mono);
+  font-size: var(--fs-3);
+  letter-spacing: 0.04em;
+  color: var(--text);
+}
 .topbar .menu .menu-section {
   font-size: var(--fs-2);
   color: var(--muted);

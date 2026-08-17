@@ -61,8 +61,10 @@
 --   * An account is a random public HANDLE (`S-` + 6 chars) plus a secret
 --     12-char login CODE; the DB stores NO name, email, GitHub username, or
 --     USC id. The handle<->person mapping lives only on USC OneDrive/laptop.
---   * Accounts are pre-assigned offline from the roster (scripts/mint_accounts.py);
---     there is NO self-signup — login is the only unauthenticated write.
+--   * Accounts are provisioned offline, N anonymous handle+code pairs per
+--     section (scripts/provision_codes.py); WHO holds which code is decided
+--     outside this repo, so no roster/name/email ever enters it. There is NO
+--     self-signup — login is the only unauthenticated write.
 --   * Timestamp policy: a row linked (directly or transitively via FKs) to an
 --     account stores AT MOST a Pacific-timezone DATE — no time-of-day.
 --     Clock timestamps survive only on instructor/system rows (sections,
@@ -170,15 +172,15 @@ create table if not exists sections (
 --   Renamed from `students` by 202614; the identity columns (name, email,
 --   github_username, on_roster) and created_at were DROPPED, `handle`,
 --   `instructor_note`, `created_on`, `first_login_on` were ADDED (hence their
---   trailing positions). Pre-assigned offline from the roster
---   (scripts/mint_accounts.py) — there is no self-signup path.
+--   trailing positions). Provisioned offline as anonymous handle+code pairs
+--   (scripts/provision_codes.py) — there is no self-signup path.
 -- -----------------------------------------------------------------------------
 create table if not exists accounts (
   id               uuid primary key default gen_random_uuid(),
   section_id       text references sections(id) on delete set null,
   pinned_module_id uuid references modules(id) on delete set null,  -- non-null => quiz pin, wins via coalesce (set by the admin preview control)
   preview_owner    text unique references instructors(id),  -- NULL for everyone; 'ps'/'ya' on the two instructor preview accounts. is_preview = (preview_owner IS NOT NULL): counted NOWHERE, shown "(preview)" in monitors
-  handle           text not null unique,     -- PUBLIC pseudonym: `S-` + 6 chars of the 30-symbol unambiguous alphabet (no 0/O/1/I/L/U), e.g. S-K4M7X2. The account's public name (big on /me, everywhere in admin/exports); join key to the OneDrive mapping. Reserved preview handles: S-PREVWP (ps) / S-PREVWY (ya).
+  handle           text not null unique,     -- PUBLIC pseudonym: `S-` + 6 chars of the 30-symbol unambiguous alphabet (no 0/O/1/I/L/U), e.g. S-K4M7X2. The account's public name — shown to the student (top-bar menu, /me, setup) and everywhere in admin/exports; the join key to whatever record the instructor keeps outside this repo. Reserved preview handles: S-PREVWP (ps) / S-PREVWY (ya).
   instructor_note  text,                     -- dossier-editable note shown on /me; HANDLES ONLY, no names (term purge NULLs it)
   created_on       date not null
     default ((now() at time zone 'America/Los_Angeles')::date),  -- Pacific DATE (no time-of-day); feeds late-enrollee participation fairness. Preview rows got the migration date.

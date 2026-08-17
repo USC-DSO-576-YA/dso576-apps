@@ -4,13 +4,17 @@ Everything here is doable from the admin console (`/admin`, default tab =
 Live Class) unless it says "script". Scripts run from `scripts/`:
 `cd scripts && uv sync` once, then `uv run <script.py> [flags]`; they read
 `DATABASE_URL` (and friends) from `scripts/.env` or the repo-root `.env`.
-Every script has `--help`; the account-desk and purge scripts are **dry-run by
+Every script has `--help`; the minter and purge scripts are **dry-run by
 default** and execute only with `--apply`.
 
-**The app is pseudonymous.** An account is a public **handle** (`S-` + 6, e.g.
-`S-K4M7X2`) + a secret **access code** (12 chars, `XXXX-XXXX-XXXX`). The DB
-holds no names — the handle↔person mapping lives **only on USC OneDrive/laptop**.
-Every account is pre-minted from the roster before term; there is no self-signup.
+**The app is pseudonymous, and this repo holds no identities.** An account is a
+public **handle** (`S-` + 6, e.g. `S-K4M7X2`) + a secret **access code** (12
+chars, `XXXX-XXXX-XXXX`), provisioned as anonymous pairs before term (§4).
+Students are TOLD their handle (they see it in the "Logged in" menu, on `/me`
+and on the setup page) — it is their name in this app; the code is never shown
+in-app. Which student holds which pair is recorded **by you, on USC systems,
+outside this repo** — there is no roster import and no mapping file here.
+There is no self-signup.
 Decision record: `development/shared/FERPA_DEIDENT_PLAN.md`.
 
 ---
@@ -28,8 +32,8 @@ Decision record: `development/shared/FERPA_DEIDENT_PLAN.md`.
      cover — see the day-1 checklist, §5.)
 3. Monitor live: countdown, "N of M responded", MCQ tally, per-field
    responses (auto-refresh), the non-submitter list — students show as
-   **handles** (click-to-copy; use the lookup sheet or find-by-handle to put a
-   name to one). **+1/+2/+5 min** to extend, **Close now** to end early.
+   **handles** (click-to-copy; put a name to one from your own handle↔student
+   record, or just ask — students can read their handle off the app). **+1/+2/+5 min** to extend, **Close now** to end early.
 4. **Projected screen (optional):** click **Projector ↗** next to the admin
    tabs (or open `/admin/projector` full-screen). Big-type, anonymous view:
    prompt, countdown, "N responded" — never a handle or any open-ended answer.
@@ -192,81 +196,74 @@ items.
 
 ## 4. Pre-term account setup (calendared ~1 week out)
 
-The whole desk runs on the USC laptop. Inputs and outputs (mapping, merge CSV,
-cards, lookup sheets, code packs) are USC OneDrive/laptop artifacts — **never
-committed, never uploaded elsewhere**.
+**This repo holds no identities.** An account is an anonymous pair — a public
+handle (`S-` + 6) and a secret 12-char code. WHO holds which pair is decided by
+you, outside the repo, on USC systems. There is no roster import, no
+name↔handle mapping file, and no mail-merge tool here (the roster desk
+`mint_accounts.py` was deleted 2026-08-17 for exactly that reason).
 
-**Two ways to put a code in a student's hands — pick ONE per term:**
+### 4.1 Provision the codes
 
-| | §4.1 roster mint (`mint_accounts.py`) | §4.6 card pack (`provision_codes.py`) |
-|---|---|---|
-| Input | official roster + OneDrive mapping | nothing — just a count per section |
-| Delivery | Outlook mail-merge, one email each | printed cards handed out at lecture 1 |
-| handle↔person | recorded in the OneDrive mapping | **not recorded anywhere** |
-| Week-1 chase | possible (join handle→mapping) | not possible (nobody knows whose is whose) |
-| Leftovers | none | unclaimed accounts to prune after add/drop |
+Run the minter on the USC laptop, from `scripts/`:
 
-They are **mutually exclusive**: `mint_accounts.py --sync` hard-stops on any DB
-account with no mapping row, so a term that starts with a card pack cannot
-later be reconciled against a roster (see §4.6).
+```bash
+uv run provision_codes.py --count 65                 # dry run: the plan, no writes
+uv run provision_codes.py --count 65 --apply         # mint + write the pack
+uv run provision_codes.py --count 10 --sections ya_a --apply --out out/topup.csv
+```
 
-### 4.1 Mint accounts from the roster
+- Writes ONE CSV — default `scripts/codes-<today>.csv`, columns
+  `section_id, section_number, section_label, handle, code` — grouped by
+  section, **shuffled within each section**, code in `XXXX-XXXX-XXXX` form.
+- **Never commit that file.** It matches the `codes*.csv` gitignore rule: it
+  holds live credentials, so it stays a laptop/OneDrive artifact. It is also
+  the only offline record of the pack (a single lost code is otherwise
+  recoverable one at a time via the admin Accounts tab's Reveal) — hence the
+  script refuses to overwrite an existing `--out`, and writes the CSV inside
+  the DB transaction so a failed write rolls the accounts back.
+- Only ADDS accounts: re-running tops a section up. Existing counts print in
+  the plan. Provision comfortably more than you expect to enrol.
 
-1. Export the official roster (name, USC email, section) to a CSV on the USC
-   laptop.
-2. Dry-run the mint (prints the change plan; writes nothing):
-   ```bash
-   uv run mint_accounts.py --roster ROSTER.csv --mapping MAPPING.csv
-   ```
-   - The **mapping file lives on USC OneDrive ONLY** (columns:
-     `name,email,section,handle,status` — **never codes**). On the first mint
-     it doesn't exist yet; the script creates it on `--apply`. Rows are never
-     removed — a drop flips `status` to `dropped <date>`.
-   - Roster column autodetection can be overridden with `--col-name`,
-     `--col-email`, `--col-section`. The section value is matched to
-     `sections.section_number` (`data/sections.json`) or accepted as a section
-     id.
-3. Read the plan (mints / moves / reactivations / drops / unchanged), then
-   execute:
-   ```bash
-   uv run mint_accounts.py --roster ROSTER.csv --mapping MAPPING.csv --apply
-   ```
-   On `--apply` the DB receives handle + section + `created_on` + a fresh code,
-   the mapping is updated, and the output artifacts are written.
+> **Fall 2026 (live).** 325 accounts — 65 per section × 5 — were provisioned on
+> **2026-08-17** into `scripts/codes-2026-08-17.csv`. That file **is** this
+> term's official pack; every handle/code in it is live in prod.
 
-### 4.2 Deliver codes by mail-merge
+### 4.2 Deliver a handle + code to each student
 
-- `--apply` writes the **mail-merge CSV** to `scripts/out/merge/merge.csv`
-  (override with `--merge-out DIR`) — columns `email, handle, code,
-  instructions`. Point `--merge-out` at a designated laptop folder.
-- Mail-merge it from **USC Outlook**, one email per student. **Subject line
-  EXACTLY: `DSO-576 access code`** (that constant string is reused verbatim in
-  the sign-in panel, `/help`, and the week-1 slide — "search your USC inbox for
-  DSO-576"). Land it **≥3 days pre-term**.
-- The email body should carry TWO links: the sign-in URL and
-  `<URL>/setup` ("Set up your laptop before week 1"). *(The script's
-  `instructions` column names the sign-in step but does not include the
-  `/setup` link — add it in your Outlook template.)*
-- **Delete the merge CSV as soon as the Outlook Sent count is verified against
-  the row count.** (Transient copies allowed: the merge file until send
-  verification, and USC Outlook Sent Items — a USC system, fine.)
-- **Re-mint deliveries use a distinct subject**: "Your NEW DSO-576 access code
-  — the old one no longer works". The lost-code panel tells students "use the
-  newest email if you have more than one".
+Delivery happens **outside this repo**: pair each student with one unused row
+of the pack and email them both fields from USC Outlook.
 
-### 4.3 Printed code cards + lookup sheets
+- **Subject line EXACTLY: `DSO-576 access code`** — that constant string is
+  reused verbatim in the sign-in panel, `/help`, the glossary and the week-1
+  slide ("search your USC inbox for DSO-576").
+- Send **both** the handle and the code, and say what each is: the **handle**
+  is their name in this app (they can see it any time in the "Logged in" menu
+  or on `/me`, and should quote it when they email you); the **code** is their
+  password, which the app never displays.
+- Include TWO links: the sign-in URL and `<URL>/setup` ("Set up your laptop
+  before week 1"). Land it **≥3 days pre-term**.
+- **Keep your own handle↔student record on a USC system** (OneDrive/Outlook) —
+  that record is what makes participation and practice-quiz credit
+  attributable at grading time. It must never come back into this repo.
+- **Re-issues use a distinct subject**: "Your NEW DSO-576 access code — the old
+  one no longer works". The lost-code panel tells students "use the newest
+  email if you have more than one".
 
-- `--apply` writes a **code-card file** (`scripts/out/code_cards.txt`) — one
-  block per **never-signed-in** account (`first_login_on IS NULL`), carrying
-  name + section (outside/handout matching), handle, code, and the sign-in URL
-  (`--sign-in-url`, default `https://dso576.vercel.app`). Print these only for
-  not-yet-activated accounts, not the whole class. Custody: **locked bag,
-  minimal copies; shred leftover cards after week 2.** Hand out at lecture 1
-  with an **ID check**.
-- `--apply` also writes per-section **lookup sheets**
-  (`scripts/out/lookup/<section>.txt`, handle↔name in both sort orders). Share
-  each instructor's sections with them via USC OneDrive so the co-instructor
-  can run her own account desk. Shred at term end.
+### 4.3 Leftovers: prune after the add/drop deadline
+
+Unclaimed accounts look like zero-participation students in the Accounts tab
+and `export_accounts.py`. After the USC add/drop deadline, delete the ones
+nobody ever signed into (check first, then delete):
+
+```bash
+psql "$DATABASE_URL" -c "select section_id, count(*) from accounts
+  where first_login_on is null and preview_owner is null group by 1 order by 1;"
+psql "$DATABASE_URL" -c "delete from accounts
+  where first_login_on is null and preview_owner is null;"
+```
+
+Codes cascade with the account. Delete the matching rows from your pack CSV
+so it keeps matching the DB.
 
 ### 4.4 Day-before reminder
 
@@ -307,62 +304,11 @@ quarantine for the `DSO-576 access code` email).
   artifact assignments; §9) — Brightspace remains the weekly-artifact and
   gradebook channel; only the Pre-Course Survey moved.
 
-### 4.6 Pre-provisioned card packs (the roster-free alternative)
-
-`provision_codes.py` mints a POOL of unassigned accounts per section — handle +
-code attached to nobody — so cards can be handed out at lecture 1 with no
-roster, no mapping file, and no record of who took which card.
-
-```bash
-cd scripts
-uv run provision_codes.py --count 65                 # dry run: the plan, no writes
-uv run provision_codes.py --count 65 --apply         # mint + write the pack
-uv run provision_codes.py --count 10 --sections ya_a --apply --out out/topup.csv
-```
-
-- Writes ONE CSV — default `scripts/codes-<today>.csv`, columns
-  `section_id, section_number, section_label, handle, code` — grouped by
-  section, **shuffled within each section**, code in `XXXX-XXXX-XXXX` form.
-- The file matches the `**/scripts/codes*.csv` gitignore rule: it holds live
-  credentials, so it stays a laptop/OneDrive artifact and is **never committed**.
-  It is also the ONLY offline record of the pack (a lost code is otherwise
-  recoverable only one at a time via the admin Accounts tab's Reveal) — hence
-  the script refuses to overwrite an existing `--out` file, and writes the CSV
-  inside the DB transaction so a failed write rolls the accounts back.
-- Only ADDS accounts: re-running tops a section up. Existing counts are printed
-  in the plan.
-- Cut the CSV into cards (mail-merge to labels, or print and cut) and hand them
-  out at lecture 1. **No ID check is needed** — a card carries no identity — but
-  each student must take exactly one; a claimed card is that person's account
-  for the term, and there is no recovery path if they lose it (issue a new card
-  and the old account is simply abandoned).
-
-**Consequences to plan for:**
-
-- **No week-1 chase.** "Never signed in" no longer means "delivery failed" — it
-  means the card was never claimed. The delivery-failure detector (§5) does not
-  apply to this mode.
-- **Ghost accounts skew the at-risk export.** Every unclaimed account looks like
-  a student with zero participation in `export_accounts.py` and the Accounts tab.
-  **After the add/drop deadline, prune them** (never-signed-in, non-preview
-  only — check first, then delete):
-  ```bash
-  psql "$DATABASE_URL" -c "select section_id, count(*) from accounts
-    where first_login_on is null and preview_owner is null group by 1 order by 1;"
-  psql "$DATABASE_URL" -c "delete from accounts
-    where first_login_on is null and preview_owner is null;"
-  ```
-  Codes cascade with the account. Shred the corresponding cards.
-- **`mint_accounts.py --sync` will hard-stop** on every provisioned account
-  ("orphan DB account — not in the mapping"). Do not mix the two modes in one
-  term.
-
 ## 5. Day-1 checklist
 
-- [ ] Bring this section's **unclaimed card pack** to lecture 1; claim point
-      before class / at the break with an **ID check**. *(Roster mode, §4.3.
-      In card-pack mode (§4.6) the pack is the section's whole pool and the
-      cards carry no identity — hand one to each student, no ID check.)*
+- [ ] Have a few **spare handle+code pairs** from the pack on hand for
+      students whose email never arrived (§7) — read them out or write them
+      down; nothing to look up.
 - [ ] **Open session 1's live question with the warm-up toggle ON** (it doesn't
       count toward participation — §1). Counting starts session 2.
 - [ ] Tell students the login is the **code only** (not the handle), from the
@@ -370,39 +316,34 @@ uv run provision_codes.py --count 10 --sections ya_a --apply --out out/topup.csv
 
 ### Week-1 chase (the delivery-failure detector)
 
-Bounced/junked/unread merge emails are otherwise silent. After lecture 2:
+Bounced/junked/unread delivery emails are otherwise silent. After lecture 2:
 1. Accounts tab → **Never signed in** filter (or `export_accounts.py` — the
    chip is a column).
-2. Join the never-signed-in handles to the OneDrive mapping.
-3. Chase by email / in person; hand a printed card if needed.
+2. Match those handles against your own delivery record (outside this repo) to
+   see who they were sent to.
+3. Chase by email / in person; re-send or hand over a spare pair if needed.
 
-## 6. Roster churn (weekly or as-needed)
+## 6. Enrolment churn (weekly or as-needed)
 
-`mint_accounts.py --sync` does a **three-way reconciliation** (roster ↔ mapping
-↔ DB) FIRST, then mints new people, applies section moves, and lists drop
-candidates:
+There is no roster reconciliation here any more (the three-way `--sync` desk
+went with `mint_accounts.py`). Churn is three small, independent moves:
 
-```bash
-uv run mint_accounts.py --roster ROSTER.csv --mapping MAPPING.csv --sync           # dry run
-uv run mint_accounts.py --roster ROSTER.csv --mapping MAPPING.csv --sync --apply
-```
-
-- **Hard stops** (repair items — nothing changes until fixed): an orphan DB
-  account (a handle with no mapping row — e.g. an unrecorded emergency Add:
-  adopt it into the mapping or delete it) and an active mapping row with no DB
-  account (re-mint via `--rebuild` or mark it dropped).
-- **No drop deletions until after the USC add/drop deadline.** Plain `--sync`
-  only *flags* drops in the mapping (`status → dropped`); an extra pseudonymous
-  account is harmless, and churn-window deletions destroy history for re-adds.
-  After the deadline, add `--apply-drops` to actually delete flagged accounts:
+- **New student** — hand them an unused pair from the pack and email it (§4.2).
+  Out of spares? Top the section up:
   ```bash
-  uv run mint_accounts.py --roster ROSTER.csv --mapping MAPPING.csv --sync --apply --apply-drops
+  uv run provision_codes.py --count 10 --sections ya_a --apply --out out/topup-ya_a.csv
   ```
-- **Reactivation**: a re-appearing dropped person is reactivated under the
-  **same handle** (fresh code), not re-minted.
-- **Mass-change guard**: if moves+drops exceed ~10% of a section it refuses
-  without `--force` ("a wrong section column shows up here as mass moves —
-  answer N"). Read the plan before overriding.
+  (`--out` must be a NEW file; the minter never overwrites a code file.)
+- **Section move** — `/admin` → **Accounts** → the account's row → change
+  section (super-admin scope). The handle and the code are unchanged.
+- **Drop** — nothing to do during the churn window; an extra pseudonymous
+  account is harmless and deleting one destroys history if they re-add. After
+  the add/drop deadline, prune the never-signed-in accounts (§4.3). For a
+  student who DID sign in and then dropped, delete their row from the Accounts
+  tab once you're sure.
+
+Keep your own delivery record in step with each of these — it is the only thing
+that ties a handle to a person.
 
 ## 7. Lost codes desk
 
@@ -412,13 +353,16 @@ is no in-app self-reveal. Recovery is one of two paths:
 - **The student searches their USC email** for "DSO-576 access code" (junk /
   quarantine included; newest wins).
 - **Otherwise** the student asks their instructor (in person / from their USC
-  email): lookup sheet → Accounts tab → **Reveal** (masked by default — the only
+  email). Ask them for their **handle** — the app shows it to them in the
+  "Logged in" menu and on `/me`, and it is in their original email — then
+  Accounts tab → find the handle → **Reveal** (masked by default — the only
   place a code is ever displayed) or **Re-mint** (confirm — the old code AND any
-  session cookie built on it die instantly). Instructors handle their own sections.
+  session cookie built on it die instantly). If they can't get to the app at
+  all, look the handle up in your own delivery record. Instructors handle their
+  own sections.
 - **Emergency in-person add** (a student with no account at all): Accounts tab
-  → **Add** (emergency mint). The UI copy says to **record the student in the
-  mapping immediately**; the next `--sync` reconciliation hard-stops if you
-  don't (unmapped DB account = repair item).
+  → **Add** (emergency mint) hands you a fresh handle + code once. Note who got
+  it in your own record — this app stores no names.
 
 ## 8. Weekly rhythm (Monday checklist)
 
@@ -428,7 +372,8 @@ is no in-app self-reveal. Recovery is one of two paths:
 2. **At-risk triage** (do it in the UI at a glance, export for outreach):
    - Accounts tab → **At-risk filter** (union of concerning signals,
      most-signals-first) for a pre-class / mid-office-hours read.
-   - For outreach: the at-risk export + mapping join + Outlook mail-merge.
+   - For outreach: the at-risk export, matched to people against your own
+     delivery record, then Outlook.
    - **Homework non-submission is no longer visible in-app** — check it in the
      **Brightspace per-section Complete/Incomplete artifact view** (each
      instructor checks their own sections). Fold that into the triage.
@@ -450,39 +395,66 @@ student's control (a course-only/pseudonymous GitHub account is explicitly fine)
   (e.g. a screenshot of a fork / `git remote -v`; Complete/Incomplete) — it
   assesses the git objective AND verifies account + git use ≥1 week before the
   flip.
-- **Survey non-submitter chase comes FROM QUALTRICS** — `github_invites.py`'s
-  chase list only sees students who submitted a username in the Pre-Course
-  Survey, so the never-submitted cohort has to come from the survey tool itself.
+- **Survey non-submitter chase comes FROM QUALTRICS** — the invite block above
+  only sees students who submitted a username in the Pre-Course Survey, so the
+  never-submitted cohort has to come from the survey tool itself.
   Qualtrics has no Brightspace-style "non-completion" view: it reports
-  *responses*, not *who owes one*. Export the responses, then **subtract that
-  roster from the enrolled roster** (the OneDrive mapping) to get the chase
-  list. An anonymous-link form gives you no identity to subtract on, so the
+  *responses*, not *who owes one*. Export the responses, then **subtract the
+  respondents from your enrolled-student list** (your own record, outside this
+  repo) to get the chase list. An anonymous-link form gives you no identity to subtract on, so the
   form MUST ask for the student's USC email/ID as a required question — check
   that before the term opens.
 
 ### The flip (~week 3, on a week boundary)
 
 ≥2 weeks' runway; the Pre-Course Survey (carrying the GitHub username) is due
-before the flip; released public weeks stay public through their due date. Run the invite waves from the USC
-laptop (needs `GITHUB_INVITE_TOKEN` — a fine-grained PAT with org-members
-admin; never the DB):
+before the flip; released public weeks stay public through their due date.
+
+**Invites are a copy/paste shell block, not a repo script** (2026-08-17:
+`github_invites.py` was deleted — a GitHub username is a real identity and this
+repo handles none). Paste usernames straight from the Qualtrics export into the
+block below and run it on the USC laptop. One-time setup:
+`gh auth login` with an account that owns the org.
 
 ```bash
-uv run github_invites.py --survey SURVEY.csv --org USC-DSO-576-PS            # invite wave
-uv run github_invites.py --survey SURVEY.csv --org USC-DSO-576-PS --resend   # re-send expired (invites lapse in 7 days)
-uv run github_invites.py --survey SURVEY.csv --dry-run                        # username FORMAT check, NO API
+# ---- EDIT THESE TWO LINES ----------------------------------------------
+ORG=USC-DSO-576-PS
+USERS="octocat student-two student-three"     # space-separated, from the survey export
+# ------------------------------------------------------------------------
+for u in $USERS; do
+  id=$(gh api "users/$u" --jq .id 2>/dev/null)
+  if [ -z "$id" ]; then echo "NO SUCH GITHUB USER  $u"; continue; fi
+  if gh api -X POST "orgs/$ORG/invitations" -F invitee_id="$id" >/dev/null 2>&1; then
+    echo "invited              $u"
+  else
+    echo "not invited          $u (already a member, or already invited)"
+  fi
+done
 ```
 
-The script validates each username exists on GitHub, invites it, re-sends
-expired invites, and reports accepted / pending / invited / invalid (the
-pending+invalid lists are your chase list).
+Invitations lapse after 7 days; re-running the block re-invites anyone whose
+invite expired (an active invite or membership just reports "not invited").
+
+**The chase list** — who has been invited but hasn't accepted, and who is in:
+
+```bash
+ORG=USC-DSO-576-PS
+echo "--- pending (invited, not accepted)"; gh api "orgs/$ORG/invitations" --jq '.[].login'
+echo "--- members (accepted)";              gh api "orgs/$ORG/members" --paginate --jq '.[].login'
+```
+
+Subtract the survey's respondent list from your enrolled-student record to find
+who never submitted a username at all — Qualtrics reports *responses*, not who
+owes one.
 
 ### Late adds
 
-Collect the GitHub username at code hand-off and invite same-day:
+Collect the GitHub username when you hand over their handle + code, and invite
+same-day — the same block with a single name:
 
 ```bash
-uv run github_invites.py --org USC-DSO-576-PS --username theirname
+ORG=USC-DSO-576-PS
+USERS="theirname"
 ```
 
 ### The bounded bridge valve (the ad-hoc fallback)
@@ -522,8 +494,8 @@ check-in / reflection — theirs or a classmate's:
   de-identification determination holds only because no outside party can map a
   handle to a person. **Never fulfill a request like "show me S-XXXXXX's work"
   for someone who plausibly knows whose handle it is** (a classmate, a TA
-  without a need-to-know). Legitimate identity work goes through the OneDrive
-  mapping under your control.
+  without a need-to-know). Legitimate identity work goes through your own
+  handle↔student record, under your control and outside this repo.
 
 ## 12. Backups — NONE by policy
 
@@ -533,14 +505,16 @@ Supabase backups). The only durable record is the **weekly OneDrive glean**
 to everyone (the syllabus participation-flexibility clause), keeping the app's
 records low-stakes by construction.
 
-- **Catastrophic DB loss** (login is bricked, not just records lost): rebuild
-  all accounts from the mapping with the SAME handles + fresh codes, then one
-  mail-merge (~a day's outage + one credited week; participation continuity
-  comes from the gleans):
+- **Catastrophic DB loss** (login is bricked, not just records lost): provision
+  a FRESH pack and re-deliver it (~a day's outage + one credited week;
+  participation continuity comes from the gleans):
   ```bash
-  uv run mint_accounts.py --mapping MAPPING.csv --rebuild            # dry run
-  uv run mint_accounts.py --mapping MAPPING.csv --rebuild --apply    # recreate + emit merge.csv
+  uv run provision_codes.py --count 65 --apply --out out/codes-rebuild.csv
   ```
+  Handles do NOT survive this — the pack is new pairs, so every student gets a
+  new handle and code, and your delivery record is rebuilt from the new pack.
+  The gleaned `accounts.csv` keeps the OLD handles' participation history for
+  grading; keep both records side by side for the rest of the term.
 - **Ad-hoc `pg_dump`** is allowed **only immediately before a risky migration**,
   on the USC laptop only, with a stated **deletion deadline** at creation. Do
   not enable Supabase PITR. (Supabase Pro, if capacity forces it, includes
@@ -555,7 +529,8 @@ before purging**, in this order:
 1. Final exports: `uv run pull_responses.py --all`, `uv run export_grades.py
    --all`, `uv run export_accounts.py`.
 2. **Verify they're readable on OneDrive** (copy them over and open them).
-3. Join with the mapping → **grades into Brightspace**.
+3. Join to people via your own handle↔student record → **grades into
+   Brightspace**.
 4. Purge the DB (dry-run first; `--apply` prompts for the confirm phrase
    `purge the term`):
    ```bash
@@ -568,8 +543,8 @@ before purging**, in this order:
    fresh codes + NULLed notes.
 5. Verify: `uv run check_deident.py`.
 6. **Remove student org members** from both GitHub orgs.
-7. Shred lookup sheets + leftover cards.
-8. The DB is now clean for next term's mint.
+7. Shred the term's code pack CSV and your handle↔student delivery record.
+8. The DB is now clean for next term's provisioning run.
 
 ## 14. Deploy
 
@@ -589,7 +564,8 @@ vercel --prod                 # ship
   provisioning is gone; `GITHUB_PROVISION_TOKEN` / `GITHUB_TEMPLATE_REPO` /
   `GITHUB_REPO_OWNER` are dead (as are `INTERNAL_API_SECRET` / `QUIZ_APP_URL` /
   `GITHUB_REPO_PREFIX` / `GITHUB_PAT`) — do not re-add. The offline
-  `github_invites.py` uses its own local `GITHUB_INVITE_TOKEN`, never in Vercel.
+  org invites are a `gh` CLI copy/paste block on the USC laptop (§9), never in
+  Vercel.
 - **Crons**: `web/vercel.json` declares the ONLY cron — `advance-sections`,
   class-aligned daily fires. Hobby precision is ±59 min, so the cron is only
   the BACKSTOP — the advance self-heals when a student opens the quiz (§2).
@@ -614,7 +590,6 @@ it. "Vercel" = the `dso576` project's env vars (template: `web/.env.example`);
 | `ADMIN_PASSWORD` / `_PS` / `_YA` | Vercel | none | Only that admin login. |
 | `OPENROUTER_API_KEY` | Vercel + local `.env` | none | Open-part AI grading fails until updated. Also a **GitHub Actions repo secret** for the weekly `llm-slug-check` workflow. |
 | `CRON_SECRET` | Vercel | none | A mismatch silently stops `advance-sections` (watch `cron_health`). |
-| `GITHUB_INVITE_TOKEN` | local `.env` only (USC laptop) | **YES — fine-grained PAT; created fresh for invite waves and revoked after.** | `github_invites.py` only; nothing in the app. Never put it in Vercel. |
 | `DATABASE_URL` | local `.env` only (never Vercel) | none (rotates with the DB password) | Offline scripts only; the deployed app is unaffected. |
 
 ## 16. Preview mode — see the app as a student

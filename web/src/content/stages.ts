@@ -502,7 +502,7 @@ export function getStages(os: OS): Stage[] {
           id: "done",
           title: "Your tools are ready",
           body:
-            "When check_setup.sh says ALL CHECKS PASSED (15/15), your laptop is fully set up for the course. Two short chapters left: the Pre-Course Survey, then sign in (optional) and find your weekly home base.",
+            "When check_setup.sh says ALL CHECKS PASSED (15/15), your laptop is fully set up for the course. Two short chapters left — and the next one is the good part: what this course is actually about, and a few questions so your instructor knows who you are before day one.",
         },
       ],
     },
@@ -514,22 +514,31 @@ export function getStages(os: OS): Stage[] {
     // before the sign-in chapter so the pathway ends on "your home base is /hw".
     // The GitHub username it asks for was created back in chapter 3 — the
     // username step tells them to write it down for exactly this reason.
+    //
+    // FRAMING (Peng, 2026-08-17): this chapter must NOT read as admin busywork.
+    // The survey OPENS with the course's own orientation — why directing an
+    // agent is becoming baseline for analysts, why you still learn Python when
+    // the agent writes the code, the Envision → Decompose → Validate → Refine
+    // loop, why the weekly quizzes are closed-book, and "no prior programming
+    // experience is assumed" — plus the syllabus link. So the copy here sells
+    // the READ first and treats the questions as the short part. Keep this copy
+    // in step with the live survey text (OPERATIONS.md §4.5 reissues it yearly).
     {
       id: "pre-course-survey",
       num: 8,
-      title: "Answer the Pre-Course Survey",
+      title: "Read what the course is about — and introduce yourself",
       intro:
-        "A ~5-minute survey — the one thing left to hand in before class.",
+        "Four minutes: the clearest statement of what you'll learn this semester, then a few questions about you.",
       steps: [
         {
           id: "survey",
-          title: "Submit it — with your exact GitHub username",
-          why: "The ~5-minute survey that carries your GitHub username — it's what gets you invited to the course repos.",
+          title: "Open it, read the top, then answer",
+          why: "It opens with what this course is actually about — and it's how your instructor learns who you are before day one.",
           body:
-            "It collects your preferred name and background, your project preferences, and — the important one — the GitHub username you created back in the GitHub chapter. That username is how you're invited to the course GitHub organization, so you can still open the repos after week 2, when they turn private.",
+            "Don't skim past the top of this one. Before the questions, it lays out why the course exists: an AI coding agent isn't autocomplete and isn't a chatbot — you describe what you want and it reads your files, writes code across them, runs it, and checks its own work. It explains why you still learn Python when the agent writes the code (you're the one accountable for it — you can't supervise a tool you don't understand), the loop you'll practice all semester — Envision, Decompose, Validate, Refine — and why the weekly quizzes are closed-book while the team project is fully AI-allowed. It also says the thing worth hearing now: no prior programming experience is assumed. The syllabus is linked there too.\n\nThen the questions — about four minutes. Your preferred name (the one you actually go by), your background and what you want most out of the course, your experience level with Python and with agents, and your GitHub username. Your instructor reads these to form project teams around shared interests, so answer the open questions like a person, not a form.",
           link: { href: PRE_COURSE_SURVEY_URL, text: "Open the Pre-Course Survey" },
           note:
-            "Type your GitHub username exactly as you created it — a typo means the invite goes nowhere. Not sure what you picked? Run gh auth status in your terminal and it prints your username. Check this step off once you've submitted it.",
+            "One field has to be exact: your GitHub username — it's how you're invited to the course GitHub organization, so you can still open the repos after week 2, when they turn private. A typo means the invite goes nowhere. Not sure what you picked? Run gh auth status in your terminal and it prints your username. Check this step off once you've submitted it.",
           didntWork:
             "The survey opens in a new tab — if nothing happened, your browser may have blocked the popup, so allow it and click again. Already submitted it and want to fix your username? Submit the survey a second time with the correct one, and tell your instructor.",
         },

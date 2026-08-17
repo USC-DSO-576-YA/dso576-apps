@@ -407,12 +407,32 @@
   font-size: var(--fs-2);
 }
 
-/* ---- account card (plan §4.3, amended by Peng 2026-07-27): a quiet
-   where-your-code-lives reminder — the app shows students NEITHER their handle
-   nor their access code, so this card carries only reminder copy (.me-sub). --- */
+/* ---- account card (plan §4.3, amended by Peng 2026-08-17): the HANDLE is
+   shown (the student's name in this app, also emailed to them); the ACCESS CODE
+   is still never rendered, so the rest of the card is reminder copy
+   (.me-sub). --- */
 .me-area .me-account-card {
   display: grid;
   gap: 16px;
+}
+.me-area .me-handle-block {
+  display: grid;
+  gap: 4px;
+}
+.me-area .me-handle-label {
+  margin: 0;
+  font-size: var(--fs-1);
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.me-area .me-handle-value {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-5);
+  letter-spacing: 0.06em;
+  color: var(--text);
 }
 .me-area .me-note-banner {
   border-left: 4px solid var(--gold);

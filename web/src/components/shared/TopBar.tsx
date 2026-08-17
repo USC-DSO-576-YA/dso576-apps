@@ -6,11 +6,16 @@ import PreviewBanner from "./PreviewBanner";
 import { useAccountAuth } from "./useAccountAuth";
 
 // The ONE top bar (plan §3 + /me split): brand · Quiz / Class / HW / Setup /
-// Me tabs · a "Logged in" menu (section label + Sign out). Signed out: a
-// Sign in button. Neither the HANDLE nor the ACCESS CODE ever renders here
-// (Peng, 2026-07-27): both are shoulder-surf-sensitive, and the app shows
-// students neither identifier on ANY surface — the handle is instructor-side
-// only (admin console) and the code lives in the student's USC email.
+// Me tabs · a "Logged in" menu (handle + section label + Sign out). Signed out:
+// a Sign in button.
+//
+// The HANDLE renders inside the OPENED menu (Peng, 2026-08-17 — supersedes the
+// 2026-07-27 hide): students are emailed their handle with their code, so the
+// handle is a name they already know, and the menu is where they confirm WHICH
+// account they are signed into. It stays behind the click on purpose: the
+// closed bar still says only "Logged in", so a shoulder-surfer or a shared
+// screen sees nothing. The ACCESS CODE is still never rendered anywhere on the
+// student surface.
 // The session cookie is the ONLY session state — no localStorage code caches.
 
 const TABS: { label: string; href: string }[] = [
@@ -130,6 +135,8 @@ export default function TopBar() {
                  links/buttons are the simpler correct semantics). */
               <div className="menu" role="group" aria-label="Account">
                 <div className="menu-head">
+                  <div className="menu-handle-label">Signed in as</div>
+                  <div className="menu-handle">{identity.handle}</div>
                   {sectionLabel && <div className="menu-section">{sectionLabel}</div>}
                 </div>
                 <button type="button" className="menu-item" onClick={signOut}>
