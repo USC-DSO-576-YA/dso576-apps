@@ -350,7 +350,7 @@ export function getStages(os: OS): Stage[] {
           body:
             "This trips people up, so read it before clicking anything. You end up with two separate ChatGPT accounts, and the $100 goes on the SECOND one:\n\n1. Your USC ChatGPT Edu account — the one you sign in to with USC SSO. USC pays for it. This is your everyday Codex access.\n\n2. A personal ChatGPT account — signed up with a NON-USC email (Gmail, Outlook, whatever you use personally). This is the only account that can hold the free $100 of student Codex credits.",
           note:
-            "The $100 CANNOT be added to your USC Edu account. If you try to claim the offer while signed in with your USC email, it will not work — that is the single most common mistake here. The credits live on the personal account, and you switch Codex over to it later, when your Edu limits run out.",
+            "READ THIS TWICE — this mistake costs you the $100 permanently. Verification runs once, through a service called SheerID, and it is tied to YOU (your name, school, date of birth) rather than to an email. OpenAI's own terms say they \"aren't able to reset the SheerID verification process or transfer your eligibility to a different account.\" So if you verify while signed in to your USC Edu account, you have spent your one verification on an account that cannot hold the credits — you do not get another, and the $100 is simply gone. Sign in to the PERSONAL account first, every time.",
         },
         {
           id: "chatgpt-personal",
@@ -359,14 +359,14 @@ export function getStages(os: OS): Stage[] {
           body:
             "This is a SEPARATE account from your USC ChatGPT Edu account, and it is the only one that can hold the free $100 of student Codex credits — they cannot be added to the Edu account. Sign up at chatgpt.com with a personal email: Gmail, Outlook, iCloud, anything that is NOT your @usc.edu address. The free plan is fine; do not pay for anything. If you are already signed in to ChatGPT with USC SSO, sign out first (or use a private/incognito window), or you will land back on the Edu account without noticing.",
           note:
-            "Already tried this with your USC email and it failed? That is expected — nothing is broken. Make a separate account with a personal email and claim the offer from that one.",
+            "If you SIGNED UP with your USC email but have not yet run the student verification, you are fine — just make a personal account now and verify from that one. It is the VERIFICATION step that is one-shot, not the signup. (Already ran verification on the USC account? See \"I claimed the $100 on the wrong account\" on the Help page.)",
         },
         {
           id: "codex-credits",
           title: "Claim your $100 of Codex student credits (from the personal account)",
           link: { href: "https://chatgpt.com/codex/students/", text: "Open the Codex student offer" },
           body:
-            "Check the top-right of chatgpt.com first: it must show your PERSONAL account, not the USC one. Then open the offer and claim it. It asks for your USC email to verify you are a student — that is only the student check; the credits still land on the personal account you are signed in to. 2,500 credits ($100 of Codex use) arrive and last 12 months.",
+            "STOP and check one thing before you click, because this step cannot be undone: look at the top-right of chatgpt.com and confirm it shows your PERSONAL account, not the USC one. If you are unsure, sign out and sign back in with the personal email, or use a private/incognito window. Only then open the offer and claim it.\n\nIt asks for your USC email to prove you are a student — that is only the student check, and the credits still land on whichever account you are signed in to. 2,500 credits ($100 of Codex use) arrive and last 12 months.",
           note:
             "So your USC email is used TWICE, for two different things: to sign in to the Edu account, and to prove student status for this offer. Only the second one happens here. Claim it now even though you will not use it yet — the offer may not last all semester. Use your Edu account first; switch to this one only when its limits run out.",
         },

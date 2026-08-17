@@ -95,6 +95,14 @@ export const HELP_ENTRIES: HelpEntry[] = [
     fix: "The usual cause is LOCATION, not your documents. GitHub verifies you are physically near the campus you claim, using your BROWSER'S location pop-up. So: apply while you are on campus, allow the location pop-up when the browser asks (re-enable it for github.com in browser settings if you blocked it before), and turn any VPN OFF — GitHub's own instructions say you may not use a VPN when applying, and one will get you rejected. That is the reverse of most USC systems, where the VPN is what gets you in. Also make sure your @usc.edu address is added AND verified on your GitHub account (Settings → Emails). If a document is asked for, a class schedule or enrollment letter beats a student ID (most IDs carry no date, and the date is what they check), and the name on your GitHub profile should match it. Re-applying is normal and does not count against you. None of this blocks the course — if you are off campus, just do this step before or after class; Codex through your USC ChatGPT Edu account is the agent we actually use."
   },
   {
+    id: "credits-wrong-account",
+    title: "I claimed the $100 Codex credits on the wrong account",
+    symptom:
+      "Ran the student verification while signed in to the USC Edu account (or any account that isn't the personal one), and the credits are not usable.",
+    fix:
+      "Be aware this may not be recoverable. Verification runs through SheerID, is tied to your identity rather than your email, and OpenAI's terms say they \"aren't able to reset the SheerID verification process or transfer your eligibility to a different account\" — so a second attempt from another account usually returns \"Verification Limit Exceeded\". Worth trying anyway: contact OpenAI support, explain that the verification landed on a managed school workspace that cannot hold the credits, and ask them to reset it. Some students have had this granted. If it cannot be reset, nothing about the COURSE is broken — your USC ChatGPT Edu account is the Codex access we actually use in class, and the $100 was only the backup for when its limits run out. If you exhaust the Edu limits later, the fallback is a $20/month ChatGPT plan, which careful usage often makes unnecessary.",
+  },
+  {
     id: "codex-limits",
     title: "Codex says I've hit my usage limit",
     symptom: "Codex stops working / reports the usage limit is reached.",
