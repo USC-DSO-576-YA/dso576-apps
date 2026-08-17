@@ -36,7 +36,7 @@ const PRIVATE_WEEK_NOTE =
 
 /**
  * Format the route-composed `hw_due_before` Pacific wall-clock string
- * ("YYYY-MM-DDTHH:MM" — when the section's NEXT quiz opens) as
+ * ("YYYY-MM-DDTHH:MM" — when THIS module's quiz starts) as
  * "Wed Sep 9, 12:30 pm". String-parsed on purpose: it's already the section's
  * local (Pacific) wall clock, so no timezone math may touch it. Null on any
  * surprise — the caller falls back to static copy.
@@ -150,7 +150,7 @@ export function WeekView({ hw, dueText }: { hw: HomeworkWeek; dueText: string | 
         <p className="hw-note">
           {dueText
             ? `Due before your quiz on ${dueText} (start of class).`
-            : "Due before your next quiz (start of class)."}
+            : "Due before this module's quiz (start of class)."}
         </p>
         {hw.due_items.length > 0 ? (
           <ul className="hw-due">
@@ -176,8 +176,9 @@ export default function HomeworkView() {
   // question is open in the student's section RIGHT NOW — nothing more about
   // the question ever reaches this page; /class serves it.
   const [liveOpen, setLiveOpen] = useState(false);
-  // When the next quiz opens (Pacific wall clock, route-composed) — the real
-  // deadline for the week's work. Null → static fallback copy.
+  // When THIS module's quiz starts (Pacific wall clock, route-composed) — the
+  // real deadline for the week's work, since quiz N closes module N.
+  // Null → static fallback copy.
   const [dueBefore, setDueBefore] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);

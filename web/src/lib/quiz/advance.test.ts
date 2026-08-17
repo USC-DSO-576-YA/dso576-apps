@@ -161,6 +161,9 @@ beforeEach(() => {
 const AFTER_QUIZ_3 = new Date("2026-09-14T20:00:00Z"); // 13:00 PDT
 // …and one before it (quiz 2 is still the scheduled quiz).
 const BEFORE_QUIZ_3 = new Date("2026-09-14T18:00:00Z"); // 11:00 PDT
+// Between quiz 1 (8/31) and quiz 2 (9/9): quiz 1 is TAKEN, so the set a section
+// should be practising is 2 — which is what the fixture's section is already on.
+const BETWEEN_QUIZ_1_AND_2 = new Date("2026-09-02T18:00:00Z"); // 11:00 PDT
 
 describe("healSectionQuiz (lazy advance on quiz load)", () => {
   it("behind schedule → advances once and logs ONE 'heal' change row", async () => {
@@ -186,14 +189,15 @@ describe("healSectionQuiz (lazy advance on quiz load)", () => {
   });
 
   it("equal to schedule → no-op", async () => {
-    expect(await healSectionQuiz("mon_wed", BEFORE_QUIZ_3)).toBeNull();
+    // Section is on set 2 and quiz 2 has not happened yet → nothing to do.
+    expect(await healSectionQuiz("mon_wed", BETWEEN_QUIZ_1_AND_2)).toBeNull();
     expect(tables.sections.find((r) => r.id === "mon_wed")!.current_module_id).toBe("mod-2");
     expect(tables.quiz_change_log).toHaveLength(0);
   });
 
   it("AHEAD of schedule → never rewinds (forward-only)", async () => {
-    setCurrentModule("mon_wed", "mod-3");
-    expect(await healSectionQuiz("mon_wed", BEFORE_QUIZ_3)).toBeNull();
+    setCurrentModule("mon_wed", "mod-3"); // ahead: target at this moment is 2
+    expect(await healSectionQuiz("mon_wed", BETWEEN_QUIZ_1_AND_2)).toBeNull();
     expect(tables.sections.find((r) => r.id === "mon_wed")!.current_module_id).toBe("mod-3");
   });
 

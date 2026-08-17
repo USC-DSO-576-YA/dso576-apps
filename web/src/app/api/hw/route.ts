@@ -20,9 +20,12 @@ export const dynamic = "force-dynamic";
 // question (title/prompt/fields, let alone correct_choice) may ride along —
 // /class is where the question itself is served, stripped.
 //
-// And `hw_due_before` — the real deadline for the week's work: the moment the
-// section's NEXT quiz opens (start of that class), as a Pacific wall-clock
-// "YYYY-MM-DDTHH:MM" string from the quiz schedule. ROUTE-layer composition
+// And `hw_due_before` — the real deadline for the week's work: the moment
+// THIS week's quiz starts, as a Pacific wall-clock "YYYY-MM-DDTHH:MM" string
+// from the quiz schedule. Quiz N closes module N (syllabus: the artifact is
+// "due before the quiz that closes the module", and the practice quiz is due
+// "before each quiz"), so week N's deadline is quiz N's meeting — NOT quiz
+// N+1's, which is what this computed until 2026-08-17. ROUTE-layer composition
 // again (lib/hw must never import lib/quiz). Best-effort: null when the
 // schedule can't resolve it (last week of term, debug section, read failure) —
 // the page falls back to static copy.
@@ -57,7 +60,7 @@ export async function GET(req: NextRequest) {
     const nextQuizAt =
       hw && identity.section_id
         ? (schedule[identity.section_id] ?? []).find(
-            (e) => e.quiz_number === hw.quiz_number + 1
+            (e) => e.quiz_number === hw.quiz_number
           )?.advance_at ?? null
         : null;
     return json({

@@ -36,17 +36,27 @@ describe("resolveActiveQuiz (code fallback, keyed by MeetingDays)", () => {
     expect(resolveActiveQuiz("tue_thu", "2026-08-01T00:00")).toBe(1);
   });
 
-  it("activates a quiz exactly at its switch time, not a minute before", () => {
-    expect(resolveActiveQuiz("mon_wed", "2026-09-14T12:29")).toBe(2);
-    expect(resolveActiveQuiz("mon_wed", "2026-09-14T12:30")).toBe(3);
+  it("serves set N BEFORE quiz N — the whole point of a practice quiz", () => {
+    // Quiz 1 is Mon 8/31 12:30; Quiz 2 is Wed 9/9. Through the week that leads
+    // up to Quiz 2, the section must be on set 2 so the required practice can
+    // actually be completed before it. (Regression: this used to serve set 1
+    // until the moment Quiz 2 started — see resolveActiveQuizFromEntries.)
+    expect(resolveActiveQuiz("mon_wed", "2026-09-01T09:00")).toBe(2);
+    expect(resolveActiveQuiz("mon_wed", "2026-09-09T12:29")).toBe(2);
+  });
+
+  it("moves to the next set the moment a quiz starts, not a minute before", () => {
+    // Quiz 3 is Mon 9/14 12:30 — at 12:29 the section is still practising 3.
+    expect(resolveActiveQuiz("mon_wed", "2026-09-14T12:29")).toBe(3);
+    expect(resolveActiveQuiz("mon_wed", "2026-09-14T12:30")).toBe(4);
   });
 
   it("handles the post-DST quizzes (Quiz 10)", () => {
-    expect(resolveActiveQuiz("tue_thu", "2026-11-03T09:29")).toBe(9);
-    expect(resolveActiveQuiz("tue_thu", "2026-11-03T09:30")).toBe(10);
+    expect(resolveActiveQuiz("tue_thu", "2026-11-03T09:29")).toBe(10);
+    expect(resolveActiveQuiz("tue_thu", "2026-11-03T09:30")).toBe(11);
   });
 
-  it("settles on Quiz 13 after the last switch", () => {
+  it("settles on Quiz 13 after the last quiz — there is no set 14", () => {
     expect(resolveActiveQuiz("mon_wed", "2026-12-31T23:59")).toBe(13);
     expect(resolveActiveQuiz("tue_thu", "2026-12-31T23:59")).toBe(13);
   });
@@ -60,6 +70,7 @@ describe("resolveActiveQuizFromEntries matches resolveActiveQuiz", () => {
 
   it.each([
     ["mon_wed", "2026-08-01T00:00"] as const,
+    ["mon_wed", "2026-09-01T09:00"] as const,
     ["mon_wed", "2026-09-14T12:29"] as const,
     ["mon_wed", "2026-09-14T12:30"] as const,
     ["mon_wed", "2026-12-31T23:59"] as const,
@@ -74,6 +85,18 @@ describe("resolveActiveQuizFromEntries matches resolveActiveQuiz", () => {
   it("is safe when handed an undefined/empty entry list (skipped section)", () => {
     expect(resolveActiveQuizFromEntries(undefined)).toBe(1);
     expect(resolveActiveQuizFromEntries([])).toBe(1);
+  });
+
+  it("clamps to the last scheduled quiz — there is no set beyond the schedule", () => {
+    // After the FINAL quiz there is no next module to advance to; the section
+    // stays on the last set rather than pointing at a module that isn't seeded.
+    const entries = [
+      { quiz_number: 1, advance_at: "2026-08-31T12:30" },
+      { quiz_number: 2, advance_at: "2026-09-09T12:30" },
+    ];
+    expect(resolveActiveQuizFromEntries(entries, "2026-09-09T12:29")).toBe(2);
+    expect(resolveActiveQuizFromEntries(entries, "2026-09-09T12:30")).toBe(2);
+    expect(resolveActiveQuizFromEntries(entries, "2027-01-01T00:00")).toBe(2);
   });
 });
 
@@ -100,17 +123,17 @@ describe("advance_at composition (per-section time; DST fall-back)", () => {
   it("Peng Mon/Wed 12:30 flips Quiz 10 at 12:30 PST on 2026-11-02", () => {
     const e = entriesAt("12:30"); // Quiz 10 date = 2026-11-02 (post-DST)
     // 2026-11-02 is PST (UTC-8): 20:29Z == 12:29 PST, 20:30Z == 12:30 PST.
-    expect(resolveActiveQuizFromEntries(e, pacificWallClock(new Date("2026-11-02T20:29:00Z")))).toBe(9);
-    expect(resolveActiveQuizFromEntries(e, pacificWallClock(new Date("2026-11-02T20:30:00Z")))).toBe(10);
+    expect(resolveActiveQuizFromEntries(e, pacificWallClock(new Date("2026-11-02T20:29:00Z")))).toBe(10);
+    expect(resolveActiveQuizFromEntries(e, pacificWallClock(new Date("2026-11-02T20:30:00Z")))).toBe(11);
   });
 
   it("Yeganeh Mon/Wed 11:00 flips the SAME date's quiz an hour earlier (per-section)", () => {
     const e = entriesAt("11:00"); // same Quiz 10 date, earlier class time
     // 2026-11-02 PST: 18:59Z == 10:59 PST, 19:00Z == 11:00 PST.
-    expect(resolveActiveQuizFromEntries(e, pacificWallClock(new Date("2026-11-02T18:59:00Z")))).toBe(9);
-    expect(resolveActiveQuizFromEntries(e, pacificWallClock(new Date("2026-11-02T19:00:00Z")))).toBe(10);
-    // ...and at Peng's 12:30 flip instant Yeganeh is already on Quiz 10.
-    expect(resolveActiveQuizFromEntries(e, pacificWallClock(new Date("2026-11-02T20:30:00Z")))).toBe(10);
+    expect(resolveActiveQuizFromEntries(e, pacificWallClock(new Date("2026-11-02T18:59:00Z")))).toBe(10);
+    expect(resolveActiveQuizFromEntries(e, pacificWallClock(new Date("2026-11-02T19:00:00Z")))).toBe(11);
+    // ...and at Peng's 12:30 flip instant Yeganeh has already moved on.
+    expect(resolveActiveQuizFromEntries(e, pacificWallClock(new Date("2026-11-02T20:30:00Z")))).toBe(11);
   });
 });
 

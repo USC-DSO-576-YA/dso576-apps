@@ -1,6 +1,11 @@
-// Quiz switch schedule, transcribed from tools/build_syllabi.py SECTIONS.
-// Each section's quiz N becomes active at the class meeting it is scheduled for
+// Quiz schedule, transcribed from tools/build_syllabi.py SECTIONS.
+// Each entry is when QUIZ N IS TAKEN: the class meeting it is scheduled for
 // (the "Quiz N" rows), at that section's class START time, America/Los_Angeles.
+//
+// Quiz N closes module N, so PRACTICE SET N is the one live between Quiz N-1
+// and Quiz N (Quiz 0 = first login, no blocker — hence the floor at 1). The
+// resolvers therefore serve `last quiz taken + 1`, NOT the quiz whose date has
+// just passed — see resolveActiveQuizFromEntries.
 //
 // Switch points are stored as Pacific WALL-CLOCK strings "YYYY-MM-DDTHH:MM".
 // We compare them against the Pacific wall-clock string of "now" (built via a
@@ -96,9 +101,14 @@ export function resolveActiveQuiz(
   section: MeetingDays,
   nowPacific: string = pacificWallClock()
 ): number {
-  let active = 1;
+  // `at` is when Quiz N is TAKEN, and Quiz N closes module N — so the set a
+  // section needs is the one AFTER the last quiz taken (clamped to the last
+  // set). Mirrors resolveActiveQuizFromEntries; see its doc comment for why
+  // "highest passed" was wrong.
+  let taken = 0;
   for (const s of SCHEDULE[section]) {
-    if (s.at <= nowPacific) active = s.quiz_number;
+    if (s.at <= nowPacific) taken = s.quiz_number;
   }
-  return active;
+  const last = SCHEDULE[section][SCHEDULE[section].length - 1]?.quiz_number ?? 1;
+  return Math.min(Math.max(taken + 1, 1), Math.max(last, 1));
 }

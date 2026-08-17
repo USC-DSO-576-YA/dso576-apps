@@ -35,14 +35,20 @@ const SECTIONS = [
 
 function schedule(): ScheduleBySection {
   return {
+    // NOTE the resolver returns the set AFTER the last quiz taken, clamped to
+    // the last scheduled quiz — so these fixtures carry one quiz beyond the
+    // moment each case probes, or the clamp (not the divergence logic) would
+    // be what the assertion measures.
     mon_wed: [
       { quiz_number: 1, advance_at: "2026-08-24T12:30" },
       { quiz_number: 2, advance_at: "2026-08-31T12:30" },
       { quiz_number: 3, advance_at: "2026-09-09T12:30" },
+      { quiz_number: 4, advance_at: "2026-09-14T12:30" },
     ],
     tue_thu: [
       { quiz_number: 1, advance_at: "2026-08-25T09:30" },
       { quiz_number: 2, advance_at: "2026-09-01T09:30" },
+      { quiz_number: 3, advance_at: "2026-09-08T09:30" },
     ],
     // debug: no entries on purpose (shared section has no schedule)
   };
@@ -53,31 +59,33 @@ describe("buildQuizStatusRows", () => {
     const rows = buildQuizStatusRows(
       SECTIONS,
       new Map([
-        ["mon_wed", 2],
-        ["tue_thu", 2],
+        ["mon_wed", 3],
+        ["tue_thu", 3],
       ]),
       schedule(),
-      "2026-09-02T00:00" // after both quiz-2 advances, before quiz 3
+      // Both tracks have TAKEN quiz 2 by now, so the set they should be
+      // practising is 3 — the one quiz 3 will close.
+      "2026-09-02T00:00"
     );
     const monWed = rows.find((r) => r.section_id === "mon_wed")!;
-    expect(monWed).toMatchObject({ current: 2, scheduled: 2, diverges: false });
+    expect(monWed).toMatchObject({ current: 3, scheduled: 3, diverges: false });
     expect(rows.find((r) => r.section_id === "tue_thu")).toMatchObject({
-      current: 2,
-      scheduled: 2,
+      current: 3,
+      scheduled: 3,
       diverges: false,
     });
   });
 
-  it("behind the schedule → diverges (⚠), scheduled = highest passed advance_at", () => {
+  it("behind the schedule → diverges (⚠), scheduled = the set after the last quiz taken", () => {
     const rows = buildQuizStatusRows(
       SECTIONS,
       new Map([["mon_wed", 2]]),
       schedule(),
-      "2026-09-09T12:30" // quiz-3 advance moment has arrived (<=)
+      "2026-09-09T12:30" // quiz 3 has just started (<=), so set 4 is next
     );
     expect(rows.find((r) => r.section_id === "mon_wed")).toMatchObject({
       current: 2,
-      scheduled: 3,
+      scheduled: 4,
       diverges: true,
     });
   });
@@ -91,7 +99,7 @@ describe("buildQuizStatusRows", () => {
     );
     expect(rows.find((r) => r.section_id === "mon_wed")).toMatchObject({
       current: 5,
-      scheduled: 2,
+      scheduled: 3,
       diverges: true,
     });
   });
@@ -159,7 +167,7 @@ describe("buildQuizStatusRows", () => {
     const rows = buildQuizStatusRows(SECTIONS, new Map(), schedule(), "2026-09-02T00:00");
     expect(rows.find((r) => r.section_id === "mon_wed")).toMatchObject({
       current: null,
-      scheduled: 2,
+      scheduled: 3,
       diverges: true,
     });
   });

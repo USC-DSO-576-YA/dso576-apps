@@ -117,7 +117,7 @@ describe("GET /api/hw", () => {
     expect(body.live_class).toEqual({ open: true });
   });
 
-  it("hw_due_before = the NEXT quiz's advance_at (route composition of the schedule)", async () => {
+  it("hw_due_before = THIS week's quiz — the quiz that closes the module", async () => {
     getScheduleRowsMock.mockResolvedValue({
       ya_a: [
         { quiz_number: 3, advance_at: "2026-09-15T09:30" },
@@ -126,14 +126,16 @@ describe("GET /api/hw", () => {
     });
     const r = await GET(get());
     const body = await r.json();
-    // HW is quiz 3 → due before quiz 4 opens.
-    expect(body.hw_due_before).toBe("2026-09-22T09:30");
+    // HW is week 3 → its work is due BEFORE Quiz 3 starts, not Quiz 4.
+    // (Regression 2026-08-17: this returned quiz 4's date, so /hw told students
+    // Practice Quiz N was due a week after the quiz it prepares them for.)
+    expect(body.hw_due_before).toBe("2026-09-15T09:30");
   });
 
-  it("hw_due_before is null when the schedule has no next quiz (last week / no rows / read failure)", async () => {
-    // No entry for quiz 4 → null.
+  it("hw_due_before is null when this week's quiz has no schedule row (no rows / read failure)", async () => {
+    // No entry for quiz 3 → null.
     getScheduleRowsMock.mockResolvedValue({
-      ya_a: [{ quiz_number: 3, advance_at: "2026-09-15T09:30" }],
+      ya_a: [{ quiz_number: 4, advance_at: "2026-09-22T09:30" }],
     });
     let body = await (await GET(get())).json();
     expect(body.hw_due_before).toBeNull();

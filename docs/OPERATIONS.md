@@ -77,9 +77,22 @@ anything students must paste (e.g. Module 1's agent run prompt) in `inputs`.
 Normally automatic, two layers: the advance **self-heals when a student opens
 the quiz** — a behind-schedule section is advanced on the spot — and the
 `advance-sections` cron (class-aligned daily fires — `web/vercel.json`) is the
-backstop for sections nobody opens (Hobby cron timing is ±59 min). Both move
-each real section to the quiz its schedule says, at `quiz_date @ section
-meeting time` (Pacific). Forward-only, idempotent; every change lands in
+backstop for sections nobody opens (Hobby cron timing is ±59 min).
+
+**The rule (Peng, 2026-08-17): practice set N is live between Quiz N-1 and
+Quiz N** — Quiz 0 is "first login", so set 1 is available from day one with
+nothing blocking it. Concretely, at `quiz_date @ section meeting time`
+(Pacific) — the moment Quiz N is TAKEN — a section moves to set **N+1**,
+because Quiz N closes module N and set N had to be done before it. Week N's
+homework is due at Quiz N's start for the same reason. The last set is clamped:
+there is no set 14.
+
+*(Until 2026-08-17 both layers moved a section to set N at Quiz N's meeting, so
+set N only opened as the quiz began — for quizzes 2-13 the required practice
+could not be completed before its quiz at all. Week 1 hid it, because the floor
+serves set 1 anyway.)*
+
+Forward-only, idempotent; every change lands in
 `quiz_change_log`; heartbeat in `cron_health`. The **Overview** tab's *Ops
 health* card surfaces the cron heartbeat (red when errored or stale >36 h), the
 last five quiz changes, and a warning for any section whose schedule can't
