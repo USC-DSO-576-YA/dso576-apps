@@ -93,9 +93,10 @@ export function pacificWallClock(now: Date = new Date()): string {
 }
 
 /**
- * The quiz number a section should currently be on, given a Pacific wall-clock
- * string. = the highest quiz whose switch point has passed; floors at 1 (the
- * section never sits below Quiz 1, which is the seeded starting quiz).
+ * The PRACTICE SET a section should be on, given a Pacific wall-clock string.
+ * Set N is live between Quiz N-1 and Quiz N (Quiz 0 = first login, nothing
+ * blocking), so this is `last quiz taken + 1` — floored at 1 and clamped to the
+ * last scheduled quiz. See resolveActiveQuizFromEntries for the full rationale.
  */
 export function resolveActiveQuiz(
   section: MeetingDays,

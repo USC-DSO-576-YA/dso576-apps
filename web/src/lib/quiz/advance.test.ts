@@ -195,6 +195,28 @@ describe("healSectionQuiz (lazy advance on quiz load)", () => {
     expect(tables.quiz_change_log).toHaveLength(0);
   });
 
+  // Peng, 2026-08-17: "no student who opens either at the beginning of class
+  // goes to the old one, and it doesn't go too early (1 minute before class
+  // starts, should still be the old ones)". The compare is minute-resolution
+  // Pacific wall clock, so these two instants straddle the exact boundary.
+  it("one second before class starts: still the OLD set, and no write", async () => {
+    // Section is on set 2; Quiz 2 is Wed 9/9 12:30 PDT.
+    // 19:29:59Z == 12:29:59 PDT — the last second of the set-2 window.
+    expect(await healSectionQuiz("mon_wed", new Date("2026-09-09T19:29:59Z"))).toBeNull();
+    expect(tables.sections.find((r) => r.id === "mon_wed")!.current_module_id).toBe("mod-2");
+    expect(tables.quiz_change_log).toHaveLength(0);
+  });
+
+  it("at the exact second class starts: the SAME request serves the new set", async () => {
+    // 19:30:00Z == 12:30:00 PDT — Quiz 2 begins, so the section owes set 3 and
+    // the healing request itself gets the advanced module back (no reload).
+    const healed = await healSectionQuiz("mon_wed", new Date("2026-09-09T19:30:00Z"));
+    expect(healed).not.toBeNull();
+    expect(healed!.to_module_id).toBe("mod-3");
+    expect(tables.sections.find((r) => r.id === "mon_wed")!.current_module_id).toBe("mod-3");
+    expect(tables.quiz_change_log).toHaveLength(1);
+  });
+
   it("AHEAD of schedule → never rewinds (forward-only)", async () => {
     setCurrentModule("mon_wed", "mod-3"); // ahead: target at this moment is 2
     expect(await healSectionQuiz("mon_wed", BETWEEN_QUIZ_1_AND_2)).toBeNull();

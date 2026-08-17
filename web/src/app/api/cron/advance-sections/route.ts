@@ -23,7 +23,12 @@ function tokenEqual(a: string, b: string): boolean {
 // The ONLY cron (plan §4/§6a — the old provision cron is deleted by design).
 // Advances each real section to the quiz it should be on now (per the DB
 // quiz_schedule), forward-only. Idempotent: a no-op when nothing is behind.
-// Every-day fires are harmless (forward-only + DST-safe wall-clock compare).
+// Fires every 5 minutes on weekdays across the teaching window (web/vercel.json);
+// harmless at any frequency (forward-only + DST-safe wall-clock compare) and a
+// no-op unless a section is actually behind. It is only a BACKSTOP: every
+// student-facing read (/api/auth/me, /api/hw, /api/quiz/attempt) self-heals at
+// request time, so a student opening a page AT the class start gets the new set
+// from that very request, whether or not the cron has run.
 // Guarded by CRON_SECRET (Vercel sends `Authorization: Bearer $CRON_SECRET`).
 // Records a cron_health heartbeat: "ok" after a successful run, "error" (with
 // the message) when the advance throws — so last_status never reads a stale

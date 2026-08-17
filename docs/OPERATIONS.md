@@ -74,10 +74,25 @@ anything students must paste (e.g. Module 1's agent run prompt) in `inputs`.
 
 ## 2. Advance / verify quizzes (weekly sanity check)
 
-Normally automatic, two layers: the advance **self-heals when a student opens
-the quiz** — a behind-schedule section is advanced on the spot — and the
-`advance-sections` cron (class-aligned daily fires — `web/vercel.json`) is the
-backstop for sections nobody opens (Hobby cron timing is ±59 min).
+Normally automatic, two layers.
+
+1. **Request-time self-heal — this is the guarantee.** `/api/auth/me` (hit on
+   every navigation), `/api/hw` and `/api/quiz/attempt` each recompute the
+   target from the schedule *as the request is served* and advance a
+   behind-schedule section on the spot, then answer from the advanced value. So
+   a student who opens `/quiz` or `/hw` at the exact minute class starts gets
+   the NEW set from that very request — no reload, no waiting for a cron. The
+   compare is minute-resolution Pacific wall clock, so 12:29:59 still serves the
+   old set and 12:30:00 serves the new one (pinned by `advance.test.ts`).
+2. **The `advance-sections` cron is a backstop**, for sections nobody opens —
+   it keeps the admin **Quizzes** tab honest before the first student arrives.
+   `web/vercel.json` runs it **every 5 minutes on weekdays, 15:00–23:59 UTC**,
+   which covers all four class start times in both PDT and PST with margin.
+   (It was eight fixed UTC entries — four class times × two DST offsets —
+   because Hobby crons only fired within the hour. Pro schedules to the minute,
+   so one rule replaces all eight and nothing has to be re-derived when a class
+   time or a DST rule changes. Worst case a section nobody has opened is at most
+   5 minutes stale, and students never see that staleness because of layer 1.)
 
 **The rule (Peng, 2026-08-17): practice set N is live between Quiz N-1 and
 Quiz N** — Quiz 0 is "first login", so set 1 is available from day one with
@@ -604,7 +619,8 @@ vercel --prod                 # ship
   `GITHUB_REPO_PREFIX` / `GITHUB_PAT`) — do not re-add. The offline
   org invites are a `gh` CLI copy/paste block on the USC laptop (§9), never in
   Vercel.
-- **Crons**: `web/vercel.json` declares the ONLY cron — `advance-sections`,
+- **Crons**: `web/vercel.json` declares the ONLY cron — `advance-sections`
+  (every 5 min, weekdays, 15:00–23:59 UTC — see §2),
   class-aligned daily fires. Hobby precision is ±59 min, so the cron is only
   the BACKSTOP — the advance self-heals when a student opens the quiz (§2).
 - **Schema state**: apply any pending migration via `DATABASE_URL`, then run
