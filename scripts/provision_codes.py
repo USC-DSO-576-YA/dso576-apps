@@ -30,8 +30,9 @@ Guards:
   --force. The CSV is written INSIDE the DB transaction, so a failed write
   rolls the accounts back — no code is ever minted without landing in the file.
 
-This script only ADDS accounts; re-running tops a section up rather than
-replacing it. Unclaimed (never-signed-in) leftovers should be deleted after the
+This script only ADDS accounts: a re-run mints `--count` MORE per section (it
+does not top a section up TO a target — the printed plan spells out
+`60 existing -> 125`). Unclaimed (never-signed-in) leftovers should be deleted after the
 add/drop deadline — see docs/OPERATIONS.md §4.
 
 Usage:
@@ -45,7 +46,9 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import secrets
+import subprocess
 from datetime import date
 from pathlib import Path
 
@@ -54,6 +57,13 @@ from identifiers import RESERVED_HANDLES, format_code, generate_code, generate_h
 
 SECTIONS_JSON = REPO / "data" / "sections.json"
 CODE_COLS = ["section_id", "section_number", "section_label", "handle", "code"]
+# Printed verbatim when a pack file cannot be written after the DB commit.
+RECOVERY_SQL = (
+    "select a.section_id, a.handle, ac.code from accounts a "
+    "join access_codes ac on ac.account_id = a.id "
+    "where a.created_on = current_date and a.preview_owner is null "
+    "order by a.section_id, a.handle"
+)
 MAX_PER_SECTION = 200  # sanity ceiling; --force overrides
 
 
@@ -109,15 +119,16 @@ def mint_code(conn, account_id: str) -> str:
 
 
 def fetch_db_handles(conn) -> set[str]:
-    """Every non-preview handle already in the DB (the collision set)."""
+    """EVERY handle already in the DB — the collision set.
+
+    Preview rows are deliberately INCLUDED. (The `preview_owner is null` filter
+    this inherited from the deleted roster desk made sense there, where the dict
+    drove roster reconciliation; for a collision set, excluding existing rows is
+    exactly wrong — it hid `S-PREVWP`/`S-PREVWY` from the dedupe.)
+    """
     from sqlalchemy import text
 
-    return {
-        str(r[0])
-        for r in conn.execute(
-            text("select handle from accounts where preview_owner is null")
-        )
-    }
+    return {str(r[0]) for r in conn.execute(text("select handle from accounts"))}
 
 
 # ---------------------------------------------------------------------------
@@ -193,7 +204,7 @@ def build_rows(section: dict, credentials: list[tuple[str, str]]) -> list[dict]:
 
 
 def write_codes_csv(path: Path, rows: list[dict]) -> None:
-    """Write the card pack. Refuses to overwrite an existing file."""
+    """Write the code pack. Refuses to overwrite an existing file."""
     if path.exists():
         raise SystemExit(
             f"{path} already exists — refusing to overwrite a code file "
@@ -201,11 +212,19 @@ def write_codes_csv(path: Path, rows: list[dict]) -> None:
             "Pass a different --out."
         )
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=CODE_COLS)
-        w.writeheader()
-        for r in rows:
-            w.writerow({k: r.get(k, "") for k in CODE_COLS})
+    # Write to a sibling temp file and os.replace() it into position, so a
+    # mid-write failure (disk full) never leaves a plausible-looking PARTIAL
+    # pack on disk — the operator would have no way to tell it from a good one.
+    tmp = path.with_name(path.name + ".partial")
+    try:
+        with tmp.open("w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=CODE_COLS)
+            w.writeheader()
+            for r in rows:
+                w.writerow({k: r.get(k, "") for k in CODE_COLS})
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 # ---------------------------------------------------------------------------
@@ -231,11 +250,12 @@ def provision(conn, plan: list[dict], *, today: date) -> list[dict]:
     """Mint the pool and return the shuffled CSV rows (grouped by section).
 
     Handles are pre-deduped against every handle already in the DB AND the
-    reserved preview handles (fetch_db_handles excludes preview rows, so the two
-    instructor previews are seeded explicitly); the unique indexes on
-    accounts.handle / access_codes.code are the real backstop.
+    reserved preview handles. NOTE `set(RESERVED_HANDLES)` would yield the dict
+    KEYS ('ps'/'ya') — the values are the handles, and getting that wrong left
+    the two preview handles unprotected (fixed 2026-08-17); the unique indexes
+    on accounts.handle / access_codes.code are the real backstop either way.
     """
-    taken = fetch_db_handles(conn) | set(RESERVED_HANDLES)
+    taken = fetch_db_handles(conn) | set(RESERVED_HANDLES.values())
     rows: list[dict] = []
     for entry in plan:
         section = entry["section"]
@@ -249,9 +269,96 @@ def provision(conn, plan: list[dict], *, today: date) -> list[dict]:
 
 
 # ---------------------------------------------------------------------------
+def assert_out_path_is_ignored(path: Path) -> None:
+    """Refuse an --out that git would happily commit.
+
+    The header promises the pack is gitignored, but that only holds for paths
+    the ignore rules actually cover (`scripts/codes*.csv`, `scripts/out/`).
+    `--out pack.csv` would drop 325 live credentials into the tree as an
+    untracked file that the next `git add -A` stages.
+    """
+    resolved = path.resolve()
+    if not resolved.is_relative_to(REPO):
+        return  # outside the repo entirely — git can never see it
+    try:
+        done = subprocess.run(
+            ["git", "check-ignore", "-q", str(resolved)],
+            cwd=REPO, capture_output=True, timeout=10,
+        )
+        ignored = done.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        # No git available: fall back to the patterns we ship.
+        rel = resolved.relative_to(REPO)
+        ignored = rel.name.startswith("codes") or "out" in rel.parts
+    if not ignored:
+        raise SystemExit(
+            f"{path} is inside the repo but NOT gitignored — refusing to write "
+            "live access codes where `git add` can stage them. Use the default "
+            "path, scripts/out/<name>.csv, a scripts/codes*.csv name, or a "
+            "location outside the repo."
+        )
+
+
+def read_pack(path: Path) -> list[dict]:
+    """Parse a pack CSV back into rows (for --verify)."""
+    if not path.exists():
+        raise SystemExit(f"pack file not found: {path}")
+    with path.open(newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def diff_pack_against_db(rows: list[dict], db_pairs: set[tuple[str, str, str]]) -> dict:
+    """PURE: compare pack rows to {(handle, code, section_id)} from the DB."""
+    pack = {
+        (r["handle"], (r["code"] or "").replace("-", ""), r["section_id"])
+        for r in rows
+    }
+    return {
+        "in_pack_only": sorted(pack - db_pairs),
+        "in_db_only": sorted(db_pairs - pack),
+        "matched": len(pack & db_pairs),
+    }
+
+
+def fetch_db_pairs(conn) -> set[tuple[str, str, str]]:
+    from sqlalchemy import text
+
+    return {
+        (str(r[0]), str(r[1]), str(r[2]))
+        for r in conn.execute(
+            text(
+                "select a.handle, ac.code, a.section_id from accounts a "
+                "join access_codes ac on ac.account_id = a.id "
+                "where a.preview_owner is null"
+            )
+        )
+    }
+
+
+def verify(path: Path) -> None:
+    """Check a pack file against the live DB — 'is this file still the truth?'"""
+    from db import get_engine
+
+    rows = read_pack(path)
+    with get_engine().connect() as conn:
+        db_pairs = fetch_db_pairs(conn)
+    d = diff_pack_against_db(rows, db_pairs)
+    print(f"verify {path}: {len(rows)} row(s) in the pack, {len(db_pairs)} in the DB")
+    print(f"  matched exactly: {d['matched']}")
+    print(f"  in the pack but NOT in the DB: {len(d['in_pack_only'])}")
+    for h, _c, s in d["in_pack_only"][:20]:
+        print(f"    ! {h} ({s}) — this code will NOT log in")
+    print(f"  in the DB but NOT in this pack: {len(d['in_db_only'])}")
+    for h, _c, s in d["in_db_only"][:20]:
+        print(f"    ? {h} ({s}) — live account this file does not record")
+    if d["in_pack_only"] or d["in_db_only"]:
+        raise SystemExit("pack and DB DISAGREE — resolve before delivering codes.")
+    print("  OK — the pack matches the DB exactly.")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(
-        description="Pre-provision unassigned access codes (a card pack per section)."
+        description="Provision anonymous access codes (a code pack, N per section)."
     )
     ap.add_argument("--count", type=int, default=65,
                     help="Codes to provision per section (default: 65).")
@@ -261,7 +368,13 @@ def main() -> None:
     ap.add_argument("--apply", action="store_true", help="Execute (default: dry run).")
     ap.add_argument("--force", action="store_true",
                     help=f"Allow --count above {MAX_PER_SECTION}.")
+    ap.add_argument("--verify", metavar="PACK.csv",
+                    help="Check an existing pack file against the live DB, then exit.")
     args = ap.parse_args()
+
+    if args.verify:
+        verify(Path(args.verify))
+        return
 
     if args.count < 1:
         raise SystemExit("--count must be at least 1.")
@@ -276,6 +389,7 @@ def main() -> None:
     out_path = Path(args.out) if args.out else ROOT / f"codes-{today.isoformat()}.csv"
     if out_path.exists():
         raise SystemExit(f"{out_path} already exists — refusing to overwrite. Pass --out.")
+    assert_out_path_is_ignored(out_path)
 
     from db import get_engine
 
@@ -289,11 +403,38 @@ def main() -> None:
         print("dry run — re-run with --apply to execute. No DB writes, no file written.")
         return
 
+    # COMMIT FIRST, then write the file. The reverse (write inside the
+    # transaction) protects against "a code exists in the DB with no record",
+    # but opens the strictly worse failure: a COMMIT that fails after a good
+    # write leaves a pack of codes that exist in NO database — and the operator
+    # emails those out. Codes that are committed but unwritten stay fully
+    # recoverable by query (RECOVERY_SQL below); codes written but never
+    # committed are not recoverable at all.
     with engine.begin() as conn:
         rows = provision(conn, plan, today=today)
-        # Inside the transaction on purpose: if the file cannot be written the
-        # accounts roll back, so a minted code never exists without a record.
+
+    # The commit succeeded. Re-read the minted pairs from the DB and require the
+    # file to be built from data the DB actually confirms.
+    minted_handles = {r["handle"] for r in rows}
+    with engine.connect() as conn:
+        db_pairs = fetch_db_pairs(conn)
+    confirmed = {(h, c, s) for (h, c, s) in db_pairs if h in minted_handles}
+    if len(confirmed) != len(rows):
+        raise SystemExit(
+            f"post-commit check FAILED: minted {len(rows)} but the DB confirms "
+            f"{len(confirmed)}. Nothing was written. Recover the pack with:\n"
+            f"  psql \"$DATABASE_URL\" -c \"{RECOVERY_SQL}\""
+        )
+
+    try:
         write_codes_csv(out_path, rows)
+    except BaseException:
+        print(
+            "\n*** THE ACCOUNTS ARE COMMITTED BUT THE PACK FILE WAS NOT WRITTEN ***\n"
+            "They are recoverable — dump them with:\n"
+            f'  psql "$DATABASE_URL" -c "{RECOVERY_SQL}"\n',
+        )
+        raise
 
     where = out_path.resolve()
     if where.is_relative_to(REPO):
@@ -302,6 +443,7 @@ def main() -> None:
         f"applied: provisioned {len(rows)} account(s) across {len(plan)} section(s); "
         f"codes -> {where} (gitignored — live credentials, never commit)."
     )
+    print(f"  re-check any time with: uv run provision_codes.py --verify {where}")
 
 
 if __name__ == "__main__":

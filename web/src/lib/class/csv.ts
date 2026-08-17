@@ -4,7 +4,7 @@
 // RFC-4180 quoting + Excel/Sheets formula-injection guarding. MCQ answers
 // render as the chosen choice's text; an mcq_score column is added only when
 // the snapshot has gradable MCQ fields. No name/email columns — the join key to
-// the OneDrive mapping is the handle.
+// the instructor's own record (outside this repo) is the handle.
 
 import { escapeCsv } from "../core/csv";
 import { effectiveSubmitted } from "./live";

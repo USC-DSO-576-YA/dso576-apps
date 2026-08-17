@@ -46,7 +46,7 @@ export default function AddAccountCard({
       }
       setMinted({ handle: body.handle, code: body.code });
       await onDone(
-        `Minted ${body.handle} — code ${formatCodeForDisplay(body.code)}. Record this student in the mapping file now.`
+        `Minted ${body.handle} — code ${formatCodeForDisplay(body.code)}. Note who got it in your own records now — this app stores no names.`
       );
     } catch (e2) {
       setErr(e2 instanceof Error ? e2.message : "add_failed");

@@ -31,7 +31,7 @@ quiz-consistent inputs-box copy rules. Design + build records:
 **Current DB content is placeholder** (legacy routes MCQ/R1/R2 + a
 29-question real-bank QA slice on practice-only routes). Bank samples
 and question types are STILL BEING FINALIZED by Peng — don't treat
-current content as canonical. At real-bank cutover: OPERATIONS.md §16
+current content as canonical. At real-bank cutover: OPERATIONS.md §20
 checklist (DB purge + file-strip must be ONE atomic commit + immediate
 seed, else the next seed resurrects placeholders).
 

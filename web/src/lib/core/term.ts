@@ -2,7 +2,7 @@
 // client components). Next term, bump these AND the term-keyed data they
 // anchor: data/quiz_schedule.csv (+ seed_core.py), data/calendar.csv
 // (+ import_core.py), and the code fallback SCHEDULE in lib/quiz/schedule.ts —
-// docs/OPERATIONS.md §14 has the checklist. term.test.ts fails loudly if this
+// docs/OPERATIONS.md §18 (Next term / new instructor) has the checklist. term.test.ts fails loudly if this
 // file moves to a new year while the fallback SCHEDULE still holds old dates.
 
 /** The fall semester's calendar year; spring-side months roll into +1

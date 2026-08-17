@@ -1,7 +1,7 @@
 # DSO-576 App — Overview (start here)
 
-One Next.js app serves everything for **DSO-576 "Algorithmic Thinking with
-Python: AI-Assisted Analytics"** on a single domain (**https://dso576.vercel.app**),
+One Next.js app serves everything for **DSO-576 "Python and Agentic Coding for
+Business Analytics"** on a single domain (**https://dso576.vercel.app**),
 so one session cookie covers every page. It replaced three separate apps
 (setup site, practice quiz, in-class tool) in the 2026-07 consolidation
 (`development/shared/CONSOLIDATION_PLAN.md`); the old code lives only in git
@@ -36,7 +36,7 @@ development/  plans + dated work logs (history — not reference docs);
 | `/class` | In-class live question for the student's section | student login |
 | `/hw` (`/homework` = alias) | This week's checklist: repo to clone + GitHub link, instructions, due items | student login |
 | `/calendar` | Own section's term calendar (current week highlighted) | student login |
-| `/me` | Student home: an info-only where-your-code-lives reminder (no identifiers shown), check-in first, one-line week/session reminder, then quiz/in-class history | student login |
+| `/me` | Student home: the account card — **your handle** + the where-your-code-lives reminder (the code is never shown) — check-in first, one-line week/session reminder, then quiz/in-class history | student login |
 | `/setup`, `/setup/[os]` | Laptop-setup pathway — **fully public and code-optional** — 9 required chapters, in order: Start here → Meet your computer (makes the `~/dso576` course folder) → Create GitHub → Claim AI benefits → Install core software → Set up Python/AI (clones the PUBLIC **setup TEST repo** `pengshi-usc/00-setup` → `uv sync` → `uv run hello.py`) → Check everything works (`bash check_setup.sh`) → **Pre-Course Survey** (a USC **Qualtrics** form; moved here 2026-08-16 — after the install pathway, so it is the last thing owed rather than a mid-install detour) → Sign in & find course material (the finish line: optional sign-in + "your home base is /hw"). Sign-in is offered, never required; NO course-repo names live here (those are per-section, on `/hw`). The default signed-out landing in week 1 | public |
 | `/setup/extras` | OPTIONAL add-ons, moved OFF the required pathway (Claude Code, PostgreSQL, Supabase, deploy, Node) — "you're already done with setup". Linked from the completion screen + pathway end-notes | public |
 | `/help` | Setup/IT FAQ tab + Glossary tab (incl. "How your account works") | public |

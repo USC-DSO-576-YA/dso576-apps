@@ -15,6 +15,16 @@
 
 /** 30 unambiguous symbols — matches the fixture + the SQL/pgcrypto minter. */
 export const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+/** Separators stripped before classification — MIRRORS `separator_regex` in the
+ *  shared fixture (identity.test.ts pins the two together; identifiers.py uses
+ *  the same string). Not just space+hyphen: a code mailed as XXXX-XXXX-XXXX and
+ *  autoformatted by Outlook/iOS, or pasted out of a PDF, arrives with an en
+ *  dash, em dash, non-breaking hyphen, minus sign, soft hyphen, zero-width
+ *  space or BOM. Those used to fail as `invalid_chars`, showing copy that only
+ *  mentions 0/O/1/I/L/U — a student staring at a code that "looks right".
+ *  (2026-08-17.) */
+export const SEPARATORS = /[\s\u00ad\u200b\ufeff\u2010-\u2015\u2212-]/g;
 export const CODE_LENGTH = 12;
 export const HANDLE_PREFIX = "S-";
 export const HANDLE_BODY_LENGTH = 6;
@@ -100,7 +110,7 @@ export type IdentifierClass =
  * show the "that's your handle" / bad-character hints (the server stays uniform).
  */
 export function classifyIdentifierInput(raw: string): IdentifierClass {
-  const stripped = raw.trim().toUpperCase().replace(/[\s-]/g, "");
+  const stripped = raw.trim().toUpperCase().replace(SEPARATORS, "");
 
   const bad: string[] = [];
   const seen = new Set<string>();

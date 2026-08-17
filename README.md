@@ -1,8 +1,8 @@
 # DSO-576 App
 
-The course app for **DSO-576 "Algorithmic Thinking with Python: AI-Assisted
+The course app for **DSO-576 "Python and Agentic Coding for Business
 Analytics"** (USC Marshall, MSBA) — one Next.js app on one domain,
-**https://dso-576.vercel.app** (Vercel project `dso-576`). It consolidated the
+**https://dso576.vercel.app** (Vercel project `dso576` — no hyphen). It consolidated the
 three previous apps (setup site, practice quiz, in-class tool) in 2026-07;
 their code lives only in git history. Course content (syllabus, design, exams,
 planning) lives in the separate [`dso576-course-contents`] repo.
@@ -16,7 +16,7 @@ planning) lives in the separate [`dso576-course-contents`] repo.
 | `web/` | The app — `src/app` (URLs + API routes), `src/lib` (layered logic), `src/components`, `src/content` (setup/help copy), `src/styles` |
 | `db/` | Canonical `schema.sql` + `migrations/` |
 | `data/` | Quiz content (`quiz-NN.json` per-module files) + core config (`instructors.json`, `sections.json`, `quiz_schedule.csv`, `calendar.csv`) |
-| `scripts/` | Offline Python pipeline (seeding, roster, exports, provisioning) |
+| `scripts/` | Offline Python pipeline (seeding, account minting, exports, de-identification guards) |
 | `docs/` | **The documentation — start at [`docs/OVERVIEW.md`](docs/OVERVIEW.md)** |
 | `development/` | Plans + dated work logs (history) |
 
@@ -24,7 +24,7 @@ planning) lives in the separate [`dso576-course-contents`] repo.
 
 `/` landing · `/quiz` practice quiz · `/class` live in-class question ·
 `/hw` this week's homework · `/calendar` section calendar · `/me` student
-homepage · `/setup` laptop setup + signup · `/help` FAQ + glossary ·
+homepage · `/setup` laptop setup pathway (public) · `/help` FAQ + glossary ·
 `/admin` instructor console. One session cookie covers everything.
 
 ## Dev quickstart
@@ -36,7 +36,7 @@ npm test && npm run build                # the green bar that matters
 
 # The scripts (Python, uv-managed)
 cd scripts && uv sync
-uv run export_students.py --help         # every script has --help + --dry-run
+uv run provision_codes.py --help         # every script has --help; writers are dry-run by default
 ```
 
 Secrets are gitignored: repo-root `.env` (scripts + canonical copy) and

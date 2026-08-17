@@ -125,7 +125,7 @@ small, real-quiz-shaped chunks. Three factors govern it, per quiz:
   the first E samples is what counts for participation; everything after is
   extra practice.
 - **R = min(S × E, pool size)** — the participation target. Done-state,
-  nudges, meters, and roster denominators all use R; a pool smaller than
+  nudges, meters, and Accounts-tab denominators all use R; a pool smaller than
   S × E caps the target honestly instead of demanding the impossible.
 
 **Where each factor lives.** S's seed value comes from the authoring file via
@@ -252,8 +252,16 @@ of the pack and email them both fields from USC Outlook.
 ### 4.3 Leftovers: prune after the add/drop deadline
 
 Unclaimed accounts look like zero-participation students in the Accounts tab
-and `export_accounts.py`. After the USC add/drop deadline, delete the ones
-nobody ever signed into (check first, then delete):
+and `export_accounts.py`. **Prune them EARLY — as soon as enrolment settles,
+not just at the add/drop deadline.** The "Never signed in" chip is part of the
+at-risk union, and the "Low participation" half is suppressed only while an
+account is under ~14 days old: from ~two weeks after provisioning, every
+unclaimed account carries TWO signals and sorts to the TOP of the
+most-signals-first at-risk list — above genuinely struggling students, in the
+week you most need that list. Until you prune, do the delivery chase from the
+dedicated **Never signed in** filter rather than the at-risk list.
+
+Check first, then delete:
 
 ```bash
 psql "$DATABASE_URL" -c "select section_id, count(*) from accounts
@@ -288,13 +296,16 @@ quarantine for the `DSO-576 access code` email).
   so this is a channel change, not a FERPA question — the survey data still
   never enters this app. It collects each student's **preferred name and
   background, project preferences, and GitHub username** (the username drives
-  the org invites at the week-3 flip, §9). The setup guide's "Answer the
-  Pre-Course Survey" chapter — **chapter 8** as of 2026-08-16, after the whole
-  install pathway and just before the sign-in finish line, so it reads as the
-  last thing a student owes rather than a detour mid-install — **deep-links the
-  form**, so it must be published and open to responses before the site goes
-  live. Keep it named **"Pre-Course Survey"**
-  everywhere (setup guide, `/help`, this runbook).
+  the org invites at the week-3 flip, §9). The setup guide's chapter 8 —
+  *"Read what the course is about — and introduce yourself"* (placed there
+  2026-08-16, after the whole install pathway and just before the sign-in
+  finish line; retitled 2026-08-17 because the survey OPENS with the course
+  orientation, so the chapter sells the read and treats the questions as the
+  short part) — **deep-links the form**, so it must be published and open to
+  responses before the site goes live. **The copy in `stages.ts` paraphrases
+  the survey's own intro — re-read the live form and re-sync that copy whenever
+  you reissue the survey.** Keep the FORM named **"Pre-Course Survey"**
+  wherever it is referred to by name (`/help`, glossary, this runbook).
 - **PER-TERM: reissue the form and update the URL.** The deep link is
   `PRE_COURSE_SURVEY_URL` in `web/src/content/site.ts` — one constant, one edit.
   Ship a new term with last term's link and you collect this term's answers into
@@ -336,6 +347,13 @@ went with `mint_accounts.py`). Churn is three small, independent moves:
   (`--out` must be a NEW file; the minter never overwrites a code file.)
 - **Section move** — `/admin` → **Accounts** → the account's row → change
   section (super-admin scope). The handle and the code are unchanged.
+  **⚠ A move REWRITES that student's in-class participation.** The held count
+  is computed against the account's CURRENT section
+  (`lib/class/participation.ts`), so after a move they lose credit for
+  sessions they attended in the old section AND inherit a denominator of
+  new-section sessions they could not have attended. Move during week 1 if you
+  can; if you move someone later, note their pre-move rate from
+  `export_accounts.py` first and adjust the participation grade by hand.
 - **Drop** — nothing to do during the churn window; an extra pseudonymous
   account is harmless and deleting one destroys history if they re-add. After
   the add/drop deadline, prune the never-signed-in accounts (§4.3). For a
@@ -395,8 +413,8 @@ student's control (a course-only/pseudonymous GitHub account is explicitly fine)
   (e.g. a screenshot of a fork / `git remote -v`; Complete/Incomplete) — it
   assesses the git objective AND verifies account + git use ≥1 week before the
   flip.
-- **Survey non-submitter chase comes FROM QUALTRICS** — the invite block above
-  only sees students who submitted a username in the Pre-Course Survey, so the
+- **Survey non-submitter chase comes FROM QUALTRICS** — the invite block in
+  *The flip* (below) only sees students who submitted a username, so the
   never-submitted cohort has to come from the survey tool itself.
   Qualtrics has no Brightspace-style "non-completion" view: it reports
   *responses*, not *who owes one*. Export the responses, then **subtract the
@@ -483,9 +501,9 @@ check-in / reflection — theirs or a classmate's:
 
 ## 11. Office hours + the targeted-request caution
 
-- **Office-hours flow**: the student never has to show you anything — they don't
-  see their own handle. You identify them from your **paper lookup table**
-  (name↔handle) and **find-by-handle** on the Accounts tab → dossier (check-in
+- **Office-hours flow**: ask the student for their **handle** — the app shows it
+  to them in the "Logged in" menu and on `/me`, and it was in their code email.
+  Then **find-by-handle** on the Accounts tab → dossier (check-in
   history, latest quiz answers + AI feedback + re-evaluate, in-class history
   incl. reflections, participation, instructor-note editor). The instructor-note
   editor carries the hint "handles only — no names; this text is stored outside
@@ -733,6 +751,5 @@ samples on the admin card in the same operation.
   module's expected samples to 6 and clear any sample-size override via the
   Quizzes tab's Sample quiz settings card (the cutover weld, §2b; the seeder
   warns if you seed without it). After the last module cuts over, delete the
-  remaining legacy leftovers (`enrich_mcq_explanations.py`,
-  `data/_module-template.json`) and drop the
+  remaining legacy leftover `data/_module-template.json` and drop the
   `legacy_choice_explanations_snapshot` table.

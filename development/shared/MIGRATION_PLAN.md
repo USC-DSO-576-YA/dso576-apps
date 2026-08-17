@@ -1,6 +1,11 @@
 # DSO-576 Apps — Multi-Instructor Migration Plan
 
-**Status:** DRAFT v7 (round-2 model work + round-3/4 user feedback incorporated:
+> **HISTORICAL — v7 draft, never fully built.** Superseded by
+> `CONSOLIDATION_PLAN.md`, then `FERPA_DEIDENT_PLAN.md`. `enrollment_open`,
+> roster import, and roster-authoritative reconciliation do NOT exist in the
+> current system; accounts are anonymous handle+code pairs (2026-08-17).
+
+**Original status (historical):** DRAFT v7 (round-2 model work + round-3/4 user feedback incorporated:
 auto-email is OUT — access codes are shown on screen, reminders are a DB export, and
 the cron paper trail is a DB audit log; plus a two-phase enrollment lifecycle with a
 per-section `enrollment_open` flag, roster-authoritative reconciliation, and a

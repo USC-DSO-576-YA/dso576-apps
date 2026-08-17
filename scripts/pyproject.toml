@@ -1,14 +1,12 @@
 [project]
 name = "dso576-scripts"
 version = "1.0.0"
-description = "Offline instructor pipeline for the DSO-576 app: seed content/core config, mint pseudonymous accounts, export grades/responses/accounts, RLS + de-identification guardrails, end-of-term purge."
+description = "Offline instructor pipeline for the DSO-576 app: seed content/core config, provision anonymous accounts (handle + access code — no identities), export grades/responses/accounts, RLS + de-identification guardrails, end-of-term purge."
 requires-python = ">=3.11"
 dependencies = [
     "sqlalchemy>=2.0",
     "psycopg[binary]>=3.1",
     "python-dotenv>=1.0",
-    # enrich_mcq_explanations.py (OpenRouter HTTP calls)
-    "requests>=2.31",
     "jsonschema>=4.21",
 ]
 

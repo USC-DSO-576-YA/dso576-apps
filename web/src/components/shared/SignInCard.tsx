@@ -60,7 +60,20 @@ export default function SignInCard({ onSignedIn }: { onSignedIn?: () => void }) 
       return;
     }
     if (classified.kind === "invalid_chars") {
-      setError(BAD_CHARS_MESSAGE);
+      // Name the offending character(s). The classifier computes bad_chars and
+      // this used to throw them away, leaving a student re-reading a code that
+      // "looks right" against copy that only mentions 0/O/1/I/L/U.
+      setError(
+        <>
+          {BAD_CHARS_MESSAGE}{" "}
+          <span className="signin-badchars">
+            Check the{" "}
+            {classified.bad_chars.length > 1 ? "characters" : "character"}{" "}
+            <strong>{classified.bad_chars.split("").join(" ")}</strong> in what
+            you entered.
+          </span>
+        </>
+      );
       return;
     }
     if (classified.kind !== "code") {

@@ -140,7 +140,7 @@ Core config is file-owned in `data/`:
    is_real}`. The section `id` is opaque and permanent; `meeting_days` +
    `instructor_id` key the quiz schedule. **No handle-space implications** —
    handles are global and random; a new section just has its accounts minted
-   into it (`scripts/provision_codes.py`, keyed by section id or section
+   into it (`scripts/provision_codes.py --sections`, keyed by section
    id — see [OPERATIONS.md](OPERATIONS.md) §4).
 3. `data/quiz_schedule.csv` — 13 rows for the new
    `(instructor_id, meeting_days)` track if it doesn't exist yet.

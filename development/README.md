@@ -8,8 +8,15 @@ was decided and done, not how the system works today.
 development/
   log/       dated work logs — one file per piece of work:
              YYYY-MM-DD-<topic>.md (append a new file; don't rewrite old ones)
-  shared/    the consolidation plan (CONSOLIDATION_PLAN.md), Peng's feedback
-             on it, and the older MIGRATION_PLAN.md — kept as history
+  memory/    DURABLE agent memory — the ONE part of this folder that is
+             current reference, not history. READ memory/README.md before
+             major work (cutover procedures, working conventions, the
+             no-identities rule)
+  shared/    program-level decision records, kept as HISTORY — each carries a
+             banner saying what was built and what has since been superseded:
+             FERPA_DEIDENT_PLAN.md (the pseudonymity cutover — most cited),
+             CONSOLIDATION_PLAN.md, PREVIEW_MODE_PLAN.md, the older
+             MIGRATION_PLAN.md, and Peng's feedback on them
   course_website/      \
   in_class_work_app/    } retired per-app logs from the three-app era
   practice_quiz_demo/  /  (closed 2026-07-06; final pointer entry on top)

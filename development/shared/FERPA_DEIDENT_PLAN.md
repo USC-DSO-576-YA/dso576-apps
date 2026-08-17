@@ -1,8 +1,25 @@
 # FERPA de-identification — full implementation plan (v4, final)
 
-**Status: REVIEW COMPLETE — all five review axes SATISFIED (round 4 of
-10 authorized; full log §12). Awaiting Peng's sign-off. Nothing is
-implemented yet.**
+> **IMPLEMENTED 2026-07-27** (cutover log:
+> `development/log/2026-07-27-ferpa-deident-cutover.md`), then AMENDED
+> 2026-08-17 (`development/log/2026-08-17-provision-card-packs.md` and
+> `…-handle-visible-and-identity-purge.md`). **Two deliberate deviations from
+> the plan below:**
+>
+> 1. **No roster, no mapping, no identity tooling in this repo.** Accounts are
+>    provisioned as ANONYMOUS handle+code pairs by `scripts/provision_codes.py`;
+>    the instructor pairs them to students outside the repo. `mint_accounts.py`
+>    (§5.3), `github_invites.py` (§5.4) and `import_roster.py` were DELETED —
+>    do not follow any procedure below that invokes them, including
+>    `--sync` (§204) and `--rebuild` (§396).
+> 2. **The HANDLE is shown to the student** (top-bar menu, `/me`, setup pill) —
+>    §2.1's "instructor-side only" no longer holds. The ACCESS CODE is still
+>    never rendered on any student surface.
+>
+> **`docs/` is current truth; this file is the reasoning that got us there.**
+
+**Original status line (historical): REVIEW COMPLETE — all five review axes
+SATISFIED (round 4 of 10 authorized; full log §12). Awaiting Peng's sign-off.**
 
 *2026-07-26. Companion brief: [`FERPA_compliance-prompt.md`](FERPA_compliance-prompt.md).
 Hard constraints: (a) FERPA — no identifiable student records outside

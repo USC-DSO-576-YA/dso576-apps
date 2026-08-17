@@ -28,7 +28,7 @@ const TABS: { label: string; href: string }[] = [
 
 export default function TopBar() {
   const pathname = usePathname();
-  const { identity, sectionLabel, activeQuiz, retry: recheckAuth } = useAccountAuth();
+  const { identity, sectionLabel, activeQuiz, loading, retry: recheckAuth } = useAccountAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
@@ -145,6 +145,12 @@ export default function TopBar() {
               </div>
             )}
           </>
+        ) : loading ? (
+          /* The auth check is still in flight — render a same-size placeholder
+             rather than "Sign in". Defaulting to the signed-OUT affordance made
+             a signed-in student see "Sign in" flash on every navigation, which
+             reads as "I've been logged out". */
+          <span className="signin-btn signin-btn-pending" aria-hidden="true" />
         ) : (
           <a className="signin-btn" href="/">
             Sign in

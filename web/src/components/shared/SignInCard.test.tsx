@@ -72,12 +72,40 @@ describe("SignInCard — code-only sign in", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("an entry with excluded characters shows the misread hint, no request", async () => {
+  it("an entry with excluded characters shows the misread hint AND names them", async () => {
     await render();
     setInput("ABCD-EFGH-JKM0");
     await submit();
     expect(errorText()).toContain("never contain 0, O, 1, I, L or U");
+    // The offending character is named — the classifier computes it and the
+    // card used to discard it (2026-08-17).
+    expect(errorText()).toContain("Check the character");
+    expect(errorText()).toContain("0");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("accepts a code whose dashes were autoformatted by a mail client", async () => {
+    // Outlook/iOS turn "ABCD-EFGH-JKMN" into an EN DASH; a PDF paste can carry
+    // a non-breaking hyphen or a zero-width space. All of these used to be
+    // rejected as invalid_chars — with copy that only mentions 0/O/1/I/L/U.
+    for (const typed of [
+      "ABCD\u2013EFGH\u2013JKMN", // en dash
+      "ABCD\u2014EFGH\u2014JKMN", // em dash
+      "ABCD\u2011EFGH\u2011JKMN", // non-breaking hyphen
+      "ABCD\u2212EFGH\u2212JKMN", // minus sign
+      "ABCD\u200bEFGH\u00a0JKMN", // zero-width space + NBSP
+    ]) {
+      fetchMock.mockReset();
+      fetchMock.mockResolvedValue(jsonResponse(401, { error: "bad_code" }));
+      await render();
+      setInput(typed);
+      await submit();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [, init] = fetchMock.mock.calls[0];
+      expect(JSON.parse((init as RequestInit).body as string)).toEqual({
+        code: "ABCDEFGHJKMN",
+      });
+    }
   });
 
   it("an unknown 12-char code POSTs and surfaces the uniform guidance", async () => {

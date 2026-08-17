@@ -14,7 +14,8 @@ export const dynamic = "force-dynamic";
 // (Never signed in / Low participation / Struggling), most-signals-first, with
 // the reasons + latest check-in + both participation numbers + the note-set
 // flag (so weekly outreach doesn't double-nudge). HANDLE-keyed — NO names or
-// emails; join with the OneDrive mapping for the Outlook mail-merge.
+// emails; join against the instructor's own delivery record (kept outside this
+// repo) for Outlook outreach.
 // Response CONTENT from quizzes / in-class never appears — signals only.
 // requireAdmin FIRST; an explicit ?section is scope-checked.
 

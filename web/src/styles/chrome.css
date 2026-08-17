@@ -110,6 +110,12 @@
   align-items: center;
   cursor: pointer;
 }
+/* In-flight auth check: an invisible placeholder that reserves the button's
+   space, so the bar doesn't flash "Sign in" at an already-signed-in student. */
+.topbar .signin-btn-pending {
+  visibility: hidden;
+  min-width: 72px;
+}
 .topbar .signin-btn:hover {
   background: #ffd633;
 }

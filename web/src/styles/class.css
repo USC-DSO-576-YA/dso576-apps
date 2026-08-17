@@ -72,6 +72,12 @@
   box-shadow: 0 6px 18px rgba(153, 0, 0, 0.06);
 }
 .class-area .identity-confirmed .who { font-weight: 700; }
+/* The handle in the signed-in line (2026-08-17) — same mono treatment as the
+   top-bar menu, /me and the setup pill. */
+.class-area .identity-confirmed .account-handle {
+  font-family: var(--font-mono);
+  letter-spacing: 0.04em;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .class-area .waiting .dot { animation: none; }

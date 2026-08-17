@@ -135,8 +135,12 @@ describe("MePage AccountCard (plan §4.3 as amended 2026-08-17)", () => {
   it("still shows NO access code: no value, no reveal, no copy", async () => {
     await act(async () => root!.render(<AccountCard handle="S-K4M7X2" />));
     const text = host!.textContent ?? "";
-    // The code is the one identifier the student surface never renders.
-    expect(text).not.toMatch(/[2-9A-HJKMNP-Z]{12}/); // no code-shaped string
+    // The code is the one identifier the student surface never renders. Check
+    // BOTH forms: raw, and the XXXX-XXXX-XXXX display form every code-rendering
+    // surface actually uses (formatCodeForDisplay) — the raw-only regex could
+    // not have caught a real regression.
+    expect(text).not.toMatch(/[2-9A-HJKMNP-Z]{12}/);
+    expect(text).not.toMatch(/[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}/);
     expect(text).not.toContain("Reveal");
     expect(text).not.toContain("Copy");
     expect(host!.querySelector(".me-code-value")).toBeNull();

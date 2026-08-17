@@ -11,7 +11,7 @@
     "change behavior HERE first, then both implementations.",
     "",
     "Classification rules (classifyIdentifierInput, both languages):",
-    "1. trim, uppercase, strip ALL spaces and dashes -> stripped.",
+    "1. trim, uppercase, strip every separator in `separator_regex` -> stripped. That is ASCII space/hyphen PLUS the lookalikes a mail client or PDF paste produces: en/em dash, non-breaking hyphen, minus sign, soft hyphen, zero-width space, BOM (2026-08-17 — a code mailed as XXXX-XXXX-XXXX and autoformatted to an en dash used to be rejected as invalid_chars, with copy that only mentioned 0/O/1/I/L/U).",
     "2. any char outside `alphabet` -> kind=invalid_chars (bad_chars lists the",
     "   offenders, deduped, input order). Copy: codes never contain 0, O, 1,",
     "   I, L or U — check for a misread. (No confusable MAPPING: excluded",
@@ -30,35 +30,162 @@
   ],
   "alphabet": "23456789ABCDEFGHJKMNPQRSTVWXYZ",
   "excluded_chars": "01OILU",
+  "separator_regex": "[\\s\\u00ad\\u200b\\ufeff\\u2010-\\u2015\\u2212-]",
   "code_length": 12,
   "code_regex": "^[23456789ABCDEFGHJKMNPQRSTVWXYZ]{12}$",
   "code_display_pattern": "XXXX-XXXX-XXXX",
   "handle_prefix": "S-",
   "handle_body_length": 6,
   "handle_regex": "^S-[23456789ABCDEFGHJKMNPQRSTVWXYZ]{6}$",
-  "reserved_handles": { "ps": "S-PREVWP", "ya": "S-PREVWY" },
+  "reserved_handles": {
+    "ps": "S-PREVWP",
+    "ya": "S-PREVWY"
+  },
   "classify_vectors": [
-    { "input": "ABCD-EFGH-JKMN", "kind": "code", "value": "ABCDEFGHJKMN" },
-    { "input": "abcd-efgh-jkmn", "kind": "code", "value": "ABCDEFGHJKMN" },
-    { "input": "  abcd efgh jkmn  ", "kind": "code", "value": "ABCDEFGHJKMN" },
-    { "input": "abcdefghjkmn", "kind": "code", "value": "ABCDEFGHJKMN" },
-    { "input": "2345-6789-ABCD", "kind": "code", "value": "23456789ABCD" },
-    { "input": "ABCD-EFGH-JKM0", "kind": "invalid_chars", "bad_chars": "0" },
-    { "input": "ABCD-EFGH-JKLM", "kind": "invalid_chars", "bad_chars": "L" },
-    { "input": "oil-slick-1010", "kind": "invalid_chars", "bad_chars": "OIL10" },
-    { "input": "ABCD-EFGH-JKMNP", "kind": "wrong_shape" },
-    { "input": "ABCD-EFGH-JKM", "kind": "wrong_shape" },
-    { "input": "", "kind": "wrong_shape" },
-    { "input": "   ", "kind": "wrong_shape" },
-    { "input": "S-K4M7X2", "kind": "handle", "value": "S-K4M7X2" },
-    { "input": "s-k4m7x2", "kind": "handle", "value": "S-K4M7X2" },
-    { "input": "K4M7X2", "kind": "handle", "value": "S-K4M7X2" },
-    { "input": "SK4M7X2", "kind": "handle", "value": "S-K4M7X2" },
-    { "input": "S-S-K4M7X2", "kind": "handle", "value": "S-K4M7X2" },
-    { "input": "s k4m7x2", "kind": "handle", "value": "S-K4M7X2" },
-    { "input": "S23456", "kind": "handle", "value": "S-S23456" },
-    { "input": "S-PREVWP", "kind": "handle", "value": "S-PREVWP" },
-    { "input": "S-K4M7X!", "kind": "invalid_chars", "bad_chars": "!" },
-    { "input": "K4M7", "kind": "wrong_shape" }
+    {
+      "input": "ABCD-EFGH-JKMN",
+      "kind": "code",
+      "value": "ABCDEFGHJKMN"
+    },
+    {
+      "input": "abcd-efgh-jkmn",
+      "kind": "code",
+      "value": "ABCDEFGHJKMN"
+    },
+    {
+      "input": "  abcd efgh jkmn  ",
+      "kind": "code",
+      "value": "ABCDEFGHJKMN"
+    },
+    {
+      "input": "abcdefghjkmn",
+      "kind": "code",
+      "value": "ABCDEFGHJKMN"
+    },
+    {
+      "input": "2345-6789-ABCD",
+      "kind": "code",
+      "value": "23456789ABCD"
+    },
+    {
+      "input": "ABCD-EFGH-JKM0",
+      "kind": "invalid_chars",
+      "bad_chars": "0"
+    },
+    {
+      "input": "ABCD-EFGH-JKLM",
+      "kind": "invalid_chars",
+      "bad_chars": "L"
+    },
+    {
+      "input": "oil-slick-1010",
+      "kind": "invalid_chars",
+      "bad_chars": "OIL10"
+    },
+    {
+      "input": "ABCD-EFGH-JKMNP",
+      "kind": "wrong_shape"
+    },
+    {
+      "input": "ABCD-EFGH-JKM",
+      "kind": "wrong_shape"
+    },
+    {
+      "input": "",
+      "kind": "wrong_shape"
+    },
+    {
+      "input": "   ",
+      "kind": "wrong_shape"
+    },
+    {
+      "input": "S-K4M7X2",
+      "kind": "handle",
+      "value": "S-K4M7X2"
+    },
+    {
+      "input": "s-k4m7x2",
+      "kind": "handle",
+      "value": "S-K4M7X2"
+    },
+    {
+      "input": "K4M7X2",
+      "kind": "handle",
+      "value": "S-K4M7X2"
+    },
+    {
+      "input": "SK4M7X2",
+      "kind": "handle",
+      "value": "S-K4M7X2"
+    },
+    {
+      "input": "S-S-K4M7X2",
+      "kind": "handle",
+      "value": "S-K4M7X2"
+    },
+    {
+      "input": "s k4m7x2",
+      "kind": "handle",
+      "value": "S-K4M7X2"
+    },
+    {
+      "input": "S23456",
+      "kind": "handle",
+      "value": "S-S23456"
+    },
+    {
+      "input": "S-PREVWP",
+      "kind": "handle",
+      "value": "S-PREVWP"
+    },
+    {
+      "input": "S-K4M7X!",
+      "kind": "invalid_chars",
+      "bad_chars": "!"
+    },
+    {
+      "input": "K4M7",
+      "kind": "wrong_shape"
+    },
+    {
+      "input": "ABCD–EFGH–JKMN",
+      "kind": "code",
+      "value": "ABCDEFGHJKMN"
+    },
+    {
+      "input": "ABCD—EFGH—JKMN",
+      "kind": "code",
+      "value": "ABCDEFGHJKMN"
+    },
+    {
+      "input": "ABCD‑EFGH‑JKMN",
+      "kind": "code",
+      "value": "ABCDEFGHJKMN"
+    },
+    {
+      "input": "ABCD−EFGH−JKMN",
+      "kind": "code",
+      "value": "ABCDEFGHJKMN"
+    },
+    {
+      "input": "ABCD EFGH JKMN",
+      "kind": "code",
+      "value": "ABCDEFGHJKMN"
+    },
+    {
+      "input": "ABCD​EFGH​JKMN",
+      "kind": "code",
+      "value": "ABCDEFGHJKMN"
+    },
+    {
+      "input": "﻿ABCD-EFGH-JKMN",
+      "kind": "code",
+      "value": "ABCDEFGHJKMN"
+    },
+    {
+      "input": "S–K4M7X2",
+      "kind": "handle",
+      "value": "S-K4M7X2"
+    }
   ]
 }

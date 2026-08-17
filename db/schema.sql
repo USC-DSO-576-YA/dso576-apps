@@ -1,5 +1,5 @@
 -- =============================================================================
--- DSO 576 — CANONICAL MERGED SCHEMA (all three apps, one database)
+-- DSO 576 — CANONICAL SCHEMA (one app, one database)
 -- =============================================================================
 -- Merged 2026-07-06 as part of the app consolidation
 -- (development/shared/CONSOLIDATION_PLAN.md). This file supersedes the three
@@ -92,7 +92,7 @@
 create extension if not exists pgcrypto;  -- for gen_random_uuid()
 
 -- =============================================================================
--- §1 CORE  (shared roster & identity — plus `modules`, the quiz registry,
+-- §1 CORE  (accounts & sections — plus `modules`, the quiz registry,
 --           created first because sections.current_module_id references it)
 -- =============================================================================
 

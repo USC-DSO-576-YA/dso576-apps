@@ -13,7 +13,7 @@ scripts/out/
 # Access-code exports — never commit (contain student login codes)
 **/scripts/codes*.csv
 
-# Roster-import undo backups + pg_dump snapshots — student data, never commit
+# pg_dump snapshots (pre-migration only, per OPERATIONS §12) — never commit
 backups/
 
 # Node / Next.js

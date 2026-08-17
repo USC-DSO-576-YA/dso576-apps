@@ -88,8 +88,9 @@ self-signup. Decision record: `development/shared/FERPA_DEIDENT_PLAN.md`.
 - Dead env vars stay dead: `INTERNAL_API_SECRET`, `QUIZ_APP_URL`,
   `GITHUB_REPO_PREFIX`, `GITHUB_PAT`, `GITHUB_PROVISION_TOKEN`,
   `GITHUB_TEMPLATE_REPO`, `GITHUB_REPO_OWNER` (per-student provisioning is
-  gone; org invites are a `gh` CLI copy/paste block on the USC laptop —
-  docs/OPERATIONS.md §9 — never a repo script and never in Vercel).
+  gone; `GITHUB_INVITE_TOKEN` joined them on 2026-08-17 when
+  `github_invites.py` was deleted — org invites are now a `gh` CLI copy/paste
+  block on the USC laptop, docs/OPERATIONS.md §9, never a repo script).
 
 Secrets live in gitignored `.env` (repo root) + `web/.env.local` — never
 commit them; templates are `.env.example` / `web/.env.example`.

@@ -4,7 +4,8 @@ import { useState } from "react";
 
 // Click-to-copy account HANDLE (plan §2.4: "every handle rendering is
 // click-to-copy"). The handle is the public pseudonym + the join key to the
-// OneDrive mapping, shown everywhere in admin. Copies to the clipboard on
+// record the instructor keeps outside this repo; shown everywhere in admin —
+// and, since 2026-08-17, to the student too. Copies to the clipboard on
 // click; a brief "copied" flash confirms.
 
 export default function CopyHandle({

@@ -56,10 +56,11 @@ All in `web/src/lib/auth/` + `web/src/lib/core/identity.ts`. An account has
 - **Handle** — the pseudonym: `S-` + 6 chars of the 30-symbol unambiguous
   alphabet (`23456789ABCDEFGHJKMNPQRSTVWXYZ` — no `0/O/1/I/L/U`), e.g.
   `S-K4M7X2`. It is the account's name in **admin** (lists / monitor / dossier)
-  and in every export, and the join key to the OneDrive handle↔person mapping.
-  **Instructor-side only** (Peng, 2026-07-27): it is NEVER rendered on the
-  student surface — the admin view is never projected, and the instructor
-  carries a paper lookup table in class.
+  and in every export, and the join key to the handle↔student record the
+  instructor keeps OUTSIDE this repo. **Public, and shown to the student**
+  (Peng, 2026-08-17, superseding the 2026-07-27 hide): it renders in the
+  top-bar account menu, on `/me`, and on the setup signed-in pill — it is the
+  student's name in this app, and they were emailed it with their code.
 - **Access code** — the SECRET credential: 12 chars of the same alphabet
   (30¹² ≈ 5×10¹⁷), displayed `XXXX-XXXX-XXXX`. **Login only**; never in list
   payloads; **displayed NOWHERE in the app except** the admin console's
@@ -131,11 +132,11 @@ username). Account creation is offline minting or the emergency admin Add only.
 
 **`GET /api/auth/me`** returns handle + section + quiz label + the
 `instructor_note` **text** (it's the student's own account, so the banner needs
-the text, not just presence); the handle rides the payload for internal use but
-is never rendered on the student surface. **The app displays the access code
-nowhere on the student surface** (Peng, 2026-07-27): the top bar shows only
-"Logged in" + section, and `/me`'s account card is an info-only reminder
-pointing students to their USC email. The one and only place a raw code is ever
+the text, not just presence); the handle is rendered to the student (top-bar
+account menu, `/me`, setup pill — 2026-08-17). **The app displays the access
+code nowhere on the student surface** (Peng, 2026-07-27, still in force): the
+closed top bar shows only "Logged in", and `/me`'s account card shows the
+handle plus a reminder pointing students to their USC email for the code. The one and only place a raw code is ever
 shown is the admin console's masked-with-Reveal `CodeCell`. There is no
 own-code endpoint on the student surface at all.
 

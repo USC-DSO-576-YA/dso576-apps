@@ -40,6 +40,8 @@ CODE_LENGTH: int = _FIX["code_length"]
 HANDLE_PREFIX: str = _FIX["handle_prefix"]
 HANDLE_BODY_LENGTH: int = _FIX["handle_body_length"]
 CODE_REGEX = re.compile(_FIX["code_regex"])
+# Separators stripped before classification (shared fixture — see identifier.ts).
+SEPARATORS = re.compile(_FIX["separator_regex"])
 HANDLE_REGEX = re.compile(_FIX["handle_regex"])
 RESERVED_HANDLES: dict[str, str] = dict(_FIX["reserved_handles"])
 
@@ -100,8 +102,10 @@ def classify_identifier_input(raw: str) -> dict:
     Sign-in accepts only kind=code; kind=handle drives the that's-your-handle
     guidance. Mirrors classifyIdentifierInput in web/src/lib/core/identity.ts.
     """
-    # 1. trim, uppercase, strip ALL spaces and dashes.
-    stripped = re.sub(r"[\s-]+", "", raw.strip().upper())
+    # 1. trim, uppercase, strip every separator in the shared spec (ASCII
+    #    space/hyphen PLUS the dash lookalikes a mail client or PDF paste
+    #    produces — see SEPARATORS).
+    stripped = SEPARATORS.sub("", raw.strip().upper())
 
     # 2. any char outside the alphabet -> invalid_chars (BEFORE length checks).
     bad = _dedup_bad_chars(stripped)

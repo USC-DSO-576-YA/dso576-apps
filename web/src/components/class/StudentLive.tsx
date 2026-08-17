@@ -282,12 +282,25 @@ export default function StudentLive() {
     );
   }
 
+  // The handle — NOT the code — is what work is credited to, and it is what the
+  // account menu shows (2026-08-17). The pre-cutover copy here said "credited
+  // via your access code — it's in the account menu", which was false on both
+  // counts and contradicted /help, /me and the setup pill.
   const SignedIn = (
     <div className="identity-confirmed">
       <div>
-        <div className="who">Signed in{sectionLabel ? ` · ${sectionLabel}` : ""}</div>
+        <div className="who">
+          Signed in
+          {authQ.identity ? (
+            <>
+              {" · "}
+              <span className="account-handle">{authQ.identity.handle}</span>
+            </>
+          ) : null}
+          {sectionLabel ? ` · ${sectionLabel}` : ""}
+        </div>
         <div className="small muted">
-          Your responses are credited via your access code — it&apos;s in the account
+          Your responses are credited to your handle — it&apos;s in the account
           menu in the top bar, where you can also sign out.
         </div>
       </div>

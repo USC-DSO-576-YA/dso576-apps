@@ -607,6 +607,12 @@
   padding: 14px 16px;
   margin-bottom: 12px;
 }
+/* The handle in the signed-in confirmation (2026-08-17) — same mono treatment
+   as the top-bar menu and /me, so it reads aloud and transcribes cleanly. */
+.setup-area .account-handle {
+  font-family: var(--font-mono);
+  letter-spacing: 0.04em;
+}
 .setup-area .account-linked {
   margin: 0 0 10px;
   font-size: var(--fs-3);

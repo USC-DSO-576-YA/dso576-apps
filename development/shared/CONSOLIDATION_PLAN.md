@@ -1,6 +1,13 @@
 # DSO-576 Consolidation Plan — three apps become one
 
-**Status: v5 FINAL — implementer-review fixes applied (migration re-sequenced,
+> **IMPLEMENTED 2026-07-06/07** — see `development/log/2026-07-06-*.md`.
+> **PARTLY SUPERSEDED:** per-student weekly provisioning (§6a,
+> `provision_week.py`) was deleted — distribution is ONE shared clone repo per
+> week. The roster toolchain named below (`import_roster.py`,
+> `enrich_mcq_explanations.py`, `mint_accounts.py`) no longer exists: this repo
+> handles no identities (2026-08-17). Current truth is `docs/`.
+
+**Original status (historical): v5 FINAL — implementer-review fixes applied (migration re-sequenced,
 signup seam + anti-takeover rule, calendar shape fix, secrets preservation, CI
 story, stack pinned, rate limiting, edge states). All open items resolved —
 weekly provisioning = BOTH (button + script, §6a). Awaiting Peng's go to build.**

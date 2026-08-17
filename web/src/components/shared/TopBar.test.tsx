@@ -79,12 +79,100 @@ describe("TopBar account menu", () => {
     await renderSignedIn();
     await act(async () => whoamiButton().click());
     const text = host!.textContent ?? "";
-    expect(text).not.toMatch(/[2-9A-HJKMNP-Z]{12}/); // no code-shaped string
+    // Both forms — raw, and the XXXX-XXXX-XXXX display form (formatCodeForDisplay).
+    expect(text).not.toMatch(/[2-9A-HJKMNP-Z]{12}/);
+    expect(text).not.toMatch(/[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}/);
     expect(text).not.toContain("Reveal");
     // /api/auth/me is the only call — no code endpoint is fetched.
     for (const call of fetchMock.mock.calls) {
       expect(String(call[0])).not.toContain("code");
     }
+  });
+
+  it("closes the menu on Escape and on an outside click", async () => {
+    // The ENTIRE safety argument for showing the handle is that it stays behind
+    // the click. If the menu cannot be closed, the handle is effectively always
+    // on screen — so both close paths are load-bearing, not cosmetic.
+    await renderSignedIn();
+    await act(async () => whoamiButton().click());
+    expect(host!.querySelector(".menu-handle")).not.toBeNull();
+
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+    expect(host!.querySelector(".menu-handle")).toBeNull();
+    expect(host!.textContent ?? "").not.toContain("S-K4M7X2");
+
+    await act(async () => whoamiButton().click());
+    expect(host!.querySelector(".menu-handle")).not.toBeNull();
+    await act(async () => {
+      document.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    });
+    expect(host!.querySelector(".menu-handle")).toBeNull();
+  });
+
+  it("shows the preview account's handle and the preview banner", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(200, {
+        ok: true,
+        identity: { handle: "S-PREVWP", section_id: "mon_wed", is_preview: true },
+        section_label: "Peng — Mon/Wed 12:30pm",
+      })
+    );
+    await act(async () => root!.render(<TopBar />));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(host!.textContent ?? "").toContain("PREVIEW");
+    await act(async () => whoamiButton().click());
+    expect(host!.querySelector(".menu-handle")?.textContent).toBe("S-PREVWP");
+  });
+
+  it("picks up a sign-in that happens on the current page", async () => {
+    // Signed out first, then the SignInCard fires dso:auth-changed.
+    fetchMock.mockResolvedValueOnce(jsonResponse(401, { error: "unauthorized" }));
+    await act(async () => root!.render(<TopBar />));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(host!.querySelector("button.whoami")).toBeNull();
+
+    fetchMock.mockResolvedValue(
+      jsonResponse(200, {
+        ok: true,
+        identity: { handle: "S-K4M7X2", section_id: "mon_wed" },
+        section_label: "Peng — Mon/Wed 12:30pm",
+      })
+    );
+    await act(async () => {
+      window.dispatchEvent(new Event("dso:auth-changed"));
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(whoamiButton().textContent).toContain("Logged in");
+  });
+
+  it("does NOT flash 'Sign in' while the auth check is still in flight", async () => {
+    // Regression (found in prod QA, 2026-08-17): the bar defaulted to the
+    // signed-OUT affordance during the /api/auth/me round trip, so a signed-in
+    // student saw "Sign in" flash on every navigation — it reads as "I've been
+    // logged out" on the one day 300 students are learning the app.
+    let release: (r: Response) => void = () => {};
+    fetchMock.mockImplementation(
+      () => new Promise<Response>((res) => {
+        release = res;
+      })
+    );
+    await act(async () => root!.render(<TopBar />));
+    expect(host!.querySelector("a.signin-btn")).toBeNull();
+    expect(host!.textContent ?? "").not.toContain("Sign in");
+
+    await act(async () => {
+      release(jsonResponse(401, { error: "unauthorized" }));
+      await Promise.resolve();
+    });
+    expect(host!.querySelector("a.signin-btn")?.textContent).toContain("Sign in");
   });
 
   it("shows a Sign in link, and no menu, when signed out", async () => {
