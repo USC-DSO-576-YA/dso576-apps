@@ -193,8 +193,22 @@ items.
 ## 4. Pre-term account setup (calendared ~1 week out)
 
 The whole desk runs on the USC laptop. Inputs and outputs (mapping, merge CSV,
-cards, lookup sheets) are USC OneDrive/laptop artifacts — **never committed,
-never uploaded elsewhere**.
+cards, lookup sheets, code packs) are USC OneDrive/laptop artifacts — **never
+committed, never uploaded elsewhere**.
+
+**Two ways to put a code in a student's hands — pick ONE per term:**
+
+| | §4.1 roster mint (`mint_accounts.py`) | §4.6 card pack (`provision_codes.py`) |
+|---|---|---|
+| Input | official roster + OneDrive mapping | nothing — just a count per section |
+| Delivery | Outlook mail-merge, one email each | printed cards handed out at lecture 1 |
+| handle↔person | recorded in the OneDrive mapping | **not recorded anywhere** |
+| Week-1 chase | possible (join handle→mapping) | not possible (nobody knows whose is whose) |
+| Leftovers | none | unclaimed accounts to prune after add/drop |
+
+They are **mutually exclusive**: `mint_accounts.py --sync` hard-stops on any DB
+account with no mapping row, so a term that starts with a card pack cannot
+later be reconciled against a roster (see §4.6).
 
 ### 4.1 Mint accounts from the roster
 
@@ -293,10 +307,62 @@ quarantine for the `DSO-576 access code` email).
   artifact assignments; §9) — Brightspace remains the weekly-artifact and
   gradebook channel; only the Pre-Course Survey moved.
 
+### 4.6 Pre-provisioned card packs (the roster-free alternative)
+
+`provision_codes.py` mints a POOL of unassigned accounts per section — handle +
+code attached to nobody — so cards can be handed out at lecture 1 with no
+roster, no mapping file, and no record of who took which card.
+
+```bash
+cd scripts
+uv run provision_codes.py --count 65                 # dry run: the plan, no writes
+uv run provision_codes.py --count 65 --apply         # mint + write the pack
+uv run provision_codes.py --count 10 --sections ya_a --apply --out out/topup.csv
+```
+
+- Writes ONE CSV — default `scripts/codes-<today>.csv`, columns
+  `section_id, section_number, section_label, handle, code` — grouped by
+  section, **shuffled within each section**, code in `XXXX-XXXX-XXXX` form.
+- The file matches the `**/scripts/codes*.csv` gitignore rule: it holds live
+  credentials, so it stays a laptop/OneDrive artifact and is **never committed**.
+  It is also the ONLY offline record of the pack (a lost code is otherwise
+  recoverable only one at a time via the admin Accounts tab's Reveal) — hence
+  the script refuses to overwrite an existing `--out` file, and writes the CSV
+  inside the DB transaction so a failed write rolls the accounts back.
+- Only ADDS accounts: re-running tops a section up. Existing counts are printed
+  in the plan.
+- Cut the CSV into cards (mail-merge to labels, or print and cut) and hand them
+  out at lecture 1. **No ID check is needed** — a card carries no identity — but
+  each student must take exactly one; a claimed card is that person's account
+  for the term, and there is no recovery path if they lose it (issue a new card
+  and the old account is simply abandoned).
+
+**Consequences to plan for:**
+
+- **No week-1 chase.** "Never signed in" no longer means "delivery failed" — it
+  means the card was never claimed. The delivery-failure detector (§5) does not
+  apply to this mode.
+- **Ghost accounts skew the at-risk export.** Every unclaimed account looks like
+  a student with zero participation in `export_accounts.py` and the Accounts tab.
+  **After the add/drop deadline, prune them** (never-signed-in, non-preview
+  only — check first, then delete):
+  ```bash
+  psql "$DATABASE_URL" -c "select section_id, count(*) from accounts
+    where first_login_on is null and preview_owner is null group by 1 order by 1;"
+  psql "$DATABASE_URL" -c "delete from accounts
+    where first_login_on is null and preview_owner is null;"
+  ```
+  Codes cascade with the account. Shred the corresponding cards.
+- **`mint_accounts.py --sync` will hard-stop** on every provisioned account
+  ("orphan DB account — not in the mapping"). Do not mix the two modes in one
+  term.
+
 ## 5. Day-1 checklist
 
 - [ ] Bring this section's **unclaimed card pack** to lecture 1; claim point
-      before class / at the break with an **ID check**.
+      before class / at the break with an **ID check**. *(Roster mode, §4.3.
+      In card-pack mode (§4.6) the pack is the section's whole pool and the
+      cards carry no identity — hand one to each student, no ID check.)*
 - [ ] **Open session 1's live question with the warm-up toggle ON** (it doesn't
       count toward participation — §1). Counting starts session 2.
 - [ ] Tell students the login is the **code only** (not the handle), from the

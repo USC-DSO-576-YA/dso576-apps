@@ -20,7 +20,8 @@ is no self-signup. Decision record: `development/shared/FERPA_DEIDENT_PLAN.md`.
 - `data/` — quiz content + core config (instructors/sections/schedule/
   calendar). Source of truth; synced by scripts.
 - `scripts/` — offline Python pipeline (`cd scripts && uv run <script> --help`).
-  Account desk + de-identification: `mint_accounts.py` (mint/sync/rebuild),
+  Account desk + de-identification: `mint_accounts.py` (roster mint/sync/rebuild),
+  `provision_codes.py` (roster-free card packs: N unassigned codes/section),
   `export_accounts.py` (weekly glean/at-risk), `github_invites.py` (org invites
   at the flip), `purge_term.py` (end-of-term wipe), `check_deident.py` (the
   guard), `identifiers.py` (the shared handle/code spec).
