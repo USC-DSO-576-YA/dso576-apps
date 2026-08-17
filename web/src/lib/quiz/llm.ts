@@ -172,9 +172,11 @@ export function containsRubricLeak(
  * Generate plain-text feedback for one question's open parts.
  *
  * Walks LLM_CONFIG.models in order, ONE REQUEST PER MODEL, so each link can
- * carry its own `reasoning` setting — OpenRouter's `models` array cannot, since
- * it is a single request with a single reasoning field (and a model that
- * MANDATES reasoning would 400 the whole request instead of failing over).
+ * carry its own `reasoning` setting. OpenRouter's `models` array cannot: its
+ * request parameters are GLOBAL, so a model needing different ones is silently
+ * skipped rather than served (measured — see llm-config.ts). Our walk also
+ * fails over on things OpenRouter cannot see as failures: an empty
+ * (reasoning-only) reply and a rubric-leaking reply are both HTTP 200.
  *
  * A link is abandoned and the next tried on any transport/HTTP error, timeout,
  * empty content (a reasoning-only reply — chain-of-thought must never ship), or

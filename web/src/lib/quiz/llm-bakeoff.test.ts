@@ -33,6 +33,28 @@ import { BAKEOFF_CASES } from "./llm-bakeoff.fixtures";
 const RUN = process.env.LLM_BAKEOFF === "1" && Boolean(process.env.OPENROUTER_API_KEY);
 const OUT = process.env.LLM_BAKEOFF_OUT ?? "/tmp/llm-bakeoff.json";
 const JUDGE = process.env.LLM_BAKEOFF_JUDGE ?? "anthropic/claude-sonnet-5";
+/**
+ * Passes over the case matrix per model. 1 pass = 15 samples — enough to
+ * shortlist, NOT enough to trust a tail: mistral-small-2603 showed max 748ms in
+ * one pass and 6213ms in the next. Use 3 (45 samples) before committing.
+ */
+const REPEATS = Math.max(1, Number(process.env.LLM_BAKEOFF_REPEATS ?? 1));
+/**
+ * EARLY ABANDON (Peng, 2026-08-17: "if some model is already shown to be too
+ * slow, don't need to finish it"). Two bails, both cheap:
+ *   - after MIN_SAMPLES successes, a running median over budget means the model
+ *     is out on latency and the rest of its calls teach nothing;
+ *   - three straight failures at the start means it is simply unusable
+ *     (meta/muse-glimmer-30b burned 15 calls returning the same 400 before this
+ *     existed).
+ * Judging is skipped for an abandoned model too, so the saving is doubled.
+ */
+const MAX_MEDIAN_MS = Number(process.env.LLM_BAKEOFF_MAX_MEDIAN_MS ?? 1500);
+const MIN_SAMPLES_BEFORE_ABANDON = 5;
+const MAX_LEADING_FAILURES = 3;
+
+const runningMedian = (xs: number[]) =>
+  [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
 /**
  * EDIT THIS when re-running. Incumbents first so every run is a comparison
@@ -155,7 +177,11 @@ describe("LLM bake-off (manual: LLM_BAKEOFF=1)", () => {
     async () => {
       const key = process.env.OPENROUTER_API_KEY!;
       const prices = await priceTable(key);
-      console.log(`\n${BAKEOFF_CASES.length} hard cases x 3 answers; judge = ${JUDGE}\n`);
+      console.log(
+        `\n${BAKEOFF_CASES.length} hard cases x 3 answers x ${REPEATS} pass(es) = ` +
+          `${BAKEOFF_CASES.length * 3 * REPEATS} calls/model; judge = ${JUDGE}; ` +
+          `abandon over ${MAX_MEDIAN_MS}ms median\n`
+      );
 
       const rows: Record<string, unknown>[] = [];
       for (const cand of CANDIDATES) {
@@ -163,10 +189,13 @@ describe("LLM bake-off (manual: LLM_BAKEOFF=1)", () => {
         const scores: number[] = [];
         let ok = 0, calls = 0, errors = 0, cjk = 0, leak = 0, trunc = 0, cost = 0, zeros = 0;
         let firstError = "";
+        let abandoned: string | null = null;
         const samples: Record<string, string> = {};
 
+        outer: for (let pass = 0; pass < REPEATS; pass++)
         for (const c of BAKEOFF_CASES) {
           for (const a of c.answers) {
+            if (abandoned) break outer;
             calls++;
             const user =
               `[QUESTION]\n${c.prompt}\n\n[PART a — open] MODEL ANSWER: ${c.modelAnswer}\n\n` +
@@ -177,6 +206,9 @@ describe("LLM bake-off (manual: LLM_BAKEOFF=1)", () => {
             if ("error" in r && r.error) {
               errors++;
               if (!firstError) firstError = r.error;
+              if (ok === 0 && errors >= MAX_LEADING_FAILURES) {
+                abandoned = `unusable — ${MAX_LEADING_FAILURES} straight failures`;
+              }
               continue;
             }
             const text = (r as { text: string }).text;
@@ -189,6 +221,11 @@ describe("LLM bake-off (manual: LLM_BAKEOFF=1)", () => {
             const u = (r as { usage?: { prompt_tokens?: number; completion_tokens?: number } }).usage;
             if (p && u) cost += ((u.prompt_tokens ?? 0) * p.in + (u.completion_tokens ?? 0) * p.out) / 1e6;
             if (!samples[a.label]) samples[a.label] = `${c.id}: ${text.slice(0, 220)}`;
+
+            if (lat.length >= MIN_SAMPLES_BEFORE_ABANDON && runningMedian(lat) > MAX_MEDIAN_MS) {
+              abandoned = `too slow — running median ${runningMedian(lat)}ms > ${MAX_MEDIAN_MS}ms`;
+              continue; // and skip judging: the remaining calls teach nothing
+            }
 
             const jr = await chat(
               key, JUDGE, JUDGE_SYSTEM,
@@ -221,6 +258,7 @@ describe("LLM bake-off (manual: LLM_BAKEOFF=1)", () => {
         rows.push({
           model: cand.model, note: cand.note,
           successPct: Math.round((ok / calls) * 100),
+          abandoned,
           samplesN: sorted.length,
           medianMs: pick(0.5), p80Ms: pick(0.8), p95Ms: pick(0.95),
           maxMs: sorted.at(-1) ?? null,
@@ -236,7 +274,12 @@ describe("LLM bake-off (manual: LLM_BAKEOFF=1)", () => {
             `false ${String(r.falseFeedback).padStart(2)}  med ${String(r.medianMs ?? "-").padStart(5)}ms  ` +
             `p80 ${String(r.p80Ms ?? "-").padStart(5)}ms  (max ${String(r.maxMs ?? "-").padStart(5)}ms)  ` +
             `$${r.costPerCall ? Number(r.costPerCall).toFixed(6) : "   ?   "}  ` +
-            `${String(cand.model).padEnd(32)}${r.errors ? " ERR:" + String(r.firstError).slice(0, 55) : ""}`
+            `${String(cand.model).padEnd(32)}` +
+            (abandoned
+              ? ` ABANDONED: ${abandoned}`
+              : r.errors
+                ? " ERR:" + String(r.firstError).slice(0, 55)
+                : "")
         );
       }
 

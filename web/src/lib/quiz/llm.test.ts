@@ -201,10 +201,13 @@ describe("gradeOpenParts failure paths (mocked fetch — never hits the network)
   });
 });
 
-// We do our OWN failover (one request per model), because OpenRouter's `models`
-// array is a single request with a single `reasoning` field and therefore cannot
-// carry a per-model reasoning setting — and a model that MANDATES reasoning
-// would 400 the whole request instead of failing over. (Peng, 2026-08-17.)
+// We do our OWN failover (one request per model) because OpenRouter's request
+// parameters are GLOBAL to the request: its `models` array cannot carry a
+// per-model `reasoning` setting, so a model needing a different one is silently
+// skipped instead of served. (Measured 2026-08-17 — OpenRouter DOES fail over
+// past such a model; it does not 400 the request. See llm-config.ts.)
+// Our walk additionally fails over on an empty reply and a rubric leak, which
+// arrive as HTTP 200 and are therefore invisible to OpenRouter's own failover.
 describe("gradeOpenParts chain walk (per-model reasoning + failover)", () => {
   const rubric40 =
     "Award correct only if they mention that the loop variable strictly shrinks.";
@@ -260,9 +263,8 @@ describe("gradeOpenParts chain walk (per-model reasoning + failover)", () => {
     expect(out.model).toBe("second/model");
   });
 
-  it("fails over on a 400 — the case OpenRouter's own failover does NOT cover", async () => {
-    // A model that mandates reasoning 400s. Under the old single-request form
-    // that killed every call; now it just costs one link.
+  it("fails over on a 400 too, not just 5xx", async () => {
+    // e.g. a model that rejects the parameters we sent it.
     vi.stubEnv("OPENROUTER_API_KEY", "test-key");
     stubChain([{ status: 400 }, good("second/model")]);
     const out = await gradeOpenParts({ ...hybrid, rubric: rubric40 });

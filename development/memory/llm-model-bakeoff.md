@@ -15,9 +15,21 @@ bake-off.** It exists precisely so this takes twenty minutes, not a day.
 
 ```bash
 cd web
-OPENROUTER_API_KEY=$(grep '^OPENROUTER_API_KEY=' ../.env | cut -d= -f2-) \
-LLM_BAKEOFF=1 npx vitest run src/lib/quiz/llm-bakeoff.test.ts
+export OPENROUTER_API_KEY=$(grep '^OPENROUTER_API_KEY=' ../.env | cut -d= -f2-)
+
+# Stage 1 — shortlist. Whole field, 15 samples each, slow models abandoned.
+LLM_BAKEOFF=1 LLM_BAKEOFF_MAX_MEDIAN_MS=1200 LLM_BAKEOFF_OUT=/tmp/bo-wide.json \
+  npx vitest run src/lib/quiz/llm-bakeoff.test.ts
+
+# Stage 2 — decide. Survivors only, 45 samples each. Never skip this.
+LLM_BAKEOFF=1 LLM_BAKEOFF_REPEATS=3 LLM_BAKEOFF_OUT=/tmp/bo-final.json \
+  LLM_BAKEOFF_MODELS="openai/gpt-5.4-nano,google/gemini-3.5-flash-lite" \
+  npx vitest run src/lib/quiz/llm-bakeoff.test.ts
 ```
+
+Run it with `setsid nohup … &` and track it by PID. **Never `pkill -f` on the
+test name** — the pattern matches your own shell's command line and kills the
+run you are trying to control. That happened twice.
 
 Skipped unless `LLM_BAKEOFF=1`, so `npm test` and CI never touch it. A full run
 costs a few cents and takes ~20-40 min (it is deliberately serial — parallel
@@ -33,8 +45,11 @@ calls would corrupt the latency numbers, which are half the point).
 - Cases: `web/src/lib/quiz/llm-bakeoff.fixtures.ts` — 5 HARD open-ended
   questions x 3 answers each (STRONG / SUBTLE / CONFUSED), every answer carrying
   its known `gap`.
-- Results: `/tmp/llm-bakeoff.json` (per-model metrics + sample feedback text —
-  read the samples, the numbers don't tell you everything).
+- Results: `LLM_BAKEOFF_OUT` (default `/tmp/llm-bakeoff.json`) — per-model
+  metrics, the raw `latenciesMs` list so any percentile can be recomputed
+  without re-spending the run, and sample feedback text. **Read the samples**;
+  the numbers don't tell you everything, and the false-feedback ones are worth
+  reading in full.
 - The system prompt comes from `LLM_CONFIG`. **Never copy it into the harness**
   or the bake-off stops measuring what ships.
 
@@ -53,8 +68,22 @@ calls would corrupt the latency numbers, which are half the point).
    list so any percentile can be recomputed without re-spending the run.
 
    **Use `LLM_BAKEOFF_REPEATS=3`** (45 samples) before committing to a chain.
-   One pass is 15 samples — enough to shortlist, not to trust a tail: in one
-   pass `mistral-small-2603` showed max 748ms, and in the very next 6213ms.
+   One pass is 15 samples — enough to shortlist, never enough to decide. Two
+   things it got wrong in 2026-08: `mistral-small-2603` showed max 748ms in one
+   pass and 6213ms in the very next, and `gpt-5.4-nano` showed 4.67/5 with ZERO
+   false feedback at 15 samples, then **5 false out of 45**. Shortlist wide at
+   15, decide at 45.
+
+   `LLM_BAKEOFF_MAX_MEDIAN_MS=1200` abandons a model once 5 samples are in and
+   its running median is over budget (Peng: "if some model is already shown to
+   be too slow, don't need to finish it"). It also gives up after 3 leading
+   failures. On a 16-model field that is most of the run time.
+
+   **Reasoning-mandatory models are excluded by POLICY, not measurement**
+   (Peng, 2026-08-17: "No need to do the thinking models… Enabling thinking on
+   all models is too much latency and expensive"). Our own walk in `llm.ts` is
+   one request per model, so it *could* carry reasoning for a single link — but
+   don't. Measure them if you're curious; don't chain them.
 2. **Quality** — judged by an independent frontier model (default
    `anthropic/claude-sonnet-5`, deliberately NOT a candidate, so no
    self-preference) on the only thing this feedback is for: does it name the
@@ -84,19 +113,27 @@ a right/wrong call.
 
 ## Gotchas that have actually bitten
 
-- **One bad slug 400s the WHOLE request.** OpenRouter's `models` array fails
-  over only on RUNTIME errors (429/5xx/refusal), not on an unknown model. The
-  live slug check in `llm-config.test.ts` is what protects this — run
-  `OPENROUTER_API_KEY=… npm test` before deploying a chain change.
+- **The chain is OURS now, not OpenRouter's `models` array.** `llm.ts` walks
+  `LLM_CONFIG.models` one request per model. Two reasons, both measured
+  2026-08-17: OpenRouter's request parameters are GLOBAL to the request, so a
+  model wanting different ones is silently skipped rather than served; and our
+  walk fails over on things OpenRouter cannot see as failures at all — an empty
+  (reasoning-only) reply and a rubric-leaking reply both arrive as HTTP 200.
+  (An earlier note here claimed a param-rejecting member 400s the whole request.
+  It does not — `models:[gemini-3.5-flash-lite, luna] + reasoning:false` returns
+  200 served by luna. An unknown SLUG is what 400s.) The live slug check in
+  `llm-config.test.ts` protects that — run `OPENROUTER_API_KEY=… npm test`
+  before deploying a chain change.
 - **A growing set of models REFUSE `reasoning: {enabled:false}`.** As of
   2026-08: Google's newer flash tiers (`gemini-3.7-flash`,
   `gemini-3.5-flash-lite`) AND Meta's current cheap model
   (`meta/muse-glimmer-30b`) all return
-  `400 "Reasoning is mandatory for this endpoint and cannot be disabled"`. Since
-  a 400 is not a failover case, putting one in the chain breaks every call. The
+  `400 "Reasoning is mandatory for this endpoint and cannot be disabled"`. The
   harness has a per-model `forceReasoning` flag so they can still be measured —
-  they then pay for it in latency. Three vendors is a trend, not a quirk: if it
-  spreads, revisit `disableReasoning` itself rather than keep excluding models.
+  they then pay for it in latency. **They are excluded from the chain by policy
+  regardless of how they score** (see the ranking section). Three vendors is a
+  trend: if it spreads far enough that the cheap-and-fast tier is all
+  reasoning-mandatory, that policy is what to revisit, with latency evidence.
 - **Meta is not a candidate right now (2026-08).** The `meta-llama/*` line stops
   at Llama 4 (April 2025). Meta's current line is Muse: `muse-glimmer-30b` is
   cheap but 400s as above, and `muse-spark-1.1/1.2` are $1.25/$4.25 — five times
@@ -118,35 +155,42 @@ a right/wrong call.
 
 ## Last run — 2026-08-17
 
-16 models x 5 hard cases x 3 answers, judge = claude-sonnet-5. Scores compressed
-high (4.1–5.0 across the board), which is itself the finding: **these questions
-do not need a frontier model.** So the decision came down to the latency tail,
-the false-feedback count, and price.
+Two stages. **Stage 1**: 16 models x 5 hard cases x 3 answers (15 samples each),
+judge = claude-sonnet-5. Scores compressed high (4.1–5.0 across the board),
+which is itself the finding: **these questions do not need a frontier model.** So
+the decision came down to the latency distribution, the false-feedback count,
+and price. **Stage 2**: the 5 survivors re-run at `LLM_BAKEOFF_REPEATS=3` (45
+samples each). Final numbers:
 
-Chain chosen (three different providers, so one outage can't take it down):
+| | quality | false | median | p80 | $/call | |
+|---|---|---|---|---|---|---|
+| `openai/gpt-5.6-luna` | 5.00 | 0 | 385ms | 462ms | $0.000248 | **chain 1** |
+| `mistralai/mistral-small-2603` | 4.96 | 0 | 548ms | 642ms | $0.000166 | **chain 2** |
+| `qwen/qwen3.7-plus` | 4.91 | 0 | 610ms | 709ms | $0.000344 | **chain 3** |
+| `google/gemini-3.5-flash-lite` | 4.93 | 0 | 442ms | 510ms | $0.000441 | reasoning-mandatory → excluded by policy; also priciest |
+| `openai/gpt-5.4-nano` | 4.24 | **5** | 363ms | 479ms | $0.000319 | fastest, and VETOED |
 
-| | quality | median | max | $/call |
-|---|---|---|---|---|
-| `openai/gpt-5.6-luna` | 5.00 | 340ms | 1020ms | $0.000247 |
-| `mistralai/mistral-small-2603` | 5.00 | 535ms | 748ms | $0.000164 |
-| `qwen/qwen3.7-plus` (kept) | 5.00 | 615ms | 864ms | $0.000354 |
+Chain = three different providers on purpose, so one outage can't take it down.
+~30% cheaper per primary call and ~45% faster at the median than the chain it
+replaced. Dropped `z-ai/glm-5.2` (5/5 but 1748ms median, 6871ms tail, priciest
+at $0.000548) and `google/gemini-3.1-flash-lite` (4.67, beaten on every axis).
 
-Versus the old chain that ~30% cheaper per primary call and ~45% faster at the
-median. Dropped `z-ai/glm-5.2` (5/5 but 1748ms median, 6871ms tail, priciest at
-$0.000548) and `google/gemini-3.1-flash-lite` (4.67, beaten on every axis).
+**The `gpt-5.4-nano` result is the whole argument for stage 2.** At 15 samples:
+4.67/5, zero false feedback, fastest median in the field — it looked like a
+straight upgrade to the primary. At 45: five answers where it told a student a
+wrong answer was fine. Cheap and fast bought nothing.
 
-Cheapest credible options and why they lost: `inclusionai/ling-3.0-flash`
-($0.000023) and `qwen/qwen3.7-flash` ($0.000033) each produced one FALSE
-feedback, and qwen3.7-flash also threw a 429 mid-run — robustness and quality
-both outrank price.
+Cheapest credible options and why they lost in stage 1:
+`inclusionai/ling-3.0-flash` ($0.000023) and `qwen/qwen3.7-flash` ($0.000033)
+each produced one FALSE feedback, and qwen3.7-flash also threw a 429 mid-run —
+robustness and quality both outrank price. `google/gemini-3.7-flash` leaked
+reasoning into `message.content` on all 15 calls.
 
-**Harness caveat to fix if you care:** with 15 samples per model, the reported
-p95 rounds to the max. Read `medianMs` and `maxMs`; the p95 column adds nothing
-until the sample count goes up.
-
-**One-sample readings lie.** A pilot on a single question had me ready to
-disqualify `mistral-small-2603` ("said a partly-right answer was fully correct")
-and to distrust both incumbents. Over 15 calls mistral scored a clean 5.00 and
-the incumbents were fine. Run the whole matrix before concluding anything.
+**Small-n readings lie, in both directions.** A pilot on a *single* question had
+me ready to disqualify `mistral-small-2603` ("said a partly-right answer was
+fully correct") — it scored 4.96 over 45. And 15 samples cleared `gpt-5.4-nano`,
+which 45 vetoed. Also note the quality drift between stages (qwen 5.00 → 4.91,
+mistral 5.00 → 4.96): judge variance is real, so don't read a 0.05 gap as a
+ranking. Ordering held; the vetoes are what moved.
 
 See also [[working-conventions]].

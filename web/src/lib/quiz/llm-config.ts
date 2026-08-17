@@ -29,9 +29,16 @@ export interface LlmModel {
    * — the original reason this knob exists was qwen3.7-plus turning a ~2.5s
    * call into ~23s, past the background-grade timeout, leaving the client
    * polling forever.
-   * Set FALSE for a model that MANDATES reasoning (Google's newer flash tiers
-   * and meta/muse-glimmer-30b 400 outright if you try to disable it) or whose
-   * thinking is fast and stays out of `message.content`.
+   * Set FALSE only for a model whose thinking is fast and stays out of
+   * `message.content`.
+   *
+   * POLICY (Peng, 2026-08-17): models that MANDATE reasoning — Google's newer
+   * flash tiers and meta/muse-glimmer-30b 400 outright if you try to disable it
+   * — are NOT candidates for this chain, however well they score. "Enabling
+   * thinking on all models is too much latency and expensive." Our own walk
+   * could in principle carry reasoning for just one link, but the appetite for
+   * paying thinking latency in a student-facing path is zero, so measure them in
+   * the bake-off if you like and then leave them out.
    *
    * Verify with the bake-off before flipping this: it reports `leak` (reasoning
    * text present) and the latency distribution per model.
@@ -44,10 +51,26 @@ export interface LlmConfig {
   /**
    * ORDERED fallback chain, tried one at a time by lib/quiz/llm.ts.
    *
-   * NOT OpenRouter's `models` array any more: that is a single request with a
-   * single `reasoning` setting for every model in it, so it cannot express
-   * per-model reasoning — and one model that mandates reasoning would 400 the
-   * whole request rather than fail over. We do the failover ourselves.
+   * NOT OpenRouter's `models` array any more. Measured 2026-08-17, because the
+   * docs do not say and the first guess was wrong:
+   *
+   *   models:[gemini-3.5-flash-lite, luna] + reasoning:{enabled:false}
+   *     -> HTTP 200, served by LUNA. OpenRouter DOES fail over past a model
+   *        that rejects the parameters. (An earlier comment here claimed it
+   *        400s the whole request — it does not.)
+   *   models:[gemini-3.5-flash-lite, luna] with NO reasoning field
+   *     -> HTTP 200, served by GEMINI.
+   *
+   * The real limitation is that request parameters are GLOBAL to the request:
+   * there is no per-model override. So with `reasoning:{enabled:false}` set for
+   * the request, a reasoning-mandatory model in the list can never serve — it
+   * is silently skipped, dead weight in the chain. Getting it to serve means
+   * dropping the field for EVERY model, which re-exposes qwen3.7-plus to the
+   * silent extended thinking that caused the 23s hang.
+   *
+   * Hence our own walk, one request per model. It also buys failover on things
+   * OpenRouter cannot see as failures at all — an empty (reasoning-only) reply
+   * and a rubric-leaking reply both arrive as a perfectly good HTTP 200.
    */
   models: LlmModel[];
   temperature: number;
@@ -72,34 +95,42 @@ export const LLM_CONFIG: LlmConfig = {
   baseUrl: "https://openrouter.ai/api/v1/chat/completions",
   // Re-picked 2026-08-17 by the bake-off (llm-bakeoff.test.ts — 16 models x 5
   // HARD open questions x 3 answer qualities, judged by claude-sonnet-5, ranked
-  // robustness > quality > cost). Numbers below are from that run; re-run it
-  // rather than editing this list from memory. Full method + gotchas:
-  // development/memory/llm-model-bakeoff.md
+  // robustness > quality > cost), then the 5 finalists re-run at 45 samples
+  // each (LLM_BAKEOFF_REPEATS=3). Numbers below are the 45-sample ones; re-run
+  // the bake-off rather than editing this list from memory. Full method +
+  // gotchas: development/memory/llm-model-bakeoff.md
   //
-  //   gpt-5.6-luna       5.00/5  median 340ms  max 1020ms  $0.000247/call
-  //   mistral-small-2603 5.00/5  median 535ms  max  748ms  $0.000164/call
-  //   qwen3.7-plus       5.00/5  median 615ms  max  864ms  $0.000354/call
+  //                       quality  false  median   p80    $/call
+  //   gpt-5.6-luna         5.00/5    0     385ms  462ms  $0.000248
+  //   mistral-small-2603   4.96/5    0     548ms  642ms  $0.000166
+  //   qwen3.7-plus         4.91/5    0     610ms  709ms  $0.000344
   //
   // All three: 100% success, no truncation, no reasoning leaks, no non-English
   // output, and ZERO "false feedback" (the judge's 0 = told a student a wrong
   // answer was fine — the metric that vetoes, ahead of any price). Three
   // different providers on purpose, so one outage cannot take the chain down.
   //
-  // DROPPED from the previous chain, both on evidence, not taste:
+  // REJECTED at 45 samples, both of which looked fine at 15:
+  //   openai/gpt-5.4-nano — the FASTEST thing tested (363ms median) and it still
+  //     loses: 5 false-feedback answers out of 45, quality 4.24. At 15 samples
+  //     it showed 4.67 with zero false. This is why the finalists get 45.
+  //   google/gemini-3.5-flash-lite — 4.93/5, zero false, 442ms, but it MANDATES
+  //     reasoning (400s on `reasoning:{enabled:false}`). Excluded by policy,
+  //     see the LlmModel.disableReasoning note. It is also the priciest finalist
+  //     at $0.000441, so it does not earn a slot on merit either.
+  //
+  // DROPPED from the previous chain, on evidence, not taste:
   //   z-ai/glm-5.2 — same 5/5 quality but median 1748ms with a 6871ms tail, and
   //     the priciest of everything tested ($0.000548). Quality anchor no longer
   //     justified when the cheap tier also scores 5/5.
   //   google/gemini-3.1-flash-lite — fine (4.67/5, 460ms) but strictly beaten by
-  //     mistral-small on all three axes. Also: Google's NEWER flash tiers
-  //     (gemini-3.7-flash, gemini-3.5-flash-lite) now REJECT
-  //     `reasoning: {enabled:false}` with a 400, and a 400 is not a failover
-  //     case — it would break every call. Treat that family as a rising risk
-  //     while disableReasoning is on.
+  //     mistral-small on all three axes.
   //
   // Also rejected: qwen3.7-flash (cheapest credible at $0.000033 but threw a 429
   // mid-run and produced one false-feedback answer), inclusionai/ling-3.0-flash
   // and deepseek-v4-flash-0731 (one false-feedback answer each),
-  // deepseek-v4-flash (4042ms tail), upstage/solar-pro4 (7280ms tail).
+  // deepseek-v4-flash (4042ms tail), upstage/solar-pro4 (7280ms tail),
+  // gemini-3.7-flash (leaked reasoning into content in 15 of 15 calls).
   models: [
     { slug: "openai/gpt-5.6-luna", disableReasoning: true },
     { slug: "mistralai/mistral-small-2603", disableReasoning: true },
