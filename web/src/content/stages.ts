@@ -306,13 +306,25 @@ export function getStages(os: OS): Stage[] {
       num: 4,
       title: "Claim your free student AI benefits",
       intro:
-        "Two free student offers: GitHub Education (free Copilot completions) and $100 of OpenAI Codex credits. Claim both now — they can approve in the background.",
+        "Two free student offers: GitHub Education (free Copilot completions) and $100 of OpenAI Codex credits. Claim both now — they can approve in the background. Two things trip people up: apply for GitHub Education while ON CAMPUS with your VPN OFF, and claim the $100 on a PERSONAL ChatGPT account, never your USC one.",
       steps: [
         {
           id: "why",
           title: "Why this matters",
           body:
             "The course's main coding agent is OpenAI Codex, which you already have through USC's ChatGPT Edu account. These two student offers round that out: GitHub Education makes Copilot's in-editor code completions free, and OpenAI gives students $100 of Codex credits — your backup for when the Edu account's limits run out.",
+        },
+        {
+          id: "apply-from-campus",
+          title: "Apply FROM CAMPUS, with location turned on — and no VPN",
+          body:
+            "Read this before you click. GitHub verifies that you are physically near the campus you claim, and it does that through your BROWSER'S LOCATION — the pop-up asking to share your location. Getting this wrong is the most common reason students are rejected, and no document fixes it.\n\nThree rules:\n\n1. **Apply while you are on campus.** If you are not on campus right now, do this chapter later — before or after our first class is perfect. Nothing else in setup depends on it.\n2. **Allow the location pop-up** when your browser asks. If you blocked it before, turn it back on for github.com in your browser settings and reload.\n3. **Turn any VPN OFF.** GitHub's own instructions say you may not use a VPN when applying for these benefits — one will get you rejected.",
+          note:
+            "This is the opposite of most USC systems, where the VPN is what gets you in. Not here: for GitHub Education, the VPN is what keeps you out. If you were already rejected, disconnect any VPN, allow location, get to campus, and re-apply — re-applying is normal and does not count against you.",
+          link: {
+            href: "https://docs.github.com/en/education/about-github-education/github-education-for-students/apply-to-github-education-as-a-student",
+            text: "GitHub's own application instructions",
+          },
         },
         {
           id: "apply",
@@ -322,13 +334,15 @@ export function getStages(os: OS): Stage[] {
             text: "Open GitHub Education benefits",
           },
           body:
-            "This is the \"Join GitHub Education\" offer you may have seen on your home page after signing up. Verify with your USC email when asked. If GitHub recognizes the school, approval can take just minutes.",
+            "On campus, with location allowed and no VPN (previous step), open the application. This is the \"Join GitHub Education\" offer you may have seen on your home page after signing up. Verify with your USC email when asked — and make sure that @usc.edu address is actually ADDED AND VERIFIED on your GitHub account first (Settings → Emails); an unverified school email is rejected automatically. If GitHub recognizes the school, approval can take just minutes.",
         },
         {
           id: "fallback",
           title: "If the email check doesn't work",
           body:
-            "Upload a document showing your name, USC, and a recent date (within ~6 months): a photo of your student ID, your class schedule, your transcript, or an enrollment letter. A person reviews it.",
+            "Upload a document showing your name, USC, and a recent date (within ~6 months). A class schedule or an enrollment verification letter works better than a student ID — most ID cards have no date on them, and the date is what they are checking. Your Web Registration schedule saved as a PDF is ideal. Make sure the name on your GitHub profile matches the name on the document. A person reviews it.",
+          note:
+            "Distance-learning or genuinely unable to reach campus? GitHub asks for dated proof that your program is remote. That is not us — DSO-576 meets in person, so the simple answer is to apply from campus. Re-applying after a rejection is normal and does not count against you.",
         },
         {
           id: "two-accounts",

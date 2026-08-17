@@ -92,7 +92,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
     id: "education-pending",
     title: "GitHub Education is still pending or was denied",
     symptom: "Copilot isn't free yet / application not approved.",
-    fix: "Approval can take time — keep going with the rest of setup. If it was denied, re-apply with a clear document (student ID, class schedule, or enrollment letter showing your name, USC, and a recent date). You can still use Codex meanwhile.",
+    fix: "The usual cause is LOCATION, not your documents. GitHub verifies you are physically near the campus you claim, using your BROWSER'S location pop-up. So: apply while you are on campus, allow the location pop-up when the browser asks (re-enable it for github.com in browser settings if you blocked it before), and turn any VPN OFF — GitHub's own instructions say you may not use a VPN when applying, and one will get you rejected. That is the reverse of most USC systems, where the VPN is what gets you in. Also make sure your @usc.edu address is added AND verified on your GitHub account (Settings → Emails). If a document is asked for, a class schedule or enrollment letter beats a student ID (most IDs carry no date, and the date is what they check), and the name on your GitHub profile should match it. Re-applying is normal and does not count against you. None of this blocks the course — if you are off campus, just do this step before or after class; Codex through your USC ChatGPT Edu account is the agent we actually use."
   },
   {
     id: "codex-limits",
