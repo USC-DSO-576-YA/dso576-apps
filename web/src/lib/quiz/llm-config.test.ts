@@ -6,7 +6,8 @@ describe("llm-config shape", () => {
   it("has a non-empty ordered model fallback list", () => {
     expect(Array.isArray(LLM_CONFIG.models)).toBe(true);
     expect(LLM_CONFIG.models.length).toBeGreaterThan(0);
-    expect(new Set(LLM_CONFIG.models).size).toBe(LLM_CONFIG.models.length);
+    const slugs = LLM_CONFIG.models.map((m) => m.slug);
+    expect(new Set(slugs).size).toBe(slugs.length);
   });
   it("grades deterministically (temperature 0)", () => {
     expect(LLM_CONFIG.temperature).toBe(0);
@@ -27,8 +28,8 @@ describe("llm-config live slug validation", () => {
       expect(res.ok).toBe(true);
       const body = (await res.json()) as { data: { id: string }[] };
       const known = new Set(body.data.map((m) => m.id));
-      for (const slug of LLM_CONFIG.models) {
-        expect(known.has(slug), `unknown OpenRouter model: ${slug}`).toBe(true);
+      for (const m of LLM_CONFIG.models) {
+        expect(known.has(m.slug), `unknown OpenRouter model: ${m.slug}`).toBe(true);
       }
     },
     30_000

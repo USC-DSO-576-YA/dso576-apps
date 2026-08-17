@@ -43,7 +43,13 @@ const JUDGE = process.env.LLM_BAKEOFF_JUDGE ?? "anthropic/claude-sonnet-5";
  * latency; that trade is exactly what this measures.
  */
 const ALL_CANDIDATES: { model: string; note: string; forceReasoning?: boolean }[] = [
-  ...LLM_CONFIG.models.map((m) => ({ model: m, note: "INCUMBENT" })),
+  // Incumbents carry their OWN reasoning setting, so the baseline in every run
+  // is measured exactly as it ships.
+  ...LLM_CONFIG.models.map((m) => ({
+    model: m.slug,
+    note: "INCUMBENT",
+    forceReasoning: !m.disableReasoning,
+  })),
   { model: "openai/gpt-5.4-nano", note: "west cheap" },
   { model: "openai/gpt-5.6-luna", note: "west cheap, newer" },
   { model: "google/gemini-3.7-flash", note: "google newest", forceReasoning: true },

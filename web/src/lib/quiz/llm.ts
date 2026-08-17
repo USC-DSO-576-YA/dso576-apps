@@ -169,64 +169,87 @@ export function containsRubricLeak(
 }
 
 /**
- * Generate plain-text feedback for one question's open parts. Passes the whole
- * config `models` list to OpenRouter (runtime failover). Throws on a
- * transport/HTTP failure, an empty body, or a rubric-leaking reply so the
- * caller can mark the eval "failed" — feedback never blocks commit/Next.
+ * Generate plain-text feedback for one question's open parts.
+ *
+ * Walks LLM_CONFIG.models in order, ONE REQUEST PER MODEL, so each link can
+ * carry its own `reasoning` setting — OpenRouter's `models` array cannot, since
+ * it is a single request with a single reasoning field (and a model that
+ * MANDATES reasoning would 400 the whole request instead of failing over).
+ *
+ * A link is abandoned and the next tried on any transport/HTTP error, timeout,
+ * empty content (a reasoning-only reply — chain-of-thought must never ship), or
+ * a reply that quotes the rubric. If every link fails the last error is thrown,
+ * so the caller marks the eval "failed" (retryable) — feedback never blocks
+ * commit/Next. The whole walk is capped by LLM_CONFIG.timeoutMs.
  */
 export async function gradeOpenParts(input: GradeInput): Promise<GradeResult> {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) throw new Error("OPENROUTER_API_KEY is not set");
 
-  let res: Response;
-  try {
-    res = await fetch(LLM_CONFIG.baseUrl, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        models: LLM_CONFIG.models,
-        temperature: LLM_CONFIG.temperature,
-        max_tokens: LLM_CONFIG.maxTokens,
-        // Off by default: feedback is short prose, and a primary silently
-        // enabling extended thinking turned ~2.5s calls into ~23s hangs.
-        ...(LLM_CONFIG.disableReasoning ? { reasoning: { enabled: false } } : {}),
-        messages: buildMessages(input),
-      }),
-      // Hard cap so a stalled upstream can't hang the background grade forever.
-      signal: AbortSignal.timeout(LLM_CONFIG.timeoutMs),
-    });
-  } catch (e) {
-    if (e instanceof DOMException && e.name === "TimeoutError") {
-      throw new Error(`OpenRouter timed out after ${LLM_CONFIG.timeoutMs}ms`);
-    }
-    throw e;
-  }
+  const deadline = Date.now() + LLM_CONFIG.timeoutMs;
+  const messages = buildMessages(input);
+  let lastError: Error = new Error("no models configured");
 
-  if (!res.ok) {
-    throw new Error(`OpenRouter HTTP ${res.status}`);
+  for (const model of LLM_CONFIG.models) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      throw new Error(
+        `OpenRouter chain exhausted the ${LLM_CONFIG.timeoutMs}ms budget (last: ${lastError.message})`
+      );
+    }
+    try {
+      const res = await fetch(LLM_CONFIG.baseUrl, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: model.slug,
+          temperature: LLM_CONFIG.temperature,
+          max_tokens: LLM_CONFIG.maxTokens,
+          ...(model.disableReasoning ? { reasoning: { enabled: false } } : {}),
+          messages,
+        }),
+        signal: AbortSignal.timeout(Math.min(LLM_CONFIG.perAttemptTimeoutMs, remaining)),
+      });
+
+      if (!res.ok) {
+        lastError = new Error(`OpenRouter HTTP ${res.status} (${model.slug})`);
+        continue;
+      }
+      const data = (await res.json()) as {
+        model?: string;
+        error?: { message?: string };
+        choices?: { message?: { content?: string } }[];
+      };
+      if (data.error) {
+        lastError = new Error(`OpenRouter error (${model.slug}): ${data.error.message ?? "unknown"}`);
+        continue;
+      }
+      // Only message.content counts. Some models return text in `reasoning`
+      // (chain-of-thought) — that must NEVER ship to students, so empty content
+      // is a failure for this link, not something to render.
+      const feedback = (data.choices?.[0]?.message?.content ?? "").trim();
+      if (!feedback) {
+        lastError = new Error(`empty grader response (${model.slug})`);
+        continue;
+      }
+      // Output scrub: a reply that quotes the rubric (prompt injection or model
+      // slip) is never stored/shown — try the next model instead.
+      if (containsRubricLeak(feedback, input.rubric)) {
+        lastError = new Error(`grader response leaked rubric text (${model.slug})`);
+        continue;
+      }
+      return { feedback_markdown: feedback, model: data.model ?? model.slug };
+    } catch (e) {
+      lastError =
+        e instanceof DOMException && e.name === "TimeoutError"
+          ? new Error(`${model.slug} timed out`)
+          : e instanceof Error
+            ? e
+            : new Error(String(e));
+    }
   }
-  const data = (await res.json()) as {
-    model?: string;
-    choices?: { message?: { content?: string } }[];
-  };
-  const msg = data.choices?.[0]?.message;
-  // Only message.content counts. Some models return text in `reasoning`
-  // (chain-of-thought) — that must NEVER ship to students, so empty content is
-  // a hard failure (throw → caller marks the eval failed / retries).
-  const feedback = (msg?.content ?? "").trim();
-  if (!feedback) {
-    throw new Error("empty grader response");
-  }
-  // Output scrub: a reply that quotes the rubric (prompt injection or model
-  // slip) is treated exactly like any other failed eval — never stored/shown.
-  if (containsRubricLeak(feedback, input.rubric)) {
-    throw new Error("grader response leaked rubric text");
-  }
-  return {
-    feedback_markdown: feedback,
-    model: data.model ?? LLM_CONFIG.models[0],
-  };
+  throw lastError;
 }

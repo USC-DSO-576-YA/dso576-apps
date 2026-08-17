@@ -201,6 +201,97 @@ describe("gradeOpenParts failure paths (mocked fetch — never hits the network)
   });
 });
 
+// We do our OWN failover (one request per model), because OpenRouter's `models`
+// array is a single request with a single `reasoning` field and therefore cannot
+// carry a per-model reasoning setting — and a model that MANDATES reasoning
+// would 400 the whole request instead of failing over. (Peng, 2026-08-17.)
+describe("gradeOpenParts chain walk (per-model reasoning + failover)", () => {
+  const rubric40 =
+    "Award correct only if they mention that the loop variable strictly shrinks.";
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  /** Fake OpenRouter: one scripted outcome per call, recording each request. */
+  function stubChain(outcomes: ({ status: number; body?: unknown } | "throw")[]) {
+    const calls: { slug: string; reasoning: unknown }[] = [];
+    let i = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: { body: string }) => {
+        const sent = JSON.parse(init.body) as { model: string; reasoning?: unknown };
+        calls.push({ slug: sent.model, reasoning: sent.reasoning });
+        const o = outcomes[Math.min(i++, outcomes.length - 1)];
+        if (o === "throw") throw new Error("network down");
+        return { ok: o.status < 400, status: o.status, json: async () => o.body ?? {} };
+      })
+    );
+    return calls;
+  }
+
+  const good = (model: string) => ({
+    status: 200,
+    body: { model, choices: [{ message: { content: "Nice work — the variable shrinks." } }] },
+  });
+
+  it("sends ONE request per model, with that model's own reasoning setting", async () => {
+    vi.stubEnv("OPENROUTER_API_KEY", "test-key");
+    const calls = stubChain([good("first/model")]);
+    await gradeOpenParts({ ...hybrid, rubric: rubric40 });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].slug).toBe(LLM_CONFIG.models[0].slug);
+    // Every incumbent currently disables reasoning; assert we send what the
+    // entry says rather than a hard-coded expectation.
+    expect(calls[0].reasoning).toEqual(
+      LLM_CONFIG.models[0].disableReasoning ? { enabled: false } : undefined
+    );
+  });
+
+  it("fails over on HTTP error, and reports the model that actually answered", async () => {
+    vi.stubEnv("OPENROUTER_API_KEY", "test-key");
+    const calls = stubChain([{ status: 500 }, good("second/model")]);
+    const out = await gradeOpenParts({ ...hybrid, rubric: rubric40 });
+    expect(calls.map((c) => c.slug)).toEqual([
+      LLM_CONFIG.models[0].slug,
+      LLM_CONFIG.models[1].slug,
+    ]);
+    expect(out.model).toBe("second/model");
+  });
+
+  it("fails over on a 400 — the case OpenRouter's own failover does NOT cover", async () => {
+    // A model that mandates reasoning 400s. Under the old single-request form
+    // that killed every call; now it just costs one link.
+    vi.stubEnv("OPENROUTER_API_KEY", "test-key");
+    stubChain([{ status: 400 }, good("second/model")]);
+    const out = await gradeOpenParts({ ...hybrid, rubric: rubric40 });
+    expect(out.model).toBe("second/model");
+  });
+
+  it("fails over on a network throw, an empty reply, and a rubric leak", async () => {
+    vi.stubEnv("OPENROUTER_API_KEY", "test-key");
+    for (const bad of [
+      "throw" as const,
+      { status: 200, body: { choices: [{ message: { content: "", reasoning: "cot" } }] } },
+      { status: 200, body: { choices: [{ message: { content: `Rubric says: ${rubric40}` } }] } },
+    ]) {
+      vi.unstubAllGlobals();
+      stubChain([bad, good("second/model")]);
+      const out = await gradeOpenParts({ ...hybrid, rubric: rubric40 });
+      expect(out.model).toBe("second/model");
+      expect(out.feedback_markdown).not.toContain(rubric40);
+    }
+  });
+
+  it("throws the last error when every model fails", async () => {
+    vi.stubEnv("OPENROUTER_API_KEY", "test-key");
+    const calls = stubChain([{ status: 503 }]);
+    await expect(gradeOpenParts({ ...hybrid, rubric: rubric40 })).rejects.toThrow("503");
+    expect(calls).toHaveLength(LLM_CONFIG.models.length);
+  });
+});
+
 describe("promptVersion (grading-prompt provenance) — every ingredient counts", () => {
   const q = {
     prompt: "Does this loop terminate?",

@@ -14,25 +14,56 @@
 // explains it. Asking cheap models for structured JSON tripped them up in testing
 // (malformed objects, scratchpad dumps), so we avoid structured output entirely.
 
+/** One link in the fallback chain. */
+export interface LlmModel {
+  /** OpenRouter slug, validated against /models by llm-config.test.ts. */
+  slug: string;
+  /**
+   * Send OpenRouter's `reasoning: { enabled: false }` for THIS model.
+   *
+   * Per-model, not global (Peng, 2026-08-17): "if they don't leak reasoning,
+   * having reasoning mode on is okay, unless it takes really long time… don't
+   * need disableReasoning always for every model, can alter per model."
+   *
+   * Set TRUE for a model that silently enables extended thinking and gets slow
+   * — the original reason this knob exists was qwen3.7-plus turning a ~2.5s
+   * call into ~23s, past the background-grade timeout, leaving the client
+   * polling forever.
+   * Set FALSE for a model that MANDATES reasoning (Google's newer flash tiers
+   * and meta/muse-glimmer-30b 400 outright if you try to disable it) or whose
+   * thinking is fast and stays out of `message.content`.
+   *
+   * Verify with the bake-off before flipping this: it reports `leak` (reasoning
+   * text present) and the latency distribution per model.
+   */
+  disableReasoning: boolean;
+}
+
 export interface LlmConfig {
   baseUrl: string;
-  models: string[];
+  /**
+   * ORDERED fallback chain, tried one at a time by lib/quiz/llm.ts.
+   *
+   * NOT OpenRouter's `models` array any more: that is a single request with a
+   * single `reasoning` setting for every model in it, so it cannot express
+   * per-model reasoning — and one model that mandates reasoning would 400 the
+   * whole request rather than fail over. We do the failover ourselves.
+   */
+  models: LlmModel[];
   temperature: number;
   maxTokens: number;
   /**
-   * Disable model "reasoning"/thinking. Feedback is short prose that needs no
-   * chain-of-thought, and some primaries (e.g. qwen3.7-plus) silently turned on
-   * an extended-thinking mode that ballooned a ~2.5s call to ~23s — slow enough
-   * that the background grade times out and the client polls forever. Sent as
-   * OpenRouter's `reasoning: { enabled: false }`; harmless for non-reasoning models.
-   */
-  disableReasoning: boolean;
-  /**
-   * Hard wall-clock cap (ms) on the OpenRouter call via AbortSignal, so a stalled
-   * upstream can never hang the background grade indefinitely. On timeout the call
-   * throws -> the item is marked failed (retryable), never stuck "pending".
+   * TOTAL wall-clock budget (ms) across the whole chain, so a stalled upstream
+   * can never hang the background grade indefinitely. When it is spent, the
+   * call throws -> the item is marked failed (retryable), never stuck "pending".
    */
   timeoutMs: number;
+  /**
+   * Per-attempt cap (ms). Well above every measured median (~340-620ms) and the
+   * occasional multi-second outlier, but low enough that one stalled provider
+   * still leaves budget for the next link in the chain.
+   */
+  perAttemptTimeoutMs: number;
   /** Feedback rules — the stable prefix (placed first for cache friendliness). */
   systemPrompt: string;
 }
@@ -70,14 +101,15 @@ export const LLM_CONFIG: LlmConfig = {
   // and deepseek-v4-flash-0731 (one false-feedback answer each),
   // deepseek-v4-flash (4042ms tail), upstage/solar-pro4 (7280ms tail).
   models: [
-    "openai/gpt-5.6-luna",
-    "mistralai/mistral-small-2603",
-    "qwen/qwen3.7-plus",
+    { slug: "openai/gpt-5.6-luna", disableReasoning: true },
+    { slug: "mistralai/mistral-small-2603", disableReasoning: true },
+    // The 23s incident that created this knob was THIS model, so it stays off.
+    { slug: "qwen/qwen3.7-plus", disableReasoning: true },
   ],
   temperature: 0,
   maxTokens: 500,
-  disableReasoning: true,
   timeoutMs: 30_000,
+  perAttemptTimeoutMs: 12_000,
   systemPrompt: [
     "You are a warm, expert tutor for a master's-level data-science course (Python & AI orchestration).",
     "A student has answered a practice question that may have several PARTS. You are given the QUESTION, each part's framing, MODEL ANSWERs for the open part(s), and a RUBRIC for your eyes only — never quote or mention the rubric.",
