@@ -1,5 +1,6 @@
 import type { Stage } from "./types";
 import {
+  CODE_EMAIL_SUBJECT,
   OS,
   OS_LABEL,
   PRE_COURSE_SURVEY_URL,
@@ -557,7 +558,7 @@ export function getStages(os: OS): Stage[] {
           title: "Sign in to save your work (optional)",
           why: "Optional — signing in saves your quiz and in-class work to your account. You can finish setup without an access code.",
           body:
-            "You can do this now or later — setup is complete either way, and you can finish without an access code. Signing in just saves your quiz and in-class work to your account. Have your code already (it arrives by USC email, subject \"DSO-576 access code\")? Sign in below.",
+            `You can do this now or later — setup is complete either way, and you can finish without an access code. Signing in just saves your quiz and in-class work to your account. Have your code already (it arrives by USC email, subject \"${CODE_EMAIL_SUBJECT}\")? Sign in below.`,
           widget: "account",
         },
         {

@@ -2,6 +2,7 @@
 
 import SignInCard from "@/components/shared/SignInCard";
 import { useAccountAuth } from "@/components/shared/useAccountAuth";
+import { CODE_EMAIL_SUBJECT } from "@/content/site";
 
 // The account widget inside setup Stage 8 ("Sign in & find your course
 // material"). FERPA plan §4.2, amended by Peng 2026-07-27 (public setup) and
@@ -58,7 +59,7 @@ export function AccountStep({ onAuthChange }: { onAuthChange?: () => void }) {
           />
           <p className="note">
             <b>No code yet? That&rsquo;s fine.</b> Codes arrive by USC email (subject
-            &ldquo;DSO-576 access code&rdquo;) before the term — you&rsquo;ve already
+            &ldquo;{CODE_EMAIL_SUBJECT}&rdquo;) before the term — you&rsquo;ve already
             finished setup without one. You only need the code later, for the
             practice quiz and in-class work.
           </p>

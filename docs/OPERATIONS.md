@@ -233,9 +233,12 @@ uv run provision_codes.py --count 10 --sections ya_a --apply --out out/topup.csv
 Delivery happens **outside this repo**: pair each student with one unused row
 of the pack and email them both fields from USC Outlook.
 
-- **Subject line EXACTLY: `DSO-576 access code`** — that constant string is
-  reused verbatim in the sign-in panel, `/help`, the glossary and the week-1
-  slide ("search your USC inbox for DSO-576").
+- **Subject line EXACTLY: `DSO-576 Setup and Access Code`** — the app quotes this string verbatim on the
+  sign-in card, `/me`, `/setup`, `/help` and the glossary so students can search
+  their inbox for it. It lives in ONE place in the code,
+  `CODE_EMAIL_SUBJECT` in `web/src/content/site.ts`; **if you change the subject
+  you send, change that constant in the same breath** (a mismatch sends students
+  hunting for an email that does not exist).
 - Send **both** the handle and the code, and say what each is: the **handle**
   is their name in this app (they can see it any time in the "Logged in" menu
   or on `/me`, and should quote it when they email you); the **code** is their
@@ -245,9 +248,12 @@ of the pack and email them both fields from USC Outlook.
 - **Keep your own handle↔student record on a USC system** (OneDrive/Outlook) —
   that record is what makes participation and practice-quiz credit
   attributable at grading time. It must never come back into this repo.
-- **Re-issues use a distinct subject**: "Your NEW DSO-576 access code — the old
-  one no longer works". The lost-code panel tells students "use the newest
-  email if you have more than one".
+- **Re-sending is the whole recovery path.** A student who lost the email
+  emails you from their USC address and you **send the same email again** — the
+  app's lost-code panel says exactly that, and no new code is minted. If you do
+  re-mint a code (Accounts tab → Re-mint, which kills the old one instantly),
+  use a distinct subject: "Your NEW DSO-576 Setup and Access Code — the old one no longer works". The
+  panel tells students "use the newest email if you have more than one".
 
 ### 4.3 Leftovers: prune after the add/drop deadline
 
@@ -276,7 +282,7 @@ so it keeps matching the DB.
 ### 4.4 Day-before reminder
 
 Email the class: "bring your code — you'll use it in lecture 1" (and check junk/
-quarantine for the `DSO-576 access code` email).
+quarantine for the `DSO-576 Setup and Access Code` email).
 
 ### 4.5 Brightspace items + the public setup pathway
 
@@ -323,7 +329,7 @@ quarantine for the `DSO-576 access code` email).
 - [ ] **Open session 1's live question with the warm-up toggle ON** (it doesn't
       count toward participation — §1). Counting starts session 2.
 - [ ] Tell students the login is the **code only** (not the handle), from the
-      `DSO-576 access code` email; "sign in on your laptop AND phone now."
+      `DSO-576 Setup and Access Code` email; "sign in on your laptop AND phone now."
 
 ### Week-1 chase (the delivery-failure detector)
 
@@ -368,8 +374,9 @@ that ties a handle to a person.
 The app **never shows a student their access code** (Peng, 2026-07-27) — there
 is no in-app self-reveal. Recovery is one of two paths:
 
-- **The student searches their USC email** for "DSO-576 access code" (junk /
-  quarantine included; newest wins).
+- **The student searches their USC email** for "DSO-576 Setup and Access Code" (junk / quarantine
+  included; newest wins), then asks you to **send it again** if it isn't there —
+  re-sending the same email is the primary fix, not a re-mint.
 - **Otherwise** the student asks their instructor (in person / from their USC
   email). Ask them for their **handle** — the app shows it to them in the
   "Logged in" menu and on `/me`, and it is in their original email — then

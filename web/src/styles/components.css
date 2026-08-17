@@ -9,35 +9,75 @@
   padding: 22px;
 }
 
+/* ===========================================================================
+   THE BUTTON SYSTEM — one definition, consumed everywhere.
+
+   Every button in this app is exactly one of three looks:
+
+     .btn / .btn-primary   the shared classes — use these on new markup
+     .work-area button     legacy BARE <button> inside /quiz + /class. It is
+                           NOT a second visual language: it consumes the very
+                           same custom properties below, so the two can never
+                           drift apart again.
+     .btn-link             a LINK that happens to be a <button>
+
+   RULE FOR FUTURE EDITS: change a button's colors HERE, in the custom
+   properties, and every surface follows. Do NOT add a background/color to a
+   bare `button` element selector in an area stylesheet (quiz.css, class.css,
+   admin.css, …) — that is exactly what broke the "No code / lost your code?"
+   control: `.work-area button` painted a cardinal-DARK block under a
+   cardinal-RED link, so on /quiz and /class it rendered dark-red-on-dark-red
+   and was invisible, while /me and /hw were fine (2026-08-17).
+   =========================================================================== */
+:root {
+  --btn-radius: var(--radius-sm);
+  --btn-pad-x: 18px;
+  --btn-weight: 700;
+
+  --btn-bg: var(--card);
+  --btn-ink: var(--text);
+  --btn-border: var(--border-strong);
+  --btn-bg-hover: var(--panel);
+
+  --btn-primary-bg: var(--cardinal);
+  --btn-primary-ink: #fff;              /* 8.9:1 on --cardinal */
+  --btn-primary-bg-hover: var(--cardinal-dark);  /* 11.5:1 on white ink */
+
+  --btn-secondary-bg: transparent;
+  --btn-secondary-ink: var(--text);
+  --btn-secondary-border: var(--border);
+  --btn-secondary-bg-hover: var(--panel);
+}
+
 .btn {
   font: inherit;
   font-size: var(--fs-input-min);
-  font-weight: 700;
+  font-weight: var(--btn-weight);
   cursor: pointer;
-  border-radius: var(--radius-sm);
-  padding: 0 18px;
+  border-radius: var(--btn-radius);
+  padding: 0 var(--btn-pad-x);
   min-height: var(--tap-target);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border: 1px solid var(--border-strong);
-  background: var(--card);
-  color: var(--text);
+  border: 1px solid var(--btn-border);
+  background: var(--btn-bg);
+  color: var(--btn-ink);
   text-decoration: none;
 }
 .btn:hover {
-  background: var(--panel);
-  color: var(--text);
+  background: var(--btn-bg-hover);
+  color: var(--btn-ink);
 }
 .btn-primary {
-  background: var(--cardinal);
-  border-color: var(--cardinal);
-  color: #fff;
+  background: var(--btn-primary-bg);
+  border-color: var(--btn-primary-bg);
+  color: var(--btn-primary-ink);
 }
 .btn-primary:hover {
-  background: var(--cardinal-dark);
-  color: #fff;
+  background: var(--btn-primary-bg-hover);
+  color: var(--btn-primary-ink);
 }
 .btn-block {
   width: 100%;
@@ -93,36 +133,46 @@
   box-shadow: 0 0 0 4px rgba(153, 0, 0, 0.1);
 }
 
-.work-area button {
-  background: var(--cardinal-dark);
-  color: #fff;
+/* Bare <button> inside /quiz + /class = the shared PRIMARY look (same custom
+   properties as .btn-primary — see the button-system block above).
+   `:not([class])` is load-bearing: a button carrying ANY component class
+   (.btn-link, .secondary, .toast-close, .copy-btn …) styles itself, and this
+   element rule must never paint a box underneath it. */
+.work-area button:not([class]) {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-ink);
   border: none;
-  border-radius: var(--radius-sm);
-  padding: 10px 18px;
+  border-radius: var(--btn-radius);
+  padding: 10px var(--btn-pad-x);
   font-size: 0.95rem;
-  font-weight: 700;
+  font-weight: var(--btn-weight);
   cursor: pointer;
   transition: background 0.14s ease, box-shadow 0.14s ease, transform 0.05s ease;
 }
-.work-area button:active {
+.work-area button:not([class]):active {
   transform: translateY(1px);
 }
-.work-area button:hover {
-  background: var(--cardinal);
+.work-area button:not([class]):hover {
+  background: var(--btn-primary-bg-hover);
 }
-/* Lightened disabled label so it stays legible (warm palette tokens). */
+/* Disabled: --muted ground with --panel ink is 6.0:1 — legible, clearly inert. */
 .work-area button:disabled {
   background: var(--muted);
   color: var(--panel);
   cursor: not-allowed;
 }
 .work-area button.secondary {
-  background: transparent;
-  color: var(--text);
-  border: 1px solid var(--border);
+  background: var(--btn-secondary-bg);
+  color: var(--btn-secondary-ink);
+  border: 1px solid var(--btn-secondary-border);
+  border-radius: var(--btn-radius);
+  padding: 10px var(--btn-pad-x);
+  font-size: 0.95rem;
+  font-weight: var(--btn-weight);
+  cursor: pointer;
 }
 .work-area button.secondary:hover {
-  background: var(--panel);
+  background: var(--btn-secondary-bg-hover);
 }
 
 .work-area .spread {
@@ -170,7 +220,17 @@
 /* Autosave status line (shared SaveIndicator — /class and /quiz). */
 .work-area .saveind { font-size: 0.8rem; color: var(--muted); min-height: 1.2em; }
 .work-area .retry-toast { display: inline-flex; gap: 10px; align-items: center; }
-.work-area button.small-btn { padding: 6px 12px; font-size: 0.85rem; }
+.work-area button.small-btn {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-ink);
+  border: none;
+  border-radius: var(--btn-radius);
+  padding: 6px 12px;
+  font-size: 0.85rem;
+  font-weight: var(--btn-weight);
+  cursor: pointer;
+}
+.work-area button.small-btn:hover { background: var(--btn-primary-bg-hover); }
 
 /* Toast — red error / amber heads-up notice. */
 .work-area .toast {
@@ -210,6 +270,10 @@
 @media (max-width: 640px) {
   .work-area button {
     min-height: var(--tap-target);
+  }
+  /* …except a link-styled control, which must stay text-sized. */
+  .work-area .btn-link {
+    min-height: 0;
   }
 }
 
@@ -290,14 +354,20 @@
   padding-top: 16px;
   border-top: 1px solid var(--border);
 }
+/* 2026-08-17: this used to override the base .btn-link down to muted grey with
+   NO underline — the two cues that make a link look like a link — so a student
+   who had lost their code could not see the way out. (The grey passed contrast
+   at 7.2:1; the problem was affordance, not the hex.) Now it only adds the
+   chevron + size delta; the LOOK comes from .btn-link, one place. */
 .signin-lost > .btn-link {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: var(--fs-2);
+  font-size: var(--fs-3);
   font-weight: 600;
-  color: var(--muted);
-  text-decoration: none;
+  color: var(--cardinal);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .signin-lost > .btn-link::after {
   content: "";
@@ -313,9 +383,7 @@
 }
 .signin-lost > .btn-link:hover,
 .signin-lost > .btn-link:focus-visible {
-  color: var(--cardinal);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  color: var(--cardinal-dark);
 }
 .signin-lost-steps {
   margin: 12px 0 0;

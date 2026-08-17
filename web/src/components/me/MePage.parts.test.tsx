@@ -12,6 +12,7 @@ import {
   type ClassItem,
 } from "./MePage";
 import type { ClientItem } from "@/lib/quiz/types";
+import { CODE_EMAIL_SUBJECT } from "@/content/site";
 
 // Parts-era quiz history render on /me: QuizItemView goes through the SAME
 // shared per-part reveal components as /quiz, and the §4 badge policy holds —
@@ -146,7 +147,9 @@ describe("MePage AccountCard (plan §4.3 as amended 2026-08-17)", () => {
     expect(host!.querySelector(".me-code-value")).toBeNull();
     // The reminder still says where the code lives.
     expect(text).toContain("never shown on screen");
-    expect(text).toContain("DSO-576 access code");
+    // Pinned to the CONSTANT, not a literal — this assertion silently went
+    // stale when the subject line changed (2026-08-17).
+    expect(text).toContain(CODE_EMAIL_SUBJECT);
     expect(text).toContain("instructor");
   });
 });

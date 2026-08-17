@@ -65,7 +65,7 @@ All in `web/src/lib/auth/` + `web/src/lib/core/identity.ts`. An account has
   (30¹² ≈ 5×10¹⁷), displayed `XXXX-XXXX-XXXX`. **Login only**; never in list
   payloads; **displayed NOWHERE in the app except** the admin console's
   masked-with-Reveal `CodeCell` (guarded, instructor-scoped). A student who
-  needs their code uses their USC "DSO-576 access code" email or asks the
+  needs their code uses their USC "DSO-576 Setup and Access Code" email (or asks for a re-send) or asks the
   instructor for a re-mint — the app never shows a student their code.
 
 The alphabet, lengths, prefix, reserved preview handles, and every

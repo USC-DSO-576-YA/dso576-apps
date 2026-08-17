@@ -6,6 +6,7 @@ import {
   BAD_CHARS_MESSAGE,
   LOST_CODE_STEPS,
 } from "@/lib/core/identifier";
+import { CODE_EMAIL_SUBJECT } from "@/content/site";
 
 // The ONE inline sign-in gate (FERPA de-identification plan §4.2). CODE-ONLY:
 // the app is pseudonymous, so there is no signup and no email/GitHub recovery —
@@ -111,7 +112,7 @@ export default function SignInCard({ onSignedIn }: { onSignedIn?: () => void }) 
       <h2>Sign in</h2>
       <p className="sub">
         Enter the 12-character access code from your USC email (subject
-        &ldquo;DSO-576 access code&rdquo;).
+        &ldquo;{CODE_EMAIL_SUBJECT}&rdquo;).
       </p>
       <form onSubmit={submit}>
         <div>

@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import SignInCard from "./SignInCard";
+import { CODE_EMAIL_SUBJECT } from "@/content/site";
 
 // The code-only SignInCard (FERPA de-identification plan §4.2): no signup, no
 // email/GitHub recovery. The CLIENT classifies the entry for helpful copy —
@@ -131,9 +132,13 @@ describe("SignInCard — code-only sign in", () => {
       (li) => li.textContent ?? ""
     );
     expect(steps).toHaveLength(2);
-    expect(steps[0]).toContain("DSO-576 access code");
-    expect(steps[0]).toContain("junk/quarantine");
+    expect(steps[0]).toContain(CODE_EMAIL_SUBJECT);
+    expect(steps[0]).toContain("junk");
+    expect(steps[0]).toContain("quarantine");
+    // Step 2 is a RE-SEND of the same email, not a new code (Peng mints once).
     expect(steps[1]).toContain("your instructor");
+    expect(steps[1]).toContain("send it again");
+    expect(steps[1]).not.toContain("new code");
     // The app never displays the code — no self-reveal step may reappear.
     for (const s of steps) expect(s).not.toContain("Reveal");
   });

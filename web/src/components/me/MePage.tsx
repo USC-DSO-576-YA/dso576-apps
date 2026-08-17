@@ -14,6 +14,7 @@ import { quizHeading } from "@/lib/quiz/quizzes";
 import { samplesCompleted } from "@/lib/quiz/samples";
 import type { ClientItem } from "@/lib/quiz/types";
 import { upcomingSession, type SessionRef } from "@/lib/hw/currentWeek";
+import { CODE_EMAIL_SUBJECT } from "@/content/site";
 
 // /me — the student HOME page (FERPA de-identification plan §4.3, as amended
 // by Peng 2026-08-17), in visit order: (1) the ACCOUNT CARD — the student's
@@ -204,8 +205,8 @@ export default function MePage() {
  * — it is the student's name in this app, emailed to them alongside their code,
  * and this is where they confirm which account they are in. The ACCESS CODE is
  * still never displayed in-app to anyone (admin has a masked Reveal in the
- * console; the student's own copy lives in their USC "DSO-576 access code"
- * email). Handle first, then the where-your-code-lives reminder.
+ * console; the student's own copy lives in the USC email whose subject is
+ * CODE_EMAIL_SUBJECT). Handle first, then the where-your-code-lives reminder.
  */
 export function AccountCard({ handle }: { handle: string }) {
   return (
@@ -222,8 +223,8 @@ export function AccountCard({ handle }: { handle: string }) {
       <p className="me-sub">
         Your access code is different: it&rsquo;s your password, and it&rsquo;s
         never shown on screen. Need it? It&rsquo;s in your USC email (subject
-        &ldquo;DSO-576 access code&rdquo;); lost that too? See your
-        instructor after class or email from your USC address for a new one.
+        &ldquo;{CODE_EMAIL_SUBJECT}&rdquo;); lost that too? Email your
+        instructor from your USC address and ask them to send it again.
       </p>
     </section>
   );

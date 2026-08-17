@@ -3,6 +3,7 @@
 
 import type { OS } from "./site";
 import { LOST_CODE_STEPS } from "@/lib/core/identifier";
+import { CODE_EMAIL_SUBJECT } from "./site";
 
 export interface HelpEntry {
   id: string;
@@ -23,7 +24,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
     title: "How your account works",
     symptom: "What's my access code, and where do I find it?",
     fix:
-      "Your account has two parts, and the same email gave you both. Your HANDLE (like S-K4M7X2) is your name in this app — no real names are stored here, your work saves under it, and your instructor grades by it, so quote it whenever you email about the course. You can always see it: open the \"Logged in\" menu in the top bar, or look at the top of My page. Your ACCESS CODE is your password — 12 characters, from your USC email (subject \"DSO-576 access code\"). You sign in with the CODE only; the handle is not typed anywhere. Treat the code like any password: keep it to yourself, and don't share it. The app never shows your code on screen, so if you lose it, search that email or ask your instructor for a new one.",
+      `Your account has two parts, and the same email gave you both. Your HANDLE (like S-K4M7X2) is your name in this app — no real names are stored here, your work saves under it, and your instructor grades by it, so quote it whenever you email about the course. You can always see it: open the \"Logged in\" menu in the top bar, or look at the top of My page. Your ACCESS CODE is your password — 12 characters, from your USC email (subject "${CODE_EMAIL_SUBJECT}"). You sign in with the CODE only; the handle is not typed anywhere. Treat the code like any password: keep it to yourself, and don't share it. The app never shows your code on screen, so if you lose it, search that email — or ask your instructor to send it again.`,
   },
   {
     id: "pre-course-survey",
@@ -142,7 +143,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
     id: "access-code-rejected",
     title: "My access code doesn't work",
     symptom: "Signing in with your code fails.",
-    fix: "Codes aren't case-sensitive, so capitalization isn't the problem — but codes never contain 0, O, 1, I, L or U, so re-check for a misread. Your code is 12 characters and comes from your USC email (subject \"DSO-576 access code\") — make sure you're entering that, not something shorter. Still stuck? See \"I lost my access code\" above.",
+    fix: `Codes aren't case-sensitive, so capitalization isn't the problem — but codes never contain 0, O, 1, I, L or U, so re-check for a misread. Your code is 12 characters and comes from your USC email (subject "${CODE_EMAIL_SUBJECT}") — make sure you're entering that, not something shorter. Still stuck? See "I lost my access code" above.`,
   },
   {
     id: "repo-link-404",

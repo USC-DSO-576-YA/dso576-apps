@@ -14,6 +14,8 @@
 // Alphabet = 30 unambiguous symbols (no 0/O/1/I/L/U).
 
 /** 30 unambiguous symbols — matches the fixture + the SQL/pgcrypto minter. */
+import { CODE_EMAIL_SUBJECT } from "@/content/site";
+
 export const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 /** Separators stripped before classification — MIRRORS `separator_regex` in the
@@ -41,14 +43,14 @@ export const BAD_CHARS_MESSAGE =
 /**
  * The lost-code recovery steps (plan §4.2) — the SINGLE source of truth, shown
  * verbatim in the SignInCard "No code / lost your code?" panel AND the /help
- * "How your account works" article. Kept here (import-free, client-safe) so
- * both surfaces render identical copy.
+ * "How your account works" article, so both surfaces render identical copy.
  */
 // (No in-app self-reveal step: the app never displays the access code to
-// anyone — Peng, 2026-07-27. Recovery = the email, or the instructor.)
+// anyone — Peng, 2026-07-27. Recovery is the email, or the instructor RE-SENDING
+// that same email — there is no other channel, and no new code is minted.)
 export const LOST_CODE_STEPS: readonly string[] = [
-  'Search your USC email for "DSO-576 access code" (check junk/quarantine; if several, use the newest).',
-  "Can't find it? See your instructor after class or email from your USC address — a new code takes a minute.",
+  `Search your USC email for "${CODE_EMAIL_SUBJECT}" (check junk and quarantine too).`,
+  "Still can't find it? Email your instructor from your USC address and ask them to send it again — you'll get that same email a second time.",
 ];
 
 // ---------------------------------------------------------------------------

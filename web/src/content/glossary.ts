@@ -1,5 +1,7 @@
 // Plain-language definitions. Surfaced on the /glossary page.
 
+import { CODE_EMAIL_SUBJECT } from "./site";
+
 export interface Term {
   term: string;
   def: string;
@@ -7,7 +9,7 @@ export interface Term {
 
 export const GLOSSARY: Term[] = [
   { term: "Handle", def: "A pseudonym (like S-K4M7X2) that stands in for your name inside the course app — no real names are stored. It came in the same email as your access code, and you can see it any time in the \"Logged in\" menu or at the top of My page. Your instructor grades by it, so quote it when you email about the course. You never type it to sign in — that's the code." },
-  { term: "Access code", def: "Your password for the course app — 12 characters, delivered to your USC email (subject \"DSO-576 access code\"). It's the only thing you type to sign in (not your handle). The app never displays it; keep it to yourself, and if you lose it, search that email or ask your instructor for a new one." },
+  { term: "Access code", def: `Your password for the course app — 12 characters, delivered to your USC email (subject "${CODE_EMAIL_SUBJECT}"). It's the only thing you type to sign in (not your handle). The app never displays it; keep it to yourself, and if you lose it, search that email — or ask your instructor to send it again.` },
   { term: "Terminal", def: "A window where you type commands instead of clicking. On Windows it's called PowerShell." },
   { term: "Command line / CLI", def: "Another name for working in the terminal by typing commands." },
   { term: "Command", def: "A single line of text you paste and run in the terminal." },

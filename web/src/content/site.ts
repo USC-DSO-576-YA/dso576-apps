@@ -5,6 +5,14 @@
 export const COURSE = "DSO-576";
 export const COURSE_TITLE = "Python and Agentic Coding for Business Analytics";
 
+// The EXACT subject line of the one email that carries a student's handle +
+// access code. Quoted verbatim on the sign-in card, /me, /setup, /help and the
+// glossary, so students can search their inbox for it — ONE constant, because
+// this string lived in 11 places and drifted the first time it changed
+// (2026-08-17). Change it here, and change the subject you actually send to
+// match (docs/OPERATIONS.md §4.2).
+export const CODE_EMAIL_SUBJECT = "DSO-576 Setup and Access Code";
+
 // The PUBLIC setup TEST repo students clone during setup (the "Set up Python
 // and your AI tools" chapter — named, not numbered: chapters get reordered) to prove
 // their toolchain works: clone → `uv sync` → `uv run hello.py` (prints the

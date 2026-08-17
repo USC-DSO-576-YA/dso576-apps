@@ -6,6 +6,8 @@
 // to a student (Peng, 2026-07-27) — this card only points them back to their
 // USC email for it; the admin console's masked Reveal is the sole code display.
 
+import { CODE_EMAIL_SUBJECT } from "@/content/site";
+
 export default function OnboardingComplete({
   signedIn,
 }: {
@@ -22,13 +24,13 @@ export default function OnboardingComplete({
           Your laptop is ready for DSO-576. Each week, the repo to clone and what&apos;s
           due live on the <a href="/hw">HW page</a> — that&apos;s your home base. To sign
           in again, use your <b>access code</b> from your USC email (subject
-          &ldquo;DSO-576 access code&rdquo;).
+          &ldquo;{CODE_EMAIL_SUBJECT}&rdquo;).
         </p>
       ) : (
         <p className="done-lead">
           Your laptop is ready for DSO-576. Each week, the repo to clone and what&apos;s
           due live on the <a href="/hw">HW page</a> — that&apos;s your home base. When your{" "}
-          <b>access code</b> arrives by USC email (subject &ldquo;DSO-576 access code&rdquo;),
+          <b>access code</b> arrives by USC email (subject &ldquo;{CODE_EMAIL_SUBJECT}&rdquo;),
           sign in to open the practice quiz and in-class work.
         </p>
       )}
