@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { cronUnhealthy, cronWindowOpen } from "./OverviewTab";
+import { cronUnhealthy, cronWindowOpen, type OpsCron } from "./OverviewTab";
 
 // The advance-sections backstop runs every 5 min on WEEKDAYS 15:00-23:59 UTC
 // (web/vercel.json). Health has to be judged against that cadence: the old flat
@@ -7,7 +7,13 @@ import { cronUnhealthy, cronWindowOpen } from "./OverviewTab";
 // through most of a dead weekend, while a flat short threshold would go red
 // every night. (Peng, 2026-08-17.)
 
-const ok = (iso: string) => ({ last_status: "ok" as const, last_success_at: iso });
+const cron = (last_status: string | null, last_success_at: string | null): OpsCron => ({
+  name: "advance-sections",
+  last_status,
+  last_success_at,
+  detail: null,
+});
+const ok = (iso: string) => cron("ok", iso);
 
 describe("cronWindowOpen", () => {
   it("is open on a weekday inside 15:00-23:59 UTC", () => {
@@ -25,8 +31,8 @@ describe("cronWindowOpen", () => {
 describe("cronUnhealthy", () => {
   it("flags a missing, never-reported or errored heartbeat", () => {
     expect(cronUnhealthy(null)).toBe(true);
-    expect(cronUnhealthy({ last_status: "error", last_success_at: new Date().toISOString() })).toBe(true);
-    expect(cronUnhealthy({ last_status: "ok", last_success_at: null })).toBe(true);
+    expect(cronUnhealthy(cron("error", new Date().toISOString()))).toBe(true);
+    expect(cronUnhealthy(cron("ok", null))).toBe(true);
   });
 
   it("in-window: healthy at 5 min quiet, red at 35", () => {

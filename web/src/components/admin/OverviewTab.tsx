@@ -28,7 +28,7 @@ interface FeedRow {
   created_on: string; // Pacific DATE — no time-of-day
 }
 
-interface OpsCron {
+export interface OpsCron {
   name: string;
   last_success_at: string | null;
   last_status: string | null;

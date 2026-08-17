@@ -23,9 +23,13 @@ Skipped unless `LLM_BAKEOFF=1`, so `npm test` and CI never touch it. A full run
 costs a few cents and takes ~20-40 min (it is deliberately serial — parallel
 calls would corrupt the latency numbers, which are half the point).
 
-- Harness: `web/src/lib/quiz/llm-bakeoff.test.ts` — edit `CANDIDATES` at the
-  top. Incumbents are pulled from `LLM_CONFIG.models` automatically, so every
-  run is a comparison against what is live.
+- Harness: `web/src/lib/quiz/llm-bakeoff.test.ts` — edit `ALL_CANDIDATES` at the
+  top, or spot-check a few without editing:
+  `LLM_BAKEOFF_MODELS="meta/muse-glimmer-30b,x-ai/grok-4.6"`. Incumbents are
+  pulled from `LLM_CONFIG.models` automatically and are always included, so
+  every run is a comparison against what is live.
+- `npm test` does NOT typecheck. Run `npx tsc --noEmit` after editing the
+  harness — it has caught real errors in it twice.
 - Cases: `web/src/lib/quiz/llm-bakeoff.fixtures.ts` — 5 HARD open-ended
   questions x 3 answers each (STRONG / SUBTLE / CONFUSED), every answer carrying
   its known `gap`.
@@ -36,10 +40,21 @@ calls would corrupt the latency numbers, which are half the point).
 
 ## The ranking (Peng, 2026-08-17)
 
-1. **Robustness** — success %, p95 and MAX latency, timeouts, truncation,
-   non-English output, reasoning leaks. "Don't want students waiting around for
-   nothing." A model with a great median and a 6s tail is worse than a slightly
-   duller model that always answers in 700ms.
+1. **Robustness** — success %, latency, timeouts, truncation, non-English
+   output, reasoning leaks. "Don't want students waiting around for nothing."
+
+   **Judge latency on the MEDIAN, with p80 as the "slower than usual" number.**
+   Not max, and not p95 (Peng, 2026-08-17: "you want something like eighty
+   percent robust, not the ninety-five percent"). Providers occasionally return
+   one slow response for reasons that have nothing to do with the model, so a
+   max over a few dozen samples is a single unlucky draw — and at these sample
+   sizes p95 sits two or three draws from the top, inheriting the same noise.
+   p95/max stay in the JSON as outlier flags only. `latenciesMs` holds the raw
+   list so any percentile can be recomputed without re-spending the run.
+
+   **Use `LLM_BAKEOFF_REPEATS=3`** (45 samples) before committing to a chain.
+   One pass is 15 samples — enough to shortlist, not to trust a tail: in one
+   pass `mistral-small-2603` showed max 748ms, and in the very next 6213ms.
 2. **Quality** — judged by an independent frontier model (default
    `anthropic/claude-sonnet-5`, deliberately NOT a candidate, so no
    self-preference) on the only thing this feedback is for: does it name the
@@ -73,12 +88,25 @@ a right/wrong call.
   over only on RUNTIME errors (429/5xx/refusal), not on an unknown model. The
   live slug check in `llm-config.test.ts` is what protects this — run
   `OPENROUTER_API_KEY=… npm test` before deploying a chain change.
-- **Some models now REFUSE `reasoning: {enabled:false}`.** Google's newer flash
-  tiers (`gemini-3.7-flash`, `gemini-3.5-flash-lite`, as of 2026-08) return
+- **A growing set of models REFUSE `reasoning: {enabled:false}`.** As of
+  2026-08: Google's newer flash tiers (`gemini-3.7-flash`,
+  `gemini-3.5-flash-lite`) AND Meta's current cheap model
+  (`meta/muse-glimmer-30b`) all return
   `400 "Reasoning is mandatory for this endpoint and cannot be disabled"`. Since
   a 400 is not a failover case, putting one in the chain breaks every call. The
   harness has a per-model `forceReasoning` flag so they can still be measured —
-  they then pay for it in latency.
+  they then pay for it in latency. Three vendors is a trend, not a quirk: if it
+  spreads, revisit `disableReasoning` itself rather than keep excluding models.
+- **Meta is not a candidate right now (2026-08).** The `meta-llama/*` line stops
+  at Llama 4 (April 2025). Meta's current line is Muse: `muse-glimmer-30b` is
+  cheap but 400s as above, and `muse-spark-1.1/1.2` are $1.25/$4.25 — five times
+  the chain's price, and reasoning models besides.
+- **Popularity is not fitness.** OpenRouter's top two by token share
+  (`deepseek-v4-flash-0731` 27%, `tencent/hy3` 24%) both LOST here: 1193ms and
+  1656ms medians against 340ms, and deepseek produced a false-feedback answer.
+  That leaderboard is dominated by agentic coding — long contexts, huge
+  completions, nobody watching a spinner. Our workload is ~700 in / ~100 out
+  with a student waiting.
 - **Silent extended thinking.** A primary once turned a ~2.5s call into ~23s by
   enabling thinking, past the background-grade timeout, leaving the client
   polling forever. That is why `disableReasoning` exists and why MAX latency,

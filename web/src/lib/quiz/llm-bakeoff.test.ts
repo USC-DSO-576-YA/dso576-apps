@@ -42,7 +42,7 @@ const JUDGE = process.env.LLM_BAKEOFF_JUDGE ?? "anthropic/claude-sonnet-5";
  * runtime errors. They can only be run with reasoning on, and then pay for it in
  * latency; that trade is exactly what this measures.
  */
-const CANDIDATES: { model: string; note: string; forceReasoning?: boolean }[] = [
+const ALL_CANDIDATES: { model: string; note: string; forceReasoning?: boolean }[] = [
   ...LLM_CONFIG.models.map((m) => ({ model: m, note: "INCUMBENT" })),
   { model: "openai/gpt-5.4-nano", note: "west cheap" },
   { model: "openai/gpt-5.6-luna", note: "west cheap, newer" },
@@ -58,6 +58,25 @@ const CANDIDATES: { model: string; note: string; forceReasoning?: boolean }[] = 
   { model: "mistralai/mistral-small-2603", note: "west cheap" },
   { model: "upstage/solar-pro4", note: "cheap" },
 ];
+
+/**
+ * Test a subset instead of the whole list (incumbents are always kept, so every
+ * run still has a baseline):
+ *   LLM_BAKEOFF_MODELS="meta/muse-glimmer-30b,x-ai/grok-4.6"
+ */
+const CANDIDATES = (() => {
+  const only = process.env.LLM_BAKEOFF_MODELS?.split(",").map((s) => s.trim()).filter(Boolean);
+  if (!only?.length) return ALL_CANDIDATES;
+  const extra: typeof ALL_CANDIDATES = only
+    .filter((m) => !ALL_CANDIDATES.some((c) => c.model === m))
+    .map((model) => ({ model, note: "ad-hoc" }));
+  // Keep the ORIGINAL entry for a listed model — re-creating it as ad-hoc would
+  // silently drop its forceReasoning flag and 400 the whole run for that model.
+  return [
+    ...ALL_CANDIDATES.filter((c) => c.note === "INCUMBENT" || only.includes(c.model)),
+    ...extra,
+  ];
+})();
 
 const HAS_CJK = /[一-鿿]/;
 
@@ -183,11 +202,23 @@ describe("LLM bake-off (manual: LLM_BAKEOFF=1)", () => {
 
         const sorted = [...lat].sort((x, y) => x - y);
         const pick = (q: number) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))] : null);
+        // RANK ON THE MEDIAN, with p80 as the "slower than usual" check (Peng,
+        // 2026-08-17). Providers occasionally return one slow response for
+        // reasons that have nothing to do with the model, so max over a few
+        // dozen samples is a single unlucky draw, not a property — and at these
+        // sample sizes p95 sits 2-3 draws from the top, so it inherits the same
+        // noise. p80 is what a student actually notices on a bad call and is
+        // stable enough to compare across models. p95/max are kept in the JSON
+        // as outlier flags only; the raw list is stored so any percentile can be
+        // recomputed later without re-spending the run.
         const avg = scores.length ? scores.reduce((s, x) => s + x, 0) / scores.length : null;
         rows.push({
           model: cand.model, note: cand.note,
           successPct: Math.round((ok / calls) * 100),
-          medianMs: pick(0.5), p95Ms: pick(0.95), maxMs: sorted.at(-1) ?? null,
+          samplesN: sorted.length,
+          medianMs: pick(0.5), p80Ms: pick(0.8), p95Ms: pick(0.95),
+          maxMs: sorted.at(-1) ?? null,
+          latenciesMs: sorted,
           quality: avg === null ? null : Number(avg.toFixed(2)),
           falseFeedback: zeros,
           costPerCall: ok ? cost / ok : null,
@@ -196,8 +227,9 @@ describe("LLM bake-off (manual: LLM_BAKEOFF=1)", () => {
         const r = rows.at(-1) as Record<string, number | string | null>;
         console.log(
           `${String(r.successPct).padStart(3)}%ok  Q ${String(r.quality ?? "-").padStart(4)}/5  ` +
-            `false ${String(r.falseFeedback).padStart(2)}  p95 ${String(r.p95Ms ?? "-").padStart(6)}ms  ` +
-            `max ${String(r.maxMs ?? "-").padStart(6)}ms  $${r.costPerCall ? Number(r.costPerCall).toFixed(6) : "   ?   "}  ` +
+            `false ${String(r.falseFeedback).padStart(2)}  med ${String(r.medianMs ?? "-").padStart(5)}ms  ` +
+            `p80 ${String(r.p80Ms ?? "-").padStart(5)}ms  (max ${String(r.maxMs ?? "-").padStart(5)}ms)  ` +
+            `$${r.costPerCall ? Number(r.costPerCall).toFixed(6) : "   ?   "}  ` +
             `${String(cand.model).padEnd(32)}${r.errors ? " ERR:" + String(r.firstError).slice(0, 55) : ""}`
         );
       }
