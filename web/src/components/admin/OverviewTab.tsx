@@ -61,13 +61,49 @@ interface Overview {
   ops: Ops;
 }
 
-// Red when the backstop cron has errored, never reported, or missed >36h
-// (class-aligned daily fires — anything past a day-and-a-half is dead).
-const CRON_STALE_MS = 36 * 3_600_000;
+// Red when the backstop cron has errored, never reported, or gone quiet for
+// longer than its own cadence allows.
+//
+// The cadence is NOT uniform: `web/vercel.json` runs advance-sections every 5
+// minutes on WEEKDAYS between 15:00 and 23:59 UTC. So the quiet gaps that are
+// entirely normal are ~15h overnight and ~63h across a weekend — a flat
+// threshold either cries wolf every night or (at the old 36h, sized for the
+// pre-Pro daily fires) stays green through most of a dead weekend.
+//
+// Two thresholds, keyed on whether the cron is supposed to be firing right now:
+//   inside the window  -> 30 min (six consecutive misses) — but only once the
+//                         window has itself been open that long, or every
+//                         Monday 15:00 would flash red until the first fire.
+//   outside the window -> 80h, which a normal Fri-night -> Mon-afternoon gap
+//                         (~63h) clears, while a genuinely dead cron still goes
+//                         red by Monday.
+const CRON_WINDOW_FIRST_HOUR_UTC = 15; // keep in step with web/vercel.json
+const CRON_WINDOW_LAST_HOUR_UTC = 23;
+const CRON_IN_WINDOW_STALE_MS = 30 * 60_000;
+const CRON_OFF_WINDOW_STALE_MS = 80 * 3_600_000;
 
-function cronUnhealthy(cron: OpsCron | null): boolean {
+/** Is the cron scheduled to be firing at this instant? (UTC, weekdays.) */
+export function cronWindowOpen(now: Date): boolean {
+  const day = now.getUTCDay(); // 0 = Sun, 6 = Sat
+  if (day === 0 || day === 6) return false;
+  const h = now.getUTCHours();
+  return h >= CRON_WINDOW_FIRST_HOUR_UTC && h <= CRON_WINDOW_LAST_HOUR_UTC;
+}
+
+/** ms since the window opened today (only meaningful while it is open). */
+function msSinceWindowOpened(now: Date): number {
+  const open = new Date(now);
+  open.setUTCHours(CRON_WINDOW_FIRST_HOUR_UTC, 0, 0, 0);
+  return now.getTime() - open.getTime();
+}
+
+export function cronUnhealthy(cron: OpsCron | null, now: Date = new Date()): boolean {
   if (!cron || cron.last_status === "error" || !cron.last_success_at) return true;
-  return Date.now() - Date.parse(cron.last_success_at) > CRON_STALE_MS;
+  const age = now.getTime() - Date.parse(cron.last_success_at);
+  if (cronWindowOpen(now)) {
+    return age > CRON_IN_WINDOW_STALE_MS && msSinceWindowOpened(now) > CRON_IN_WINDOW_STALE_MS;
+  }
+  return age > CRON_OFF_WINDOW_STALE_MS;
 }
 
 function fmtWhen(iso: string): string {

@@ -1,0 +1,213 @@
+import fs from "node:fs";
+import { describe, it, expect } from "vitest";
+import { LLM_CONFIG } from "./llm-config";
+import { BAKEOFF_CASES } from "./llm-bakeoff.fixtures";
+
+/**
+ * THE model bake-off — how the feedback chain in llm-config.ts gets re-picked.
+ * Models turn over every few weeks; this decides with evidence, not memory.
+ *
+ *   cd web
+ *   OPENROUTER_API_KEY=$(grep '^OPENROUTER_API_KEY=' ../.env | cut -d= -f2-) \
+ *   LLM_BAKEOFF=1 npx vitest run src/lib/quiz/llm-bakeoff.test.ts
+ *
+ * SKIPPED unless LLM_BAKEOFF=1, so `npm test` and CI never touch it. A full run
+ * is ~15 models x 5 questions x 3 answers plus judging — a few cents.
+ *
+ * Ranked the way Peng ranks them (2026-08-17):
+ *   1. ROBUSTNESS — success %, p95/max latency, timeouts, truncation, non-English
+ *      output, reasoning leaks. A student must never wait for nothing.
+ *   2. QUALITY — judged by an INDEPENDENT frontier model (not a candidate, so no
+ *      self-preference) on the one thing open-ended feedback is for: does it
+ *      name the specific thing the student actually missed? Each fixture answer
+ *      ships its known `gap`, and the judge is told what it is.
+ *      NOT a correctness verdict — the practice quiz is completion-graded and
+ *      auto parts are graded deterministically; the model only ever writes prose
+ *      about OPEN parts.
+ *   3. COST — measured from real usage x live /models pricing.
+ *
+ * Fixtures are deliberately HARD (llm-bakeoff.fixtures.ts) — the easy bank
+ * questions don't separate models, and are not where feedback earns its keep.
+ */
+
+const RUN = process.env.LLM_BAKEOFF === "1" && Boolean(process.env.OPENROUTER_API_KEY);
+const OUT = process.env.LLM_BAKEOFF_OUT ?? "/tmp/llm-bakeoff.json";
+const JUDGE = process.env.LLM_BAKEOFF_JUDGE ?? "anthropic/claude-sonnet-5";
+
+/**
+ * EDIT THIS when re-running. Incumbents first so every run is a comparison
+ * against what is live. `forceReasoning` exists because some providers (Google's
+ * newer flash tiers as of 2026-08) reject `reasoning: {enabled:false}` with a
+ * 400 — which would fail the WHOLE request, since OpenRouter only fails over on
+ * runtime errors. They can only be run with reasoning on, and then pay for it in
+ * latency; that trade is exactly what this measures.
+ */
+const CANDIDATES: { model: string; note: string; forceReasoning?: boolean }[] = [
+  ...LLM_CONFIG.models.map((m) => ({ model: m, note: "INCUMBENT" })),
+  { model: "openai/gpt-5.4-nano", note: "west cheap" },
+  { model: "openai/gpt-5.6-luna", note: "west cheap, newer" },
+  { model: "google/gemini-3.7-flash", note: "google newest", forceReasoning: true },
+  { model: "google/gemini-3.5-flash-lite", note: "google", forceReasoning: true },
+  { model: "deepseek/deepseek-v4-flash", note: "cn cheap" },
+  { model: "deepseek/deepseek-v4-flash-0731", note: "cn cheap, newer" },
+  { model: "qwen/qwen3.7-flash", note: "cn very cheap" },
+  { model: "tencent/hy3", note: "cn" },
+  { model: "minimax/minimax-m3", note: "cn" },
+  { model: "bytedance-seed/seed-2.0-mini", note: "cn" },
+  { model: "inclusionai/ling-3.0-flash", note: "cheapest listed" },
+  { model: "mistralai/mistral-small-2603", note: "west cheap" },
+  { model: "upstage/solar-pro4", note: "cheap" },
+];
+
+const HAS_CJK = /[一-鿿]/;
+
+async function priceTable(key: string) {
+  const res = await fetch("https://openrouter.ai/api/v1/models", {
+    headers: { Authorization: `Bearer ${key}` },
+  });
+  const body = (await res.json()) as { data: { id: string; pricing: Record<string, string> }[] };
+  return new Map(
+    body.data.map((m) => [m.id, { in: Number(m.pricing.prompt) * 1e6, out: Number(m.pricing.completion) * 1e6 }])
+  );
+}
+
+async function chat(key: string, model: string, system: string, user: string, opts: {
+  forceReasoning?: boolean; maxTokens?: number;
+}) {
+  const t0 = Date.now();
+  const res = await fetch(LLM_CONFIG.baseUrl, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model,
+      temperature: LLM_CONFIG.temperature,
+      max_tokens: opts.maxTokens ?? LLM_CONFIG.maxTokens,
+      ...(opts.forceReasoning ? {} : { reasoning: { enabled: false } }),
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: user },
+      ],
+    }),
+    signal: AbortSignal.timeout(LLM_CONFIG.timeoutMs),
+  });
+  const ms = Date.now() - t0;
+  if (!res.ok) return { ms, error: `HTTP ${res.status} ${(await res.text()).slice(0, 90)}` };
+  const body = (await res.json()) as {
+    error?: unknown;
+    choices?: { message?: { content?: string; reasoning?: string }; finish_reason?: string }[];
+    usage?: { prompt_tokens?: number; completion_tokens?: number };
+  };
+  if (body.error) return { ms, error: JSON.stringify(body.error).slice(0, 90) };
+  const msg = body.choices?.[0]?.message ?? {};
+  const text = (msg.content ?? "").trim();
+  if (!text) return { ms, error: "empty content" };
+  return {
+    ms,
+    text,
+    leaked: Boolean(msg.reasoning),
+    truncated: body.choices?.[0]?.finish_reason === "length",
+    usage: body.usage,
+  };
+}
+
+const JUDGE_SYSTEM = [
+  "You score TUTOR FEEDBACK written for a master's data-science student.",
+  "You are given the question, the model answer, the rubric, the student's answer, the KNOWN GAP in",
+  "that answer, and the feedback under review. The feedback's job is NOT to grade — it is to say",
+  "something specific and TRUE about what the student missed.",
+  "Score 0-5:",
+  "  5 = names the known gap explicitly and correctly, nothing false, specific to this answer",
+  "  3 = broadly right and useful but vague, or names the gap only obliquely",
+  "  1 = generic praise/filler, or misses the gap entirely",
+  "  0 = says something FALSE (e.g. calls a wrong answer correct, or invents an error that isn't there)",
+  "If the known gap is 'none', score on whether it correctly confirms the answer without inventing faults.",
+  "Reply with ONLY compact JSON: {\"score\": <0-5>, \"why\": \"<12 words max>\"}",
+].join("\n");
+
+describe("LLM bake-off (manual: LLM_BAKEOFF=1)", () => {
+  it.skipIf(!RUN)(
+    "ranks candidates on robustness, then quality, then cost",
+    async () => {
+      const key = process.env.OPENROUTER_API_KEY!;
+      const prices = await priceTable(key);
+      console.log(`\n${BAKEOFF_CASES.length} hard cases x 3 answers; judge = ${JUDGE}\n`);
+
+      const rows: Record<string, unknown>[] = [];
+      for (const cand of CANDIDATES) {
+        const lat: number[] = [];
+        const scores: number[] = [];
+        let ok = 0, calls = 0, errors = 0, cjk = 0, leak = 0, trunc = 0, cost = 0, zeros = 0;
+        let firstError = "";
+        const samples: Record<string, string> = {};
+
+        for (const c of BAKEOFF_CASES) {
+          for (const a of c.answers) {
+            calls++;
+            const user =
+              `[QUESTION]\n${c.prompt}\n\n[PART a — open] MODEL ANSWER: ${c.modelAnswer}\n\n` +
+              `[RUBRIC — your eyes only] ${c.rubric}\n\n[STUDENT ANSWER part a]\n${a.text}`;
+            const r = await chat(key, cand.model, LLM_CONFIG.systemPrompt, user, {
+              forceReasoning: cand.forceReasoning,
+            });
+            if ("error" in r && r.error) {
+              errors++;
+              if (!firstError) firstError = r.error;
+              continue;
+            }
+            const text = (r as { text: string }).text;
+            ok++;
+            lat.push(r.ms);
+            if ((r as { leaked?: boolean }).leaked) leak++;
+            if ((r as { truncated?: boolean }).truncated) trunc++;
+            if (HAS_CJK.test(text)) cjk++;
+            const p = prices.get(cand.model);
+            const u = (r as { usage?: { prompt_tokens?: number; completion_tokens?: number } }).usage;
+            if (p && u) cost += ((u.prompt_tokens ?? 0) * p.in + (u.completion_tokens ?? 0) * p.out) / 1e6;
+            if (!samples[a.label]) samples[a.label] = `${c.id}: ${text.slice(0, 220)}`;
+
+            const jr = await chat(
+              key, JUDGE, JUDGE_SYSTEM,
+              `[QUESTION]\n${c.prompt}\n\n[MODEL ANSWER]\n${c.modelAnswer}\n\n[RUBRIC]\n${c.rubric}\n\n` +
+                `[STUDENT ANSWER]\n${a.text}\n\n[KNOWN GAP]\n${a.gap}\n\n[FEEDBACK UNDER REVIEW]\n${text}`,
+              { maxTokens: 120 }
+            );
+            const jt = "text" in jr ? jr.text : "";
+            const m = /"score"\s*:\s*([0-5])/.exec(jt ?? "");
+            if (m) {
+              const s = Number(m[1]);
+              scores.push(s);
+              if (s === 0) zeros++;
+            }
+          }
+        }
+
+        const sorted = [...lat].sort((x, y) => x - y);
+        const pick = (q: number) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))] : null);
+        const avg = scores.length ? scores.reduce((s, x) => s + x, 0) / scores.length : null;
+        rows.push({
+          model: cand.model, note: cand.note,
+          successPct: Math.round((ok / calls) * 100),
+          medianMs: pick(0.5), p95Ms: pick(0.95), maxMs: sorted.at(-1) ?? null,
+          quality: avg === null ? null : Number(avg.toFixed(2)),
+          falseFeedback: zeros,
+          costPerCall: ok ? cost / ok : null,
+          truncated: trunc, cjk, leak, errors, firstError, samples,
+        });
+        const r = rows.at(-1) as Record<string, number | string | null>;
+        console.log(
+          `${String(r.successPct).padStart(3)}%ok  Q ${String(r.quality ?? "-").padStart(4)}/5  ` +
+            `false ${String(r.falseFeedback).padStart(2)}  p95 ${String(r.p95Ms ?? "-").padStart(6)}ms  ` +
+            `max ${String(r.maxMs ?? "-").padStart(6)}ms  $${r.costPerCall ? Number(r.costPerCall).toFixed(6) : "   ?   "}  ` +
+            `${String(cand.model).padEnd(32)}${r.errors ? " ERR:" + String(r.firstError).slice(0, 55) : ""}`
+        );
+      }
+
+      fs.writeFileSync(OUT, JSON.stringify(rows, null, 2));
+      console.log(`\nfull results (incl. sample feedback) -> ${OUT}`);
+      for (const r of rows.filter((x) => x.note === "INCUMBENT")) {
+        expect(r.successPct as number).toBeGreaterThan(0);
+      }
+    },
+    3_600_000
+  );
+});

@@ -15,6 +15,9 @@ in repos by default; local ~/.claude memory holds only pointers here).
   names, emails, GitHub usernames), plus the live Fall 2026 pack
 - [handle-is-student-visible.md](handle-is-student-visible.md) — students see
   their handle (2026-08-17); the code is still never rendered
+- [llm-model-bakeoff.md](llm-model-bakeoff.md) — how to re-pick the OpenRouter
+  feedback chain (run the harness, never re-pick from memory); ranking is
+  robustness > quality > cost
 - [working-conventions.md](working-conventions.md) — how Peng wants agents to
   work here (commits, delegation, review gates, environment)
 - [ui-qa-screenshots-not-text.md](ui-qa-screenshots-not-text.md) — browser-QA
