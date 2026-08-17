@@ -119,10 +119,13 @@ function setCurrentModule(sectionId: string, moduleId: string | null) {
 beforeEach(() => {
   idCounter = 0;
   tables = {
+    // Owned + prefixed since 202620: resolution reads (quiz_number, owner) and a
+    // section falls back to DEFAULT_CONTENT_OWNER ('ps') when its own instructor
+    // has authored no variant. These three are the default-owner banks.
     modules: [
-      { id: "mod-1", quiz_number: 1 },
-      { id: "mod-2", quiz_number: 2 },
-      { id: "mod-3", quiz_number: 3 },
+      { id: "mod-1", quiz_number: 1, instructor_id: "ps", slug: "ps-quiz-01", label: "Quiz 1" },
+      { id: "mod-2", quiz_number: 2, instructor_id: "ps", slug: "ps-quiz-02", label: "Quiz 2" },
+      { id: "mod-3", quiz_number: 3, instructor_id: "ps", slug: "ps-quiz-03", label: "Quiz 3" },
     ],
     sections: [
       {

@@ -105,7 +105,7 @@ create extension if not exists pgcrypto;  -- for gen_random_uuid()
 -- -----------------------------------------------------------------------------
 create table if not exists modules (
   id             uuid primary key default gen_random_uuid(),
-  slug           text not null unique,      -- quiz-01 .. quiz-13 (= data file prefix)
+  slug           text not null unique,      -- ps-quiz-01 .. ya-quiz-13; ALWAYS owner-prefixed (= data file prefix)
   label          text not null,             -- human title, e.g. "Quiz 1 — Foundations"
   draws          jsonb not null,            -- [{route, count}] — sizes ONE sample (Σ count = S), drawn per route
   required_count int  not null,             -- seeder-computed = Σ draws count; the PER-SAMPLE size S.
@@ -120,14 +120,25 @@ create table if not exists modules (
   -- (scripts/seed_questions.py), so re-seeding a bank PRESERVES them.
   expected_samples int not null default 6   -- samples counting for participation; migration added it with
     check (expected_samples > 0),           --   default 1 (grandfathers existing rows), then flipped default to 6
-  sample_size_override int                  -- runtime override of S; null = use the seed's required_count
-    check (sample_size_override > 0)
+  sample_size_override int,                 -- runtime override of S; null = use the seed's required_count
+  -- Ownership (202618_module_ownership + 202620_prefix_module_slugs): EVERY
+  -- module is owned by an instructor and its slug carries the matching prefix,
+  -- so no row is ambiguous about whose it is. There is NO unowned/shared tier.
+  -- Resolution (web/src/lib/quiz/ownership.ts, the one home for the rule): a
+  -- section prefers ITS instructor's variant for a quiz number and falls back to
+  -- DEFAULT_CONTENT_OWNER ('ps', core/instructors.ts) when they have authored
+  -- none — so an un-authored week serves the course default, never a blank quiz.
+  instructor_id  text not null references instructors(id),
+  constraint modules_sample_size_override_check check (sample_size_override > 0)
 );
 
--- live prod enforces quiz_number uniqueness via this named index (not an
--- inline unique constraint):
-create unique index if not exists modules_quiz_number_uniq
-  on modules (quiz_number);
+-- quiz_number is unique PER OWNER, not globally: 'Quiz 5' exists once per
+-- instructor. NULLS NOT DISTINCT is vestigial now that instructor_id is NOT NULL
+-- (kept as the index was created) but was load-bearing in 202618, when a single
+-- NULL-owner shared row had to stay unique. Replaced the global
+-- modules_quiz_number_uniq (quiz_number).
+create unique index if not exists modules_owner_quiz_uniq
+  on modules (instructor_id, quiz_number) nulls not distinct;
 
 -- -----------------------------------------------------------------------------
 -- instructors  (multi-instructor core)
@@ -581,8 +592,18 @@ from attempt_items ai
 where acc.preview_owner is null;
 
 -- =============================================================================
--- §6 ROW LEVEL SECURITY: enable on EVERY table, define NO policies => deny-all.
---    Service role / direct postgres connections bypass RLS by design.
+-- §6 ROW LEVEL SECURITY: enable on EVERY table, define NO policies => deny-all
+--    for the anon/authenticated keys. Service role / direct postgres
+--    connections bypass RLS by design.
+--
+--    ONE EXCEPTION, added by 202619_authoring_role.sql: the co-instructor
+--    authoring role. It creates a NOLOGIN group `authors`, per-author logins
+--    `author_<id>`, and policies that are ALL targeted `TO authors` — so the
+--    deny-all posture above is unchanged for every other role (a role-targeted
+--    policy grants nothing to anon/authenticated). scripts/check_authoring_role.py
+--    asserts exactly that: no policy in `public` may target anything wider than
+--    `authors`, and no author role may own a table (an owner bypasses RLS unless
+--    FORCE ROW LEVEL SECURITY). Design: docs/AUTHORING_HANDOFF.md.
 -- =============================================================================
 
 -- core

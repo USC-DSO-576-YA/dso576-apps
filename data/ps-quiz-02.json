@@ -1,5 +1,6 @@
 {
-  "slug": "quiz-02",
+  "slug": "ps-quiz-02",
+  "instructor_id": "ps",
   "quiz_number": 2,
   "label": "Quiz 2 — Trace a Table Transformation",
   "description": "Track a table through one operation at a time — filter, derived column, sort, independent copy — and through short method chains, type-hinted compositions, and small functions with successive `if` checks: exactly what object you hold after each step, what its values are, and why the order of the steps matters. Also covers which reported figure a data flaw reaches, and what the corrected figure is. Question types are position and value tables, mask grids, object-kind grids, exact return tables, multiple choice, select-all, and one-line written judgments.",

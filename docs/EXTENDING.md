@@ -6,7 +6,7 @@ with `uv run <script.py>`; all web tests with `cd web && npm test`.
 ## 1. Add or revise a quiz
 
 Quiz content is file-owned: ONE authoring file per module,
-`data/quiz-NN.json` — envelope (`slug`, `quiz_number`, `label`,
+`data/ps-quiz-NN.json` — envelope (`slug`, `quiz_number`, `label`,
 `description`, `draws`, `route_labels`) + `questions`, each a markdown
 `prompt` plus ordered `parts` carrying their answer `key`/`explanation`
 INLINE. The DB is just a projection of these files: the seeder key-splits
@@ -29,19 +29,19 @@ unchanged.
 
 **Quick path — add ONE question to an existing week**
 
-1. Edit `data/quiz-NN.json`: add a question object — `source` = bank id
+1. Edit `data/ps-quiz-NN.json`: add a question object — `source` = bank id
    `NN-QNN`, `route` (must appear in `draws`/`route_labels`), spoiler-free
    `title`, `prompt`, `parts` with inline keys, `rubric` iff it has open
    text/code parts — per [QUIZ_BANK_SPEC.md](QUIZ_BANK_SPEC.md). New
    question = new `source` id; revision = same id (see the same-source rule
    below).
-2. `uv run seed_questions.py --dry-run --module quiz-NN` — JSON Schema + the
+2. `uv run seed_questions.py --dry-run --module ps-quiz-NN` — JSON Schema + the
    14 semantic checks, no DB.
-3. `uv run seed_questions.py --module quiz-NN`.
+3. `uv run seed_questions.py --module ps-quiz-NN`.
 
 **Add a new quiz module**
 
-1. Write `data/quiz-NN.json` per the spec (copy a sibling file's envelope):
+1. Write `data/ps-quiz-NN.json` per the spec (copy a sibling file's envelope):
    `draws` = `[{route, count}]` — the size of **one sample quiz**
    (`required_count` is seeder-computed = Σ count = S, the per-sample size).
    The per-route counts feed the seeder's satisfiability checks, NOT runtime
@@ -54,7 +54,7 @@ unchanged.
    quiz settings" card ([OPERATIONS.md](OPERATIONS.md) §2b); `route_labels`
    must cover every route present. Then the questions (or hand the spec to
    the content agent and review its output).
-2. `uv run seed_questions.py --dry-run --module quiz-NN`, then without
+2. `uv run seed_questions.py --dry-run --module ps-quiz-NN`, then without
    `--dry-run` (`--all` seeds every data file with a `"questions"` envelope
    key).
 3. Add the quiz's row(s) to `data/quiz_schedule.csv` if not already there →
@@ -82,7 +82,7 @@ Revise in place **under the same `source` id**. The upsert key is
     reveal renders from the STORED `part_correct`, so stored grades and
     displayed marks can never disagree.
 
-Then re-seed: `uv run seed_questions.py --module quiz-NN` (or `--all`;
+Then re-seed: `uv run seed_questions.py --module ps-quiz-NN` (or `--all`;
 `--dry-run` first validates the files without touching the DB).
 
 **Add a part kind** (a seventh kind beyond

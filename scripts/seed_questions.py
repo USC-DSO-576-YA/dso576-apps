@@ -469,12 +469,45 @@ def _check_fences(q: dict, errors: list[str]) -> None:
             )
 
 
+DEFAULT_CONTENT_OWNER = "ps"  # mirrors web/src/lib/core/instructors.ts
+
+
+def module_owner(doc: dict) -> str | None:
+    """The envelope's owning instructor (modules.instructor_id). PURE.
+
+    REQUIRED since 202620 — every bank is owned and prefixed — but this returns
+    None for a missing/blank value rather than raising, so check 15 can report it
+    as a normal validation error alongside the others instead of blowing up
+    mid-validation.
+    """
+    return doc.get("instructor_id") or None
+
+
 def _check_sources(doc: dict, fname: str, errors: list[str]) -> None:
     """Check 11 (+ envelope consistency): unique sources; NN-QNN prefix matches
-    quiz_number; slug agrees with quiz_number."""
+    quiz_number; slug agrees with quiz_number AND instructor_id (check 15)."""
     qn = doc["quiz_number"]
-    if doc["slug"] != f"quiz-{qn:02d}":
-        errors.append(f'ERROR {fname}: slug "{doc["slug"]}" does not match quiz_number {qn}')
+    owner = module_owner(doc)
+    slug = doc["slug"]
+    # Split the slug into its optional owner prefix and its quiz number, so the
+    # NN check and the OWNER check report independently. The NN message is
+    # quoted verbatim by QUIZ_BANK_SPEC.md §10 and must not drift.
+    m = re.fullmatch(r"(?:(ps|ya)-)?quiz-(\d{2})", slug)
+    prefix = m.group(1) if m else None
+    if not m or int(m.group(2)) != qn:
+        errors.append(f'ERROR {fname}: slug "{slug}" does not match quiz_number {qn}')
+    # Check 15 (202618 per-instructor variants): the slug encodes the owner, so
+    # prefix and instructor_id must agree. This is the one authoring slip that
+    # could aim content at the WRONG TIER — a prefix-less slug declaring
+    # instructor_id 'ya' would try to overwrite the SHARED bank that every other
+    # section falls back to. Caught here, before any DB write; RLS is the second
+    # line of defence (the authoring role cannot write a row it does not own).
+    if prefix != owner:
+        expected = f"quiz-{qn:02d}" if owner is None else f"{owner}-quiz-{qn:02d}"
+        errors.append(
+            f'ERROR {fname}: slug "{slug}" does not match instructor_id '
+            f'{owner!r} (expected slug "{expected}")'
+        )
     seen: set[str] = set()
     for q in doc["questions"]:
         s = q["source"]
@@ -590,23 +623,35 @@ def _as_obj(value):
 
 
 def upsert_module(conn, slug: str, doc: dict) -> str:
+    """Upsert the module row, including its OWNER (202618).
+
+    Conflict target stays `slug`, which is still GLOBALLY unique: owners are
+    encoded in the slug (quiz-05 shared, ya-quiz-05 override), so one slug still
+    names exactly one row. instructor_id is deliberately in the UPDATE list —
+    re-seeding must not silently strand a row in the wrong tier — but a run that
+    tries to move an EXISTING row to a different owner collides with
+    modules_owner_quiz_uniq (or, for the authoring role, is refused by RLS)
+    rather than quietly re-homing a live bank.
+    """
     from sqlalchemy import text
 
     row = conn.execute(
         text(
             """
             insert into modules
-              (slug, label, draws, required_count, quiz_number, description, route_labels)
+              (slug, label, draws, required_count, quiz_number, description,
+               route_labels, instructor_id)
             values
               (:slug, :label, cast(:draws as jsonb), :rc, :qn, :description,
-               cast(:rl as jsonb))
+               cast(:rl as jsonb), :owner)
             on conflict (slug) do update set
               label = excluded.label,
               draws = excluded.draws,
               required_count = excluded.required_count,
               quiz_number = excluded.quiz_number,
               description = excluded.description,
-              route_labels = excluded.route_labels
+              route_labels = excluded.route_labels,
+              instructor_id = excluded.instructor_id
             returning id
             """
         ),
@@ -618,6 +663,7 @@ def upsert_module(conn, slug: str, doc: dict) -> str:
             "qn": doc["quiz_number"],
             "description": doc["description"],
             "rl": json.dumps(doc["route_labels"]),
+            "owner": module_owner(doc),
         },
     ).first()
     return str(row[0])
@@ -866,9 +912,61 @@ def _sample_collapse_check(conn, slug: str, doc: dict, fname: str) -> None:
         print(f"  {warning}")
 
 
+def describe_target(conn, doc: dict, slug: str) -> str:
+    """One human line naming WHICH TIER this seed writes and which sections will
+    serve it — printed before the upsert.
+
+    Exists because "did I just overwrite my co-instructor's bank?" must be
+    answerable at a glance. It cannot actually happen (RLS confines an authoring
+    role to its own tier, and check 15 rejects a mismatched envelope), but the
+    absence of a disaster is not the same as positive confirmation.
+
+    Best-effort: an authoring role cannot see the instructors/sections rows of
+    anyone else, and a --dry-run has no connection at all, so every lookup here
+    degrades to the bare id rather than failing the seed.
+    """
+    from sqlalchemy import text
+
+    owner = module_owner(doc)
+    if owner is None:
+        return f"[{slug}] target: UNOWNED — this bank declares no instructor_id"
+
+    name = owner
+    sections: list[str] = []
+    try:
+        r = conn.execute(
+            text("select name from instructors where id = :i"), {"i": owner}
+        ).first()
+        if r:
+            name = f"{owner} — {r[0]}"
+        sections = [
+            row[0]
+            for row in conn.execute(
+                text("select id from sections where instructor_id = :i order by id"),
+                {"i": owner},
+            )
+        ]
+    except Exception:  # noqa: BLE001 — informational only, never fails a seed
+        pass
+
+    where = f"sections {', '.join(sections)}" if sections else "that instructor's sections"
+    line = f"[{slug}] target: {name}'s OWN bank — served to {where}"
+    if owner == DEFAULT_CONTENT_OWNER:
+        # The default owner's banks are also the fallback every OTHER
+        # instructor's sections serve for a quiz number they have not authored —
+        # so editing one of these reaches further than editing a variant.
+        line += "\n  NOTE: this is the COURSE DEFAULT bank — also served to any"
+        line += "\n        other instructor's sections that have no own variant"
+        line += f" for quiz {doc['quiz_number']}."
+    return line
+
+
 def seed_one(conn, slug: str, *, replace_bank: bool = False) -> None:
     doc, rows = load_and_validate(slug)
     fname = f"{slug}.json"
+
+    # Say whose tier this writes BEFORE touching it (see describe_target).
+    print(describe_target(conn, doc, slug))
 
     # Sample-collapse tripwire — must run against the row BEFORE the upsert
     # rewrites required_count.

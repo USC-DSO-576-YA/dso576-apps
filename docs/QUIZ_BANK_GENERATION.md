@@ -381,7 +381,7 @@ bug; a capability request is a fix.
 ## Validation — a green dry-run is necessary, not sufficient
 
 1. Run: `cd {{APPS_REPO_PATH}}/scripts && uv run seed_questions.py
-   --dry-run --module quiz-{{NN}}`. Zero errors required.
+   --dry-run --module ps-quiz-{{NN}}`. Zero errors required.
    If you cannot run the seeder: validate with any JSON Schema 2020-12
    validator, then walk the spec's semantic checks manually as a
    checklist. State in the report which verification tier you reached.

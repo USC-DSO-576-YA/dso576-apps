@@ -1,5 +1,7 @@
 import crypto from "node:crypto";
 import { LLM_CONFIG } from "./llm-config";
+import { openRouterKeyEnvVar } from "../core/instructors";
+import type { ModuleOwner } from "./ownership";
 
 // Server-ONLY open-part feedback generator (parts model — one eval per
 // question covering ALL open parts). `buildMessages()` is PURE (no fetch) so it
@@ -140,6 +142,39 @@ export function buildMessages(input: GradeInput): ChatMessage[] {
   ];
 }
 
+/**
+ * Which OpenRouter key pays for this grade. PER-INSTRUCTOR BILLING: a section's
+ * instructor is charged for their own students' feedback, so `owner` is the
+ * STUDENT'S SECTION instructor — not the quiz author. A section on a shared
+ * bank still bills its own instructor, which is the point (they chose to teach
+ * that week's shared content; the tokens are theirs).
+ *
+ * Falls back to the shared OPENROUTER_API_KEY whenever the instructor has no
+ * key configured, so grading NEVER breaks on a missing var — setting
+ * OPENROUTER_API_KEY_<ID> in Vercel is what cuts that instructor over, and
+ * removing it rolls them back. Throws only when there is no key at all.
+ *
+ * `env` is injectable purely so this is unit-testable without mutating
+ * process.env.
+ */
+export function resolveOpenRouterKey(
+  owner: ModuleOwner,
+  env: Record<string, string | undefined> = process.env
+): { key: string; envVar: string } {
+  if (owner) {
+    const varName = openRouterKeyEnvVar(owner);
+    const own = env[varName];
+    if (own) return { key: own, envVar: varName };
+  }
+  const shared = env.OPENROUTER_API_KEY;
+  if (shared) return { key: shared, envVar: "OPENROUTER_API_KEY" };
+  throw new Error(
+    owner
+      ? `neither ${openRouterKeyEnvVar(owner)} nor OPENROUTER_API_KEY is set`
+      : "OPENROUTER_API_KEY is not set"
+  );
+}
+
 // Rubric-leak scrub: window size (chars, on whitespace-normalized lowercase text).
 const LEAK_WINDOW = 40;
 
@@ -184,9 +219,11 @@ export function containsRubricLeak(
  * so the caller marks the eval "failed" (retryable) — feedback never blocks
  * commit/Next. The whole walk is capped by LLM_CONFIG.timeoutMs.
  */
-export async function gradeOpenParts(input: GradeInput): Promise<GradeResult> {
-  const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) throw new Error("OPENROUTER_API_KEY is not set");
+export async function gradeOpenParts(
+  input: GradeInput,
+  opts?: { owner?: ModuleOwner }
+): Promise<GradeResult> {
+  const { key: apiKey } = resolveOpenRouterKey(opts?.owner ?? null);
 
   const deadline = Date.now() + LLM_CONFIG.timeoutMs;
   const messages = buildMessages(input);

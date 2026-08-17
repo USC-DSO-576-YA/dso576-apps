@@ -1,7 +1,9 @@
 import { getServiceClient } from "../db";
 import { loadRealSections } from "../core/sections";
+import { isInstructorId } from "../core/instructors";
 import { pacificWallClock } from "./schedule";
 import { getScheduleRows, resolveActiveQuizFromEntries } from "./schedule-db";
+import { resolveModuleForQuiz, type ModuleOwner } from "./ownership";
 
 // Quiz transitions + cron observability (ported from practice_quiz_demo
 // admin.ts — the cron/advance half only). Every advance (cron or a future
@@ -34,25 +36,25 @@ export async function setSectionQuiz(
   module_id?: string;
 }> {
   const db = getServiceClient();
-  const { data: mod, error: mErr } = await db
-    .from("modules")
-    .select("id, quiz_number")
-    .eq("quiz_number", quizNumber)
-    .maybeSingle();
-  if (mErr) throw mErr;
-  if (!mod) return { ok: false, error: "unknown_quiz" };
-  const toQuiz = mod.quiz_number as number;
 
-  // Read the current quiz (for from -> to) at the choke point.
+  // The SECTION is read first now (202618): which module a quiz number means
+  // depends on the section's instructor — their override if they authored one,
+  // else the shared row. Also yields the current quiz for the from -> to log.
   const { data: sec, error: sErr } = await db
     .from("sections")
-    .select("id, modules(quiz_number)")
+    .select("id, instructor_id, modules(quiz_number)")
     .eq("id", sectionId)
     .maybeSingle();
   if (sErr) throw sErr;
   if (!sec) return { ok: false, error: "unknown_section" };
   const fromQuiz =
     (sec as unknown as { modules: { quiz_number: number } | null }).modules?.quiz_number ?? null;
+  const rawOwner = (sec as unknown as { instructor_id: string | null }).instructor_id ?? null;
+  const owner: ModuleOwner = rawOwner && isInstructorId(rawOwner) ? rawOwner : null;
+
+  const mod = await resolveModuleForQuiz(quizNumber, owner);
+  if (!mod) return { ok: false, error: "unknown_quiz" };
+  const toQuiz = mod.quiz_number;
 
   // Conditional write: only flip a row whose current_module_id differs (the
   // is.null arm covers a never-set section — NULL never matches neq). The
@@ -69,7 +71,17 @@ export async function setSectionQuiz(
   // Paper trail: log only a real change made by THIS call. `trigger` is a
   // reserved word — the column is quoted in the schema; supabase-js sends the
   // key verbatim. A racer that lost the conditional UPDATE logs nothing.
-  if (didUpdate && fromQuiz !== toQuiz) {
+  //
+  // Gated on didUpdate ALONE (202618). It used to also require
+  // fromQuiz !== toQuiz, which was redundant while quiz_number was globally
+  // unique — one number meant one module, so a module flip was always a number
+  // flip. With per-instructor variants that is no longer true: a section moving
+  // from the shared quiz-05 to its instructor's ya-quiz-05 is a real content
+  // swap at the SAME number, and gating on the number would let it happen with
+  // no audit row at all. didUpdate is already true only when
+  // current_module_id actually changed, so this adds no noise; a logged row
+  // with from_quiz == to_quiz now specifically means a same-number variant swap.
+  if (didUpdate) {
     const { error: logErr } = await db.from("quiz_change_log").insert({
       section_id: sectionId,
       from_quiz: fromQuiz,
@@ -79,7 +91,7 @@ export async function setSectionQuiz(
     });
     if (logErr) console.error("[quiz_change_log] insert failed:", logErr);
   }
-  return { ok: true, from: fromQuiz, to: toQuiz, module_id: mod.id as string };
+  return { ok: true, from: fromQuiz, to: toQuiz, module_id: mod.id };
 }
 
 /**
@@ -221,16 +233,43 @@ export async function listQuizChanges(
 /** Each section's current quiz number (via its current_module_id join).
  *  Exported for the admin Quizzes tab (Current vs Schedule-says). */
 export async function currentQuizBySection(): Promise<Map<string, number | null>> {
+  const out = new Map<string, number | null>();
+  for (const [id, info] of await currentModuleBySection()) {
+    out.set(id, info?.quiz_number ?? null);
+  }
+  return out;
+}
+
+/** The module a section is actually serving, WITH its identity. `slug` is
+ *  owner-prefixed (202620) so the admin console can name the exact variant
+ *  ("ya-quiz-01" vs "ps-quiz-01") instead of a bare quiz number. */
+export interface CurrentModuleInfo {
+  quiz_number: number;
+  slug: string;
+  instructor_id: string | null;
+}
+
+/** Per-section current module (id -> info, null when unset). One read. */
+export async function currentModuleBySection(): Promise<Map<string, CurrentModuleInfo | null>> {
   const db = getServiceClient();
   const { data, error } = await db
     .from("sections")
-    .select("id, modules(quiz_number)")
+    .select("id, modules(quiz_number, slug, instructor_id)")
     .order("id", { ascending: true });
   if (error) throw error;
-  const out = new Map<string, number | null>();
+  const out = new Map<string, CurrentModuleInfo | null>();
   for (const s of data ?? []) {
-    const m = (s as unknown as { modules: { quiz_number: number } | null }).modules;
-    out.set(s.id as string, m?.quiz_number ?? null);
+    const m = (s as unknown as { modules: CurrentModuleInfo | null }).modules;
+    out.set(
+      s.id as string,
+      m
+        ? {
+            quiz_number: m.quiz_number,
+            slug: m.slug,
+            instructor_id: m.instructor_id ?? null,
+          }
+        : null
+    );
   }
   return out;
 }

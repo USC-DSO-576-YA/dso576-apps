@@ -13,6 +13,7 @@ import {
 import { openAnswersHash } from "./parts-server";
 import { effectiveExpected, requiredTotal, sampleSize } from "./samples";
 import { gradeOpenParts, promptVersion, type GradeInput, type GradePartInput } from "./llm";
+import { ownerForAttempt, resolveModuleForQuiz, type ModuleOwner } from "./ownership";
 import { todayPacificDate } from "../core/pacific";
 import type { AccountIdentity } from "../core/identity";
 import type {
@@ -63,20 +64,23 @@ export async function getModuleById(moduleId: string): Promise<ModuleRow | null>
   return (data as ModuleRow) ?? null;
 }
 
-/** Module lookup by quiz number (quiz_number is unique — one module per quiz).
- *  Used by the admin preview control to resolve a quiz-N override to the
- *  modules.id it pins. Null for an unseeded/unknown number. */
+/** Module lookup by quiz number FOR ONE OWNER (202618: quiz_number is unique
+ *  per owner now, not globally — `.eq("quiz_number", n)` alone can match two
+ *  rows). Used by the admin preview control to resolve a quiz-N override to the
+ *  modules.id it pins, so an instructor previewing quiz N sees THEIR variant
+ *  and falls back to the shared bank when they have authored none. Pass null to
+ *  address the shared tier explicitly.
+ *
+ *  Precedence lives in exactly one place (ownership.ts); this resolves the id
+ *  there, then reads the full row — two indexed reads on an admin-only path.
+ *  Null for an unseeded/unknown number. */
 export async function getModuleByQuizNumber(
-  quizNumber: number
+  quizNumber: number,
+  owner: ModuleOwner
 ): Promise<ModuleRow | null> {
-  const db = getServiceClient();
-  const { data, error } = await db
-    .from("modules")
-    .select(MODULE_COLUMNS)
-    .eq("quiz_number", quizNumber)
-    .maybeSingle();
-  if (error) throw error;
-  return (data as ModuleRow) ?? null;
+  const hit = await resolveModuleForQuiz(quizNumber, owner);
+  if (!hit) return null;
+  return getModuleById(hit.id);
 }
 
 /** The module fields toClientModule needs (ModuleRow minus id/draws) — the
@@ -729,7 +733,13 @@ export async function evaluateItem(
     model = (cached.model as string) ?? "cache";
   } else {
     try {
-      const graded = await gradeOpenParts(gradeInput);
+      // Per-instructor LLM billing (202618): the STUDENT'S SECTION instructor
+      // pays, not the quiz author — resolved here, on the cache-miss path only,
+      // so a cached grade never pays for the extra read. A null owner (or an
+      // instructor with no key set) falls back to the shared key inside
+      // gradeOpenParts, so this can never block a grade.
+      const owner = await ownerForAttempt(attemptId);
+      const graded = await gradeOpenParts(gradeInput, { owner });
       feedback = graded.feedback_markdown;
       model = graded.model;
     } catch (e) {

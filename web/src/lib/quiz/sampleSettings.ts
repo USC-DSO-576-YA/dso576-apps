@@ -7,6 +7,7 @@
 // unit-tests without a DB, and thin DB-backed compositions the route calls.
 
 import { getServiceClient } from "../db";
+import { SUPER_ADMIN, type AdminScope } from "../core/sections";
 import {
   effectiveExpected,
   requiredTotal,
@@ -19,6 +20,11 @@ import {
 export interface SampleSettingsRow {
   module_id: string;
   quiz_number: number;
+  /** Owner-prefixed slug (202620) — the unambiguous name of THIS variant. With
+   *  per-instructor banks the quiz number alone no longer identifies a row. */
+  slug: string;
+  /** Owning instructor. */
+  instructor_id: string | null;
   label: string;
   /** Seeder-owned Σ draws — the seed's per-sample size (the default S). */
   required_count: number;
@@ -43,6 +49,8 @@ export interface SampleSettingsRow {
 export interface ModuleSettingsRecord {
   id: string;
   quiz_number: number;
+  slug: string;
+  instructor_id: string | null;
   label: string;
   required_count: number;
   sample_size_override: number | null;
@@ -50,7 +58,7 @@ export interface ModuleSettingsRecord {
 }
 
 const SETTINGS_COLUMNS =
-  "id, quiz_number, label, required_count, sample_size_override, expected_samples";
+  "id, quiz_number, slug, instructor_id, label, required_count, sample_size_override, expected_samples";
 
 /** Pure: compose one displayed row from a module's settings + its pool count. */
 export function buildSampleSettingsRow(
@@ -65,6 +73,8 @@ export function buildSampleSettingsRow(
   return {
     module_id: mod.id,
     quiz_number: mod.quiz_number,
+    slug: mod.slug,
+    instructor_id: mod.instructor_id ?? null,
     label: mod.label,
     required_count: mod.required_count,
     sample_size_override: mod.sample_size_override,
@@ -90,12 +100,24 @@ async function poolSizeFor(moduleId: string): Promise<number> {
   return count ?? 0;
 }
 
-/** All modules' settings rows, ordered by quiz_number (13 head-counts — cheap). */
-export async function listSampleSettings(): Promise<SampleSettingsRow[]> {
+/**
+ * The in-scope modules' settings rows, ordered by owner then quiz_number.
+ *
+ * SCOPED BY OWNER since 202618/202620. This used to be a deliberately GLOBAL
+ * knob ("modules aren't section-keyed, so any admin scope may adjust it") —
+ * defensible while one module served the whole course. With per-instructor
+ * banks it is not: an unscoped list would show both instructors' variants
+ * interleaved under the same quiz numbers, and an unscoped write would let one
+ * instructor retune the other's sample ladder. Super-admin still sees all.
+ */
+export async function listSampleSettings(
+  scope: AdminScope = SUPER_ADMIN
+): Promise<SampleSettingsRow[]> {
   const db = getServiceClient();
-  const { data, error } = await db
-    .from("modules")
-    .select(SETTINGS_COLUMNS)
+  let q = db.from("modules").select(SETTINGS_COLUMNS);
+  if (scope !== SUPER_ADMIN) q = q.eq("instructor_id", scope);
+  const { data, error } = await q
+    .order("instructor_id", { ascending: true })
     .order("quiz_number", { ascending: true });
   if (error) throw error;
   const mods = (data ?? []) as unknown as ModuleSettingsRecord[];
@@ -113,18 +135,22 @@ export async function listSampleSettings(): Promise<SampleSettingsRow[]> {
  */
 export async function updateSampleSettings(
   moduleId: string,
-  settings: { sample_size_override: number | null; expected_samples: number }
+  settings: { sample_size_override: number | null; expected_samples: number },
+  scope: AdminScope = SUPER_ADMIN
 ): Promise<SampleSettingsRow | null> {
   const db = getServiceClient();
-  const { data, error } = await db
+  // The owner predicate rides INSIDE the UPDATE, so an out-of-scope module
+  // matches zero rows and reads back as "unknown module" — one round trip, and
+  // no window between an ownership check and the write.
+  let u = db
     .from("modules")
     .update({
       sample_size_override: settings.sample_size_override,
       expected_samples: settings.expected_samples,
     })
-    .eq("id", moduleId)
-    .select(SETTINGS_COLUMNS)
-    .maybeSingle();
+    .eq("id", moduleId);
+  if (scope !== SUPER_ADMIN) u = u.eq("instructor_id", scope);
+  const { data, error } = await u.select(SETTINGS_COLUMNS).maybeSingle();
   if (error) throw error;
   if (!data) return null; // unknown module — nothing updated
   const mod = data as unknown as ModuleSettingsRecord;

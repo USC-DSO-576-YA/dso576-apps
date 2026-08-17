@@ -22,7 +22,11 @@ self-signup. Decision record: `development/shared/FERPA_DEIDENT_PLAN.md`.
   added, date-only timestamps, `student_profiles`/`cw_repos` dropped) — treat
   schema.sql as live truth only once its `applied:` marker is stamped.
 - `data/` — quiz content + core config (instructors/sections/schedule/
-  calendar). Source of truth; synced by scripts.
+  calendar). Source of truth; synced by scripts. Banks are `ps-quiz-NN.json`
+  — ALWAYS owner-prefixed (202620); these are the COURSE DEFAULT tier every
+  section falls back to. A co-instructor's variants (`ya-quiz-NN`) live in
+  THEIR own repo and are pushed with a scoped DB role, never through this
+  repo — see `docs/AUTHORING_HANDOFF.md`.
 - `scripts/` — offline Python pipeline (`cd scripts && uv run <script> --help`).
   Account desk + de-identification: `provision_codes.py` (THE minter — N
   anonymous handle+code pairs per section), `export_accounts.py` (weekly
@@ -43,7 +47,8 @@ self-signup. Decision record: `development/shared/FERPA_DEIDENT_PLAN.md`.
 2. **Behavior change ⇒ tests in the same change** (colocated `*.test.ts`;
    route tests for auth/scope/strip behavior).
 3. **Schema change ⇒ migration + `docs/DATA_MODEL.md` + run
-   `scripts/check_rls.py` AND `scripts/check_deident.py`** (new tables enable
+   `scripts/check_rls.py` AND `scripts/check_deident.py`** (plus
+   `scripts/check_authoring_role.py` when policies or roles changed) (new tables enable
    RLS in the same transaction; a table reaching `accounts` must carry no
    identity/time-of-day columns).
 4. **Professor-facing change ⇒ update `docs/OPERATIONS.md`.**
@@ -85,6 +90,16 @@ self-signup. Decision record: `development/shared/FERPA_DEIDENT_PLAN.md`.
   write); redaction is content-clear, never row-delete (participation credit
   survives); warm-up sessions (`icw_sessions.is_warmup`) are excluded from BOTH
   sides of participation.
+- **Module ownership** (202618/202620): every `modules` row has a NOT NULL
+  `instructor_id` and an owner-prefixed slug; `quiz_number` is unique PER
+  OWNER. A section prefers its own instructor's variant and falls back to
+  `DEFAULT_CONTENT_OWNER` ('ps'). That rule has ONE home,
+  `web/src/lib/quiz/ownership.ts` — never re-derive it with a bare
+  `.eq("quiz_number", n)`, which can now match two rows.
+- **RLS stays deny-all except `TO authors`** (202619): the co-instructor
+  authoring role is the only policy set in `public`, and every policy targets
+  the `authors` group. `scripts/check_authoring_role.py` fails if any policy
+  targets anything wider — that guard is what keeps the anon surface closed.
 - Dead env vars stay dead: `INTERNAL_API_SECRET`, `QUIZ_APP_URL`,
   `GITHUB_REPO_PREFIX`, `GITHUB_PAT`, `GITHUB_PROVISION_TOKEN`,
   `GITHUB_TEMPLATE_REPO`, `GITHUB_REPO_OWNER` (per-student provisioning is

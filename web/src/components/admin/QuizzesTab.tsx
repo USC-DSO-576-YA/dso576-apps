@@ -25,6 +25,11 @@ interface StatusRow {
   /** Real section whose schedule can't resolve (missing/malformed
    *  meeting_time or unseeded track) — it will NEVER auto-advance. */
   schedule_unresolvable: boolean;
+  /** Owner-prefixed slug of the module actually being served (202620). */
+  current_slug: string | null;
+  /** "owned" = this section's instructor authored it; "default" = fell back to
+   *  the course-default owner's bank. */
+  current_tier: "owned" | "default" | null;
 }
 
 interface ScheduleEntry {
@@ -166,7 +171,31 @@ export default function QuizzesTab({ scope }: { scope: string }) {
                     )}
                   </td>
                   <td className="muted small">{meetingLabel(r)}</td>
-                  <td>{r.current != null ? `Quiz ${r.current}` : "—"}</td>
+                  {/* Name the exact VARIANT, not just the number: with
+                      per-instructor banks "Quiz 1" is ambiguous, so show the
+                      owner-prefixed slug (ya-quiz-01 vs ps-quiz-01) and flag
+                      when this section is falling back to the course default
+                      because its own instructor has not authored this week. */}
+                  <td>
+                    {r.current != null ? `Quiz ${r.current}` : "—"}
+                    {r.current_slug ? (
+                      <>
+                        <br />
+                        <code className="small">{r.current_slug}</code>
+                        {r.current_tier === "default" ? (
+                          <span
+                            className="muted small"
+                            title="This section's own instructor has no variant for this quiz number, so it is serving the course default bank."
+                          >
+                            {" "}
+                            (course default)
+                          </span>
+                        ) : (
+                          <span className="muted small"> (own)</span>
+                        )}
+                      </>
+                    ) : null}
+                  </td>
                   <td
                     className={
                       r.diverges || r.schedule_unresolvable ? "admin-diverge" : "muted small"

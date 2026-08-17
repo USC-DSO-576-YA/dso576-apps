@@ -6,8 +6,9 @@ import { HttpError } from "@/lib/http";
 // control"): requireAdmin is the FIRST line (GET + POST), POST validates
 // before any write (E 1..50, override null|1..200 → bad_settings otherwise),
 // and the happy path returns the refreshed COMPUTED row (S / supported /
-// E_eff / R through the real samples.ts math). Global module-keyed knob —
-// landing_mode precedent — so there is no section check to bypass.
+// E_eff / R through the real samples.ts math), and — since 202618/202620 —
+// the caller's SCOPE is threaded into both reads and writes so an instructor
+// can only see and retune their OWN banks.
 
 const requireAdminMock = vi.fn();
 vi.mock("@/lib/auth/session", () => ({
@@ -22,8 +23,9 @@ vi.mock("@/lib/quiz/sampleSettings", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/quiz/sampleSettings")>();
   return {
     ...actual,
-    listSampleSettings: () => listMock(),
-    updateSampleSettings: (id: string, s: unknown) => updateMock(id, s),
+    listSampleSettings: (scope?: unknown) => listMock(scope),
+    updateSampleSettings: (id: string, s: unknown, scope?: unknown) =>
+      updateMock(id, s, scope),
   };
 });
 
@@ -35,6 +37,8 @@ import { GET, POST } from "./route";
 const MOD = {
   id: "m-quiz-01",
   quiz_number: 1,
+  slug: "ps-quiz-01",
+  instructor_id: "ps",
   label: "Quiz 1 — Foundations",
   required_count: 12,
   sample_size_override: 2,
@@ -91,6 +95,10 @@ describe("GET /api/admin/quiz/sample-settings", () => {
     expect(body.rows[0]).toEqual({
       module_id: "m-quiz-01",
       quiz_number: 1,
+      // The variant's unambiguous name + owner (202620) travel to the client so
+      // the card can label "ps-quiz-01" rather than a bare quiz number.
+      slug: "ps-quiz-01",
+      instructor_id: "ps",
       label: "Quiz 1 — Foundations",
       required_count: 12,
       sample_size_override: 2,
@@ -131,10 +139,11 @@ describe("POST /api/admin/quiz/sample-settings", () => {
     const r = await POST(post({ module_id: "ghost", sample_size_override: 2, expected_samples: 6 }));
     expect(r.status).toBe(400);
     expect(await r.json()).toEqual({ error: "bad_settings" });
-    expect(updateMock).toHaveBeenCalledWith("ghost", {
-      sample_size_override: 2,
-      expected_samples: 6,
-    });
+    expect(updateMock).toHaveBeenCalledWith(
+      "ghost",
+      { sample_size_override: 2, expected_samples: 6 },
+      "all"
+    );
   });
 
   it("saves an override + expected_samples and returns the refreshed computed row", async () => {
@@ -143,10 +152,11 @@ describe("POST /api/admin/quiz/sample-settings", () => {
     );
     expect(r.status).toBe(200);
     const body = await r.json();
-    expect(updateMock).toHaveBeenCalledWith(MOD.id, {
-      sample_size_override: 2,
-      expected_samples: 4,
-    });
+    expect(updateMock).toHaveBeenCalledWith(
+      MOD.id,
+      { sample_size_override: 2, expected_samples: 4 },
+      "all"
+    );
     expect(body.ok).toBe(true);
     expect(body.row).toMatchObject({
       module_id: MOD.id,
@@ -180,5 +190,49 @@ describe("POST /api/admin/quiz/sample-settings", () => {
     ]) {
       expect((await POST(post({ module_id: MOD.id, ...edge }))).status).toBe(200);
     }
+  });
+});
+
+// --------------------------------------------------------------------------
+// Owner scoping (202618/202620). Modules are per-instructor now, so the knob
+// stopped being global: one instructor must not list or retune another's banks.
+// --------------------------------------------------------------------------
+describe("sample settings are scoped to the caller's own modules", () => {
+  it("GET threads the admin scope into the list read", async () => {
+    requireAdminMock.mockReturnValue({ scope: "ya" });
+    await GET(get());
+    expect(listMock).toHaveBeenCalledWith("ya");
+  });
+
+  it("super-admin still lists everything", async () => {
+    requireAdminMock.mockReturnValue({ scope: "all" });
+    await GET(get());
+    expect(listMock).toHaveBeenCalledWith("all");
+  });
+
+  it("POST threads the admin scope into the write", async () => {
+    requireAdminMock.mockReturnValue({ scope: "ya" });
+    updateMock.mockResolvedValue(buildSampleSettingsRow(MOD, 8));
+    const r = await POST(
+      post({ module_id: "m-quiz-01", sample_size_override: 2, expected_samples: 6 })
+    );
+    expect(r.status).toBe(200);
+    expect(updateMock).toHaveBeenCalledWith(
+      "m-quiz-01",
+      { sample_size_override: 2, expected_samples: 6 },
+      "ya"
+    );
+  });
+
+  it("an out-of-scope module is indistinguishable from an unknown one", async () => {
+    // The owner predicate rides inside the UPDATE, so a foreign module matches
+    // zero rows -> null -> bad_settings. It must NOT leak that the row exists.
+    requireAdminMock.mockReturnValue({ scope: "ya" });
+    updateMock.mockResolvedValue(null);
+    const r = await POST(
+      post({ module_id: "m-someone-elses", sample_size_override: 2, expected_samples: 6 })
+    );
+    expect(r.status).toBe(400);
+    expect(await r.json()).toEqual({ error: "bad_settings" });
   });
 });

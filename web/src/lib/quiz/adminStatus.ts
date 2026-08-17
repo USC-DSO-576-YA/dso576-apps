@@ -5,7 +5,7 @@
 
 import type { RealSection } from "../core/sections";
 import { scopedSections, type AdminScope } from "../core/sections";
-import { currentQuizBySection } from "./advance";
+import { currentModuleBySection, type CurrentModuleInfo } from "./advance";
 import { pacificWallClock } from "./schedule";
 import {
   getScheduleRows,
@@ -28,6 +28,16 @@ export interface QuizStatusRow {
    *  schedule-db silently skips these, so the cron AND the lazy self-heal
    *  will NEVER auto-advance it. Surfaced loudly in the Quizzes tab. */
   schedule_unresolvable: boolean;
+  /** The OWNER-PREFIXED slug of the module this section is actually serving —
+   *  "ya-quiz-01" vs "ps-quiz-01" (202620). Null when no module is set. The
+   *  quiz NUMBER alone is ambiguous once instructors have their own variants,
+   *  so the console shows this name. */
+  current_slug: string | null;
+  /** Whose content the section is serving: "owned" = this section's own
+   *  instructor authored it; "default" = fell back to DEFAULT_CONTENT_OWNER's
+   *  bank because they have not authored this quiz number. Surfaced so a
+   *  fallback is VISIBLE rather than looking like the instructor's own work. */
+  current_tier: "owned" | "default" | null;
 }
 
 /**
@@ -42,7 +52,7 @@ export function buildQuizStatusRows(
     RealSection,
     "id" | "label" | "instructor_id" | "instructor_name" | "meeting_days" | "meeting_time"
   >[],
-  current: Map<string, number | null>,
+  current: Map<string, CurrentModuleInfo | null>,
   schedule: ScheduleBySection,
   nowPacific: string
 ): QuizStatusRow[] {
@@ -52,7 +62,8 @@ export function buildQuizStatusRows(
       entries && entries.length > 0
         ? resolveActiveQuizFromEntries(entries, nowPacific)
         : null;
-    const cur = current.get(s.id) ?? null;
+    const mod = current.get(s.id) ?? null;
+    const cur = mod?.quiz_number ?? null;
     return {
       section_id: s.id,
       label: s.label,
@@ -63,6 +74,12 @@ export function buildQuizStatusRows(
       scheduled,
       diverges: scheduled !== null && scheduled !== cur,
       schedule_unresolvable: scheduled === null && s.instructor_id !== null,
+      current_slug: mod?.slug ?? null,
+      current_tier: mod
+        ? mod.instructor_id === s.instructor_id
+          ? "owned"
+          : "default"
+        : null,
     };
   });
 }
@@ -78,7 +95,7 @@ export interface QuizStatus {
 export async function loadQuizStatus(scope: AdminScope): Promise<QuizStatus> {
   const sections = await scopedSections(scope);
   const [current, schedule] = await Promise.all([
-    currentQuizBySection(),
+    currentModuleBySection(),
     getScheduleRows(sections),
   ]);
   const nowPacific = pacificWallClock();

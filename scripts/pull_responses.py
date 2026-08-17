@@ -134,12 +134,16 @@ def iter_student_grading(conn, slug: str):
                    er.order_index, er.is_homework, er.route, er.title, er.prompt,
                    er.parts, er.answers, er.part_correct, er.is_correct,
                    er.ai_evaluation, er.ai_model, er.committed_on,
-                   er.answer_key, er.rubric,
-                   ac.code
+                   er.answer_key, er.rubric
+            -- No access_codes join: the secret login CODE is not grading input.
+            -- It was selected into meta["code"] and never read by any consumer
+            -- (export_grades emits no code column), so it only widened what this
+            -- reader touched. Dropping it means an instructor-scoped authoring
+            -- role (202619) needs NO grant on access_codes at all, and the
+            -- handle — the account's public name — remains the join key.
             from export_responses er
             join accounts st on st.id = er.account_id
             join sections sec on sec.id = st.section_id
-            left join access_codes ac on ac.account_id = er.account_id
             where er.module_slug = :s and er.is_committed and sec.is_real
             order by er.handle, er.order_index
             """
@@ -156,7 +160,6 @@ def iter_student_grading(conn, slug: str):
             aid,
             {
                 "handle": r["handle"],
-                "code": r["code"],
                 "section": r["section_id"],
             },
         )

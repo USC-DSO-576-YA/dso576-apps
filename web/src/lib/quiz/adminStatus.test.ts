@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildQuizStatusRows } from "./adminStatus";
+import type { CurrentModuleInfo } from "./advance";
 import type { ScheduleBySection } from "./schedule-db";
 
 // Pure schedule-divergence computation for the admin Quizzes tab: Current vs
@@ -33,6 +34,25 @@ const SECTIONS = [
   },
 ];
 
+/** Build the per-section current-module map these cases feed in.
+ *  Modules are owned + prefixed since 202620; unless a case says otherwise the
+ *  section is serving the DEFAULT owner's bank ('ps'). */
+function cur(
+  entries: [string, number][],
+  owner: string | null = "ps"
+): Map<string, CurrentModuleInfo | null> {
+  return new Map(
+    entries.map(([id, n]) => [
+      id,
+      {
+        quiz_number: n,
+        slug: `${owner ?? "ps"}-quiz-${String(n).padStart(2, "0")}`,
+        instructor_id: owner,
+      },
+    ])
+  );
+}
+
 function schedule(): ScheduleBySection {
   return {
     // NOTE the resolver returns the set AFTER the last quiz taken, clamped to
@@ -58,7 +78,7 @@ describe("buildQuizStatusRows", () => {
   it("in sync: scheduled matches current → no divergence", () => {
     const rows = buildQuizStatusRows(
       SECTIONS,
-      new Map([
+      cur([
         ["mon_wed", 3],
         ["tue_thu", 3],
       ]),
@@ -79,7 +99,7 @@ describe("buildQuizStatusRows", () => {
   it("behind the schedule → diverges (⚠), scheduled = the set after the last quiz taken", () => {
     const rows = buildQuizStatusRows(
       SECTIONS,
-      new Map([["mon_wed", 2]]),
+      cur([["mon_wed", 2]]),
       schedule(),
       "2026-09-09T12:30" // quiz 3 has just started (<=), so set 4 is next
     );
@@ -93,7 +113,7 @@ describe("buildQuizStatusRows", () => {
   it("ahead of the schedule (manual override forward) also diverges", () => {
     const rows = buildQuizStatusRows(
       SECTIONS,
-      new Map([["mon_wed", 5]]),
+      cur([["mon_wed", 5]]),
       schedule(),
       "2026-09-02T00:00"
     );
@@ -107,7 +127,7 @@ describe("buildQuizStatusRows", () => {
   it("before the first advance the schedule floors at quiz 1", () => {
     const rows = buildQuizStatusRows(
       SECTIONS,
-      new Map([["mon_wed", 1]]),
+      cur([["mon_wed", 1]]),
       schedule(),
       "2026-08-01T00:00"
     );
@@ -120,7 +140,7 @@ describe("buildQuizStatusRows", () => {
   it("a section with NO schedule entries: scheduled null, never diverges", () => {
     const rows = buildQuizStatusRows(
       SECTIONS,
-      new Map([["debug", 4]]),
+      cur([["debug", 4]]),
       schedule(),
       "2026-09-02T00:00"
     );
@@ -151,7 +171,7 @@ describe("buildQuizStatusRows", () => {
       },
       ...SECTIONS,
     ];
-    const rows = buildQuizStatusRows(sections, new Map([["broken", 2]]), schedule(), "2026-09-02T00:00");
+    const rows = buildQuizStatusRows(sections, cur([["broken", 2]]), schedule(), "2026-09-02T00:00");
     expect(rows.find((r) => r.section_id === "broken")).toMatchObject({
       scheduled: null,
       diverges: false, // nothing to diverge from…

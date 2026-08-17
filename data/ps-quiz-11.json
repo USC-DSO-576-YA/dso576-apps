@@ -1,8 +1,9 @@
 {
-  "slug": "quiz-12",
-  "quiz_number": 12,
-  "label": "Quiz 12 — Performance & Profiling",
-  "description": "Making code fast enough: judging complexity (O(n) vs. O(n log n) vs. O(n·m)), spotting needless work in loops, and choosing hashing or vectorization when volume matters. Mixes predict-the-output and find-the-bug multiple-choice on core Python with short-answer coding and an agentic AI-orchestration reasoning prompt.",
+  "slug": "ps-quiz-11",
+  "instructor_id": "ps",
+  "quiz_number": 11,
+  "label": "Quiz 11 — Refactoring & Clean Code",
+  "description": "Restructuring working code without changing what it does: keeping business logic separate from formatting, naming clearly, and tidying messy or AI-authored code. Mixes predict-the-output and find-the-bug multiple-choice on core Python with short-answer coding and an agentic AI-orchestration reasoning prompt.",
   "draws": [
     {
       "route": "MCQ",
@@ -25,6 +26,46 @@
   "questions": [
     {
       "source": "MCQ-01",
+      "route": "MCQ",
+      "title": "What does this print?",
+      "prompt": "What does this print?\n\n```python\nprint(7 // 2, 7 % 2)\n```",
+      "parts": [
+        {
+          "id": "a",
+          "kind": "choice",
+          "options": [
+            {
+              "id": "a",
+              "text": "3 1"
+            },
+            {
+              "id": "b",
+              "text": "3.5 1"
+            },
+            {
+              "id": "c",
+              "text": "3 0"
+            },
+            {
+              "id": "d",
+              "text": "4 1"
+            }
+          ],
+          "key": {
+            "correct": "a",
+            "explanations": {
+              "a": "`//` is floor division (3) and `%` is the remainder (1).",
+              "b": "Not the answer — see the explanation for the correct choice.",
+              "c": "Not the answer — see the explanation for the correct choice.",
+              "d": "Not the answer — see the explanation for the correct choice."
+            }
+          }
+        }
+      ],
+      "rubric": null
+    },
+    {
+      "source": "MCQ-02",
       "route": "MCQ",
       "title": "What does this print?",
       "prompt": "What does this print?\n\n```python\nprint(tuple([1, 2]) == (1, 2))\n```",
@@ -64,7 +105,7 @@
       "rubric": null
     },
     {
-      "source": "MCQ-02",
+      "source": "MCQ-03",
       "route": "MCQ",
       "title": "What does this print?",
       "prompt": "What does this print?\n\n```python\nprint(sum(range(4)))\n```",
@@ -104,7 +145,7 @@
       "rubric": null
     },
     {
-      "source": "MCQ-03",
+      "source": "MCQ-04",
       "route": "MCQ",
       "title": "What does this print?",
       "prompt": "What does this print?\n\n```python\nprint(\"a,b,c\".split(\",\"))\n```",
@@ -144,10 +185,10 @@
       "rubric": null
     },
     {
-      "source": "MCQ-04",
+      "source": "MCQ-05",
       "route": "MCQ",
       "title": "What does this print?",
-      "prompt": "What does this print?\n\n```python\nprint(max([3, 1], [2, 9]))\n```",
+      "prompt": "What does this print?\n\n```python\nd = {\"a\": 1}\nprint(d[\"b\"])\n```",
       "parts": [
         {
           "id": "a",
@@ -155,27 +196,27 @@
           "options": [
             {
               "id": "a",
-              "text": "[3, 1]"
+              "text": "None"
             },
             {
               "id": "b",
-              "text": "[2, 9]"
+              "text": "0"
             },
             {
               "id": "c",
-              "text": "[3, 9]"
+              "text": "KeyError"
             },
             {
               "id": "d",
-              "text": "9"
+              "text": "''"
             }
           ],
           "key": {
-            "correct": "a",
+            "correct": "c",
             "explanations": {
-              "a": "max compares the lists element-by-element; [3,1] > [2,9] because 3 > 2 at index 0.",
+              "a": "Not the answer — see the explanation for the correct choice.",
               "b": "Not the answer — see the explanation for the correct choice.",
-              "c": "Not the answer — see the explanation for the correct choice.",
+              "c": "Indexing a missing key raises KeyError; use d.get('b') for a default of None.",
               "d": "Not the answer — see the explanation for the correct choice."
             }
           }
@@ -184,7 +225,7 @@
       "rubric": null
     },
     {
-      "source": "MCQ-05",
+      "source": "MCQ-06",
       "route": "MCQ",
       "title": "This should count items. What happens?",
       "prompt": "This should count items. What happens?\n\n```python\nitems = [\"x\", \"y\"]\nfor i in range(len(items) + 1):\n    print(items[i])\n```",
@@ -224,7 +265,7 @@
       "rubric": null
     },
     {
-      "source": "MCQ-06",
+      "source": "MCQ-07",
       "route": "MCQ",
       "title": "What does this print?",
       "prompt": "What does this print?\n\n```python\nx = \"5\"\nprint(x + 1)\n```",
@@ -264,7 +305,7 @@
       "rubric": null
     },
     {
-      "source": "MCQ-07",
+      "source": "MCQ-08",
       "route": "MCQ",
       "title": "This should check membership. What happens?",
       "prompt": "This should check membership. What happens?\n\n```python\nif 3 in {\"3\": 1}:\n    print(\"yes\")\nelse:\n    print(\"no\")\n```",
@@ -295,46 +336,6 @@
             "explanations": {
               "a": "Not the answer — see the explanation for the correct choice.",
               "b": "`in` on a dict tests keys; the key is '3' (a string), so the int 3 is not found.",
-              "c": "Not the answer — see the explanation for the correct choice.",
-              "d": "Not the answer — see the explanation for the correct choice."
-            }
-          }
-        }
-      ],
-      "rubric": null
-    },
-    {
-      "source": "MCQ-08",
-      "route": "MCQ",
-      "title": "What is printed?",
-      "prompt": "What is printed?\n\n```python\nn = 10\nwhile n > 0:\n    n -= 3\nprint(n)\n```",
-      "parts": [
-        {
-          "id": "a",
-          "kind": "choice",
-          "options": [
-            {
-              "id": "a",
-              "text": "0"
-            },
-            {
-              "id": "b",
-              "text": "-2 — the loop overshoots zero"
-            },
-            {
-              "id": "c",
-              "text": "1"
-            },
-            {
-              "id": "d",
-              "text": "It loops forever"
-            }
-          ],
-          "key": {
-            "correct": "b",
-            "explanations": {
-              "a": "Not the answer — see the explanation for the correct choice.",
-              "b": "n goes 10,7,4,1,-2; the test n>0 only stops after n becomes -2.",
               "c": "Not the answer — see the explanation for the correct choice.",
               "d": "Not the answer — see the explanation for the correct choice."
             }

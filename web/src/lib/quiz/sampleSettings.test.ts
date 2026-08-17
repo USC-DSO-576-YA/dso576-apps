@@ -74,7 +74,7 @@ beforeEach(() => {
 
 const MOD = {
   id: "m1",
-  quiz_number: 1,
+  quiz_number: 1, slug: "ps-quiz-01", instructor_id: "ps",
   label: "Quiz 1 — Test",
   required_count: 2,
   sample_size_override: null,

@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dso576.vercel.app/schemas/homework.schema.json",
+  "title": "DSO-576 per-week homework file (authoring format)",
+  "description": "Machine contract for <owner>-hw-NN.json files consumed by scripts/seed_homework.py. One file = one homework WEEK for one instructor's sections. A homework week IS a quiz number (1..13): /hw serves the week matching the section's current quiz. hw_weeks rows are otherwise UI-owned (the admin Homework tab edits the same fields), so seeding and the console are two doors onto one row — last write wins.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["instructor_id", "quiz_number", "sections"],
+  "properties": {
+    "instructor_id": {
+      "enum": ["ps", "ya"],
+      "description": "Owning instructor. Every section listed below must belong to them — the seeder refuses the file otherwise, and RLS refuses the write for an authoring role."
+    },
+    "quiz_number": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 13,
+      "description": "The homework week = the quiz number it accompanies."
+    },
+    "sections": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Section ids this week's homework applies to, e.g. [\"ya_a\", \"ya_b\", \"ya_c\"]. Listed explicitly rather than implied by instructor_id so a week can deliberately differ between an instructor's own sections."
+    },
+    "clone_repo": {
+      "type": ["string", "null"],
+      "description": "The shared per-week course repo students clone, as \"owner/repo\" (e.g. \"USC-DSO-576-YA/03-frame\"). null or omitted = a manual/CLI week; /hw then shows instructions and due items with no repo block."
+    },
+    "instructions_md": {
+      "type": "string",
+      "description": "Markdown shown on /hw. Omitted = leave whatever the row already has (the admin tab may own it)."
+    },
+    "due_items": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Short checklist strings, e.g. [\"Practice Quiz 3\", \"Project: Vision draft\"]. Omitted = leave the row's existing list; [] = explicitly clear it."
+    }
+  }
+}

@@ -107,9 +107,9 @@ writing to the gitignored `scripts/out/`, all **handle-keyed** (no names):
 
 | Command | Output | What it's for |
 |---|---|---|
-| `uv run pull_responses.py --module quiz-NN` (or `--all`) | `out/<slug>/<handle>.md`, one Markdown grading copy per account — prompts, committed per-part answers with marks, answer keys, model answers, **rubrics**, and the stored AI evaluation | instructor records; the input for LLM-assisted review |
+| `uv run pull_responses.py --module ps-quiz-NN` (or `--all`) | `out/<slug>/<handle>.md`, one Markdown grading copy per account — prompts, committed per-part answers with marks, answer keys, model answers, **rubrics**, and the stored AI evaluation | instructor records; the input for LLM-assisted review |
 | `uv run pull_responses.py --participation` | `out/participation.csv` | the participation table above (warm-ups excluded both sides) |
-| `uv run export_grades.py --module quiz-NN` (or `--all`) | `out/<slug>/responses.csv` (row per account × committed question) + `summary.csv` (row per account, scored `auto_parts_correct`/`auto_parts_total`) | spreadsheets → grades into Brightspace after the mapping join |
+| `uv run export_grades.py --module ps-quiz-NN` (or `--all`) | `out/<slug>/responses.csv` (row per account × committed question) + `summary.csv` (row per account, scored `auto_parts_correct`/`auto_parts_total`) | spreadsheets → grades into Brightspace after the mapping join |
 | `uv run export_accounts.py` | `out/accounts.csv` — one row per account: handle, section, chips (Never signed in / Low participation / Struggling), latest check-in, participation ×2, note-set flag | the **weekly glean + at-risk twin** (the durable OneDrive record AND the outreach list; see OPERATIONS) |
 
 Re-pulling recomputes `is_homework` under the **current** sample-quiz
@@ -131,7 +131,7 @@ the handle column — the app and these files never carry the name.
 The exports are deliberately plain files so you can hand them to an LLM (e.g.
 Claude Code running in this repo) for reading, with the DB untouched:
 
-1. `cd scripts && uv run pull_responses.py --module quiz-05 && uv run
+1. `cd scripts && uv run pull_responses.py --module ps-quiz-05 && uv run
    pull_responses.py --participation`
 2. Ask, for example:
    - *"Read `scripts/out/quiz-05/*.md`. Which questions did students most

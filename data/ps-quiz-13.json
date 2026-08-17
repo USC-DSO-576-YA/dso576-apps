@@ -1,8 +1,9 @@
 {
-  "slug": "quiz-05",
-  "quiz_number": 5,
-  "label": "Quiz 5 — Data Structures & Collections",
-  "description": "Working with lists, tuples, dicts, and sets: indexing and concatenation, membership and lookups, deduplication, and when each collection is the right choice. Mixes predict-the-output and find-the-bug multiple-choice on core Python with short-answer coding and an agentic AI-orchestration reasoning prompt.",
+  "slug": "ps-quiz-13",
+  "instructor_id": "ps",
+  "quiz_number": 13,
+  "label": "Quiz 13 — Pipelines & Productionizing",
+  "description": "Turning a working slice into something that runs reliably: composing steps into a pipeline, orchestrating an agent through perceive → plan → act → observe, and managing context as a scarce resource. Mixes predict-the-output and find-the-bug multiple-choice on core Python with short-answer coding and an agentic AI-orchestration reasoning prompt.",
   "draws": [
     {
       "route": "MCQ",
@@ -15,27 +16,12 @@
     {
       "route": "R2",
       "count": 1
-    },
-    {
-      "route": "A",
-      "count": 0
-    },
-    {
-      "route": "C",
-      "count": 0
-    },
-    {
-      "route": "D",
-      "count": 0
     }
   ],
   "route_labels": {
     "MCQ": "Multiple choice (legacy bank)",
     "R1": "Short answer (legacy bank)",
-    "R2": "Python coding (legacy bank)",
-    "A": "Policy → function, written directly",
-    "C": "Guard-order, boundary, and short-circuit diagnosis",
-    "D": "State-transition loops and ordered-process traces"
+    "R2": "Python coding (legacy bank)"
   },
   "questions": [
     {
@@ -2239,190 +2225,6 @@
         }
       ],
       "rubric": "- **Communication:** explains greedy-vs-lazy and *predicts* the wrong `\"INFO] [auth\"` before fixing it.\n- **Problem Solving:** bounds the capture with `[^\\]]*` (or `.*?`) so it stops at the first `]`.\n- **Technical Competency:** correct escaped brackets, negated char class or lazy quantifier.\n- **Testing:** contrasts greedy output (`\"INFO] [auth\"`) vs. correct (`\"INFO\"`).\n- **Data semantics:** first-token-only extraction; robustness to a second bracketed group.\n- **Complexity:** O(n).\n\n#### Likely bad answers\n\n- **Greedy `\\[(.*)\\]`** → captures `\"INFO] [auth\"`: the headline over-capture this problem is built around.\n- **`str.split(\"]\")[0].strip(\"[\")`** — works on this shape but brittle (breaks if the message body has brackets).\n- **`\\[(\\w+)\\]`** — happens to work here but silently fails on tags with spaces/punctuation; `[^\\]]*` is the general fix.\n- **Forgetting to escape the brackets** (`[...]` is a char class) → the regex means something entirely different."
-    },
-    {
-      "source": "05-Q01",
-      "route": "A",
-      "title": "Clinic triage: write the function, then self-check",
-      "prompt": "From an urgent-care intake policy, stated precisely:\n\n> *\"A visit is flagged **urgent** if the recorded pain score is 7 or higher, or if the pain score is 4 or higher and the visit is a repeat within the last 30 days. If no pain score was recorded (the field is `None`), the visit is flagged **needs-review**, regardless of repeat status. Everything else is **routine**.\"*",
-      "parts": [
-        {
-          "id": "a",
-          "kind": "code",
-          "prompt": "(a) Write `triage(pain, repeat_30d)` directly from the policy; `pain` is an integer or `None`, `repeat_30d` is a boolean.",
-          "starter": "def triage(pain, repeat_30d):\n    ...\n",
-          "inputs": "print(triage(7, False))\nprint(triage(None, True))\nprint(triage(4, True))\n",
-          "key": {
-            "model_answer": "def triage(pain, repeat_30d):\n    if pain is None:                       # missing case FIRST\n        return 'needs-review'\n    if pain >= 7 or (pain >= 4 and repeat_30d):\n        return 'urgent'\n    return 'routine'\n"
-          }
-        },
-        {
-          "id": "b",
-          "kind": "text",
-          "prompt": "(b) State what your function returns for `triage(7, False)`, `triage(None, True)`, and `triage(4, True)` — and why each call lands where it does.",
-          "min_chars": 10,
-          "key": {
-            "model_answer": "triage(7, False) → 'urgent' — 7 sits exactly on the inclusive >= 7 line, so the first clause fires. triage(None, True) → 'needs-review' — the missing-pain guard must run first, before any numeric comparison, because None >= 7 raises a TypeError. triage(4, True) → 'urgent' — the combined path needs pain >= 4 AND the repeat flag, both true here."
-          }
-        }
-      ],
-      "rubric": "(a) The `pain is None` guard must run before any numeric comparison (`None >= 7` raises TypeError) and return 'needs-review' regardless of repeat status. Urgent requires `pain >= 7` or (`pain >= 4` and `repeat_30d`); both boundaries inclusive; everything else routine. Equivalent control flow passes. (b) Correct returns are 'urgent', 'needs-review', 'urgent'; grade the reasoning against the student's OWN (a) — if their code diverges from the policy, credit an accurate self-trace of their code and flag the policy gap."
-    },
-    {
-      "source": "05-Q13",
-      "route": "C",
-      "title": "A funding rule against its spec",
-      "prompt": "**Spec:** `decide(roi)` returns `'funded'` when projected ROI is **at least** 20 percent; otherwise `'held'`.\n\n```python\ndef decide(roi):\n    if roi > 20:\n        return 'funded'\n    return 'held'\n```",
-      "parts": [
-        {
-          "id": "a",
-          "kind": "choice",
-          "prompt": "(a) Verdict on the implementation:",
-          "options": [
-            {
-              "id": "v_correct",
-              "text": "Correct as written"
-            },
-            {
-              "id": "v_flawed",
-              "text": "Flawed"
-            }
-          ],
-          "key": {
-            "correct": "v_flawed",
-            "explanations": {
-              "v_correct": "\"At least 20\" includes exactly 20, but the strict `>` excludes it — `decide(20)` returns `'held'` where the spec requires `'funded'`.",
-              "v_flawed": "Correct: the spec's \"at least\" means `>=`; the code's strict `>` misclassifies exactly 20 — the only exposing input."
-            }
-          }
-        },
-        {
-          "id": "b",
-          "kind": "text",
-          "prompt": "(b) If flawed: the smallest fix and the one input that exposes the flaw. If correct: why no input can expose a difference.",
-          "min_chars": 10,
-          "key": {
-            "model_answer": "Smallest fix: change > to >=. decide(20) exposes it: the spec requires 'funded' at exactly 20, but the code returns 'held'; every other value already agrees."
-          }
-        }
-      ],
-      "rubric": "Grade (b) against the (a) verdict. Full credit requires BOTH the operator fix (`>` → `>=`) and the exposing input 20 (or the statement that 20 is the only disagreeing value). A vague \"boundary is wrong\" without the input earns half."
-    },
-    {
-      "source": "05-Q18",
-      "route": "D",
-      "title": "Warehouse fulfillment: complete the body, then trace",
-      "prompt": "> *\"A warehouse fills shipment requests in the order received, drawing from a fixed stock. Fill a request only if the whole quantity fits in the stock still remaining; otherwise record `'backorder'` and leave the stock unchanged. Later, smaller requests may still be filled.\"*",
-      "parts": [
-        {
-          "id": "a",
-          "kind": "code",
-          "prompt": "(a) Complete the loop body — write only the state-dependent decision and update; the setup and return are supplied. Replace the `...` with your body.",
-          "starter": "def fulfill(requests, stock):\n    remaining = stock\n    log = []\n    for qty in requests:\n        ...  # your loop body here\n    return log\n",
-          "inputs": "print(fulfill([30, 60, 20, 40], 70))\n",
-          "key": {
-            "model_answer": "def fulfill(requests, stock):\n    remaining = stock\n    log = []\n    for qty in requests:\n        if qty <= remaining:\n            log.append('filled')\n            remaining = remaining - qty\n        else:\n            log.append('backorder')\n    return log\n"
-          }
-        },
-        {
-          "id": "b",
-          "kind": "table",
-          "prompt": "(b) Self-trace `fulfill([30, 60, 20, 40], 70)`: the log entry appended for each request, and `remaining` after it.",
-          "columns": [
-            {
-              "header": "Request",
-              "align": "right"
-            },
-            {
-              "header": "Log entry appended"
-            },
-            {
-              "header": "`remaining` after",
-              "align": "right"
-            }
-          ],
-          "rows": [
-            [
-              {
-                "text": "30"
-              },
-              {
-                "blank": "log1"
-              },
-              {
-                "blank": "rem1"
-              }
-            ],
-            [
-              {
-                "text": "60"
-              },
-              {
-                "blank": "log2"
-              },
-              {
-                "blank": "rem2"
-              }
-            ],
-            [
-              {
-                "text": "20"
-              },
-              {
-                "blank": "log3"
-              },
-              {
-                "blank": "rem3"
-              }
-            ],
-            [
-              {
-                "text": "40"
-              },
-              {
-                "blank": "log4"
-              },
-              {
-                "blank": "rem4"
-              }
-            ]
-          ],
-          "key": {
-            "blanks": {
-              "log1": {
-                "equals": [
-                  "filled"
-                ],
-                "strip_quotes": true
-              },
-              "rem1": "40",
-              "log2": {
-                "equals": [
-                  "backorder"
-                ],
-                "strip_quotes": true
-              },
-              "rem2": "40",
-              "log3": {
-                "equals": [
-                  "filled"
-                ],
-                "strip_quotes": true
-              },
-              "rem3": "20",
-              "log4": {
-                "equals": [
-                  "backorder"
-                ],
-                "strip_quotes": true
-              },
-              "rem4": "20"
-            }
-          },
-          "explanation": "The 60 does not fit (backorder; stock unchanged at 40), yet the later 20 still fits — an earlier decision changes what happens next, which is why this is a loop, not a single aggregation."
-        }
-      ],
-      "rubric": "(a) The body must: (1) test `qty <= remaining` — inclusive, an exact fit is filled; (2) append 'filled' and decrement `remaining` only in that branch; (3) append 'backorder' and leave `remaining` unchanged otherwise. Equivalent formulations pass (`remaining -= qty`, guard inverted with continue). Reject bodies that mutate the stock before the fit test, stop the loop at the first backorder, or compare against the original `stock` instead of `remaining`. (b) is auto-graded; if it disagrees with a correct (a), point the feedback at the first divergent request."
     }
   ]
 }

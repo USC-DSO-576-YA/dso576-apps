@@ -5,12 +5,16 @@
   "description": "Machine contract for data/quiz-NN.json files consumed by scripts/seed_questions.py. Authoring format: answer keys and explanations sit INLINE inside each part (the seeder splits them into student-safe `parts` and reveal-only `answer_key`). Structural validation only — the seeder's semantic checks (docs/QUIZ_BANK_SPEC.md section 10) run after this schema passes.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["slug", "quiz_number", "label", "description", "draws", "route_labels", "questions"],
+  "required": ["slug", "instructor_id", "quiz_number", "label", "description", "draws", "route_labels", "questions"],
   "properties": {
     "slug": {
       "type": "string",
-      "pattern": "^quiz-[0-9]{2}$",
-      "description": "File identity, e.g. \"quiz-04\". Must agree with quiz_number."
+      "pattern": "^(?:ps|ya)-quiz-[0-9]{2}$",
+      "description": "File identity, ALWAYS owner-prefixed (202620): \"ps-quiz-04\", \"ya-quiz-04\". The prefix must equal instructor_id and the NN must equal quiz_number, so no bank is ever ambiguous about whose it is."
+    },
+    "instructor_id": {
+      "enum": ["ps", "ya"],
+      "description": "Owning instructor (modules.instructor_id) — REQUIRED; there is no unowned bank. A section prefers its own instructor's variant for a quiz number and falls back to the default owner's ('ps') when it has none. Must equal the slug prefix."
     },
     "quiz_number": {
       "type": "integer",

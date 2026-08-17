@@ -5,6 +5,7 @@ import {
   sanitizeStudentAnswer,
   containsRubricLeak,
   gradeOpenParts,
+  resolveOpenRouterKey,
   CLOSING_INSTRUCTION,
   type GradeInput,
 } from "./llm";
@@ -331,5 +332,62 @@ describe("promptVersion (grading-prompt provenance) — every ingredient counts"
     const b = promptVersion({ ...q, parts: [{ prompt: null, model_answer: "x" }] });
     expect(a).not.toBe(b);
     expect(promptVersion({ ...q, rubric: null })).toMatch(/^[0-9a-f]{12}$/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Per-instructor OpenRouter billing (202618). The routing key is the STUDENT'S
+// SECTION instructor, so each instructor's sections bill their own LLM account.
+// The fallback is the safety property: grading must never break because an
+// instructor has no key configured.
+// ---------------------------------------------------------------------------
+describe("resolveOpenRouterKey", () => {
+  const shared = "sk-or-shared";
+  const yaKey = "sk-or-ya";
+
+  it("uses the instructor's own key when it is set", () => {
+    expect(
+      resolveOpenRouterKey("ya", {
+        OPENROUTER_API_KEY: shared,
+        OPENROUTER_API_KEY_YA: yaKey,
+      })
+    ).toEqual({ key: yaKey, envVar: "OPENROUTER_API_KEY_YA" });
+  });
+
+  it("keeps instructors on separate keys", () => {
+    const env = {
+      OPENROUTER_API_KEY: shared,
+      OPENROUTER_API_KEY_YA: yaKey,
+      OPENROUTER_API_KEY_PS: "sk-or-ps",
+    };
+    expect(resolveOpenRouterKey("ps", env).key).toBe("sk-or-ps");
+    expect(resolveOpenRouterKey("ya", env).key).toBe(yaKey);
+  });
+
+  it("FALLS BACK to the shared key when that instructor has none — grading never breaks", () => {
+    expect(resolveOpenRouterKey("ya", { OPENROUTER_API_KEY: shared })).toEqual({
+      key: shared,
+      envVar: "OPENROUTER_API_KEY",
+    });
+  });
+
+  it("treats an empty-string key as unset (a blank Vercel var must not win)", () => {
+    expect(
+      resolveOpenRouterKey("ya", {
+        OPENROUTER_API_KEY: shared,
+        OPENROUTER_API_KEY_YA: "",
+      }).key
+    ).toBe(shared);
+  });
+
+  it("a null owner uses the shared key", () => {
+    expect(resolveOpenRouterKey(null, { OPENROUTER_API_KEY: shared }).key).toBe(shared);
+  });
+
+  it("throws only when no key exists at all, naming both vars it looked for", () => {
+    expect(() => resolveOpenRouterKey("ya", {})).toThrow(
+      /OPENROUTER_API_KEY_YA.*OPENROUTER_API_KEY/
+    );
+    expect(() => resolveOpenRouterKey(null, {})).toThrow("OPENROUTER_API_KEY is not set");
   });
 });

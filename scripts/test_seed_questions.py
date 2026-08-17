@@ -116,7 +116,8 @@ def _q_hybrid() -> dict:
 
 def _doc(**overrides) -> dict:
     doc = {
-        "slug": "quiz-01",
+        "slug": "ps-quiz-01",
+        "instructor_id": "ps",
         "quiz_number": 1,
         "label": "Quiz 1 — Test",
         "description": "Scope description.",
@@ -459,8 +460,74 @@ def test_check11_legacy_synthetic_sources_are_exempt() -> None:
 def test_envelope_slug_must_match_quiz_number() -> None:
     doc = _doc(quiz_number=2)
     assert (
-        'ERROR quiz-01.json: slug "quiz-01" does not match quiz_number 2' in _errors(doc)
+        'ERROR quiz-01.json: slug "ps-quiz-01" does not match quiz_number 2' in _errors(doc)
     )
+
+
+# -------------------------- check 15: module ownership (202618 + 202620)
+# EVERY bank is owned and its slug carries the matching <id>- prefix. The slip
+# this guards is a slug whose prefix disagrees with instructor_id — e.g. 'ya'
+# content aimed at "ps-quiz-01", which would target the COURSE DEFAULT bank that
+# every other instructor's sections fall back to.
+
+
+def test_module_owner_reads_the_envelope() -> None:
+    assert sq.module_owner(_doc()) == "ps"
+    assert sq.module_owner(_doc(instructor_id="ya")) == "ya"
+    # Required now, but reported as a validation error rather than raising.
+    assert sq.module_owner(_doc(instructor_id=None)) is None
+
+
+def test_default_owner_bank_is_clean() -> None:
+    assert _errors(_doc()) == []
+
+
+def test_owned_bank_with_matching_prefix_is_clean() -> None:
+    assert _errors(_doc(slug="ya-quiz-01", instructor_id="ya")) == []
+
+
+def test_check15_unowned_envelope_is_rejected() -> None:
+    """There is no unowned tier: a prefixed slug with no instructor_id fails."""
+    doc = _doc(slug="ya-quiz-01", instructor_id=None)
+    assert (
+        'ERROR quiz-01.json: slug "ya-quiz-01" does not match instructor_id '
+        'None (expected slug "quiz-01")' in _errors(doc)
+    )
+
+
+def test_check15_schema_requires_instructor_id() -> None:
+    """The structural half of the same rule — an omitted owner never validates."""
+    doc = _doc()
+    del doc["instructor_id"]
+    with pytest.raises(SystemExit, match="schema validation FAILED"):
+        sq.validate_schema(doc, FNAME)
+
+
+def test_check15_schema_rejects_an_unprefixed_slug() -> None:
+    with pytest.raises(SystemExit, match="schema validation FAILED"):
+        sq.validate_schema(_doc(slug="quiz-01"), FNAME)
+
+
+def test_check15_targeting_the_default_owners_bank_is_rejected() -> None:
+    """The dangerous case: her content aimed at the COURSE DEFAULT bank."""
+    doc = _doc(slug="ps-quiz-01", instructor_id="ya")
+    assert (
+        'ERROR quiz-01.json: slug "ps-quiz-01" does not match instructor_id '
+        "'ya' (expected slug \"ya-quiz-01\")" in _errors(doc)
+    )
+
+
+def test_check15_owner_prefix_does_not_confuse_the_quiz_number_check() -> None:
+    """An owned slug with the RIGHT number must not also trip the NN check."""
+    doc = _doc(slug="ya-quiz-01", instructor_id="ya")
+    assert not any("does not match quiz_number" in e for e in _errors(doc))
+
+
+def test_check15_owned_slug_with_wrong_number_trips_only_the_number_check() -> None:
+    doc = _doc(slug="ya-quiz-09", instructor_id="ya", quiz_number=1)
+    errs = _errors(doc)
+    assert 'ERROR quiz-01.json: slug "ya-quiz-09" does not match quiz_number 1' in errs
+    assert not any("does not match instructor_id" in e for e in errs)
 
 
 def test_check12_runs_via_semantic_checks(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -574,25 +641,25 @@ def data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def test_discovery_keyed_on_questions_envelope(data_dir: Path) -> None:
-    (data_dir / "quiz-01.json").write_text(json.dumps(_doc()), encoding="utf-8")
+    (data_dir / "ps-quiz-01.json").write_text(json.dumps(_doc()), encoding="utf-8")
     (data_dir / "sections.json").write_text(json.dumps([{"id": "s"}]), encoding="utf-8")
     (data_dir / "instructors.json").write_text(json.dumps([{"id": "i"}]), encoding="utf-8")
     (data_dir / "some-array.json").write_text(json.dumps([{"id": "x"}]), encoding="utf-8")
     (data_dir / "legacy.json").write_text(json.dumps({"blueprint": []}), encoding="utf-8")
     (data_dir / "_module-template.json").write_text("{}", encoding="utf-8")
     (data_dir / "broken.json").write_text("{not json", encoding="utf-8")
-    assert sq.discover_data_slugs() == ["quiz-01"]
+    assert sq.discover_data_slugs() == ["ps-quiz-01"]
 
 
 def test_dry_run_all_validates_without_db(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
 ) -> None:
-    (data_dir / "quiz-01.json").write_text(json.dumps(_doc()), encoding="utf-8")
+    (data_dir / "ps-quiz-01.json").write_text(json.dumps(_doc()), encoding="utf-8")
     monkeypatch.setattr(sys, "argv", ["seed_questions.py", "--dry-run", "--all"])
     sq.main()
     out = capsys.readouterr().out
-    assert "Validating modules: ['quiz-01']" in out
-    assert "[quiz-01] validation OK: 2 questions, 1 route(s), required_count=2." in out
+    assert "Validating modules: ['ps-quiz-01']" in out
+    assert "[ps-quiz-01] validation OK: 2 questions, 1 route(s), required_count=2." in out
     assert "dry-run: validation OK — no DB writes." in out
 
 
@@ -601,8 +668,8 @@ def test_dry_run_fails_loudly_on_semantic_error(
 ) -> None:
     doc = _doc()
     doc["questions"][1]["rubric"] = None
-    (data_dir / "quiz-01.json").write_text(json.dumps(doc), encoding="utf-8")
-    monkeypatch.setattr(sys, "argv", ["seed_questions.py", "--dry-run", "--module", "quiz-01"])
+    (data_dir / "ps-quiz-01.json").write_text(json.dumps(doc), encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["seed_questions.py", "--dry-run", "--module", "ps-quiz-01"])
     with pytest.raises(SystemExit, match="validation FAILED — 1 error"):
         sq.main()
     out = capsys.readouterr().out
@@ -612,7 +679,7 @@ def test_dry_run_fails_loudly_on_semantic_error(
 def test_load_and_validate_slug_mismatch(data_dir: Path) -> None:
     doc = _doc()
     (data_dir / "quiz-02.json").write_text(json.dumps(doc), encoding="utf-8")
-    with pytest.raises(SystemExit, match="has slug='quiz-01'"):
+    with pytest.raises(SystemExit, match="has slug='ps-quiz-01'"):
         sq.load_and_validate("quiz-02")
 
 
@@ -621,8 +688,8 @@ def test_warnings_print_but_do_not_fail(
 ) -> None:
     doc = _doc()
     doc["questions"][0]["parts"][2]["pool"] = ["1", "3"]  # no-distractors warning
-    (data_dir / "quiz-01.json").write_text(json.dumps(doc), encoding="utf-8")
-    sq.load_and_validate("quiz-01")
+    (data_dir / "ps-quiz-01.json").write_text(json.dumps(doc), encoding="utf-8")
+    sq.load_and_validate("ps-quiz-01")
     out = capsys.readouterr().out
     assert "WARN 01-Q01" in out and "validation OK" in out
 
@@ -637,15 +704,15 @@ def test_data_dir_flag_validates_bank_from_arbitrary_dir(
     EMPTY so success proves the flag is what resolved the file."""
     bank = data_dir / "course-contents-module"
     bank.mkdir()
-    (bank / "quiz-01.json").write_text(json.dumps(_doc()), encoding="utf-8")
+    (bank / "ps-quiz-01.json").write_text(json.dumps(_doc()), encoding="utf-8")
     monkeypatch.setattr(
         sys,
         "argv",
-        ["seed_questions.py", "--dry-run", "--module", "quiz-01", "--data-dir", str(bank)],
+        ["seed_questions.py", "--dry-run", "--module", "ps-quiz-01", "--data-dir", str(bank)],
     )
     sq.main()
     out = capsys.readouterr().out
-    assert "[quiz-01] validation OK: 2 questions, 1 route(s), required_count=2." in out
+    assert "[ps-quiz-01] validation OK: 2 questions, 1 route(s), required_count=2." in out
     assert "dry-run: validation OK — no DB writes." in out
 
 
@@ -654,14 +721,14 @@ def test_data_dir_flag_drives_all_discovery(
 ) -> None:
     bank = data_dir / "bank"
     bank.mkdir()
-    (bank / "quiz-01.json").write_text(json.dumps(_doc()), encoding="utf-8")
+    (bank / "ps-quiz-01.json").write_text(json.dumps(_doc()), encoding="utf-8")
     (data_dir / "quiz-02.json").write_text(json.dumps(_doc()), encoding="utf-8")  # decoy
     monkeypatch.setattr(
         sys, "argv", ["seed_questions.py", "--dry-run", "--all", "--data-dir", str(bank)]
     )
     sq.main()
     out = capsys.readouterr().out
-    assert "Validating modules: ['quiz-01']" in out
+    assert "Validating modules: ['ps-quiz-01']" in out
 
 
 def test_data_dir_flag_missing_file_fails_with_flagged_path(
@@ -669,11 +736,11 @@ def test_data_dir_flag_missing_file_fails_with_flagged_path(
 ) -> None:
     bank = data_dir / "empty-bank"
     bank.mkdir()
-    (data_dir / "quiz-01.json").write_text(json.dumps(_doc()), encoding="utf-8")  # decoy
+    (data_dir / "ps-quiz-01.json").write_text(json.dumps(_doc()), encoding="utf-8")  # decoy
     monkeypatch.setattr(
         sys,
         "argv",
-        ["seed_questions.py", "--dry-run", "--module", "quiz-01", "--data-dir", str(bank)],
+        ["seed_questions.py", "--dry-run", "--module", "ps-quiz-01", "--data-dir", str(bank)],
     )
     with pytest.raises(SystemExit, match="not found"):
         sq.main()
@@ -682,13 +749,13 @@ def test_data_dir_flag_missing_file_fails_with_flagged_path(
 def test_data_dir_defaults_to_module_data_dir(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
 ) -> None:
-    (data_dir / "quiz-01.json").write_text(json.dumps(_doc()), encoding="utf-8")
+    (data_dir / "ps-quiz-01.json").write_text(json.dumps(_doc()), encoding="utf-8")
     monkeypatch.setattr(
-        sys, "argv", ["seed_questions.py", "--dry-run", "--module", "quiz-01"]
+        sys, "argv", ["seed_questions.py", "--dry-run", "--module", "ps-quiz-01"]
     )
     sq.main()
     out = capsys.readouterr().out
-    assert "[quiz-01] validation OK" in out
+    assert "[ps-quiz-01] validation OK" in out
 
 
 # ------------------------------------------------- --replace-bank retirement
@@ -786,11 +853,11 @@ def test_replace_bank_requires_module(
 def test_replace_bank_dry_run_still_validates_without_db(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
 ) -> None:
-    (data_dir / "quiz-01.json").write_text(json.dumps(_doc()), encoding="utf-8")
+    (data_dir / "ps-quiz-01.json").write_text(json.dumps(_doc()), encoding="utf-8")
     monkeypatch.setattr(
         sys,
         "argv",
-        ["seed_questions.py", "--dry-run", "--module", "quiz-01", "--replace-bank"],
+        ["seed_questions.py", "--dry-run", "--module", "ps-quiz-01", "--replace-bank"],
     )
     sq.main()
     out = capsys.readouterr().out

@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
     if (!Number.isInteger(n) || n < 1 || n > QUIZ_COUNT) {
       return errorJson("bad_quiz_number", 400);
     }
-    const mod = await getModuleByQuizNumber(n);
+    const mod = await getModuleByQuizNumber(n, owner);
     if (!mod) return errorJson("unknown_quiz", 400);
 
     await resetPreviewAttempt(owner, mod.id);

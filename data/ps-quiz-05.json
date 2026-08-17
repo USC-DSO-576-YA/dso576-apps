@@ -1,8 +1,9 @@
 {
-  "slug": "quiz-06",
-  "quiz_number": 6,
-  "label": "Quiz 6 — Errors, Exceptions & Debugging",
-  "description": "Reading tracebacks and reasoning about failures: KeyError, TypeError, and other common exceptions, plus the defensive habits that catch silent bugs before they spread. Mixes predict-the-output and find-the-bug multiple-choice on core Python with short-answer coding and an agentic AI-orchestration reasoning prompt.",
+  "slug": "ps-quiz-05",
+  "instructor_id": "ps",
+  "quiz_number": 5,
+  "label": "Quiz 5 — Data Structures & Collections",
+  "description": "Working with lists, tuples, dicts, and sets: indexing and concatenation, membership and lookups, deduplication, and when each collection is the right choice. Mixes predict-the-output and find-the-bug multiple-choice on core Python with short-answer coding and an agentic AI-orchestration reasoning prompt.",
   "draws": [
     {
       "route": "MCQ",
@@ -33,13 +34,53 @@
     "MCQ": "Multiple choice (legacy bank)",
     "R1": "Short answer (legacy bank)",
     "R2": "Python coding (legacy bank)",
-    "A": "Complete single-table pipelines (filter → derive → aggregate → sort)",
-    "C": "Aggregation and output grain",
-    "D": "Pipeline spec and pinning an undecided detail"
+    "A": "Policy → function, written directly",
+    "C": "Guard-order, boundary, and short-circuit diagnosis",
+    "D": "State-transition loops and ordered-process traces"
   },
   "questions": [
     {
       "source": "MCQ-01",
+      "route": "MCQ",
+      "title": "What does this print?",
+      "prompt": "What does this print?\n\n```python\nprint(sum(range(4)))\n```",
+      "parts": [
+        {
+          "id": "a",
+          "kind": "choice",
+          "options": [
+            {
+              "id": "a",
+              "text": "6"
+            },
+            {
+              "id": "b",
+              "text": "10"
+            },
+            {
+              "id": "c",
+              "text": "4"
+            },
+            {
+              "id": "d",
+              "text": "3"
+            }
+          ],
+          "key": {
+            "correct": "a",
+            "explanations": {
+              "a": "range(4) yields 0,1,2,3; their sum is 6.",
+              "b": "Not the answer — see the explanation for the correct choice.",
+              "c": "Not the answer — see the explanation for the correct choice.",
+              "d": "Not the answer — see the explanation for the correct choice."
+            }
+          }
+        }
+      ],
+      "rubric": null
+    },
+    {
+      "source": "MCQ-02",
       "route": "MCQ",
       "title": "What does this print?",
       "prompt": "What does this print?\n\n```python\nprint(\"a,b,c\".split(\",\"))\n```",
@@ -79,7 +120,7 @@
       "rubric": null
     },
     {
-      "source": "MCQ-02",
+      "source": "MCQ-03",
       "route": "MCQ",
       "title": "What does this print?",
       "prompt": "What does this print?\n\n```python\nprint(max([3, 1], [2, 9]))\n```",
@@ -119,7 +160,7 @@
       "rubric": null
     },
     {
-      "source": "MCQ-03",
+      "source": "MCQ-04",
       "route": "MCQ",
       "title": "What does this print?",
       "prompt": "What does this print?\n\n```python\nprint([1, 2, 3] + [4])\n```",
@@ -159,10 +200,10 @@
       "rubric": null
     },
     {
-      "source": "MCQ-04",
+      "source": "MCQ-05",
       "route": "MCQ",
       "title": "What does this print?",
-      "prompt": "What does this print?\n\n```python\nprint(\"ab\" * 3)\n```",
+      "prompt": "What does this print?\n\n```python\nx = \"5\"\nprint(x + 1)\n```",
       "parts": [
         {
           "id": "a",
@@ -170,27 +211,27 @@
           "options": [
             {
               "id": "a",
-              "text": "\"ababab\""
+              "text": "6"
             },
             {
               "id": "b",
-              "text": "\"abababab\""
+              "text": "\"51\""
             },
             {
               "id": "c",
-              "text": "\"ab3\""
+              "text": "TypeError: can only concatenate str (not \"int\") to str"
             },
             {
               "id": "d",
-              "text": "TypeError"
+              "text": "51"
             }
           ],
           "key": {
-            "correct": "a",
+            "correct": "c",
             "explanations": {
-              "a": "Multiplying a string by an int repeats it that many times: 'ab' * 3 -> 'ababab'.",
+              "a": "Not the answer — see the explanation for the correct choice.",
               "b": "Not the answer — see the explanation for the correct choice.",
-              "c": "Not the answer — see the explanation for the correct choice.",
+              "c": "You cannot add a str and an int; convert with int(x) first. This raises TypeError.",
               "d": "Not the answer — see the explanation for the correct choice."
             }
           }
@@ -199,7 +240,7 @@
       "rubric": null
     },
     {
-      "source": "MCQ-05",
+      "source": "MCQ-06",
       "route": "MCQ",
       "title": "This should check membership. What happens?",
       "prompt": "This should check membership. What happens?\n\n```python\nif 3 in {\"3\": 1}:\n    print(\"yes\")\nelse:\n    print(\"no\")\n```",
@@ -239,7 +280,7 @@
       "rubric": null
     },
     {
-      "source": "MCQ-06",
+      "source": "MCQ-07",
       "route": "MCQ",
       "title": "What is printed?",
       "prompt": "What is printed?\n\n```python\nn = 10\nwhile n > 0:\n    n -= 3\nprint(n)\n```",
@@ -279,7 +320,7 @@
       "rubric": null
     },
     {
-      "source": "MCQ-07",
+      "source": "MCQ-08",
       "route": "MCQ",
       "title": "This should append to a new list each call. What happens?",
       "prompt": "This should append to a new list each call. What happens?\n\n```python\ndef collect(x, acc=[]):\n    acc.append(x)\n    return acc\n\ncollect(1)\nprint(collect(2))\n```",
@@ -310,46 +351,6 @@
             "explanations": {
               "a": "Not the answer — see the explanation for the correct choice.",
               "b": "Mutable default arguments are created once and reused, so prior calls' items persist. Use acc=None.",
-              "c": "Not the answer — see the explanation for the correct choice.",
-              "d": "Not the answer — see the explanation for the correct choice."
-            }
-          }
-        }
-      ],
-      "rubric": null
-    },
-    {
-      "source": "MCQ-08",
-      "route": "MCQ",
-      "title": "What does this print, and why?",
-      "prompt": "What does this print, and why?\n\n```python\nfor i in range(3):\n    pass\nprint(i)\n```",
-      "parts": [
-        {
-          "id": "a",
-          "kind": "choice",
-          "options": [
-            {
-              "id": "a",
-              "text": "0"
-            },
-            {
-              "id": "b",
-              "text": "2 — the loop variable persists after the loop"
-            },
-            {
-              "id": "c",
-              "text": "3"
-            },
-            {
-              "id": "d",
-              "text": "NameError"
-            }
-          ],
-          "key": {
-            "correct": "b",
-            "explanations": {
-              "a": "Not the answer — see the explanation for the correct choice.",
-              "b": "The loop variable keeps its last value (2) after the loop completes in Python.",
               "c": "Not the answer — see the explanation for the correct choice.",
               "d": "Not the answer — see the explanation for the correct choice."
             }
@@ -2241,224 +2242,188 @@
       "rubric": "- **Communication:** explains greedy-vs-lazy and *predicts* the wrong `\"INFO] [auth\"` before fixing it.\n- **Problem Solving:** bounds the capture with `[^\\]]*` (or `.*?`) so it stops at the first `]`.\n- **Technical Competency:** correct escaped brackets, negated char class or lazy quantifier.\n- **Testing:** contrasts greedy output (`\"INFO] [auth\"`) vs. correct (`\"INFO\"`).\n- **Data semantics:** first-token-only extraction; robustness to a second bracketed group.\n- **Complexity:** O(n).\n\n#### Likely bad answers\n\n- **Greedy `\\[(.*)\\]`** → captures `\"INFO] [auth\"`: the headline over-capture this problem is built around.\n- **`str.split(\"]\")[0].strip(\"[\")`** — works on this shape but brittle (breaks if the message body has brackets).\n- **`\\[(\\w+)\\]`** — happens to work here but silently fails on tags with spaces/punctuation; `[^\\]]*` is the general fix.\n- **Forgetting to escape the brackets** (`[...]` is a char class) → the regex means something entirely different."
     },
     {
-      "source": "06-Q01",
+      "source": "05-Q01",
       "route": "A",
-      "title": "Clinic wait times: write the pipeline, then state the output",
-      "prompt": "`visits`, one row per scheduled visit:\n\n```text\nvisit_id  department   wait_min  no_show\nV1        Cardiology   20        False\nV2        Cardiology   40        False\nV3        Cardiology   10        True\nV4        Orthopedics  30        False\nV5        Orthopedics  50        False\nV6        Orthopedics  25        True\nV7        Orthopedics  40        False\n```\n\nBrief: *\"Ignoring no-shows, for each department give the number of visits seen and the average wait in minutes, longest average wait first.\"*",
+      "title": "Clinic triage: write the function, then self-check",
+      "prompt": "From an urgent-care intake policy, stated precisely:\n\n> *\"A visit is flagged **urgent** if the recorded pain score is 7 or higher, or if the pain score is 4 or higher and the visit is a repeat within the last 30 days. If no pain score was recorded (the field is `None`), the visit is flagged **needs-review**, regardless of repeat status. Everything else is **routine**.\"*",
       "parts": [
         {
           "id": "a",
           "kind": "code",
-          "prompt": "(a) Write `wait_summary(df)` returning the requested table. Assume `import pandas as pd`; `df` is the printed table.",
-          "starter": "def wait_summary(df):\n    ...\n",
+          "prompt": "(a) Write `triage(pain, repeat_30d)` directly from the policy; `pain` is an integer or `None`, `repeat_30d` is a boolean.",
+          "starter": "def triage(pain, repeat_30d):\n    ...\n",
+          "inputs": "print(triage(7, False))\nprint(triage(None, True))\nprint(triage(4, True))\n",
           "key": {
-            "model_answer": "def wait_summary(df):\n    seen = df[df['no_show'] == False]\n    return (seen.groupby('department')\n                .agg(n_visits=('visit_id', 'count'),\n                     avg_wait=('wait_min', 'mean'))\n                .sort_values('avg_wait', ascending=False))\n"
-          }
-        },
-        {
-          "id": "b",
-          "kind": "table",
-          "prompt": "(b) State the exact output. The candidate departments are listed alphabetically — fill in each department's values.",
-          "columns": [
-            {
-              "header": "department"
-            },
-            {
-              "header": "n_visits",
-              "align": "right"
-            },
-            {
-              "header": "avg_wait",
-              "align": "right"
-            }
-          ],
-          "rows": [
-            [
-              {
-                "text": "Cardiology"
-              },
-              {
-                "blank": "c_n"
-              },
-              {
-                "blank": "c_avg"
-              }
-            ],
-            [
-              {
-                "text": "Orthopedics"
-              },
-              {
-                "blank": "o_n"
-              },
-              {
-                "blank": "o_avg"
-              }
-            ]
-          ],
-          "key": {
-            "blanks": {
-              "c_n": "2",
-              "c_avg": [
-                "30.0",
-                "30"
-              ],
-              "o_n": "3",
-              "o_avg": [
-                "40.0",
-                "40"
-              ]
-            }
-          },
-          "explanation": "The no-shows V3 and V6 are excluded first. Cardiology: V1, V2 → 2 visits, average (20 + 40) / 2 = 30.0. Orthopedics: V4, V5, V7 → 3 visits, average 120 / 3 = 40.0."
-        },
-        {
-          "id": "c",
-          "kind": "choice",
-          "prompt": "(b continued) Which department appears first in the sorted output?",
-          "options": [
-            {
-              "id": "d_card",
-              "text": "Cardiology"
-            },
-            {
-              "id": "d_orth",
-              "text": "Orthopedics"
-            }
-          ],
-          "key": {
-            "correct": "d_orth",
-            "explanations": {
-              "d_card": "Cardiology's average wait is 30.0 — the lower of the two — so it sorts second under `ascending=False`.",
-              "d_orth": "Correct: the sort is by `avg_wait` descending, and Orthopedics' 40.0 exceeds Cardiology's 30.0."
-            }
-          }
-        }
-      ],
-      "rubric": "(a) The function must: (1) exclude no-shows (`df['no_show'] == False` or `~df['no_show']` — both fine); (2) group by department; (3) aggregate a visit count and the mean of `wait_min`; (4) sort by the average descending. Any equivalent readable pipeline passes; `('visit_id', 'count')` and `('visit_id', 'size')` are interchangeable here. Reject solutions that skip the no-show filter, average over all visits, or sort ascending. (b) and (c) are auto-graded; if they disagree with a correct (a), point the feedback at the first divergent aggregate."
-    },
-    {
-      "source": "06-Q13",
-      "route": "C",
-      "title": "Pass rate per line",
-      "prompt": "`units`, one row per unit inspected:\n\n```text\nunit_id  line  defects\nU1       A     0\nU2       A     0\nU3       A     2\nU4       A     1\nU5       B     0\nU6       B     0\nU7       B     0\nU8       B     1\n```\n\nBrief: *\"A unit passes when it has zero defects. For each line, give the number of units inspected and the pass rate (share that passed), highest pass rate first.\"*",
-      "parts": [
-        {
-          "id": "a",
-          "kind": "code",
-          "prompt": "(a) Write `pass_rates(df)` returning the requested table. Assume `import pandas as pd`; `df` is the printed table.",
-          "starter": "def pass_rates(df):\n    ...\n",
-          "key": {
-            "model_answer": "def pass_rates(df):\n    work = df.copy()\n    work['passed'] = work['defects'] == 0\n    return (work.groupby('line')\n                .agg(n_units=('unit_id', 'count'),\n                     pass_rate=('passed', 'mean'))\n                .sort_values('pass_rate', ascending=False))\n"
-          }
-        },
-        {
-          "id": "b",
-          "kind": "table",
-          "prompt": "(b) State the exact output. The candidate lines are listed alphabetically — fill in each line's values.",
-          "columns": [
-            {
-              "header": "line"
-            },
-            {
-              "header": "n_units",
-              "align": "right"
-            },
-            {
-              "header": "pass_rate",
-              "align": "right"
-            }
-          ],
-          "rows": [
-            [
-              {
-                "text": "A"
-              },
-              {
-                "blank": "a_n"
-              },
-              {
-                "blank": "a_rate"
-              }
-            ],
-            [
-              {
-                "text": "B"
-              },
-              {
-                "blank": "b_n"
-              },
-              {
-                "blank": "b_rate"
-              }
-            ]
-          ],
-          "key": {
-            "blanks": {
-              "a_n": "4",
-              "a_rate": [
-                "0.5",
-                "0.50"
-              ],
-              "b_n": "4",
-              "b_rate": [
-                "0.75",
-                "0.750"
-              ]
-            }
-          },
-          "explanation": "`passed` is a True/False flag and its mean per group is the pass share — the denominator is that line's units. Line A: 2 of 4 pass → 0.5. Line B: 3 of 4 pass → 0.75."
-        },
-        {
-          "id": "c",
-          "kind": "choice",
-          "prompt": "(b continued) Which line appears first in the sorted output?",
-          "options": [
-            {
-              "id": "l_a",
-              "text": "A"
-            },
-            {
-              "id": "l_b",
-              "text": "B"
-            }
-          ],
-          "key": {
-            "correct": "l_b",
-            "explanations": {
-              "l_a": "Line A's pass rate is 0.5 — the lower rate — so it sorts second under `ascending=False`.",
-              "l_b": "Correct: the sort is by `pass_rate` descending and B's 0.75 exceeds A's 0.5."
-            }
-          }
-        }
-      ],
-      "rubric": "(a) The function must: (1) derive a boolean passed flag (`defects == 0`); (2) group by line; (3) aggregate a unit count and the MEAN of the flag as the pass rate (a boolean-sum divided by the group count is equally correct); (4) sort by the rate descending. Reject solutions that count defects instead of passes, average the `defects` column, or divide by the wrong denominator. (b) and (c) are auto-graded; on disagreement with a correct (a), point the feedback at the first divergent cell."
-    },
-    {
-      "source": "06-Q20",
-      "route": "D",
-      "title": "Spec the renewals pipeline; pin one detail",
-      "prompt": "A manager says: *\"For our subscriptions table (one row per subscription), tell me for each plan tier how many subscriptions renewed last quarter and the average monthly price.\"*\n\nAvailable columns: `subscription_id`, `plan_tier`, `renewal_date` (ISO string; the date it renewed, blank/missing if it did not renew this quarter), `monthly_price` (dollars; missing for some legacy rows).\n\n*(No table is given — this item grades the spec and the pin, not an exact number.)*",
-      "parts": [
-        {
-          "id": "a",
-          "kind": "text",
-          "prompt": "(a) Write the pipeline **spec**: the input grain, the operations in order, and the output grain.",
-          "key": {
-            "model_answer": "Input grain: one row per subscription. Operations, in order: (1) filter to rows whose renewal_date falls inside the last-quarter window (this both requires a renewal and puts it in range); (2) apply the chosen missing-price handling; (3) groupby('plan_tier'); (4) agg(n_renewed=('subscription_id', 'count'), avg_price=('monthly_price', 'mean')); (5) sort_values. Output grain: one row per plan tier."
+            "model_answer": "def triage(pain, repeat_30d):\n    if pain is None:                       # missing case FIRST\n        return 'needs-review'\n    if pain >= 7 or (pain >= 4 and repeat_30d):\n        return 'urgent'\n    return 'routine'\n"
           }
         },
         {
           "id": "b",
           "kind": "text",
-          "prompt": "(b) Name **one** detail the brief leaves undecided, and state the concrete choice you will code.",
+          "prompt": "(b) State what your function returns for `triage(7, False)`, `triage(None, True)`, and `triage(4, True)` — and why each call lands where it does.",
           "min_chars": 10,
           "key": {
-            "model_answer": "The brief never fixes the missing-price rule; I will exclude rows with missing monthly_price from avg_price (the mean is over present prices only) while still counting those rows in n_renewed. Equally valid pins: the exact inclusive last-quarter window on renewal_date, or that blank-renewal_date rows are out of the population."
+            "model_answer": "triage(7, False) → 'urgent' — 7 sits exactly on the inclusive >= 7 line, so the first clause fires. triage(None, True) → 'needs-review' — the missing-pain guard must run first, before any numeric comparison, because None >= 7 raises a TypeError. triage(4, True) → 'urgent' — the combined path needs pain >= 4 AND the repeat flag, both true here."
           }
         }
       ],
-      "rubric": "Grade by checkable properties, not wording. (a) must name the input grain (one row per subscription), an ordered operation list that filters to last-quarter renewals BEFORE grouping by plan_tier and aggregating a count and a price mean, and the output grain (one row per plan tier). (b) must pin a REAL ambiguity the brief leaves open — the window boundary, the missing monthly_price handling, or the never-renewed rows — as one concrete, codeable choice consistent with (a)'s operations. Restating something the brief already decided (e.g. 'group by plan tier') earns nothing for (b). Multiple correct pins exist: grade the pin's concreteness, not which one was chosen."
+      "rubric": "(a) The `pain is None` guard must run before any numeric comparison (`None >= 7` raises TypeError) and return 'needs-review' regardless of repeat status. Urgent requires `pain >= 7` or (`pain >= 4` and `repeat_30d`); both boundaries inclusive; everything else routine. Equivalent control flow passes. (b) Correct returns are 'urgent', 'needs-review', 'urgent'; grade the reasoning against the student's OWN (a) — if their code diverges from the policy, credit an accurate self-trace of their code and flag the policy gap."
+    },
+    {
+      "source": "05-Q13",
+      "route": "C",
+      "title": "A funding rule against its spec",
+      "prompt": "**Spec:** `decide(roi)` returns `'funded'` when projected ROI is **at least** 20 percent; otherwise `'held'`.\n\n```python\ndef decide(roi):\n    if roi > 20:\n        return 'funded'\n    return 'held'\n```",
+      "parts": [
+        {
+          "id": "a",
+          "kind": "choice",
+          "prompt": "(a) Verdict on the implementation:",
+          "options": [
+            {
+              "id": "v_correct",
+              "text": "Correct as written"
+            },
+            {
+              "id": "v_flawed",
+              "text": "Flawed"
+            }
+          ],
+          "key": {
+            "correct": "v_flawed",
+            "explanations": {
+              "v_correct": "\"At least 20\" includes exactly 20, but the strict `>` excludes it — `decide(20)` returns `'held'` where the spec requires `'funded'`.",
+              "v_flawed": "Correct: the spec's \"at least\" means `>=`; the code's strict `>` misclassifies exactly 20 — the only exposing input."
+            }
+          }
+        },
+        {
+          "id": "b",
+          "kind": "text",
+          "prompt": "(b) If flawed: the smallest fix and the one input that exposes the flaw. If correct: why no input can expose a difference.",
+          "min_chars": 10,
+          "key": {
+            "model_answer": "Smallest fix: change > to >=. decide(20) exposes it: the spec requires 'funded' at exactly 20, but the code returns 'held'; every other value already agrees."
+          }
+        }
+      ],
+      "rubric": "Grade (b) against the (a) verdict. Full credit requires BOTH the operator fix (`>` → `>=`) and the exposing input 20 (or the statement that 20 is the only disagreeing value). A vague \"boundary is wrong\" without the input earns half."
+    },
+    {
+      "source": "05-Q18",
+      "route": "D",
+      "title": "Warehouse fulfillment: complete the body, then trace",
+      "prompt": "> *\"A warehouse fills shipment requests in the order received, drawing from a fixed stock. Fill a request only if the whole quantity fits in the stock still remaining; otherwise record `'backorder'` and leave the stock unchanged. Later, smaller requests may still be filled.\"*",
+      "parts": [
+        {
+          "id": "a",
+          "kind": "code",
+          "prompt": "(a) Complete the loop body — write only the state-dependent decision and update; the setup and return are supplied. Replace the `...` with your body.",
+          "starter": "def fulfill(requests, stock):\n    remaining = stock\n    log = []\n    for qty in requests:\n        ...  # your loop body here\n    return log\n",
+          "inputs": "print(fulfill([30, 60, 20, 40], 70))\n",
+          "key": {
+            "model_answer": "def fulfill(requests, stock):\n    remaining = stock\n    log = []\n    for qty in requests:\n        if qty <= remaining:\n            log.append('filled')\n            remaining = remaining - qty\n        else:\n            log.append('backorder')\n    return log\n"
+          }
+        },
+        {
+          "id": "b",
+          "kind": "table",
+          "prompt": "(b) Self-trace `fulfill([30, 60, 20, 40], 70)`: the log entry appended for each request, and `remaining` after it.",
+          "columns": [
+            {
+              "header": "Request",
+              "align": "right"
+            },
+            {
+              "header": "Log entry appended"
+            },
+            {
+              "header": "`remaining` after",
+              "align": "right"
+            }
+          ],
+          "rows": [
+            [
+              {
+                "text": "30"
+              },
+              {
+                "blank": "log1"
+              },
+              {
+                "blank": "rem1"
+              }
+            ],
+            [
+              {
+                "text": "60"
+              },
+              {
+                "blank": "log2"
+              },
+              {
+                "blank": "rem2"
+              }
+            ],
+            [
+              {
+                "text": "20"
+              },
+              {
+                "blank": "log3"
+              },
+              {
+                "blank": "rem3"
+              }
+            ],
+            [
+              {
+                "text": "40"
+              },
+              {
+                "blank": "log4"
+              },
+              {
+                "blank": "rem4"
+              }
+            ]
+          ],
+          "key": {
+            "blanks": {
+              "log1": {
+                "equals": [
+                  "filled"
+                ],
+                "strip_quotes": true
+              },
+              "rem1": "40",
+              "log2": {
+                "equals": [
+                  "backorder"
+                ],
+                "strip_quotes": true
+              },
+              "rem2": "40",
+              "log3": {
+                "equals": [
+                  "filled"
+                ],
+                "strip_quotes": true
+              },
+              "rem3": "20",
+              "log4": {
+                "equals": [
+                  "backorder"
+                ],
+                "strip_quotes": true
+              },
+              "rem4": "20"
+            }
+          },
+          "explanation": "The 60 does not fit (backorder; stock unchanged at 40), yet the later 20 still fits — an earlier decision changes what happens next, which is why this is a loop, not a single aggregation."
+        }
+      ],
+      "rubric": "(a) The body must: (1) test `qty <= remaining` — inclusive, an exact fit is filled; (2) append 'filled' and decrement `remaining` only in that branch; (3) append 'backorder' and leave `remaining` unchanged otherwise. Equivalent formulations pass (`remaining -= qty`, guard inverted with continue). Reject bodies that mutate the stock before the fit test, stop the loop at the first backorder, or compare against the original `stock` instead of `remaining`. (b) is auto-graded; if it disagrees with a correct (a), point the feedback at the first divergent request."
     }
   ]
 }

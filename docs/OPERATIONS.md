@@ -146,7 +146,7 @@ Each weekly quiz is served to students as a ladder of **sample quizzes** —
 small, real-quiz-shaped chunks. Three factors govern it, per quiz:
 
 - **S — questions per sample.** The seed value is the sum of the module's
-  `draws` counts in `data/quiz-NN.json` (seeder-owned
+  `draws` counts in `data/ps-quiz-NN.json` (seeder-owned
   `modules.required_count`); the admin card can override it per quiz
   (`sample_size_override`) without re-seeding.
 - **E — expected samples** (`modules.expected_samples`, default 6). Completing
@@ -721,10 +721,10 @@ removed by the de-identification migration.)
 ## 20. Quiz content: seed, hand off, export (parts model)
 
 Quiz content is file-owned — ONE authoring file per module,
-`data/quiz-NN.json` (markdown prompt + parts carrying their answer keys
+`data/ps-quiz-NN.json` (markdown prompt + parts carrying their answer keys
 inline). Editing walkthrough: [EXTENDING.md](EXTENDING.md) §1.
 
-- **Seed** (script): `uv run seed_questions.py --dry-run --module quiz-NN`
+- **Seed** (script): `uv run seed_questions.py --dry-run --module ps-quiz-NN`
   validates (JSON Schema + the spec's semantic checks — no DB), then run
   without `--dry-run`; `--all` does every data file with a `"questions"` key.
   Re-seeding is idempotent; revisions self-invalidate (stale LLM-feedback cache
@@ -735,8 +735,8 @@ inline). Editing walkthrough: [EXTENDING.md](EXTENDING.md) §1.
   [QUIZ_BANK_GENERATION.md](QUIZ_BANK_GENERATION.md) (dry-run only; Peng
   reviews the report, seeds, and previews — §16).
 - **Exports** (script, see [ANALYTICS.md](ANALYTICS.md)):
-  `uv run pull_responses.py --module quiz-NN` (per-account Markdown grading
-  copies, handle-keyed) and `uv run export_grades.py --module quiz-NN`
+  `uv run pull_responses.py --module ps-quiz-NN` (per-account Markdown grading
+  copies, handle-keyed) and `uv run export_grades.py --module ps-quiz-NN`
   (`responses.csv` + `summary.csv`, scored `auto_parts_correct` /
   `auto_parts_total`).
 ### Replacing a module's bank (`--replace-bank`)
@@ -751,7 +751,7 @@ the authored one). Deleting rows is never an option — `attempt_items`
 cascade-delete from `questions`, so a prune destroys student history.
 
 ```
-uv run seed_questions.py --module quiz-NN --replace-bank
+uv run seed_questions.py --module ps-quiz-NN --replace-bank
 ```
 
 In ONE transaction it first **retires** every currently-active question of the
@@ -773,7 +773,7 @@ now-retired questions) — that's by design, history is never rewritten.
 Pair it with the §2b weld: clear any `sample_size_override` and set expected
 samples on the admin card in the same operation.
 
-- **Legacy-content cutover** (one-time, per module): today's `quiz-NN.json`
+- **Legacy-content cutover** (one-time, per module): today's `ps-quiz-NN.json`
   files still carry machine-converted legacy questions on the synthetic
   routes `MCQ`/`R1`/`R2`. There is no converter step anymore — the 2025-era
   one-off (`convert_legacy_bank.py`, `parsers.py`) and its inputs
@@ -789,3 +789,54 @@ samples on the admin card in the same operation.
   warns if you seed without it). After the last module cuts over, delete the
   remaining legacy leftover `data/_module-template.json` and drop the
   `legacy_choice_explanations_snapshot` table.
+
+## 21. Co-instructor content: their own quizzes and homework
+
+A co-instructor publishes their OWN practice quizzes and homework to this app
+without write access to this repo. Full design + where-everything-lives map:
+[AUTHORING_HANDOFF.md](AUTHORING_HANDOFF.md). The operating essentials:
+
+**The naming rule.** Every quiz bank is owned and prefixed. Yours are
+`data/ps-quiz-NN.json` (slug `ps-quiz-NN`, `"instructor_id": "ps"`); a
+co-instructor's are `ya-quiz-NN` in their own repo. So your own commands carry
+the prefix now:
+
+```bash
+cd scripts
+uv run seed_questions.py --module ps-quiz-01          # not "quiz-01"
+uv run export_grades.py  --module ps-quiz-01          # writes out/ps-quiz-01/
+```
+
+**Your banks are the default tier.** A section serves its own instructor's
+variant for a quiz number and falls back to yours when they have authored none
+(`DEFAULT_CONTENT_OWNER` in `web/src/lib/core/instructors.ts`). So editing
+`ps-quiz-05` reaches further than editing a variant — it also reaches every
+co-instructor section that has no own quiz 5. The seeder prints this warning
+before it writes.
+
+**Onboarding a co-instructor** (once per person):
+
+1. Read access to `dso576-apps` and `dso576-authoring-kit`. Never write.
+2. `db/migrations/202619_authoring_role.sql` already created `author_ya`
+   NOLOGIN with all grants/policies. Enable login:
+   `alter role author_ya login password '<32 random alphanumerics>';`
+3. Send them the connection string (host `aws-1-…`, port **5432**). They rotate
+   the password on first use; afterwards nobody else holds it.
+4. Set `OPENROUTER_API_KEY_YA` in Vercel so their sections bill their own LLM
+   account. Unset is safe — the app falls back to the shared key.
+5. Verify:
+   `AUTHOR_DATABASE_URL='<their string>' uv run check_authoring_role.py --write-probe`
+
+**Verifying what's live.** The admin Quizzes tab names the exact bank each
+section is serving — `ya-quiz-01 (own)` vs `ps-quiz-01 (course default)`. That
+label is the fastest check that a publish landed and that no section is
+unintentionally on the fallback.
+
+**After a Supabase restore, re-set their password.** Custom-role passwords are
+not included in Supabase dumps or backups, so `author_ya` survives a restore but
+silently cannot log in until you run the `alter role … password` again.
+
+**Off-boarding.** `202619_authoring_role_down.sql` removes the ability to push
+and leaves their content serving their sections untouched. To retire the content
+too, use `seed_questions.py --replace-bank` — never a DELETE (it cascades to
+`attempt_items` and destroys student history).

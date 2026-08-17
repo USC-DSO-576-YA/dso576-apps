@@ -1,5 +1,6 @@
 {
-  "slug": "quiz-01",
+  "slug": "ps-quiz-01",
+  "instructor_id": "ps",
   "quiz_number": 1,
   "label": "Quiz 1 — Trace Plain Python",
   "description": "Read plain Python the way Python runs it: reduce an expression innermost parentheses outward and down the precedence ladder to an exact value and type, step into a call and a branch, and say what the resulting number is a share of. Also covers where an edit lives after clone, edit, and commit. Question types are reduction tables, value/type grids, ordered printed output, multiple choice, select-all, and one-line written judgments.",

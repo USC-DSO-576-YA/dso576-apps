@@ -15,7 +15,7 @@ planning) lives in the separate [`dso576-course-contents`] repo.
 |---|---|
 | `web/` | The app — `src/app` (URLs + API routes), `src/lib` (layered logic), `src/components`, `src/content` (setup/help copy), `src/styles` |
 | `db/` | Canonical `schema.sql` + `migrations/` |
-| `data/` | Quiz content (`quiz-NN.json` per-module files) + core config (`instructors.json`, `sections.json`, `quiz_schedule.csv`, `calendar.csv`) |
+| `data/` | Quiz content (`ps-quiz-NN.json` per-module files) + core config (`instructors.json`, `sections.json`, `quiz_schedule.csv`, `calendar.csv`) |
 | `scripts/` | Offline Python pipeline (seeding, account minting, exports, de-identification guards) |
 | `docs/` | **The documentation — start at [`docs/OVERVIEW.md`](docs/OVERVIEW.md)** |
 | `development/` | Plans + dated work logs (history) |
