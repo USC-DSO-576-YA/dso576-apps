@@ -300,18 +300,18 @@ quarantine for the `DSO-576 Setup and Access Code` email).
   replaces the old in-app profile + the separate GitHub-username survey). It
   moved off Brightspace to Qualtrics 2026-08-14; USC Qualtrics is a USC system,
   so this is a channel change, not a FERPA question — the survey data still
-  never enters this app. It collects each student's **preferred name and
-  background, project preferences, and GitHub username** (the username drives
-  the org invites at the week-3 flip, §9). The setup guide's chapter 8 —
-  *"Read what the course is about — and introduce yourself"* (placed there
-  2026-08-16, after the whole install pathway and just before the sign-in
-  finish line; retitled 2026-08-17 because the survey OPENS with the course
-  orientation, so the chapter sells the read and treats the questions as the
-  short part) — **deep-links the form**, so it must be published and open to
-  responses before the site goes live. **The copy in `stages.ts` paraphrases
-  the survey's own intro — re-read the live form and re-sync that copy whenever
-  you reissue the survey.** Keep the FORM named **"Pre-Course Survey"**
-  wherever it is referred to by name (`/help`, glossary, this runbook).
+  never enters this app. It collects each student's **preferred name, USC
+  email, GitHub username, Python and AI-agent experience, background, and what
+  they want from the course** (the username drives the org invites at the
+  week-3 flip, §9). The setup guide's chapter 8 — *"Introduce yourself"*
+  (placed there 2026-08-16, after the whole install pathway and just before the
+  sign-in finish line) — **deep-links the form**, so it must be published and
+  open to responses before the site goes live. **`stages.ts` and `/help`
+  describe what the form asks — RE-READ the live form and re-sync that copy
+  whenever you reissue it** (the copy briefly described a course-orientation
+  intro that was removed from the form on 2026-08-17). Keep the FORM named
+  **"Pre-Course Survey"** wherever it is referred to by name (`/help`,
+  glossary, this runbook).
 - **PER-TERM: reissue the form and update the URL.** The deep link is
   `PRE_COURSE_SURVEY_URL` in `web/src/content/site.ts` — one constant, one edit.
   Ship a new term with last term's link and you collect this term's answers into
