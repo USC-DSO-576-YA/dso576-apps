@@ -331,20 +331,30 @@ export function getStages(os: OS): Stage[] {
             "Upload a document showing your name, USC, and a recent date (within ~6 months): a photo of your student ID, your class schedule, your transcript, or an enrollment letter. A person reviews it.",
         },
         {
+          id: "two-accounts",
+          title: "First, understand: you will have TWO ChatGPT accounts",
+          body:
+            "This trips people up, so read it before clicking anything. You end up with two separate ChatGPT accounts, and the $100 goes on the SECOND one:\n\n1. Your USC ChatGPT Edu account — the one you sign in to with USC SSO. USC pays for it. This is your everyday Codex access.\n\n2. A personal ChatGPT account — signed up with a NON-USC email (Gmail, Outlook, whatever you use personally). This is the only account that can hold the free $100 of student Codex credits.",
+          note:
+            "The $100 CANNOT be added to your USC Edu account. If you try to claim the offer while signed in with your USC email, it will not work — that is the single most common mistake here. The credits live on the personal account, and you switch Codex over to it later, when your Edu limits run out.",
+        },
+        {
           id: "chatgpt-personal",
-          title: "Create a personal ChatGPT account (non-USC email)",
+          title: "Create a personal ChatGPT account — use a NON-USC email",
           link: { href: "https://chatgpt.com/", text: "Open chatgpt.com and sign up" },
           body:
-            "Create a personal (non-USC) ChatGPT account — it's needed to claim OpenAI's free $100 student Codex credits, separate from your USC ChatGPT Edu account. Sign up with a personal email (Gmail etc.); the free plan is fine.",
+            "This is a SEPARATE account from your USC ChatGPT Edu account, and it is the only one that can hold the free $100 of student Codex credits — they cannot be added to the Edu account. Sign up at chatgpt.com with a personal email: Gmail, Outlook, iCloud, anything that is NOT your @usc.edu address. The free plan is fine; do not pay for anything. If you are already signed in to ChatGPT with USC SSO, sign out first (or use a private/incognito window), or you will land back on the Edu account without noticing.",
+          note:
+            "Already tried this with your USC email and it failed? That is expected — nothing is broken. Make a separate account with a personal email and claim the offer from that one.",
         },
         {
           id: "codex-credits",
-          title: "Claim your $100 of Codex student credits",
+          title: "Claim your $100 of Codex student credits (from the personal account)",
           link: { href: "https://chatgpt.com/codex/students/", text: "Open the Codex student offer" },
           body:
-            "Signed in to your personal account, claim the offer; it verifies your student status with your USC email. 2,500 credits ($100 of Codex use) land on the account and last 12 months.",
+            "Check the top-right of chatgpt.com first: it must show your PERSONAL account, not the USC one. Then open the offer and claim it. It asks for your USC email to verify you are a student — that is only the student check; the credits still land on the personal account you are signed in to. 2,500 credits ($100 of Codex use) arrive and last 12 months.",
           note:
-            "Claim now even though you won't use it yet — the offer may not last all semester. Use your Edu account first; switch to this one only when its limits run out.",
+            "So your USC email is used TWICE, for two different things: to sign in to the Edu account, and to prove student status for this offer. Only the second one happens here. Claim it now even though you will not use it yet — the offer may not last all semester. Use your Edu account first; switch to this one only when its limits run out.",
         },
         {
           id: "dont-wait",
@@ -487,7 +497,10 @@ export function getStages(os: OS): Stage[] {
         {
           id: "check",
           title: "Run the setup check",
-          body: `From inside the ${SETUP_TEST_FOLDER} folder you cloned in the last chapter, run:`,
+          body:
+            os === "windows"
+              ? `This one step needs **Git Bash**, not PowerShell — \`bash\` is not a PowerShell command, so running it there gives "bash is not recognized". Press the Windows key, type Git Bash, open it, and paste this:`
+              : `From inside the ${SETUP_TEST_FOLDER} folder you cloned in the last chapter, run:`,
           commands: [
             {
               code: `cd ~/dso576/${SETUP_TEST_FOLDER}\nbash check_setup.sh`,
@@ -495,7 +508,7 @@ export function getStages(os: OS): Stage[] {
             },
           ],
           whatYouSee:
-            "It prints PASS or FAIL for each of 15 checks — git, gh, uv, Python, pandas and numpy, the plotting libraries, both Excel readers, the database driver plus a live query, requests, VS Code's `code` command, and codex. When they all pass you'll see: \"ALL CHECKS PASSED (15/15) … ready for DSO-576\".",
+            "It prints PASS or FAIL for each of 16 checks — git, gh, uv, Python, pandas, numpy, streamlit, the plotting libraries (matplotlib/plotly/seaborn, altair), both Excel readers, SQLAlchemy plus a live query, the PostgreSQL drivers, requests, ipykernel, VS Code's `code` command, and codex. When they all pass you'll see: \"ALL CHECKS PASSED (16/16) … ready for DSO-576\".",
           didntWork:
             "Each FAIL line names the check that isn't working — go back to the chapter that installed it and redo that step, then run bash check_setup.sh again. Still stuck after a retry → use the \"Stuck on a step?\" help (bottom of the page) to open Setup & IT help.",
         },
@@ -503,7 +516,7 @@ export function getStages(os: OS): Stage[] {
           id: "done",
           title: "Your tools are ready",
           body:
-            "When check_setup.sh says ALL CHECKS PASSED (15/15), your laptop is fully set up for the course. Two short chapters left: introduce yourself, then sign in and find your weekly home base.",
+            "When check_setup.sh says ALL CHECKS PASSED (16/16), your laptop is fully set up for the course. Two short chapters left: introduce yourself, then sign in and find your weekly home base.",
         },
       ],
     },

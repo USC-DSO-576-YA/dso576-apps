@@ -101,6 +101,24 @@ export const HELP_ENTRIES: HelpEntry[] = [
     fix: "Sign Codex out and back in with your personal ChatGPT account to use your $100 of student credits (setup's \"Claim your free student AI benefits\" chapter). When those run out too, upgrading that account to the $20/month plan covers the rest of the semester — but careful usage (manage context, don't use heavyweight models for simple tasks) often makes that unnecessary. Edu limits also reset over time, so switching back later works.",
   },
   {
+    id: "antivirus-blocks-installer",
+    title: "Windows: \u201cThis script contains malicious content\u201d when installing Codex or uv",
+    symptom:
+      "PowerShell refuses the install line with \u201cThis script contains malicious content and has been blocked by your antivirus software\u201d (often McAfee; the error ends ScriptContainedMaliciousContent).",
+    os: ["windows"],
+    fix:
+      "It is a FALSE POSITIVE on the shape of the command, not on the file. `irm \u2026 | iex` downloads a script and runs it without saving it, which is also what real malware does, so antivirus blocks the pattern regardless of source. The fix is to download the script first, look at it, then run it \u2014 which is the safer habit anyway. In PowerShell: `irm https://chatgpt.com/codex/install.ps1 -OutFile \"$env:TEMP\\codex.ps1\"` then `notepad \"$env:TEMP\\codex.ps1\"` to see it is an ordinary installer, then `powershell -ExecutionPolicy Bypass -File \"$env:TEMP\\codex.ps1\"`. If antivirus also quarantines the saved file, add a McAfee exclusion for that one file, or (last resort) turn Real-Time Scanning off for the two minutes the install takes and turn it straight back on. Never disable it to run something you have not read.",
+  },
+  {
+    id: "windows-bash-not-recognized",
+    title: "Windows: \u201cbash is not recognized\u201d when running check_setup.sh",
+    symptom:
+      "`bash check_setup.sh` fails in PowerShell with CommandNotFoundException.",
+    os: ["windows"],
+    fix:
+      "`bash` comes from Git for Windows and is not on PowerShell's PATH by default. Run the check in Git Bash instead: press the Windows key, type \u201cGit Bash\u201d, open it, then `cd ~/dso576/00-setup` and `bash check_setup.sh`. (Everything else in setup is fine to do in PowerShell \u2014 only this script needs Git Bash.) If a terminal inside VS Code or another app cannot find a tool you just installed, close that whole app and reopen it: it is holding the PATH from before the install.",
+  },
+  {
     id: "windows-cli-odd",
     title: "Windows: an AI command-line tool behaves oddly",
     symptom: "A CLI works strangely on native Windows.",
