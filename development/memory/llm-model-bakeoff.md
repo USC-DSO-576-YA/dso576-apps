@@ -88,4 +88,37 @@ a right/wrong call.
 - Watch `cjk` in the output: some Chinese models drift into Chinese despite the
   explicit English instruction in the system prompt.
 
+## Last run — 2026-08-17
+
+16 models x 5 hard cases x 3 answers, judge = claude-sonnet-5. Scores compressed
+high (4.1–5.0 across the board), which is itself the finding: **these questions
+do not need a frontier model.** So the decision came down to the latency tail,
+the false-feedback count, and price.
+
+Chain chosen (three different providers, so one outage can't take it down):
+
+| | quality | median | max | $/call |
+|---|---|---|---|---|
+| `openai/gpt-5.6-luna` | 5.00 | 340ms | 1020ms | $0.000247 |
+| `mistralai/mistral-small-2603` | 5.00 | 535ms | 748ms | $0.000164 |
+| `qwen/qwen3.7-plus` (kept) | 5.00 | 615ms | 864ms | $0.000354 |
+
+Versus the old chain that ~30% cheaper per primary call and ~45% faster at the
+median. Dropped `z-ai/glm-5.2` (5/5 but 1748ms median, 6871ms tail, priciest at
+$0.000548) and `google/gemini-3.1-flash-lite` (4.67, beaten on every axis).
+
+Cheapest credible options and why they lost: `inclusionai/ling-3.0-flash`
+($0.000023) and `qwen/qwen3.7-flash` ($0.000033) each produced one FALSE
+feedback, and qwen3.7-flash also threw a 429 mid-run — robustness and quality
+both outrank price.
+
+**Harness caveat to fix if you care:** with 15 samples per model, the reported
+p95 rounds to the max. Read `medianMs` and `maxMs`; the p95 column adds nothing
+until the sample count goes up.
+
+**One-sample readings lie.** A pilot on a single question had me ready to
+disqualify `mistral-small-2603` ("said a partly-right answer was fully correct")
+and to distrust both incumbents. Over 15 calls mistral scored a clean 5.00 and
+the incumbents were fine. Run the whole matrix before concluding anything.
+
 See also [[working-conventions]].

@@ -39,15 +39,40 @@ export interface LlmConfig {
 
 export const LLM_CONFIG: LlmConfig = {
   baseUrl: "https://openrouter.ai/api/v1/chat/completions",
-  // Validated 2026-06 across a 12-model bake-off: qwen3.7-plus (primary) reaches
-  // near-glm-5.2 feedback quality at ~1/3 the cost; glm-5.2 is the quality
-  // fallback; gemini-3.1-flash-lite is a cheap, different-provider last resort.
-  // All three returned clean English feedback. Do NOT add z-ai/glm-4.7-flash
-  // (malformed output) or google/gemini-3.5-flash (truncates + over budget).
+  // Re-picked 2026-08-17 by the bake-off (llm-bakeoff.test.ts — 16 models x 5
+  // HARD open questions x 3 answer qualities, judged by claude-sonnet-5, ranked
+  // robustness > quality > cost). Numbers below are from that run; re-run it
+  // rather than editing this list from memory. Full method + gotchas:
+  // development/memory/llm-model-bakeoff.md
+  //
+  //   gpt-5.6-luna       5.00/5  median 340ms  max 1020ms  $0.000247/call
+  //   mistral-small-2603 5.00/5  median 535ms  max  748ms  $0.000164/call
+  //   qwen3.7-plus       5.00/5  median 615ms  max  864ms  $0.000354/call
+  //
+  // All three: 100% success, no truncation, no reasoning leaks, no non-English
+  // output, and ZERO "false feedback" (the judge's 0 = told a student a wrong
+  // answer was fine — the metric that vetoes, ahead of any price). Three
+  // different providers on purpose, so one outage cannot take the chain down.
+  //
+  // DROPPED from the previous chain, both on evidence, not taste:
+  //   z-ai/glm-5.2 — same 5/5 quality but median 1748ms with a 6871ms tail, and
+  //     the priciest of everything tested ($0.000548). Quality anchor no longer
+  //     justified when the cheap tier also scores 5/5.
+  //   google/gemini-3.1-flash-lite — fine (4.67/5, 460ms) but strictly beaten by
+  //     mistral-small on all three axes. Also: Google's NEWER flash tiers
+  //     (gemini-3.7-flash, gemini-3.5-flash-lite) now REJECT
+  //     `reasoning: {enabled:false}` with a 400, and a 400 is not a failover
+  //     case — it would break every call. Treat that family as a rising risk
+  //     while disableReasoning is on.
+  //
+  // Also rejected: qwen3.7-flash (cheapest credible at $0.000033 but threw a 429
+  // mid-run and produced one false-feedback answer), inclusionai/ling-3.0-flash
+  // and deepseek-v4-flash-0731 (one false-feedback answer each),
+  // deepseek-v4-flash (4042ms tail), upstage/solar-pro4 (7280ms tail).
   models: [
+    "openai/gpt-5.6-luna",
+    "mistralai/mistral-small-2603",
     "qwen/qwen3.7-plus",
-    "z-ai/glm-5.2",
-    "google/gemini-3.1-flash-lite",
   ],
   temperature: 0,
   maxTokens: 500,
