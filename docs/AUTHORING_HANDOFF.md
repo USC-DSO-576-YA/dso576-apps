@@ -35,10 +35,42 @@ The asymmetry is deliberate: **this repo is the default tier.** Its `data/`
 banks are what every section falls back to, so they live where the app and its
 tests live. A co-instructor's variants are overrides and live in their own repo.
 
+## Who the authors are
+
+| Instructor | id | DB role | GitHub | Sections |
+|---|---|---|---|---|
+| Peng Shi | `ps` | (uses `postgres` / this repo) | `pengshi-usc` | `mon_wed`, `tue_thu` |
+| Yeganeh Alimohammadi | `ya` | `author_ya` | `yalimohammadi` | `ya_a`, `ya_b`, `ya_c` |
+
+**Why GitHub usernames are allowed here.** The repo-wide rule is that no
+*student* identity lives in this repo — no roster, no name↔handle map, no
+student GitHub usernames (it is why `github_invites.py` was deleted on
+2026-08-17). **Instructors are the standing exemption**: `data/instructors.json`
+already carries real staff names and emails, and `check_deident.py` allowlists
+`instructors.*` as "the ONE table that carries staff identity by design". These
+are the two co-instructors, needed to grant repo access — do not delete this
+table as a de-identification violation. Nothing here is student data.
+
 ## The handoff, start to finish
 
-1. **Grant read access** to `pengshi-usc/dso576-apps` (the tooling) and
-   `pengshi-usc/dso576-authoring-kit` (the template). Read only — never write.
+1. **Grant repo access.** They need `dso576-apps` (the tooling + the format
+   spec) and `dso576-authoring-kit` (the template):
+   ```bash
+   gh api -X PUT repos/pengshi-usc/dso576-authoring-kit/collaborators/yalimohammadi \
+     -f permission=read
+   ```
+   `yalimohammadi` holds **write** on `dso576-apps`, deliberately — a
+   co-instructor who hits a bug affecting both of us should be able to fix it
+   rather than wait. **This is not the boundary that matters**, and the design
+   never depended on withholding it: a push cannot change what students see
+   (that needs the `postgres` credential) and cannot deploy (that needs Peng's
+   Vercel auth). The separation that counts is at the DATABASE level, where RLS
+   confines each author to their own content — see the next step.
+
+   What write access does mean: the *convention* that content changes live in
+   the author's own repo is a working agreement, not an enforced constraint.
+   The kit's `AGENTS.md` states it, so a coding agent doesn't casually commit
+   into this repo while editing banks.
 2. **Create their DB role.** `202619_authoring_role.sql` creates `author_<id>`
    NOLOGIN with every grant and policy in place. Enable login with a generated
    password:
