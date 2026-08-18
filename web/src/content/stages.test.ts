@@ -223,6 +223,30 @@ describe("setup stages content", () => {
   );
 });
 
+describe("markup only appears in fields that render it", () => {
+  // RichText/inlineNodes turn `code` and **bold** into elements — but titles,
+  // captions and warning headlines are interpolated raw, so markup authored
+  // there ships as literal backticks and asterisks. That is exactly what
+  // happened on /setup/extras, which rendered its whole prose raw until
+  // 2026-08-17; this test is the cheap half of that fix.
+  it.each(["mac", "windows", "linux"] as OS[])("no raw-rendered field has markup (%s)", (os) => {
+    const bad: string[] = [];
+    const check = (where: string, t?: string) => {
+      if (t && (t.includes("**") || t.includes("`"))) bad.push(`${where}: ${t}`);
+    };
+    for (const stage of [...getStages(os), getExtras(os)]) {
+      check(`${stage.id}.title`, stage.title);
+      check(`${stage.id}.intro`, stage.intro);
+      for (const st of stage.steps) {
+        check(`${st.id}.title`, st.title);
+        check(`${st.id}.warning.title`, st.warning?.title);
+        for (const c of st.commands ?? []) check(`${st.id}.caption`, c.caption);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+});
+
 describe("help links point somewhere real, and somewhere right for this OS", () => {
   const oses: OS[] = ["mac", "windows", "linux"];
   const linksOf = (os: OS) =>

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CommandBlock } from "@/components/setup/CommandBlock";
+import { RichText } from "@/components/setup/RichText";
 import { SetupFooter } from "@/components/setup/SetupFooter";
 import { getExtras } from "@/content/stages";
 import { OS, OS_LABEL, OS_LIST } from "@/content/site";
@@ -69,11 +70,20 @@ export default function SetupExtrasPage() {
                     {step.title}
                   </h4>
                 </div>
-                {step.body && <p className="lead2">{step.body}</p>}
+                {/* RichText, not {text} (2026-08-17). This page rendered its
+                    prose raw while the pathway rendered it through RichText, so
+                    `code` and **bold** showed up as literal backticks and
+                    asterisks here — which is exactly what shipped the moment a
+                    note with markup was added. Same ordering rule as the
+                    pathway too: read (note) before act (link), because the
+                    link opens a new tab and nothing under it gets read. */}
+                {step.body && <RichText className="lead2" text={step.body} />}
 
                 {step.commands?.map((c, i) => (
                   <CommandBlock key={i} cmd={c} />
                 ))}
+
+                {step.note && <RichText className="note" text={step.note} />}
 
                 {step.link && (
                   <p>
@@ -88,12 +98,10 @@ export default function SetupExtrasPage() {
                   </p>
                 )}
 
-                {step.note && <div className="note">{step.note}</div>}
-
                 {step.explain && (
                   <details className="trouble">
                     <summary>Why / how</summary>
-                    <div>{step.explain}</div>
+                    <RichText text={step.explain} />
                   </details>
                 )}
               </div>
