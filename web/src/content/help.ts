@@ -111,6 +111,27 @@ export const HELP_ENTRIES: HelpEntry[] = [
       "Still one FAIL after a fresh window and a uv sync? Screenshot the whole check — all of it, PASS lines included — and email it to your instructor. That one picture is usually enough to tell them what is wrong.",
   },
   {
+    // 2026-08-18, first week of student email: a Windows student with WSL
+    // installed ran `bash check_setup.sh` in PowerShell and got 14 of 16 FAILs
+    // on a good install. With WSL present, `bash` in PowerShell resolves to
+    // WSL's Linux bash, NOT Git Bash — a separate machine with its own PATH,
+    // where nothing installed on Windows exists. The guide had promised that
+    // running it in the wrong terminal announces itself as "bash is not
+    // recognized"; with WSL installed it announces nothing at all, so the
+    // student has no signal and every arrow points at their install.
+    id: "windows-wsl-bash",
+    group: "python",
+    title: "Windows: the setup check FAILs almost everything",
+    symptom:
+      "Nearly every line says FAIL — including tools you just installed, and after a uv sync that worked.",
+    os: ["windows"],
+    fix:
+      "Your install is probably fine. This is the script running on the **wrong machine**.\n\nIf you have WSL (Windows Subsystem for Linux) on your laptop, typing `bash` in PowerShell hands the script to Linux instead of to Git Bash. Linux is a separate world with its own copy of everything, so none of the tools you installed on Windows exist there — and nearly every line fails.\n\nTwo tells in your own output: the git line shows a version like 2.34.1 (that is Linux's git, not the Windows one), and the VS Code line says \u201cUpdating VS Code Server\u201d instead of a version number.\n\nThe fix is to call Git Bash by name. In PowerShell, in your 00-setup folder:",
+    commands: ['& "C:\\Program Files\\Git\\bin\\bash.exe" check_setup.sh'],
+    fixAfter:
+      "Prefer not to paste that every time? In File Explorer, open your 00-setup folder, right-click on empty space and choose \u201cOpen Git Bash here\u201d (Windows 11 may hide it under \u201cShow more options\u201d), then run `bash check_setup.sh` in the window that opens. If you get a syntax error instead of PASS/FAIL lines, see \u201cWindows: the setup check fails with a syntax error\u201d below.\n\nAnd for the rest of the course: Git Bash is only for `.sh` scripts like this one, which are rare. Everything else \u2014 `codex`, `uv`, `git` \u2014 runs in **PowerShell** or **Command Prompt**, whichever you prefer; PowerShell is simply what VS Code opens by default. There is no need to install anything inside WSL.",
+  },
+  {
     // Scoped to this term. The root cause is fixed (00-setup now ships a
     // .gitattributes pinning *.sh to LF), but adding that file does not
     // rewrite a working tree that already exists — students who cloned before

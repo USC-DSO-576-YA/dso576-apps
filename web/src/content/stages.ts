@@ -757,11 +757,11 @@ export function getStages(os: OS): Stage[] {
           // instruction now lives in BOTH; they never render together.
           why:
             os === "windows"
-              ? "Runs one script that checks all 16 tools — in **Git Bash**, not PowerShell (Windows key → type Git Bash → open it)."
+              ? "Runs one script that checks all 16 tools — in **Git Bash**, not PowerShell (Windows key → type Git Bash → open it). PowerShell's `bash`, if it has one, is the wrong one."
               : "Runs one script that checks all 16 tools at once, inside the setup test repo.",
           body:
             os === "windows"
-              ? `This one step needs **Git Bash**, not PowerShell — \`bash\` is not a PowerShell command, so running it there gives "bash is not recognized". Git Bash came with Git, which you installed in the last chapter, so you already have it: press the Windows key, type Git Bash, open it, and paste this:`
+              ? `This one step needs **Git Bash**, not PowerShell. Git Bash came with Git, which you installed in the last chapter, so you already have it: press the Windows key, type Git Bash, open it, and paste this:`
               : "This runs inside the setup test repo you cloned in the last chapter — the first line takes you there, so it works from any terminal window:",
           commands: [
             {
@@ -778,8 +778,8 @@ export function getStages(os: OS): Stage[] {
           helpLink:
             os === "windows"
               ? {
-                  id: "check-syntax-error",
-                  text: "A syntax error instead of PASS/FAIL lines? \u2192",
+                  id: "windows-wsl-bash",
+                  text: "Almost every line says FAIL? \u2192",
                 }
               : {
                   id: "check-fails",
@@ -787,7 +787,7 @@ export function getStages(os: OS): Stage[] {
                 },
           didntWork:
             os === "windows"
-              ? "Some lines say FAIL? That is normal on a first run — see \"Some lines of the setup check say FAIL\" on the Help page. The fix is nearly always closing every terminal window and running it again. Still failing after that → use the \"Stuck on a step?\" help at the bottom of the page."
+              ? "Some lines say FAIL? That is normal on a first run — see \"Some lines of the setup check say FAIL\" on the Help page. The fix is nearly always closing every terminal window and running it again.\n\nBut if **almost every line** fails, including tools you just watched install, you are probably running it in PowerShell rather than Git Bash — see the help link above. Still failing after that → use the \"Stuck on a step?\" help at the bottom of the page."
               : "Still failing after a retry → use the \"Stuck on a step?\" help at the bottom of the page.",
         },
         {
