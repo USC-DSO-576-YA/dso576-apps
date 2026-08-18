@@ -92,16 +92,16 @@ export function getStages(os: OS): Stage[] {
             // brew command dies with "command not found" until they are run.
             // The old title ("Turn on Homebrew (Apple Silicon Macs: M1–M4)")
             // read as an aside for a minority, and the step had no checkbox.
-            title: "Finish the Homebrew install (do this unless your Mac is Intel)",
+            title: "Finish the Homebrew install",
             why: "Homebrew prints these lines rather than running them — without them, brew is \"command not found\" from here on. Intel Macs can skip.",
             body:
-              "Homebrew doesn't quite finish by itself. Run this block so brew works in this window and every new one. **Skip only if your Mac is Intel** — Apple menu → About This Mac will say.",
+              "Homebrew doesn't quite finish by itself. Run this block so brew works in this window and every new one. **Skip it only if your Mac is Intel.**",
             commands: [
               {
                 code: 'echo >> ~/.zprofile\necho \'eval "$(/opt/homebrew/bin/brew shellenv)"\' >> ~/.zprofile\neval "$(/opt/homebrew/bin/brew shellenv)"',
               },
             ],
-            explain: "Not sure? Apple menu → About This Mac. \"Apple M…\" = run it. \"Intel\" = skip.",
+            explain: "Not sure which you have? Apple menu → About This Mac. \"Apple M…\" = run it. \"Intel\" = skip it.",
             didntWork:
               "Run brew --version. A version number means you're set. \"command not found\" → close and reopen the Terminal and try again.",
           },
@@ -402,10 +402,10 @@ export function getStages(os: OS): Stage[] {
           title: "GitHub Education: apply from campus",
           link: {
             href: "https://github.com/settings/education/benefits",
-            text: "Open GitHub Education benefits",
+            text: "Start your application",
           },
           body:
-            "The form checks that you are physically near the campus you claim, using your **browser's location pop-up**. Three things decide it:\n\n1. Be **on campus** when you apply.\n2. **Allow** the location pop-up (re-enable it for github.com if you blocked it).\n3. Turn any **VPN off**.",
+            "The form checks where you are, using your **browser's location pop-up**. Three things decide it:\n\n1. Apply while you are **on campus**.\n2. **Allow** the location pop-up (re-enable it for github.com if you blocked it).\n3. Turn any **VPN off**.",
           warning: {
             title: "The VPN rule is backwards from every other USC system",
             body:
@@ -428,7 +428,7 @@ export function getStages(os: OS): Stage[] {
             "Approval and turning Copilot on are two different things. Go back to your benefits page, find the student developer resources, and follow the prompts to activate Copilot.",
           link: {
             href: "https://github.com/settings/education/benefits",
-            text: "Open your GitHub Education benefits",
+            text: "Activate Copilot on your benefits page",
           },
           warning: {
             title: "If VS Code offers you a paid Copilot plan, don’t buy it",
@@ -543,7 +543,7 @@ export function getStages(os: OS): Stage[] {
             },
           ],
           whatYouSee:
-            "Lines 1–4 print nothing at all when they work — that is success, not a failure. Line 5 prints the name you set.",
+            "Lines 1–4 print nothing at all when they work — that is success, not a failure.",
           didntWork:
             'Does line 5 print "Your Name" instead of yours? You pasted without editing. Just run lines 2 and 3 again with your real name and email — the last value wins, and nothing is broken.',
         },
@@ -631,7 +631,7 @@ export function getStages(os: OS): Stage[] {
             },
           ],
           whatYouSee:
-            'hello.py prints "SUCCESS — Python … and pandas … are working." (with your version numbers). Streamlit then greets you with "Welcome to Streamlit!" and an **Email:** prompt — that is not an error and nothing is stuck; press Enter on the empty field and the demo app opens in your browser. Press Ctrl+C to close it. Check this step off once you have seen SUCCESS and the demo app.',
+            'hello.py prints "SUCCESS — Python … and pandas … are working." (with your version numbers). Streamlit then greets you with "Welcome to Streamlit!" and an **Email:** prompt — that is not an error and nothing is stuck; press Enter on the empty field and the demo app opens in your browser. Press Ctrl+C to close it.',
           didntWork:
             "\"No such file or directory\" on cd ~/dso576 → make the folder first: mkdir ~/dso576, then cd ~/dso576 again. uv sync fails or uv not found → close and reopen the terminal (so uv is recognized) and re-run. Streamlit demo won't stop → click the terminal and press Ctrl+C. Still stuck → use the \"Stuck on a step?\" help.",
           helpLink: {
@@ -655,7 +655,7 @@ export function getStages(os: OS): Stage[] {
             "Codex – OpenAI’s coding agent — publisher OpenAI",
             "Spreadsheet Viewer (for Excel files) — publisher MESCIUS",
           ],
-          note: "Match the **publisher**, not just the name — several copycats use near-identical titles. Publishers: Microsoft, Microsoft, GitHub, OpenAI, MESCIUS, in that order.",
+          note: "Check the **publisher** on each one, not just the name — copycats use near-identical titles, and for two of these the copycat ranks ABOVE the real extension in search.",
         },
         {
           id: "signin-ai",
@@ -695,7 +695,7 @@ export function getStages(os: OS): Stage[] {
           commands: [
             {
               code: `cd ~/dso576/${SETUP_TEST_FOLDER}\nbash check_setup.sh`,
-              caption: "Go to the test folder and run the all-in-one check:",
+              caption: "Run the all-in-one check:",
             },
           ],
           whatYouSee:
@@ -780,10 +780,6 @@ export function getStages(os: OS): Stage[] {
           body:
             "Setup is complete without an access code — signing in is just what saves your quiz and in-class work to your account. Do it now if you have your code, or later once it arrives.",
           widget: "account",
-          helpLink: {
-            id: "lost-access-code",
-            text: "Can\u2019t find your access code? \u2192",
-          },
         },
         {
           id: "hw-pointer",

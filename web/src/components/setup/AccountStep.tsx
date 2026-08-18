@@ -56,9 +56,8 @@ export function AccountStep({ onAuthChange }: { onAuthChange?: () => void }) {
             }}
           />
           <p className="note">
-            <b>No code yet? That&rsquo;s fine.</b> Codes go out by USC email before
-            the term — you&rsquo;ve already finished setup without one. Accounts are
-            made for you, so there is nothing to create.
+            <b>No code yet? That&rsquo;s fine.</b> Codes go out by USC email before the
+            term. Accounts are made for you, so there is nothing to create.
           </p>
         </div>
       )}
