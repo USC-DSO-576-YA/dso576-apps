@@ -174,7 +174,11 @@ export function getStages(os: OS): Stage[] {
           {
             id: "apt",
             title: "Update and install the basics",
-            commands: [{ code: "sudo apt update\nsudo apt install -y curl git build-essential" }],
+            // wget is here for the GitHub-CLI fallback in the help page, which
+            // uses GitHub's own install block and starts with wget.
+            note:
+              "These commands are for **Ubuntu or Debian** (and anything based on them), which is what most people mean by Linux here. On Fedora, Arch or similar, use your own package manager for the same tools — or ask your instructor.",
+            commands: [{ code: "sudo apt update\nsudo apt install -y curl wget git build-essential" }],
           },
           {
             id: "vscode",
@@ -389,7 +393,7 @@ export function getStages(os: OS): Stage[] {
       num: 4,
       title: "Claim your free student AI benefits",
       intro:
-        "Two optional extras — the course runs fine without either. GitHub Education upgrades Copilot from the free tier's monthly cap to unlimited; OpenAI gives students in the US and Canada $100 of Codex credits, as backup for when your USC ChatGPT Edu limits run out.",
+        "Two optional extras — the course runs fine without either. GitHub Education unlocks Copilot Student: unlimited code completions instead of the free tier's monthly cap, with chat and agent use still capped. OpenAI gives students in the US and Canada $100 of Codex credits, as backup for when your USC ChatGPT Edu limits run out.",
       steps: [
         {
           id: "skip-if-away",
@@ -471,7 +475,7 @@ export function getStages(os: OS): Stage[] {
           body:
             "**Check the top-right of chatgpt.com shows your personal account**, then claim the offer. It asks for your USC email — that is only the student check; the credits land on whichever account you are signed in to. 2,500 credits, good for 12 months.",
           note:
-            "Once you have claimed it, check the balance on this same account before you assume it worked. If it did not land, ask your instructor — do NOT run the student check again from another account, because that is the part you only get once.",
+            "Then check it actually landed: your credit balance is on ChatGPT's usage page, and should show 2,500 credits. If it did not land, ask your instructor — do NOT run the student check again from another account, because that is the part you only get once.",
           helpLink: {
             id: "credits-wrong-account",
             text: "Already claimed it on the wrong account? \u2192",

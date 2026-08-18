@@ -236,7 +236,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
     symptom:
       "Ran the student verification while signed in to the USC Edu account (or any account that isn't the personal one), and the credits are not usable.",
     fix:
-      "Be aware this may not be recoverable. The credits are granted only on \"a ChatGPT Free, Go, Plus, or Pro plan\", which a USC ChatGPT Edu account is not — so they could never have landed there. The check is also one-shot: it runs through SheerID against you personally rather than your email, and OpenAI's terms say they \"aren't able to reset the SheerID verification process or transfer your eligibility to a different account\" — so a second attempt from another account usually returns \"Verification Limit Exceeded\". OpenAI does document contacting support if you are unsure which account you verified with, so it is worth asking — but ask them to tell you which account holds it, and be prepared for the answer that it cannot be moved. If it cannot be reset, nothing about the COURSE is broken — your USC ChatGPT Edu account is the Codex access we actually use in class, and the $100 was only the backup for when its limits run out. If you exhaust the Edu limits later, the fallback is a $20/month ChatGPT plan, which careful usage often makes unnecessary.",
+      "Be aware this may not be recoverable. The credits are granted only on \"a ChatGPT Free, Go, Plus, or Pro plan\", which a USC ChatGPT Edu account is not — so they could never have landed there. The check is also one-shot: it runs through SheerID against you personally rather than your email, and OpenAI's terms say they \"aren't able to reset the SheerID verification process or transfer your eligibility to a different account\" — so a second attempt from another account usually returns \"Verification Limit Exceeded\". OpenAI's own instruction is that if you verified with the wrong email or account, you have to carry on using the account you verified with in order to claim the credits. So it is worth contacting support to find out WHICH account holds it — ask for that, not for a transfer. If it cannot be reset, nothing about the COURSE is broken — your USC ChatGPT Edu account is the Codex access we actually use in class, and the $100 was only the backup for when its limits run out. If you exhaust the Edu limits later, the fallback is a $20/month ChatGPT plan, which careful usage often makes unnecessary.",
   },
   {
     id: "codex-limits",
@@ -253,14 +253,14 @@ export const HELP_ENTRIES: HelpEntry[] = [
       "McAfee or Defender blocks the Codex or uv install line (the error ends ScriptContainedMaliciousContent).",
     os: ["windows"],
     fix:
-      "It is a false positive on the SHAPE of the command, not on the file. `irm ... | iex` downloads a script and runs it without saving it \u2014 which is also what real malware does, so antivirus blocks the pattern whatever the source.\n\nRun it in two steps instead. That also lets you see what you are about to run, which is the safer habit anyway: download it, open it in Notepad (it should read like an ordinary installer \u2014 fetch, unzip, add to PATH), then run it.",
+      "It is a false positive on the SHAPE of the command, not on the file. `irm ... | iex` downloads a script and runs it without saving it \u2014 which is also what real malware does, so antivirus blocks the pattern whatever the source.\n\nRun it in two steps instead. That also lets you see what you are about to run, which is the safer habit anyway: download it, open it in Notepad (it should read like an ordinary installer \u2014 fetch, unzip, add to PATH), then run it.\n\n**For the Codex installer:**",
     commands: [
       'irm https://chatgpt.com/codex/install.ps1 -OutFile "$env:TEMP\\codex.ps1"',
       'notepad "$env:TEMP\\codex.ps1"',
       'powershell -ExecutionPolicy Bypass -File "$env:TEMP\\codex.ps1"',
     ],
     fixAfter:
-      "Then **close this PowerShell window and open a new one** before you check with `codex --version`. The installer updates PATH for windows opened afterwards, so checking in the same window says “not recognized” even when the install worked — exactly the wrong moment to conclude the workaround failed.\n\nStill blocked? Add a McAfee exclusion for that one file and re-run the third line. Disabling Real-Time Scanning for the two minutes the install takes is a last resort \u2014 turn it straight back on, and never disable it for something you have not read.",
+      "**For the uv installer** it is the same three lines with uv's address: swap `chatgpt.com/codex/install.ps1` for `astral.sh/uv/install.ps1`, and `codex.ps1` for `uv.ps1`, everywhere they appear.\n\nEither way, **close this PowerShell window and open a new one** before you check with `codex --version` (or `uv --version`). The installer updates PATH for windows opened afterwards, so checking in the same window says “not recognized” even when the install worked — exactly the wrong moment to conclude the workaround failed.\n\nStill blocked? Add a McAfee exclusion for that one file and re-run the third line. Disabling Real-Time Scanning for the two minutes the install takes is a last resort \u2014 turn it straight back on, and never disable it for something you have not read.",
   },
   {
     id: "windows-bash-not-recognized",
@@ -307,8 +307,8 @@ export const HELP_ENTRIES: HelpEntry[] = [
   {
     id: "psycopg2",
     group: "later",
-    title: 'Database error: "psycopg2 not found" (even though it is installed)',
-    symptom: "Connecting to PostgreSQL fails with a psycopg2 error.",
+    title: "Database error: a PostgreSQL connection fails on psycopg2",
+    symptom: "Connecting to PostgreSQL from Python fails with an error naming psycopg2.",
     fix: "The course uses the newer psycopg (version 3). In your connection string, use postgresql+psycopg:// instead of a bare postgresql://. The bare form makes the tool look for the old psycopg2 driver and fail.",
     commands: ['create_engine("postgresql+psycopg://user:password@host:5432/dbname")'],
   },
