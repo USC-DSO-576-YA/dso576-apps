@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CommandBlock } from "@/components/setup/CommandBlock";
+import { RichText, inlineNodes } from "@/components/setup/RichText";
 import { AccountStep } from "@/components/setup/AccountStep";
 import OnboardingComplete from "@/components/setup/OnboardingComplete";
 import { SetupFooter } from "@/components/setup/SetupFooter";
@@ -341,13 +342,13 @@ function StepView({
           </button>
         )}
       </div>
-      {showWhy && <p className="lead2">{step.why}</p>}
-      {showBody && <p className="lead2">{step.body}</p>}
+      {showWhy && <RichText className="lead2" text={step.why!} />}
+      {showBody && <RichText className="lead2" text={step.body!} />}
 
       {step.list && step.list.length > 0 && (
         <ul className="step-list">
           {step.list.map((it) => (
-            <li key={it}>{it}</li>
+            <li key={it}>{inlineNodes(it)}</li>
           ))}
         </ul>
       )}
@@ -355,6 +356,12 @@ function StepView({
       {step.commands?.map((c, i) => (
         <CommandBlock key={i} cmd={c} />
       ))}
+
+      {step.helpLink && (
+        <p className="help-hint">
+          <a href={`/help#${step.helpLink.id}`}>{step.helpLink.text}</a>
+        </p>
+      )}
 
       {step.widget === "account" && <AccountStep onAuthChange={onAuthChange} />}
 
@@ -371,25 +378,34 @@ function StepView({
         </p>
       )}
 
-      {step.note && <div className="note">{step.note}</div>}
+      {step.warning && (
+        <div className="warn-callout" role="note">
+          <p className="warn-title">
+            <span aria-hidden="true">⚠</span> {step.warning.title}
+          </p>
+          <RichText text={step.warning.body} />
+        </div>
+      )}
+
+      {step.note && <RichText className="note" text={step.note} />}
 
       {step.whatYouSee && (
         <p className="result">
-          <span>You&apos;ll see:</span> {step.whatYouSee}
+          <span>You&apos;ll see:</span> {inlineNodes(step.whatYouSee)}
         </p>
       )}
 
       {!expert && step.explain && (
         <details className="trouble">
           <summary>Why this step?</summary>
-          <div>{step.explain}</div>
+          <RichText text={step.explain} />
         </details>
       )}
 
       {step.didntWork && (
         <details className="trouble">
           <summary>Didn&apos;t work?</summary>
-          <div>{step.didntWork}</div>
+          <RichText text={step.didntWork} />
         </details>
       )}
     </div>

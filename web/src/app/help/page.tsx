@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { SetupFooter } from "@/components/setup/SetupFooter";
+import { CommandBlock } from "@/components/setup/CommandBlock";
+import { RichText } from "@/components/setup/RichText";
 import { HELP_ENTRIES } from "@/content/help";
 import { GLOSSARY } from "@/content/glossary";
 import { OS_LABEL, HELPDESK_EMAIL, HELPDESK_PHONE } from "@/content/site";
@@ -39,6 +41,40 @@ export default function HelpPage() {
     if (!query) return true;
     return (e.title + " " + e.symptom + " " + e.fix).toLowerCase().includes(query);
   });
+
+  // DEEP LINKS: /help#antivirus-blocks-installer opens THAT answer, expanded
+  // and scrolled to. The setup pathway links here at the exact step where a
+  // problem happens (Step.helpLink), which keeps a long troubleshooting answer
+  // off the setup page while leaving it one click away. Landing on a page of
+  // collapsed <details> and having to hunt would defeat the point.
+  const [hash, setHash] = useState("");
+  const flashed = useRef("");
+  useEffect(() => {
+    const apply = () => {
+      const id = decodeURIComponent(window.location.hash.replace(/^#/, ""));
+      if (!id) return;
+      // A hash always wins over a stale search box, or the target could be
+      // filtered out of the list and appear not to exist.
+      setQ("");
+      setTab("help");
+      setHash(id);
+    };
+    apply();
+    window.addEventListener("hashchange", apply);
+    return () => window.removeEventListener("hashchange", apply);
+  }, []);
+
+  // Scroll + briefly highlight AFTER the entry has rendered open.
+  useEffect(() => {
+    if (!hash || flashed.current === hash) return;
+    const el = document.getElementById(hash);
+    if (!el) return;
+    flashed.current = hash;
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    el.classList.add("help-flash");
+    const t = setTimeout(() => el.classList.remove("help-flash"), 2200);
+    return () => clearTimeout(t);
+  }, [hash, entries.length]);
 
   return (
     <div className="help-area">
@@ -108,7 +144,12 @@ export default function HelpPage() {
             )}
 
             {entries.map((e) => (
-              <details key={e.id} className="help-entry">
+              <details
+                key={e.id}
+                id={e.id}
+                className="help-entry"
+                open={hash === e.id || undefined}
+              >
                 <summary>
                   {e.title}
                   {e.os &&
@@ -120,14 +161,11 @@ export default function HelpPage() {
                   <small>{e.symptom}</small>
                 </summary>
                 <div className="help-body">
-                  <p>{e.fix}</p>
+                  <RichText text={e.fix} />
                   {e.commands?.map((c, i) => (
-                    <div className="cmd" key={i}>
-                      <div className="box">
-                        <pre>{c}</pre>
-                      </div>
-                    </div>
+                    <CommandBlock key={i} cmd={{ code: c }} />
                   ))}
+                  {e.fixAfter && <RichText text={e.fixAfter} />}
                 </div>
               </details>
             ))}

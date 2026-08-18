@@ -31,8 +31,20 @@ export interface Step {
   didntWork?: string;
   /** Optional external link shown as a button (e.g. github.com/signup). */
   link?: { href: string; text: string };
+  /** Deep link to ONE /help FAQ answer, rendered as a quiet inline line and
+   *  opening that entry already expanded and scrolled to. Use it to keep a
+   *  long troubleshooting answer OFF the setup page while still putting it one
+   *  click away at the exact step where the problem happens. `id` must match a
+   *  HelpEntry id in content/help.ts (asserted by help.test.ts). */
+  helpLink?: { id: string; text: string };
   /** A genuine warning/callout (rendered as a quiet cardinal-bordered note). */
   note?: string;
+  /** LOUD callout for the few places where a mistake is expensive and
+   *  irreversible — losing the $100 credits, say. Rendered with a warning
+   *  colour, an icon and a headline, so it reads differently from `note`.
+   *  Keep the body to a couple of sentences: a warning nobody reads is worse
+   *  than no warning, because it costs the reader's attention as well. */
+  warning?: { title: string; body: string };
   /** Only shown in the Guided (true-beginner) flow; hidden in Quick. */
   beginnerOnly?: boolean;
   /** A must-do action. In walk-through mode these get a checkbox and count

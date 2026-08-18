@@ -301,10 +301,13 @@ export function getStages(os: OS): Stage[] {
     },
 
     // ===================== STAGE 4: free student AI benefits =====================
+    // REWRITTEN 2026-08-17 for length. The chapter had grown to nine steps that
+    // each restated the same four facts (optional / on-campus / personal
+    // account / don't wait), which is how you get students who read none of
+    // them. Each fact is now stated ONCE, at the point of use, and the two
+    // expensive mistakes get a loud `warning` instead of another paragraph.
     {
       id: "github-education",
-      num: 4,
-      title: "Claim your free student AI benefits",
       // NO ESSENTIAL STEPS (2026-08-17) — deliberately, and NOT via
       // `optional: true`, which is reserved for chapters that live off the
       // required stepper entirely (getExtras / /setup/extras; asserted by
@@ -319,80 +322,79 @@ export function getStages(os: OS): Stage[] {
       // which is what generated the support email. With no essential steps,
       // stageComplete() is vacuously true, so the chapter never gates the next
       // one and the pathway reads as finished without it.
+      num: 4,
+      title: "Claim your free student AI benefits",
       intro:
-        "BOTH OF THESE ARE OPTIONAL — the course works fully without them. Two free student offers: GitHub Education (free Copilot completions) and $100 of OpenAI Codex credits. They are nice extras on top of the ChatGPT Edu account you already have. Claim them if they go smoothly; skip this whole chapter if they do not, and come back another day. Two things trip people up: apply for GitHub Education while ON CAMPUS with your VPN OFF, and claim the $100 on a PERSONAL ChatGPT account, never your USC one.",
+        "Both are OPTIONAL extras — the course runs fine without them. GitHub Education makes Copilot's completions free; OpenAI gives students $100 of Codex credits as a backup for when your USC ChatGPT Edu limits run out.",
       steps: [
         {
-          id: "why",
-          title: "Why this matters — and when to skip it",
+          id: "skip-if-away",
+          title: "Off campus? Skip this chapter for now",
           body:
-            "The course's main coding agent is OpenAI Codex, which you already have through USC's ChatGPT Edu account. That is what we use in class, and it is already yours. These two student offers are EXTRAS on top of it: GitHub Education makes Copilot's in-editor code completions free, and OpenAI gives students $100 of Codex credits as a backup for when the Edu account's limits run out.\n\nNeither is required. Nothing later in setup depends on them, no assignment needs them, and check_setup.sh does not test for them.",
-          note:
-            "So: if you are away from campus, or either application gives you trouble, SKIP THIS CHAPTER and move on. GitHub Education in particular needs you to be on campus, so the natural time is before or after our first class. You are not behind, and you do not need to email anyone about it — come back when you are on campus and it takes two minutes.",
+            "GitHub Education only works if you apply from campus, so the natural time for this chapter is before or after our first class. Nothing later in setup depends on it and `check_setup.sh` does not test for it — move on and come back.",
+          note: "You are not behind, and there is nothing to email about.",
         },
         {
           id: "apply-from-campus",
-          title: "Apply FROM CAMPUS, with location turned on — and no VPN",
-          body:
-            "Read this before you click. GitHub verifies that you are physically near the campus you claim, and it does that through your BROWSER'S LOCATION — the pop-up asking to share your location. Getting this wrong is the most common reason students are rejected, and no document fixes it.\n\nThree rules:\n\n1. **Apply while you are on campus.** If you are not on campus right now, do this chapter later — before or after our first class is perfect. Nothing else in setup depends on it.\n2. **Allow the location pop-up** when your browser asks. If you blocked it before, turn it back on for github.com in your browser settings and reload.\n3. **Turn any VPN OFF.** GitHub's own instructions say you may not use a VPN when applying for these benefits — one will get you rejected.",
-          note:
-            "This is the opposite of most USC systems, where the VPN is what gets you in. Not here: for GitHub Education, the VPN is what keeps you out. If you were already rejected, disconnect any VPN, allow location, get to campus, and reapply \u2014 GitHub\u2019s own troubleshooting tells rejected students to reapply.",
-          link: {
-            href: "https://docs.github.com/en/education/about-github-education/github-education-for-students/apply-to-github-education-as-a-student",
-            text: "GitHub's own application instructions",
-          },
-        },
-        {
-          id: "apply",
-          title: "GitHub Education: open the application and click \"Start an application\"",
+          title: "GitHub Education: apply from campus",
           link: {
             href: "https://github.com/settings/education/benefits",
             text: "Open GitHub Education benefits",
           },
           body:
-            "On campus, with location allowed and no VPN (previous step), open the application. This is the \"Join GitHub Education\" offer you may have seen on your home page after signing up. Verify with your USC email when asked. GitHub\u2019s instructions are explicit: \"If the application asks for an academic email, you must add and verify one on your GitHub account before applying\" \u2014 so add your @usc.edu address under Settings \u2192 Emails and click the confirmation link BEFORE you start. If GitHub recognizes the school, approval can take just minutes.",
+            "GitHub checks that you are physically near campus, using your **browser's location pop-up**. Three things decide it:\n\n1. Be **on campus** when you apply.\n2. **Allow** the location pop-up (re-enable it for github.com if you blocked it).\n3. Turn any **VPN off**.",
+          warning: {
+            title: "The VPN rule is backwards from every other USC system",
+            body:
+              "Everywhere else at USC the VPN is what gets you in. Here it is what keeps you out — GitHub's instructions say you may not use one when applying.",
+          },
+          helpLink: {
+            id: "education-pending",
+            text: "Rejected, or still pending? \u2192",
+          },
         },
         {
           id: "fallback",
-          title: "If the email check doesn't work",
+          title: "If it asks for a document",
           body:
-            "GitHub accepts any of these: a picture of your school ID showing a CURRENT ENROLLMENT DATE, your class schedule, your transcript, or an affiliation/enrollment verification letter. In practice a class schedule or an enrollment letter is easiest, because most ID cards carry no enrollment date and the date is the part that matters \u2014 your Web Registration schedule saved as a PDF works well. A person reviews it.",
-          note:
-            "Distance-learning or genuinely unable to reach campus? GitHub asks for dated proof that your program is remote. That is not us — DSO-576 meets in person, so the simple answer is to apply from campus. You can reapply after fixing whatever was wrong \u2014 GitHub\u2019s own troubleshooting tells rejected students to reapply.",
+            "A school ID showing a **current enrollment date**, your class schedule, a transcript, or an enrollment letter. A schedule is usually easiest — most ID cards carry no enrollment date, and the date is the part they check.",
         },
         {
           id: "two-accounts",
-          title: "First, understand: you will have TWO ChatGPT accounts",
+          title: "The $100 credits: you need a SECOND ChatGPT account",
           body:
-            "This trips people up, so read it before clicking anything. You end up with two separate ChatGPT accounts, and the $100 goes on the SECOND one:\n\n1. Your USC ChatGPT Edu account — the one you sign in to with USC SSO. USC pays for it. This is your everyday Codex access.\n\n2. A personal ChatGPT account — signed up with a NON-USC email (Gmail, Outlook, whatever you use personally). This is the only account that can hold the free $100 of student Codex credits.",
-          note:
-            "READ THIS TWICE \u2014 this mistake costs you the $100 permanently. OpenAI grants the credits only on \"a ChatGPT Free, Go, Plus, or Pro plan\" \u2014 a USC ChatGPT Edu account is none of those, so it can never receive them. And the student check runs ONCE: it is \"one credit offer per student\", verified through a service called SheerID against you personally rather than against an email address. OpenAI's own terms say they \"aren't able to reset the SheerID verification process or transfer your eligibility to a different account.\" So if you verify while signed in to your USC Edu account, you have spent your one verification on an account that cannot hold the credits — you do not get another, and the $100 is simply gone. Sign in to the PERSONAL account first, every time.",
+            "You will have two:\n\n1. Your **USC ChatGPT Edu** account (USC SSO) — your everyday Codex access.\n2. A **personal** account, signed up with a non-USC email — the only one that can hold the $100.",
+          warning: {
+            title: "Claiming this on your USC account loses the $100 for good",
+            body:
+              "OpenAI grants the credits only on a Free, Go, Plus or Pro plan — an Edu account is none of those. The student check also runs **once**, tied to you rather than to an email, and OpenAI cannot reset or transfer it. Verify on the wrong account and there is no second try.",
+          },
         },
         {
           id: "chatgpt-personal",
-          title: "Create a personal ChatGPT account — use a NON-USC email",
+          title: "Create the personal account",
           link: { href: "https://chatgpt.com/", text: "Open chatgpt.com and sign up" },
           body:
-            "This is a SEPARATE account from your USC ChatGPT Edu account, and it is the only one that can hold the free $100 of student Codex credits — they cannot be added to the Edu account. Sign up at chatgpt.com with a personal email: Gmail, Outlook, iCloud, anything that is NOT your @usc.edu address. The free plan is fine; do not pay for anything. If you are already signed in to ChatGPT with USC SSO, sign out first (or use a private/incognito window), or you will land back on the Edu account without noticing.",
+            "This is the **separate** account that holds the $100 — your USC Edu account cannot. Sign up with a non-USC email (Gmail, Outlook, iCloud); the free plan is fine. If you are already signed in with USC SSO, sign out first or use a private window, or you land back on the Edu account without noticing.",
           note:
-            "If you SIGNED UP with your USC email but have not yet run the student verification, you are fine — just make a personal account now and verify from that one. It is the VERIFICATION step that is one-shot, not the signup. (Already ran verification on the USC account? See \"I claimed the $100 on the wrong account\" on the Help page.)",
+            "Signing UP with your USC email is harmless and fixable. It is the VERIFICATION in the next step that cannot be undone.",
         },
         {
           id: "codex-credits",
-          title: "Claim your $100 of Codex student credits (from the personal account)",
+          title: "Claim the $100",
           link: { href: "https://chatgpt.com/codex/students/", text: "Open the Codex student offer" },
           body:
-            "STOP and check one thing before you click, because this step cannot be undone: look at the top-right of chatgpt.com and confirm it shows your PERSONAL account, not the USC one. If you are unsure, sign out and sign back in with the personal email, or use a private/incognito window. Only then open the offer and claim it.\n\nIt asks for your USC email to prove you are a student — that is only the student check, and the credits still land on whichever account you are signed in to. 2,500 credits ($100 of Codex use) arrive and last 12 months.",
-          note:
-            "So your USC email is used TWICE, for two different things: to sign in to the Edu account, and to prove student status for this offer. Only the second one happens here. Claim it now even though you will not use it yet — the offer may not last all semester. Use your Edu account first; switch to this one only when its limits run out.",
+            "**Check the top-right of chatgpt.com shows your personal account**, then claim the offer. It asks for your USC email — that is only the student check; the credits land on whichever account you are signed in to. 2,500 credits, good for 12 months.",
+          helpLink: {
+            id: "credits-wrong-account",
+            text: "Already claimed it on the wrong account? \u2192",
+          },
         },
         {
           id: "dont-wait",
-          title: "Skip or wait — either way, keep going",
+          title: "Don't wait for approval",
           body:
-            "Approval can take a while, and that is fine. Submit what you can, then continue to the next chapter and keep installing. Come back when the approval emails arrive.\n\nIf you could not apply at all — off campus, an application that keeps failing, a verification that will not go through — that is also fine. Move on. Neither offer is needed to finish setup or to start the course.",
-          note:
-            "You do NOT need to wait for approval, and you do NOT need either offer, to finish the rest of setup. Please do not let this chapter block you or become something to email about — bring it to office hours or the first class and we will sort it out in person.",
+            "Both can take days. Carry on with the next chapter — neither offer is needed to finish setup or to start the course.",
         },
       ],
     },
@@ -457,6 +459,10 @@ export function getStages(os: OS): Stage[] {
           why: "Codex is the AI coding agent we use in class — this installs its command-line tool.",
           body: "Codex is the coding agent we use in class. Paste this:",
           commands: aiTools,
+          helpLink: {
+            id: "antivirus-blocks-installer",
+            text: "Antivirus blocked it? \u201cThis script contains malicious content\u201d \u2192",
+          },
           explain:
             "Claude Code is optional and is not included in the course — it needs its own paid plan. You can add it later from the Extras page. Skip it for now.",
         },
@@ -540,6 +546,10 @@ export function getStages(os: OS): Stage[] {
           ],
           whatYouSee:
             "It prints PASS or FAIL for each of 16 checks — git, gh, uv, Python, pandas, numpy, streamlit, the plotting libraries (matplotlib/plotly/seaborn, altair), both Excel readers, SQLAlchemy plus a live query, the PostgreSQL drivers, requests, ipykernel, VS Code's `code` command, and codex. When they all pass you'll see: \"ALL CHECKS PASSED (16/16) … ready for DSO-576\".",
+          helpLink: {
+            id: "windows-bash-not-recognized",
+            text: "\u201cbash is not recognized\u201d, or a tool you just installed isn\u2019t found \u2192",
+          },
           didntWork:
             "Each FAIL line names the check that isn't working — go back to the chapter that installed it and redo that step, then run bash check_setup.sh again. Still stuck after a retry → use the \"Stuck on a step?\" help (bottom of the page) to open Setup & IT help.",
         },

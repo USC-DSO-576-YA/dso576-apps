@@ -14,8 +14,14 @@ export interface HelpEntry {
   os?: OS[];
   /** The fix, as plain-language steps. */
   fix: string;
-  /** Optional command(s) that help. */
+  /** Optional command(s) that help. Rendered as copyable blocks, same as the
+   *  setup pathway — a FAQ answer whose commands are trapped in prose makes
+   *  the reader retype them, which is how typos enter. */
   commands?: string[];
+  /** Prose that belongs AFTER the commands (caveats, what to do if it still
+   *  fails). Without this, a follow-up sentence has to sit above the commands
+   *  it refers to, or be crammed into `fix`. */
+  fixAfter?: string;
 }
 
 export const HELP_ENTRIES: HelpEntry[] = [
@@ -110,12 +116,20 @@ export const HELP_ENTRIES: HelpEntry[] = [
   },
   {
     id: "antivirus-blocks-installer",
-    title: "Windows: \u201cThis script contains malicious content\u201d when installing Codex or uv",
+    title: "Windows: \u201cThis script contains malicious content\u201d",
     symptom:
-      "PowerShell refuses the install line with \u201cThis script contains malicious content and has been blocked by your antivirus software\u201d (often McAfee; the error ends ScriptContainedMaliciousContent).",
+      "McAfee or Defender blocks the Codex or uv install line (the error ends ScriptContainedMaliciousContent).",
     os: ["windows"],
     fix:
-      "It is a FALSE POSITIVE on the shape of the command, not on the file. `irm \u2026 | iex` downloads a script and runs it without saving it, which is also what real malware does, so antivirus blocks the pattern regardless of source. The fix is to download the script first, look at it, then run it \u2014 which is the safer habit anyway. In PowerShell: `irm https://chatgpt.com/codex/install.ps1 -OutFile \"$env:TEMP\\codex.ps1\"` then `notepad \"$env:TEMP\\codex.ps1\"` to see it is an ordinary installer, then `powershell -ExecutionPolicy Bypass -File \"$env:TEMP\\codex.ps1\"`. If antivirus also quarantines the saved file, add a McAfee exclusion for that one file, or (last resort) turn Real-Time Scanning off for the two minutes the install takes and turn it straight back on. Never disable it to run something you have not read.",
+      "It is a false positive on the SHAPE of the command, not on the file. `irm ... | iex` downloads a script and runs it without saving it \u2014 which is also what real malware does, so antivirus blocks the pattern whatever the source.\n\nRun it in two steps instead. That also lets you see what you are about to run, which is the safer habit anyway: download it, open it in Notepad (it should read like an ordinary installer \u2014 fetch, unzip, add to PATH), then run it.",
+    commands: [
+      'irm https://chatgpt.com/codex/install.ps1 -OutFile "$env:TEMP\\codex.ps1"',
+      'notepad "$env:TEMP\\codex.ps1"',
+      'powershell -ExecutionPolicy Bypass -File "$env:TEMP\\codex.ps1"',
+      "codex --version",
+    ],
+    fixAfter:
+      "Still blocked? Add a McAfee exclusion for that one file and re-run the third line. Disabling Real-Time Scanning for the two minutes the install takes is a last resort \u2014 turn it straight back on, and never disable it for something you have not read.",
   },
   {
     id: "windows-bash-not-recognized",

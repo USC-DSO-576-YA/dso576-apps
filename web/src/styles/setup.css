@@ -557,7 +557,8 @@
 .help-area .cmd {
   margin: 10px 0;
 }
-.setup-area .cmd .caption {
+.setup-area .cmd .caption,
+.help-area .cmd .caption {
   font-size: var(--fs-1);
   color: var(--muted);
   margin-bottom: 5px;
@@ -583,7 +584,8 @@
   line-height: 1.55;
   white-space: pre;
 }
-.setup-area .cmd .copy {
+.setup-area .cmd .copy,
+.help-area .cmd .copy {
   flex: none;
   border: none;
   border-left: 1px solid #3a3833;
@@ -595,10 +597,12 @@
   padding: 0 14px;
   cursor: pointer;
 }
-.setup-area .cmd .copy:hover {
+.setup-area .cmd .copy:hover,
+.help-area .cmd .copy:hover {
   background: #38352f;
 }
-.setup-area .cmd .copy.copied {
+.setup-area .cmd .copy.copied,
+.help-area .cmd .copy.copied {
   color: #b6f0c6;
 }
 
@@ -949,4 +953,113 @@
   padding: 12px 18px;
   font-size: 16px;
   font-weight: 700;
+}
+
+
+/* ---------- Authored prose (RichText) + FAQ deep links ---------- */
+/* content/stages.ts and content/help.ts author **bold**, `code`, blank-line
+   paragraphs and simple lists. Before RichText these rendered as literal
+   asterisks and one undifferentiated block. */
+
+.setup-area .lead2 p,
+.setup-area .note p,
+.help-area .help-body p {
+  margin: 0 0 10px;
+}
+.setup-area .lead2 p:last-child,
+.setup-area .note p:last-child,
+.help-area .help-body p:last-child {
+  margin-bottom: 0;
+}
+
+.setup-area .rich-list,
+.help-area .rich-list {
+  margin: 8px 0 10px;
+  padding-left: 22px;
+}
+.setup-area .rich-list li,
+.help-area .rich-list li {
+  margin: 4px 0;
+  line-height: 1.55;
+}
+
+/* Inline code inside prose — distinct from a .cmd block, which is a thing you
+   copy. This is a filename or a flag mentioned mid-sentence. */
+.setup-area .lead2 code,
+.setup-area .note code,
+.setup-area .result code,
+.setup-area .trouble code,
+.help-area .help-body code {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 0.92em;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px 5px;
+  overflow-wrap: anywhere;
+}
+
+/* The setup step's one-line pointer into a specific FAQ answer. Quiet by
+   design: it must not compete with the command the student is here to run. */
+.setup-area .help-hint {
+  margin: 8px 0 2px;
+  font-size: var(--fs-1);
+}
+.setup-area .help-hint a {
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.setup-area .help-hint a:hover {
+  color: var(--cardinal);
+}
+
+/* Arriving from a deep link: mark WHICH answer opened, or a student landing
+   mid-page cannot tell what the link did. */
+@keyframes help-flash {
+  0% { background: var(--flash, #fff6d8); }
+  100% { background: transparent; }
+}
+.help-area .help-entry.help-flash {
+  animation: help-flash 2.2s ease-out;
+  border-color: var(--cardinal);
+}
+@media (prefers-reduced-motion: reduce) {
+  .help-area .help-entry.help-flash {
+    animation: none;
+  }
+}
+
+/* ---------- Loud warning callout (Step.warning) ---------- */
+/* Reserved for irreversible, expensive mistakes. `note` is the quiet aside;
+   this one is meant to stop the eye. Used sparingly on purpose — a page of
+   warnings reads as a page of no warnings. */
+.setup-area .warn-callout {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1.5px solid var(--warn-border, #d97706);
+  border-left-width: 5px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-bg, #fff8ec);
+}
+.setup-area .warn-callout .warn-title {
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 15.5px;
+  letter-spacing: -0.002em;
+  color: var(--warn-fg, #92400e);
+}
+.setup-area .warn-callout .warn-title span {
+  margin-right: 6px;
+}
+.setup-area .warn-callout p {
+  margin: 0 0 8px;
+  line-height: 1.55;
+}
+.setup-area .warn-callout p:last-child {
+  margin-bottom: 0;
+}
+.setup-area .warn-callout code {
+  background: rgba(255, 255, 255, 0.7);
 }
