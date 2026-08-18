@@ -305,14 +305,30 @@ export function getStages(os: OS): Stage[] {
       id: "github-education",
       num: 4,
       title: "Claim your free student AI benefits",
+      // NO ESSENTIAL STEPS (2026-08-17) — deliberately, and NOT via
+      // `optional: true`, which is reserved for chapters that live off the
+      // required stepper entirely (getExtras / /setup/extras; asserted by
+      // stages.test.ts). This chapter stays ON the pathway, because both offers
+      // are worth claiming — it simply stops counting.
+      //
+      // Why: both are extras on top of the ChatGPT Edu account every student
+      // already has, and GitHub Education additionally requires being ON
+      // CAMPUS, which a student setting up at home cannot satisfy at all.
+      // Marking these steps essential left them with unchecked must-do boxes
+      // and a progress bar stuck below 100% through no fault of their own,
+      // which is what generated the support email. With no essential steps,
+      // stageComplete() is vacuously true, so the chapter never gates the next
+      // one and the pathway reads as finished without it.
       intro:
-        "Two free student offers: GitHub Education (free Copilot completions) and $100 of OpenAI Codex credits. Claim both now — they can approve in the background. Two things trip people up: apply for GitHub Education while ON CAMPUS with your VPN OFF, and claim the $100 on a PERSONAL ChatGPT account, never your USC one.",
+        "BOTH OF THESE ARE OPTIONAL — the course works fully without them. Two free student offers: GitHub Education (free Copilot completions) and $100 of OpenAI Codex credits. They are nice extras on top of the ChatGPT Edu account you already have. Claim them if they go smoothly; skip this whole chapter if they do not, and come back another day. Two things trip people up: apply for GitHub Education while ON CAMPUS with your VPN OFF, and claim the $100 on a PERSONAL ChatGPT account, never your USC one.",
       steps: [
         {
           id: "why",
-          title: "Why this matters",
+          title: "Why this matters — and when to skip it",
           body:
-            "The course's main coding agent is OpenAI Codex, which you already have through USC's ChatGPT Edu account. These two student offers round that out: GitHub Education makes Copilot's in-editor code completions free, and OpenAI gives students $100 of Codex credits — your backup for when the Edu account's limits run out.",
+            "The course's main coding agent is OpenAI Codex, which you already have through USC's ChatGPT Edu account. That is what we use in class, and it is already yours. These two student offers are EXTRAS on top of it: GitHub Education makes Copilot's in-editor code completions free, and OpenAI gives students $100 of Codex credits as a backup for when the Edu account's limits run out.\n\nNeither is required. Nothing later in setup depends on them, no assignment needs them, and check_setup.sh does not test for them.",
+          note:
+            "So: if you are away from campus, or either application gives you trouble, SKIP THIS CHAPTER and move on. GitHub Education in particular needs you to be on campus, so the natural time is before or after our first class. You are not behind, and you do not need to email anyone about it — come back when you are on campus and it takes two minutes.",
         },
         {
           id: "apply-from-campus",
@@ -372,10 +388,11 @@ export function getStages(os: OS): Stage[] {
         },
         {
           id: "dont-wait",
-          title: "Don't wait — keep going",
+          title: "Skip or wait — either way, keep going",
           body:
-            "Approval can take a while. That's fine. Submit both applications, then continue to the next chapter and keep installing. Come back when the approval emails arrive.",
-          note: "You do NOT need to wait for approval to finish the rest of setup.",
+            "Approval can take a while, and that is fine. Submit what you can, then continue to the next chapter and keep installing. Come back when the approval emails arrive.\n\nIf you could not apply at all — off campus, an application that keeps failing, a verification that will not go through — that is also fine. Move on. Neither offer is needed to finish setup or to start the course.",
+          note:
+            "You do NOT need to wait for approval, and you do NOT need either offer, to finish the rest of setup. Please do not let this chapter block you or become something to email about — bring it to office hours or the first class and we will sort it out in person.",
         },
       ],
     },
@@ -602,8 +619,9 @@ export function getStages(os: OS): Stage[] {
     "make-folder", // created the ~/dso576 course folder
     "verify", // created + verified GitHub account
     "survey", // Pre-Course Survey (after the install pathway, before the finish line)
-    "apply", // started GitHub Education
-    "chatgpt-personal", "codex-credits", // personal ChatGPT account + $100 student credits
+    // NOT here: "apply" / "chatgpt-personal" / "codex-credits". The free-offer
+    // chapter is optional (it needs campus, and neither offer is required to do
+    // the course), so it must not appear as an unfinished obligation.
     "xcode", "homebrew-1", "apt", "vscode", "gh", // installs (per-OS; mac+win merge VS Code/git/gh into "vscode")
     "gh-login", "git-config", // sign in + git identity
     "uv", "ai-clis", "course-toolchain", "extensions", "signin-ai", // python + AI tools (course-toolchain = clone test repo + uv sync + hello.py + streamlit)

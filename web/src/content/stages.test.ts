@@ -207,3 +207,43 @@ describe("setup stages content", () => {
     }
   );
 });
+
+describe("the free-offer chapter never blocks a student", () => {
+  // A student setting up at home CANNOT complete GitHub Education (it requires
+  // being on campus), so this chapter must not read as unfinished work. It
+  // stays on the pathway — the offers are worth claiming — but counts nothing.
+  it.each(["mac", "windows", "linux"] as OS[])(
+    "github-education has no essential steps, so it is vacuously complete (%s)",
+    (os) => {
+      const stage = getStages(os).find((s) => s.id === "github-education")!;
+      const essentials = stage.steps.filter((st) => st.essential);
+      expect(essentials).toEqual([]);
+      // The progress bar and gating both derive from `.every()` over this list,
+      // which is true for an empty one — that is what makes skipping harmless.
+      expect(essentials.every(() => false)).toBe(true);
+    }
+  );
+
+  it.each(["mac", "windows", "linux"] as OS[])(
+    "it says plainly that both offers are optional (%s)",
+    (os) => {
+      const stage = getStages(os).find((s) => s.id === "github-education")!;
+      const blob = JSON.stringify(stage).toLowerCase();
+      expect(blob).toContain("optional");
+      expect(blob).toContain("skip");
+      // …and that the campus requirement is the reason to defer, not a failure.
+      expect(blob).toContain("campus");
+    }
+  );
+
+  it.each(["mac", "windows", "linux"] as OS[])(
+    "the install pathway still has essentials, so this is not a global loss (%s)",
+    (os) => {
+      const stages = getStages(os);
+      const totalEssentials = stages.flatMap((s) =>
+        s.steps.filter((st) => st.essential)
+      );
+      expect(totalEssentials.length).toBeGreaterThan(8);
+    }
+  );
+});
