@@ -134,6 +134,22 @@ describe("RichText", () => {
       expect(el.querySelector("code")).not.toBeNull();
     });
 
+    it("links a URL written inside bold, and inside a list item", () => {
+      const bold = draw("**Check that https://chatgpt.com shows your account**");
+      const a = bold.querySelector("strong a")!;
+      expect(a, "a URL inside **bold** must still be a link").not.toBeNull();
+      expect(a.getAttribute("href")).toBe("https://chatgpt.com");
+
+      const item = draw("- see https://example.com/x for more");
+      expect(item.querySelector("li a")).not.toBeNull();
+    });
+
+    it("still renders code inside bold literally", () => {
+      const el = draw("**run `check_setup.sh` now**");
+      expect(el.querySelector("strong code")).not.toBeNull();
+      expect(el.querySelector("a")).toBeNull();
+    });
+
     it("does not treat a javascript: URL as a link", () => {
       const el = draw("javascript:alert(1) is not a link");
       expect(el.querySelector("a")).toBeNull();

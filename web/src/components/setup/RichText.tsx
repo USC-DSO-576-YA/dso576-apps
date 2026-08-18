@@ -52,7 +52,12 @@ function Anchor({ href, children }: { href: string; children: ReactNode }) {
 export function inlineNodes(text: string): ReactNode[] {
   return text.split(INLINE).filter(Boolean).map((part, i) => {
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
-      return <strong key={i}>{part.slice(2, -2)}</strong>;
+      // Recurse, so a link inside bold is still a link. The bold run is
+      // matched as ONE part by the alternation above, so without this a URL
+      // written inside `**…**` rendered as literal text — which is exactly
+      // what shipped on the "Claim the $100" step. Recursion terminates
+      // because the bold body cannot itself contain `**`.
+      return <strong key={i}>{inlineNodes(part.slice(2, -2))}</strong>;
     }
     if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
       return <code key={i}>{part.slice(1, -1)}</code>;
