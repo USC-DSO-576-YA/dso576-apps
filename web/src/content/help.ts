@@ -357,7 +357,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
     group: "account",
     title: "My access code doesn't work",
     symptom: "Signing in with your code fails.",
-    fix: `Codes aren't case-sensitive, so capitalization isn't the problem — but codes never contain 0, O, 1, I, L or U, so re-check for a misread. Your code is 12 characters and comes from your USC email (subject "${CODE_EMAIL_SUBJECT}") — make sure you're entering that, not something shorter. Still stuck? See "I lost my access code" above.`,
+    fix: `Codes aren't case-sensitive, so capitalization isn't the problem — but codes never contain 0, O, 1, I, L or U, so re-check for a misread. Your code is 12 characters and comes from your USC email (subject "${CODE_EMAIL_SUBJECT}") — make sure you're entering that, not something shorter. Paste only the 12-character code itself, not the rest of the line from the email. Still stuck? See "I lost my access code" above.`,
   },
   {
     id: "repo-link-404",

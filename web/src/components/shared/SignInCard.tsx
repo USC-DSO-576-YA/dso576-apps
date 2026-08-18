@@ -5,6 +5,8 @@ import {
   classifyIdentifierInput,
   BAD_CHARS_MESSAGE,
   LOST_CODE_STEPS,
+  SEPARATORS,
+  CODE_LENGTH,
 } from "@/lib/core/identifier";
 import { CODE_EMAIL_SUBJECT } from "@/content/site";
 
@@ -35,6 +37,12 @@ const WRONG_SHAPE_MESSAGE =
 const UNKNOWN_CODE_MESSAGE =
   "That code wasn't recognized. Check your USC email for the exact 12-character code — or use “No code / lost your code?” below.";
 
+const SERVER_ERROR_MESSAGE =
+  "Something went wrong on our end — this isn't your code. Wait a few seconds and try again.";
+
+const PASTED_EXTRA_TEXT_MESSAGE =
+  "That looks like more than just the code — paste only the 12-character code itself, not the words around it.";
+
 export default function SignInCard({ onSignedIn }: { onSignedIn?: () => void }) {
   const [codeInput, setCodeInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -58,6 +66,15 @@ export default function SignInCard({ onSignedIn }: { onSignedIn?: () => void }) 
     const classified = classifyIdentifierInput(codeInput);
     if (classified.kind === "handle") {
       setError(HANDLE_MESSAGE);
+      return;
+    }
+    // A pasted email line ("Access code: ABCD-EFGH-JKMN") normalizes to well
+    // over CODE_LENGTH chars — catch that BEFORE invalid_chars, because a word
+    // like "cOde" trips the 0/O/1/I/L/U check and sends a student hunting for a
+    // misread character that isn't there (2026-08-18).
+    const strippedLength = codeInput.trim().toUpperCase().replace(SEPARATORS, "").length;
+    if (strippedLength > CODE_LENGTH + 4) {
+      setError(PASTED_EXTRA_TEXT_MESSAGE);
       return;
     }
     if (classified.kind === "invalid_chars") {
@@ -98,6 +115,13 @@ export default function SignInCard({ onSignedIn }: { onSignedIn?: () => void }) 
         setError(RATE_LIMITED_MESSAGE);
         return;
       }
+      // A server outage must not read as "your code is wrong" — with 250
+      // students signing in at once, an outage would otherwise look like a
+      // mass code failure (2026-08-18).
+      if (r.status >= 500 || d.error === "server_error") {
+        setError(SERVER_ERROR_MESSAGE);
+        return;
+      }
       // Everything else is the uniform bad_code.
       setError(UNKNOWN_CODE_MESSAGE);
     } catch {
@@ -127,7 +151,7 @@ export default function SignInCard({ onSignedIn }: { onSignedIn?: () => void }) 
             autoCorrect="off"
             spellCheck={false}
             placeholder="XXXX-XXXX-XXXX"
-            maxLength={20}
+            maxLength={64}
             value={codeInput}
             onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
             required

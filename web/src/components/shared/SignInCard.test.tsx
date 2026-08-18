@@ -120,6 +120,54 @@ describe("SignInCard — code-only sign in", () => {
     expect(errorText()).toContain("wasn't recognized");
   });
 
+  it("a 500 server_error response shows the server-error copy, not the uniform bad-code copy (2026-08-18)", async () => {
+    // A server outage must not read as "your code is wrong" — with 250
+    // students signing in at once, an outage would otherwise look like a
+    // mass code failure.
+    fetchMock.mockResolvedValue(jsonResponse(500, { error: "server_error" }));
+    await render();
+    setInput("ABCDEFGHJKMN");
+    await submit();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(errorText()).toContain("isn't your code");
+    expect(errorText()).not.toContain("wasn't recognized");
+  });
+
+  it("a 401 bad_code response still shows the uniform 'wasn't recognized' copy (enumeration resistance)", async () => {
+    fetchMock.mockResolvedValue(jsonResponse(401, { error: "bad_code" }));
+    await render();
+    setInput("ABCDEFGHJKMN");
+    await submit();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(errorText()).toContain("wasn't recognized");
+  });
+
+  it("pasting the whole email line shows the 'more than just the code' hint, not the bad-chars hint, and never hits the network (2026-08-18)", async () => {
+    await render();
+    setInput("Access code: ABCD-EFGH-JKMN");
+    await submit();
+    expect(errorText()).toContain("more than just the code");
+    expect(errorText()).not.toContain("never contain 0, O, 1, I, L or U");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("a normal valid 12-character code still submits and signs in (regression guard)", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(200, { ok: true, identity: { handle: "S-K4M7X2" } })
+    );
+    const onSignedIn = vi.fn();
+    await act(async () => root!.render(<SignInCard onSignedIn={onSignedIn} />));
+    setInput("ABCD-EFGH-JKMN");
+    await submit();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [, init] = fetchMock.mock.calls[0];
+    expect(JSON.parse((init as RequestInit).body as string)).toEqual({
+      code: "ABCDEFGHJKMN",
+    });
+    expect(onSignedIn).toHaveBeenCalledTimes(1);
+    expect(errorText()).toBe("");
+  });
+
   it("the 'No code / lost your code?' panel expands the exact recovery steps (no in-app reveal)", async () => {
     await render();
     const toggle = [...host!.querySelectorAll("button")].find((b) =>
