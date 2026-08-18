@@ -413,7 +413,7 @@ export function getStages(os: OS): Stage[] {
       num: 4,
       title: "Claim your free student AI benefits",
       intro:
-        "Two optional extras — the course runs fine without either. GitHub Education unlocks Copilot Student: unlimited autocomplete — the grey suggested text as you type — instead of the free tier's monthly cap. (Copilot's chat and agent features stay capped either way.) OpenAI gives students in the US and Canada $100 of Codex credits, stacked onto the personal ChatGPT account you'll be signing Codex in with.",
+        "Two optional extras — the course runs fine without either. GitHub Education unlocks Copilot Student: unlimited autocomplete — the grey suggested text as you type — instead of the free tier's monthly cap. (Copilot's chat and agent features stay capped either way, and class runs primarily on Codex — so this one is a nice-to-have, not something the course depends on.) OpenAI gives students in the US and Canada $100 of Codex credits, stacked onto the personal ChatGPT account you'll be signing Codex in with.",
       steps: [
         {
           id: "skip-if-away",
@@ -719,6 +719,23 @@ export function getStages(os: OS): Stage[] {
           explain:
             "Over the semester you'll switch Codex between your personal and USC accounts depending on which has usage left.",
         },
+        {
+          // 2026-08-18 (Peng, post-orientation): students met ONE Codex (the
+          // panel) and then class used the OTHER (the CLI in a terminal).
+          // Name both here, teach the class layout once, and push the
+          // when-to-use-which detail to the FAQ.
+          id: "codex-two-ways",
+          title: "Codex comes two ways: the panel and the terminal",
+          why: "The icon you just signed in to is the chat panel. The same account also powers the codex command in a terminal \u2014 the full agent we drive in class. Meet it once now.",
+          body:
+            "What you just signed in to is the Codex **panel** \u2014 a chat pane beside your code. Codex also runs **in the terminal**, and that version is the full coding agent we drive in class. Meet it now:\n\n1. In VS Code, open the built-in terminal: **Terminal \u2192 New Terminal** (or Ctrl + `, the key above Tab \u2014 on a Mac that is the Control key, not Command).\n2. Drag the Terminal tab to the **right half of the window** until it docks there \u2014 code on the left, Codex on the right, the layout we use in class. (Menu route: View \u2192 Appearance \u2192 Panel Position \u2192 Right.)\n3. Type `codex` and press Enter. If it asks you to sign in, pick \"Sign in with ChatGPT\" and use the **same personal account**.",
+          whatYouSee:
+            "Codex greets you in the terminal and waits for an instruction. That's all we need today \u2014 you can close the terminal pane and move on.",
+          helpLink: {
+            id: "codex-panel-vs-cli",
+            text: "Panel vs terminal \u2014 which one, when? \u2192",
+          },
+        },
       ],
     },
 
@@ -809,7 +826,7 @@ export function getStages(os: OS): Stage[] {
             "It asks for your preferred name, your background, what you want most from the course, and how much Python and AI-agent experience you have. Your instructor reads these and forms project teams from them, so answer the open questions like a person, not a form.",
           link: { href: PRE_COURSE_SURVEY_URL, text: "Open the Pre-Course Survey" },
           note:
-            "One field has to be exact: your GitHub username — it's how you're invited to the course repos when they turn private after week 2, so a typo means the invite goes nowhere. Run gh auth status if you're not sure what you picked.",
+            "One field has to be exact: your GitHub username — it's how you're invited to the course repos when they turn private after week 2, so a typo means the invite goes nowhere. Run gh auth status if you're not sure what you picked. (GitHub Education approval doesn't matter here — the plain account is all the survey needs.)",
           didntWork:
             "The survey opens in a new tab — if nothing happened, your browser may have blocked the popup, so allow it and click again. Already submitted it and want to fix your username? Submit the survey a second time with the correct one, and tell your instructor.",
         },
@@ -862,7 +879,7 @@ export function getStages(os: OS): Stage[] {
     "reopen", // Windows only — gh auth login fails until PowerShell is reopened
     "homebrew-2", // mac only — Apple Silicon has no working brew until this runs
     "gh-login", "git-config", // sign in + git identity
-    "uv", "ai-clis", "course-toolchain", "extensions", "signin-ai", // python + AI tools (course-toolchain = clone test repo + uv sync + hello.py + streamlit)
+    "uv", "ai-clis", "course-toolchain", "extensions", "signin-ai", "codex-two-ways", // python + AI tools (course-toolchain = clone test repo + uv sync + hello.py + streamlit)
     "check", // confirm every tool passes
   ]);
   for (const s of stages) {

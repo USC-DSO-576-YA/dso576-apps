@@ -62,3 +62,16 @@ recovery may take ~a month, personal account carries them meanwhile.
 - **Free ChatGPT alone carries the first few weeks** — Codex is included in
   free accounts and early course usage is light; said explicitly in the
   education-pending closer so a student with neither offer stops worrying.
+
+## Addendum 4 (Peng, post-session)
+
+- **New step "Codex comes two ways" (essential, after signin-ai)**: the panel
+  vs the terminal CLI, with the class layout taught once (VS Code terminal,
+  drag right, run `codex`, same personal account). New FAQ entry
+  `codex-panel-vs-cli` carries the when-to-use-which; the step links it.
+  Key point per Peng: nobody skips the Codex sign-in any more.
+- **Account ≠ Education, said out loud**: the plain GitHub account needs no
+  approval and is all the Pre-Course Survey and repo steps use. Education
+  only adds Copilot extras (chiefly unlimited inline completion — chat stays
+  capped either way) and class runs primarily on Codex, which doesn't use it.
+  Said in ch.4's intro, the education-pending entry, and the survey note.
