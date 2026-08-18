@@ -19,19 +19,21 @@ export default function OnboardingComplete({
         ✓
       </div>
       <h2 className="done-title">You&apos;re done with setup!</h2>
+      {/* The step directly above this card already says the HW page is your
+          home base, and the sign-in card above that already quotes the code
+          email's subject. Repeating both here made the same two facts appear
+          three times on one screen (2026-08-17), so this lead says only what
+          is new: you're done, and what the buttons below are for. */}
       {signedIn ? (
         <p className="done-lead">
-          Your laptop is ready for DSO-576. Each week, the repo to clone and what&apos;s
-          due live on the <a href="/hw">HW page</a> — that&apos;s your home base. To sign
-          in again, use your <b>access code</b> from your USC email (subject
-          &ldquo;{CODE_EMAIL_SUBJECT}&rdquo;).
+          Your laptop is ready for DSO-576, and you&apos;re signed in — your quiz and
+          in-class work will save to your account.
         </p>
       ) : (
         <p className="done-lead">
-          Your laptop is ready for DSO-576. Each week, the repo to clone and what&apos;s
-          due live on the <a href="/hw">HW page</a> — that&apos;s your home base. When your{" "}
-          <b>access code</b> arrives by USC email (subject &ldquo;{CODE_EMAIL_SUBJECT}&rdquo;),
-          sign in to open the practice quiz and in-class work.
+          Your laptop is ready for DSO-576. When your <b>access code</b> arrives by USC
+          email (subject &ldquo;{CODE_EMAIL_SUBJECT}&rdquo;), sign in to open the
+          practice quiz and in-class work.
         </p>
       )}
 

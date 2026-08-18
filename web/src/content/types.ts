@@ -35,7 +35,10 @@ export interface Step {
    *  opening that entry already expanded and scrolled to. Use it to keep a
    *  long troubleshooting answer OFF the setup page while still putting it one
    *  click away at the exact step where the problem happens. `id` must match a
-   *  HelpEntry id in content/help.ts (asserted by help.test.ts). */
+   *  HelpEntry id in content/help.ts, and that entry must not be scoped to a
+   *  DIFFERENT os — both asserted by stages.test.ts ("help links point
+   *  somewhere real, and somewhere right for this OS"). Set it per-OS in
+   *  getStages when the answer only applies to one platform. */
   helpLink?: { id: string; text: string };
   /** A genuine warning/callout (rendered as a quiet cardinal-bordered note). */
   note?: string;

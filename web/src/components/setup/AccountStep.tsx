@@ -39,18 +39,16 @@ export function AccountStep({ onAuthChange }: { onAuthChange?: () => void }) {
             {auth.sectionLabel ? ` · ${auth.sectionLabel}` : ""}
           </p>
           <p className="note">
-            You&rsquo;re all set — your quiz and in-class work will save to that
-            handle (your name in this app). Your access code isn&rsquo;t shown
-            here; it stays in your USC email (subject &ldquo;DSO-576 access
-            code&rdquo;) for next time.
+            That handle is your name in this app — your work saves under it.
+            Your access code is never shown here; it stays in your USC email
+            (subject &ldquo;{CODE_EMAIL_SUBJECT}&rdquo;) for next time.
           </p>
         </div>
       ) : (
         <div className="account-optional">
-          <p className="lead2">
-            <b>Have your access code?</b> Sign in now to save your quiz and in-class
-            work — accounts are set up for you, so there&rsquo;s nothing to create.
-          </p>
+          {/* No lead line here: the surrounding step says what signing in is
+              for, and the card below says where the code comes from. A third
+              paragraph repeating both is what shipped (2026-08-17). */}
           <SignInCard
             onSignedIn={() => {
               onAuthChange?.();
@@ -58,10 +56,9 @@ export function AccountStep({ onAuthChange }: { onAuthChange?: () => void }) {
             }}
           />
           <p className="note">
-            <b>No code yet? That&rsquo;s fine.</b> Codes arrive by USC email (subject
-            &ldquo;{CODE_EMAIL_SUBJECT}&rdquo;) before the term — you&rsquo;ve already
-            finished setup without one. You only need the code later, for the
-            practice quiz and in-class work.
+            <b>No code yet? That&rsquo;s fine.</b> Codes go out by USC email before
+            the term — you&rsquo;ve already finished setup without one. Accounts are
+            made for you, so there is nothing to create.
           </p>
         </div>
       )}

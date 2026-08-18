@@ -357,13 +357,23 @@ function StepView({
         <CommandBlock key={i} cmd={c} />
       ))}
 
-      {step.helpLink && (
-        <p className="help-hint">
-          <a href={`/help#${step.helpLink.id}`}>{step.helpLink.text}</a>
-        </p>
+      {/* ORDER MATTERS (2026-08-17). Anything a student must READ BEFORE acting
+          has to render ABOVE the button that takes them off the page: `link`
+          opens in a new tab, so a warning or note placed under it is never
+          seen. The old order put helpLink first and warning/note last, which
+          buried "the VPN rule is backwards" and "your GitHub username must be
+          exact" under their own CTAs. Read-before-you-act (warning, note) →
+          act (link, widget) → check/recover (whatYouSee, helpLink, details). */}
+      {step.warning && (
+        <div className="warn-callout" role="note">
+          <p className="warn-title">
+            <span aria-hidden="true">⚠</span> {step.warning.title}
+          </p>
+          <RichText text={step.warning.body} />
+        </div>
       )}
 
-      {step.widget === "account" && <AccountStep onAuthChange={onAuthChange} />}
+      {step.note && <RichText className="note" text={step.note} />}
 
       {step.link && (
         <p>
@@ -378,20 +388,17 @@ function StepView({
         </p>
       )}
 
-      {step.warning && (
-        <div className="warn-callout" role="note">
-          <p className="warn-title">
-            <span aria-hidden="true">⚠</span> {step.warning.title}
-          </p>
-          <RichText text={step.warning.body} />
-        </div>
-      )}
-
-      {step.note && <RichText className="note" text={step.note} />}
+      {step.widget === "account" && <AccountStep onAuthChange={onAuthChange} />}
 
       {step.whatYouSee && (
         <p className="result">
           <span>You&apos;ll see:</span> {inlineNodes(step.whatYouSee)}
+        </p>
+      )}
+
+      {step.helpLink && (
+        <p className="help-hint">
+          <a href={`/help#${step.helpLink.id}`}>{step.helpLink.text}</a>
         </p>
       )}
 

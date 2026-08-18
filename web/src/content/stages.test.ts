@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getStages, getExtras } from "./stages";
+import { HELP_ENTRIES } from "./help";
 import { OS, PRE_COURSE_SURVEY_URL } from "./site";
 
 // Expert ("Show all commands") mode drops beginnerOnly stages/steps and the
@@ -204,6 +205,84 @@ describe("setup stages content", () => {
       // Stage 2 makes the ~/dso576 course folder (an early hands-on step).
       const terminal = stages.find((s) => s.id === "terminal")!;
       expect(terminal.steps.some((st) => st.id === "make-folder")).toBe(true);
+    }
+  );
+});
+
+describe("help links point somewhere real, and somewhere right for this OS", () => {
+  const oses: OS[] = ["mac", "windows", "linux"];
+  const linksOf = (os: OS) =>
+    [...getStages(os), getExtras(os)].flatMap((s) =>
+      s.steps.filter((st) => st.helpLink).map((st) => ({ step: `${s.id}/${st.id}`, ...st.helpLink! }))
+    );
+
+  // types.ts claimed this was "asserted by help.test.ts". It was not — nothing
+  // checked it anywhere, so a typo in a helpLink id would have shipped as a
+  // link to /help#nothing, which silently opens the FAQ with no answer open.
+  it.each(oses)("every helpLink id matches a real FAQ entry (%s)", (os) => {
+    const ids = new Set(HELP_ENTRIES.map((e) => e.id));
+    const dangling = linksOf(os).filter((l) => !ids.has(l.id));
+    expect(dangling).toEqual([]);
+  });
+
+  // An OS-scoped FAQ answer must not be offered on another OS's pathway. What
+  // shipped (2026-08-17): the macOS and Linux pages both linked the Windows-only
+  // "bash is not recognized" and McAfee answers, offering a Mac student the fix
+  // for a PowerShell error that cannot happen on a Mac.
+  it.each(oses)("no helpLink offers an answer scoped to a different OS (%s)", (os) => {
+    const byId = new Map(HELP_ENTRIES.map((e) => [e.id, e]));
+    const mismatched = linksOf(os)
+      .filter((l) => {
+        const entry = byId.get(l.id);
+        return entry?.os && !entry.os.includes(os);
+      })
+      .map((l) => `${l.step} → ${l.id}`);
+    expect(mismatched).toEqual([]);
+  });
+});
+
+describe("condensed mode never drops an OS-critical instruction", () => {
+  // Condensed ("Show all commands") mode drops `body` on any step that has
+  // commands, keeping only `why`. The chapter-7 check step's body carried a
+  // HARD Windows requirement — run it in Git Bash, `bash` is not a PowerShell
+  // command — and the step had no `why`, so the condensed Windows page told
+  // students to paste `bash check_setup.sh` into PowerShell, where it fails.
+  it("the Windows check step states the Git Bash requirement in BOTH modes", () => {
+    const step = getStages("windows")
+      .find((s) => s.id === "verify")!
+      .steps.find((st) => st.id === "check")!;
+    // walk mode shows `body`; condensed mode shows `why`. Both must say it.
+    expect(step.body?.toLowerCase()).toContain("git bash");
+    expect(step.why?.toLowerCase()).toContain("git bash");
+  });
+
+  it("mac and linux do NOT mention Git Bash (it is Windows-only)", () => {
+    for (const os of ["mac", "linux"] as OS[]) {
+      const blob = JSON.stringify(getStages(os)).toLowerCase();
+      expect(blob, os).not.toContain("git bash");
+      expect(blob, os).not.toContain("powershell");
+    }
+  });
+
+  // The mkdir that creates ~/dso576 lives in chapter 2. Chapter 6 then runs
+  // `cd ~/dso576` and clones into it. When chapter 2 was beginnerOnly the whole
+  // chapter vanished from condensed mode, so an experienced student was never
+  // told to create the folder the later chapter depends on.
+  it.each(["mac", "windows", "linux"] as OS[])(
+    "condensed mode still creates the course folder before anything cd's into it (%s)",
+    (os) => {
+      // Flattened to individual command blocks, in the order condensed mode
+      // renders them — the mkdir and the first cd live in the SAME step, so
+      // comparing at step granularity would compare a step with itself.
+      const codes = getStages(os)
+        .filter((s) => !s.beginnerOnly)
+        .flatMap((s) =>
+          s.steps.filter((st) => !st.beginnerOnly).flatMap((st) => (st.commands ?? []).map((c) => c.code))
+        );
+      const mkdirAt = codes.findIndex((c) => c.includes("mkdir ~/dso576"));
+      const cdAt = codes.findIndex((c) => c.includes("cd ~/dso576"));
+      expect(mkdirAt, "no mkdir ~/dso576 survives condensed mode").toBeGreaterThanOrEqual(0);
+      expect(mkdirAt).toBeLessThan(cdAt);
     }
   );
 });

@@ -12,6 +12,10 @@ import {
 // All OS-conditional content is resolved here so the UI just renders.
 export function getStages(os: OS): Stage[] {
   const term = os === "windows" ? "PowerShell" : "Terminal";
+  // "the Terminal" reads right; "the PowerShell" does not. One phrase, so a
+  // sentence can name the app naturally on every OS (2026-08-17: the Windows
+  // pages shipped "Use the PowerShell." and "Open the PowerShell").
+  const theTerm = os === "windows" ? "PowerShell" : "the Terminal";
   const osName = OS_LABEL[os];
 
   // ---- "Meet your computer" chapter: open the terminal (per-OS) ----
@@ -22,10 +26,16 @@ export function getStages(os: OS): Stage[] {
       ? "Press the Windows key, type PowerShell, and open Windows PowerShell. This is where you paste commands."
       : "Press Ctrl + Alt + T. A text window (the terminal) opens. This is where you paste commands.";
 
+  // Paste keys are per-OS on purpose. Ctrl + V does NOT paste in most Linux
+  // terminals (GNOME Terminal, Konsole) — it is Ctrl + Shift + V there, and
+  // the old shared "Cmd/Ctrl + V" line sent every Linux student to a key that
+  // does nothing. A per-OS page should also never hedge with "Cmd/Ctrl".
   const pasteHow =
     os === "windows"
       ? "Click the Copy button on this site, then click in the PowerShell window and right-click (or press Ctrl + V) to paste. Press Enter to run."
-      : "Click the Copy button on this site, then click in the Terminal window and press Cmd/Ctrl + V to paste. Press Enter to run.";
+      : os === "mac"
+      ? "Click the Copy button on this site, then click in the Terminal window and press Cmd + V to paste. Press Enter to run."
+      : "Click the Copy button on this site, then click in the terminal window and press Ctrl + Shift + V to paste (in a terminal it's Shift too — plain Ctrl + V usually does nothing). Press Enter to run.";
 
   // What `pwd` should print once you're inside the course folder (per-OS path
   // shape). Used for the "check you're in the right place" steps.
@@ -119,12 +129,18 @@ export function getStages(os: OS): Stage[] {
               },
             ],
             note: "Git is required — don't skip it. If a line says a package is already installed, that's fine.",
+            whatYouSee:
+              "Each line shows a download and then \"Successfully installed\". A line saying the package is already installed is fine too.",
           },
           {
             id: "reopen",
+            // ESSENTIAL on Windows (2026-08-17): the very next step runs
+            // `gh auth login`, which fails with "not recognized" until the
+            // window is reopened. It was un-checkboxed, so it read as optional.
             title: "Close and reopen PowerShell",
+            why: "Windows only finds the tools you just installed in a window opened after the install.",
             body:
-              "Fully close the PowerShell window and open a new one. This lets Windows find the tools you just installed.",
+              "Fully close the PowerShell window and open a new one. This lets Windows find the tools you just installed — without it, the next step reports gh as \"not recognized\".",
             explain:
               "Newly installed tools are only recognized in windows opened *after* the install. Closing and reopening refreshes that — it does not undo anything.",
           },
@@ -155,8 +171,14 @@ export function getStages(os: OS): Stage[] {
             id: "gh",
             title: "Install the GitHub tool",
             commands: [{ code: "sudo apt install -y gh" }],
+            // Was a prose pointer ("see the Help page article …"), which made
+            // the reader go and hunt for it. A helpLink opens that exact answer.
+            helpLink: {
+              id: "gh-linux-source",
+              text: "Old version, or apt can’t find gh? Install from GitHub’s own source →",
+            },
             didntWork:
-              "If that gives an old version or fails, use GitHub's official source (see the Help page article \"Install gh on Linux\").",
+              "Run gh --version. If it prints a version you're done. If apt couldn't find it, or the version is old, use GitHub's official package source — the help link above has the exact commands.",
           },
         ];
 
@@ -207,45 +229,57 @@ export function getStages(os: OS): Stage[] {
     },
 
     // ===================== STAGE 2: Meet your computer =====================
+    // The STAGE is no longer beginnerOnly (2026-08-17) — only its explainer
+    // steps are. Reason: "make-folder" creates ~/dso576, and chapter 6 then
+    // runs `cd ~/dso576` and clones into it. When the whole chapter was hidden
+    // from condensed ("Show all commands") mode, an experienced student was
+    // never told to create that folder and hit "No such file or directory" on
+    // a step whose failure was two chapters away from its cause. Condensed
+    // mode now shows this chapter with exactly one thing in it: the mkdir.
     {
       id: "terminal",
       num: 2,
       title: "Meet your computer",
-      intro: "The terminal, files, and your course folder — for first-timers.",
+      intro: "The terminal, and the one folder where all your course work lives.",
       skippable: true,
-      beginnerOnly: true,
       steps: [
         {
           id: "what-terminal",
+          beginnerOnly: true,
           title: "What the terminal is",
           body:
             "The terminal is a window where you type commands instead of clicking. It looks plain, but it's just a place to paste the lines this guide gives you.",
         },
         {
           id: "open-terminal",
-          title: `Open the ${term}`,
+          beginnerOnly: true,
+          title: os === "windows" ? "Open PowerShell" : `Open the ${term}`,
           body: openTerminal,
         },
         {
           id: "run-command",
+          beginnerOnly: true,
           title: "How to run a command",
           body: pasteHow,
         },
         {
           id: "done-command",
+          beginnerOnly: true,
           title: "How to tell a command finished",
           body:
             "When a command is done, the prompt (the short text with a blinking cursor) comes back and waits for you. If it's still printing text, just wait.",
         },
         {
           id: "invisible-pw",
+          beginnerOnly: true,
           title: "Two things that are always normal",
           body:
             "1) Typing a password shows nothing on screen — just type it and press Enter.  2) \"Close and reopen the terminal\" only refreshes it; it never undoes your work.",
         },
         {
           id: "make-folder",
-          title: "Make your course folder (do this now)",
+          title: "Make your course folder",
+          why: "Creates ~/dso576 — the folder every clone in this guide happens inside.",
           body:
             "Everything you clone this term lives in one folder called dso576. Make it and step into it — copy each line, top to bottom:",
           commands: [
@@ -287,7 +321,7 @@ export function getStages(os: OS): Stage[] {
           body:
             "Choose a password, then a username you wouldn't mind a future employer seeing — your real name or initials work well.",
           note:
-            "Write your username and password somewhere safe. You'll sign in again later, from the terminal, when you install the core software — and the Pre-Course Survey at the end of this guide asks for the username.",
+            `Write your username and password somewhere safe. You'll sign in again later, from ${theTerm}, when you install the core software — and the Pre-Course Survey at the end of this guide asks for the username.`,
         },
         {
           id: "verify",
@@ -331,9 +365,9 @@ export function getStages(os: OS): Stage[] {
           id: "skip-if-away",
           title: "Off campus? Skip this chapter for now",
           body:
-            "GitHub Education only works if you apply from campus, so the natural time for this chapter is before or after our first class. Nothing later in setup depends on it and `check_setup.sh` does not test for it — move on and come back.",
+            "GitHub Education only works if you apply **from campus**, so the natural time for this is right before or after our first class. Nothing later in setup depends on it, and `check_setup.sh` does not test for it.",
           note:
-            "Approval can take days either way, so there is nothing to wait for and nothing to email about.",
+            "Approval takes days either way, so there is nothing to wait for and nothing to email about.",
         },
         {
           id: "apply-from-campus",
@@ -399,12 +433,12 @@ export function getStages(os: OS): Stage[] {
       id: "core-software",
       num: 5,
       title: "Install the core software",
-      intro: `Install VS Code, git, and the GitHub tool — the only chapter that may ask permission. Use the ${term}.`,
+      intro: `Install VS Code, git, and the GitHub tool — the only chapter that may ask permission. Use ${theTerm}.`,
       steps: [
         ...installCoreSteps,
         {
           id: "gh-login",
-          title: "Sign in to GitHub from the terminal",
+          title: `Sign in to GitHub from ${theTerm}`,
           body: "Run this and answer the prompts:",
           commands: [
             { code: "gh auth login" },
@@ -416,19 +450,46 @@ export function getStages(os: OS): Stage[] {
             "If the browser didn't open, copy the link it printed and open it yourself. If the code expired, run gh auth login again for a fresh one.",
         },
         {
+          // ONE COMMAND PER BLOCK, on purpose (2026-08-17). This used to be a
+          // single four-line block captioned "Edit the name and email, then
+          // paste all four lines" — an instruction a student cannot follow:
+          // the block on this page is not editable, and a multi-line paste
+          // runs its earlier lines immediately (PowerShell) or arrives as one
+          // buffer to run wholesale (zsh). Either way "Your Name" is what got
+          // saved. Pasting ONE line leaves the cursor on it, so the student
+          // really can edit the quoted part before pressing Enter.
           id: "git-config",
           title: "Finish your Git setup",
-          why: "Let GitHub handle Git sign-ins and stamp your commits with your name — edit the name and email to your own first.",
-          body: "Connect Git to GitHub and tell it who you are. Replace the name and email with your own (use the email on your GitHub account), then paste the whole block:",
+          why: "Connects Git to GitHub and stamps your commits with your name — two of these lines need your own name and email typed in.",
+          body:
+            "Git labels every commit with a name and email, so it needs yours. Paste these **one at a time** — and on the middle two, replace the quoted text with your own before you press Enter.",
           commands: [
             {
-              code:
-                'gh auth setup-git\ngit config --global user.name "Your Name"\ngit config --global user.email "you@email.com"\ngit config --global init.defaultBranch main',
-              caption: "Edit the name and email, then paste all four lines:",
+              code: "gh auth setup-git",
+              caption: "1. Let GitHub handle Git sign-ins for you (paste as-is):",
+            },
+            {
+              code: 'git config --global user.name "Your Name"',
+              caption: "2. Paste, then replace Your Name with your real name — then press Enter:",
+            },
+            {
+              code: 'git config --global user.email "you@email.com"',
+              caption:
+                "3. Paste, then replace you@email.com with the email on your GitHub account — then press Enter:",
+            },
+            {
+              code: "git config --global init.defaultBranch main",
+              caption: "4. Paste as-is:",
+            },
+            {
+              code: "git config --global user.name",
+              caption: "5. Check it saved — this should print YOUR name:",
             },
           ],
           whatYouSee:
-            "These print nothing when they work. Check with: git config --global user.name — it should show the name you set.",
+            "Lines 1–4 print nothing at all when they work — that is success, not a failure. Line 5 prints the name you set.",
+          didntWork:
+            'Does line 5 print "Your Name" instead of yours? You pasted without editing. Just run lines 2 and 3 again with your real name and email — the last value wins, and nothing is broken.',
         },
       ],
     },
@@ -447,17 +508,44 @@ export function getStages(os: OS): Stage[] {
           commands: [{ code: uvInstall }],
           body: "Paste this, then close and reopen your terminal so it's recognized.",
           whatYouSee: "After reopening, run uv --version — you should see a version number.",
+          // Same antivirus false positive as the Codex installer: both are
+          // `irm ... | iex` on Windows, and McAfee blocks the SHAPE, so a
+          // student blocked here needs the same answer. Elsewhere the failure
+          // is the same PATH-until-you-reopen one.
+          helpLink:
+            os === "windows"
+              ? {
+                  id: "antivirus-blocks-installer",
+                  text: "Antivirus blocked it? “This script contains malicious content” →",
+                }
+              : {
+                  id: "command-not-found",
+                  text: "“uv: command not found” after reopening? →",
+                },
         },
         {
           id: "ai-clis",
           title: "Install the Codex command-line tool",
           why: "Codex is the AI coding agent we use in class — this installs its command-line tool.",
-          body: "Codex is the coding agent we use in class. Paste this:",
+          body:
+            "Codex is the coding agent we use in class. Paste this, then close and reopen your terminal so it's recognized:",
           commands: aiTools,
-          helpLink: {
-            id: "antivirus-blocks-installer",
-            text: "Antivirus blocked it? \u201cThis script contains malicious content\u201d \u2192",
-          },
+          // Per-OS. The antivirus answer is about McAfee/Defender blocking the
+          // `irm ... | iex` SHAPE, which is a PowerShell construct \u2014 it shipped
+          // on the macOS and Linux pages too (2026-08-17), where that error
+          // cannot occur. What mac/linux students actually hit here is the
+          // installer dropping the binary in ~/.local/bin, which the shell
+          // they already have open does not know about.
+          helpLink:
+            os === "windows"
+              ? {
+                  id: "antivirus-blocks-installer",
+                  text: "Antivirus blocked it? \u201cThis script contains malicious content\u201d \u2192",
+                }
+              : {
+                  id: "command-not-found",
+                  text: "\u201ccodex: command not found\u201d after it installs? \u2192",
+                },
           explain:
             "Claude Code is optional and is not included in the course — it needs its own paid plan. You can add it later from the Extras page. Skip it for now.",
         },
@@ -497,8 +585,9 @@ export function getStages(os: OS): Stage[] {
           id: "extensions",
           title: "Install the VS Code extensions",
           why: "The five editor add-ons the course uses: Python, notebooks, the two AI assistants, and a data-file viewer.",
-          body:
-            "In VS Code, open Extensions (Ctrl/Cmd + Shift + X). Search each name, confirm the publisher, and click Install:",
+          body: `In VS Code, open Extensions (${
+            os === "mac" ? "Cmd" : "Ctrl"
+          } + Shift + X). Search each name, confirm the publisher, and click Install:`,
           list: [
             "Python — publisher Microsoft",
             "Jupyter — publisher Microsoft",
@@ -529,6 +618,16 @@ export function getStages(os: OS): Stage[] {
         {
           id: "check",
           title: "Run the setup check",
+          // `why` is what survives condensed ("Show all commands") mode, which
+          // drops `body` on any step that has commands. On Windows the body
+          // carries a HARD requirement — run this in Git Bash, not PowerShell —
+          // so without a `why` the expert view silently told Windows students
+          // to paste `bash` into PowerShell (2026-08-17). The Git Bash
+          // instruction now lives in BOTH; they never render together.
+          why:
+            os === "windows"
+              ? "Runs one script that checks all 16 tools — in **Git Bash**, not PowerShell (Windows key → type Git Bash → open it)."
+              : "Runs one script that checks all 16 tools at once, from the folder you cloned.",
           body:
             os === "windows"
               ? `This one step needs **Git Bash**, not PowerShell — \`bash\` is not a PowerShell command, so running it there gives "bash is not recognized". Press the Windows key, type Git Bash, open it, and paste this:`
@@ -541,10 +640,20 @@ export function getStages(os: OS): Stage[] {
           ],
           whatYouSee:
             "A PASS or FAIL line for each of the 16 tools you just installed, ending with \"ALL CHECKS PASSED (16/16) … ready for DSO-576\".",
-          helpLink: {
-            id: "windows-bash-not-recognized",
-            text: "\u201cbash is not recognized\u201d, or a tool you just installed isn\u2019t found \u2192",
-          },
+          // Per-OS. Both of these FAQ answers used to be the Windows one on all
+          // three pages (2026-08-17) \u2014 a macOS student was offered a fix for a
+          // PowerShell error that cannot happen on a Mac. Mac and Linux get the
+          // answer that fits the failure they would actually hit.
+          helpLink:
+            os === "windows"
+              ? {
+                  id: "windows-bash-not-recognized",
+                  text: "\u201cbash is not recognized\u201d, or a tool you just installed isn\u2019t found \u2192",
+                }
+              : {
+                  id: "command-not-found",
+                  text: "A tool you just installed shows up as \u201cnot found\u201d \u2192",
+                },
           didntWork:
             "Each FAIL line names the check that isn't working — go back to the chapter that installed it and redo that step, then run bash check_setup.sh again. Still stuck after a retry → use the \"Stuck on a step?\" help (bottom of the page) to open Setup & IT help.",
         },
@@ -599,20 +708,26 @@ export function getStages(os: OS): Stage[] {
       intro: "The finish line: optional sign-in, and where each week's work lives from here on.",
       steps: [
         {
+          // KEEP THIS SHORT. The widget below it (AccountStep) already says
+          // what signing in does, and the sign-in card inside that says where
+          // the code comes from. Before 2026-08-17 this step said "optional",
+          // "saves your quiz and in-class work" and "arrives by USC email,
+          // subject …" — and then the widget said all three again, and the
+          // card a third time. One screen, the same two facts four times.
           id: "account",
           title: "Sign in to save your work (optional)",
-          why: "Optional — signing in saves your quiz and in-class work to your account. You can finish setup without an access code.",
+          why: "Optional — sign in to save your quiz and in-class work. Setup is complete without it.",
           body:
-            `You can do this now or later — setup is complete either way, and you can finish without an access code. Signing in just saves your quiz and in-class work to your account. Have your code already (it arrives by USC email, subject \"${CODE_EMAIL_SUBJECT}\")? Sign in below.`,
+            "Setup is complete without an access code — signing in is just what saves your quiz and in-class work to your account. Do it now if you have your code, or later once it arrives.",
           widget: "account",
         },
         {
           id: "hw-pointer",
           title: "Your home base each week: the HW page",
           body:
-            "From here on, each week's repo and what's due live on the HW page — that's your home base, so check it every week. (Nothing to clone here.)",
+            "From here on, each week's repo and what's due live on the HW page — that's your home base, so check it every week.",
           note:
-            "The test repo you cloned earlier was only to check your tools — it isn't course material. Your real weekly repos come from the HW page.",
+            "The test repo you cloned earlier only checked your tools; it isn't course material.",
         },
       ],
     },
@@ -628,6 +743,7 @@ export function getStages(os: OS): Stage[] {
     // chapter is optional (it needs campus, and neither offer is required to do
     // the course), so it must not appear as an unfinished obligation.
     "xcode", "homebrew-1", "apt", "vscode", "gh", // installs (per-OS; mac+win merge VS Code/git/gh into "vscode")
+    "reopen", // Windows only — gh auth login fails until PowerShell is reopened
     "gh-login", "git-config", // sign in + git identity
     "uv", "ai-clis", "course-toolchain", "extensions", "signin-ai", // python + AI tools (course-toolchain = clone test repo + uv sync + hello.py + streamlit)
     "check", // confirm every tool passes
