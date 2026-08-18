@@ -207,6 +207,21 @@ export const HELP_ENTRIES: HelpEntry[] = [
     fix: "Never put sudo in front of brew, uv, or the AI tool installers. If you did so by accident and now see permission errors, ask the instructor before continuing.",
   },
   {
+    // The Linux VS Code step's fallback used to be prose inside `didntWork`,
+    // so the command had no Copy button and "in your Downloads folder" was a
+    // terminal concept the reader has not been given yet.
+    id: "vscode-linux-deb",
+    group: "install",
+    title: "Linux: installing VS Code without snap",
+    symptom: "sudo snap install --classic code fails, or your system has no snap.",
+    os: ["linux"],
+    fix:
+      "Download the .deb package from code.visualstudio.com/Download (choose the .deb button), which lands in your Downloads folder. Then run these two, one at a time:",
+    commands: ["cd ~/Downloads", "sudo apt install ./code_*.deb"],
+    fixAfter:
+      "The second line asks for your password. When it finishes, check with code --version — a version number means you're set, and you can carry on with the next step.",
+  },
+  {
     id: "gh-linux-source",
     group: "install",
     title: "Install gh on Linux from GitHub's official source",

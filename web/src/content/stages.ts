@@ -178,24 +178,41 @@ export function getStages(os: OS): Stage[] {
           {
             id: "apt",
             title: "Update and install the basics",
+            why: "Refreshes the package list and installs the command-line basics everything later depends on.",
+            body:
+              "Two commands, one at a time — the first asks for your password straight away, so don't paste them together.",
             // wget is here for the GitHub-CLI fallback in the help page, which
             // uses GitHub's own install block and starts with wget.
+            commands: [
+              {
+                code: "sudo apt update",
+                caption: "First, refresh the list of available software (it asks for your password — nothing appears as you type):",
+              },
+              {
+                code: "sudo apt install -y curl wget git build-essential",
+                caption: "Then install the basics:",
+              },
+            ],
             note:
-              "These commands are for **Ubuntu or Debian** (and anything based on them), which is what most people mean by Linux here. On Fedora, Arch or similar, use your own package manager for the same tools — or ask your instructor.",
-            commands: [{ code: "sudo apt update\nsudo apt install -y curl wget git build-essential" }],
+              "These commands are for **Ubuntu or Debian** (and anything based on them), which is what most people mean by Linux here. On Fedora, Arch or similar, use your own package manager for the same tools — or ask your instructor.\n\nIf a purple full-screen box asks which services to restart, press Tab to reach <Ok> and Enter. That is Ubuntu being tidy, not something broken.",
+            whatYouSee:
+              "Pages of text scrolling past, ending with the prompt coming back. \"N packages can be upgraded\" is information, not an error.",
           },
           {
             id: "vscode",
             title: "Install VS Code (your editor)",
             body: "Easiest option, works on most systems:",
             commands: [{ code: "sudo snap install --classic code" }],
-            didntWork:
-              "No snap? Download the .deb from code.visualstudio.com/Download, then in your Downloads folder run:  sudo apt install ./code_*.deb",
+            helpLink: {
+              id: "vscode-linux-deb",
+              text: "No snap on your system? Install from the .deb instead \u2192",
+            },
           },
           {
             id: "gh",
             title: "Install the GitHub tool",
             commands: [{ code: "sudo apt install -y gh" }],
+            whatYouSee: "Text scrolling past, ending without a line starting \"E:\".",
             // Was a prose pointer ("see the Help page article …"), which made
             // the reader go and hunt for it. A helpLink opens that exact answer.
             helpLink: {
@@ -266,7 +283,6 @@ export function getStages(os: OS): Stage[] {
       num: 2,
       title: "Meet your computer",
       intro: "The terminal, and the one folder where all your course work lives.",
-      skippable: true,
       steps: [
         {
           id: "what-terminal",
@@ -673,13 +689,15 @@ export function getStages(os: OS): Stage[] {
             os === "mac" ? "Cmd" : "Ctrl"
           } + Shift + X — a panel opens down the left with a search box at the top. Search each name and click Install:`,
           list: [
-            "Python — publisher Microsoft",
-            "Jupyter — publisher Microsoft",
-            "GitHub Copilot — publisher GitHub",
-            "Codex – OpenAI’s coding agent — publisher OpenAI",
-            "Spreadsheet Viewer (for Excel files) — publisher MESCIUS",
+            "Python (publisher: Microsoft)",
+            "Jupyter (publisher: Microsoft)",
+            "GitHub Copilot (publisher: GitHub)",
+            "Codex – OpenAI’s coding agent (publisher: OpenAI)",
+            "Spreadsheet Viewer, for Excel files (publisher: MESCIUS)",
           ],
           note: "Check the **publisher** on each one, not just the name — copycats use near-identical titles, and for some of these the copycat ranks above the real extension in search.",
+          whatYouSee:
+            "Each one you've installed shows a gear icon where the blue Install button was — that is your confirmation you got all five.",
         },
         {
           id: "signin-ai",

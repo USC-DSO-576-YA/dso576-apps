@@ -23,11 +23,16 @@ export interface Step {
   list?: string[];
   /** Zero or more copyable command blocks (already resolved for the chosen OS). */
   commands?: Command[];
-  /** "What you should see" — expected output, collapsed by default. */
+  /** "What you should see" — expected output. ALWAYS VISIBLE: it renders as a
+   *  plain paragraph prefixed "You'll see:", in both modes. So it is the right
+   *  home for anything a student needs while staring at their terminal — and
+   *  the wrong home for an instruction, which belongs in `body` above the
+   *  command, not in the slot describing the result. */
   whatYouSee?: string;
   /** "Why / explain this" — detail, open when "Show detailed help" is on. */
   explain?: string;
-  /** "It didn't work?" — the common fix for this step, collapsed by default. */
+  /** "It didn't work?" — the common fix for this step. Renders in BOTH modes,
+   *  collapsed behind a "Didn't work?" summary the student has to open. */
   didntWork?: string;
   /** Optional external link shown as a button (e.g. github.com/signup). */
   link?: { href: string; text: string };
@@ -67,8 +72,6 @@ export interface Stage {
   title: string;
   /** One-line plain intro for the chapter. */
   intro?: string;
-  /** If true, an experienced student can skip the whole chapter. */
-  skippable?: boolean;
   /** If true, this chapter is optional / "later in the course". */
   optional?: boolean;
   /** Whole chapter only shown in the Guided (true-beginner) flow. */
