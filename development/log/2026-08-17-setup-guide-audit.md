@@ -90,11 +90,20 @@ chapter with no checkboxes never gates the next one.
 
 ## Open items for Peng
 
-1. **Confirm Codex Local is enabled for USC's ChatGPT Edu tenant.** OpenAI's
-   docs say a managed workspace can disable Codex Local — the CLI, the IDE
-   extension and desktop — separately from Codex Cloud. Only USC's Edu admin
-   can say. Codex-via-Edu is the course's primary agent and the whole pathway
-   assumes it; this is worth confirming before week 1, not discovering in class.
+1. ~~Confirm Codex Local is enabled for USC's ChatGPT Edu tenant.~~
+   **Answered by Peng, 2026-08-18.** USC gives every student a ChatGPT Edu
+   account, but Codex and Thinking Mode are off by default and USC ITS enables
+   them per request, with department approval
+   (https://itservices.usc.edu/ai/chatgpt-edu-at-usc). Peng has filed that
+   ServiceNow request on behalf of all incoming MSBA students, justified by
+   DSO-576, so they will have it for at least this semester — but ITS may take
+   a while to process it and publishes no timeline.
+   Shipped as the help entry `codex-edu-not-enabled`, linked from the
+   `signin-ai` step: it tells a student this is not their laptop and not
+   theirs to fix, to tell the instructor and carry on, and NOT to file their
+   own duplicate ticket. The "tell your instructor" instruction is also the
+   signal Peng needs for any DSO-576 student who is not an incoming MSBA
+   student and so is not covered by the existing request.
 2. **OpenAI retires GPT-5.4 / 5.4-mini in Codex for ChatGPT sign-ins on
    2026-08-31**, which is inside the term (replacements: GPT-5.6 Terra / Luna).
 3. **Optional:** one throwaway-account test of the $100 claim would settle the
