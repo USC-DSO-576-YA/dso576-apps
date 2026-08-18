@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HELP_ENTRIES } from "./help";
+import { HELP_ENTRIES, HELP_GROUPS } from "./help";
 
 // help.ts is pure content and had NO test — so a syntax error in it reached
 // `npm run build` instead of `npm test` (2026-08-16: an unescaped quote inside
@@ -17,6 +17,19 @@ describe("help hub entries", () => {
       expect(e.symptom, e.id).toBeTruthy();
       expect(e.fix, e.id).toBeTruthy();
     }
+  });
+
+  // The page renders group by group, so an entry whose group is not in
+  // HELP_GROUPS renders NOWHERE — it would vanish from the page while still
+  // resolving as a deep-link target, which is the worst of both.
+  it("every entry sits in a real group, and every group has entries", () => {
+    const known = new Set(HELP_GROUPS.map((g) => g.id));
+    const orphans = HELP_ENTRIES.filter((e) => !known.has(e.group)).map((e) => e.id);
+    expect(orphans).toEqual([]);
+    const empty = HELP_GROUPS.filter((g) => !HELP_ENTRIES.some((e) => e.group === g.id)).map(
+      (g) => g.id
+    );
+    expect(empty).toEqual([]);
   });
 
   it("no entry cites a setup chapter by NUMBER — chapters get reordered", () => {

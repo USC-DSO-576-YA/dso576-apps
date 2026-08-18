@@ -5,7 +5,7 @@ import Link from "next/link";
 import { SetupFooter } from "@/components/setup/SetupFooter";
 import { CommandBlock } from "@/components/setup/CommandBlock";
 import { RichText } from "@/components/setup/RichText";
-import { HELP_ENTRIES } from "@/content/help";
+import { HELP_ENTRIES, HELP_GROUPS, type HelpEntry } from "@/content/help";
 import { GLOSSARY } from "@/content/glossary";
 import { OS_LABEL, HELPDESK_EMAIL, HELPDESK_PHONE } from "@/content/site";
 
@@ -143,32 +143,26 @@ export default function HelpPage() {
               <p className="muted">No match. Try a different word, or use the contacts below.</p>
             )}
 
-            {entries.map((e) => (
-              <details
-                key={e.id}
-                id={e.id}
-                className="help-entry"
-                open={hash === e.id || undefined}
-              >
-                <summary>
-                  {e.title}
-                  {e.os &&
-                    e.os.map((o) => (
-                      <span key={o} className="os-badge">
-                        {OS_LABEL[o]}
-                      </span>
-                    ))}
-                  <small>{e.symptom}</small>
-                </summary>
-                <div className="help-body">
-                  <RichText text={e.fix} />
-                  {e.commands?.map((c, i) => (
-                    <CommandBlock key={i} cmd={{ code: c }} />
-                  ))}
-                  {e.fixAfter && <RichText text={e.fixAfter} />}
-                </div>
-              </details>
-            ))}
+            {/* Grouped by topic, in the order the setup guide meets them, so
+                scanning the FAQ mirrors scanning the guide. A flat list of 30
+                made a Mac student hunting "command not found" scroll past
+                Windows antivirus, WSL2 and Postgres drivers to reach it. While
+                a search is active the groups collapse to one list — headings
+                over two remaining matches are noise. */}
+            {query
+              ? entries.map((e) => <HelpEntryView key={e.id} entry={e} hash={hash} />)
+              : HELP_GROUPS.map((g) => {
+                  const inGroup = entries.filter((e) => e.group === g.id);
+                  if (inGroup.length === 0) return null;
+                  return (
+                    <section key={g.id} className="help-group">
+                      <h2 className="help-group-title">{g.title}</h2>
+                      {inGroup.map((e) => (
+                        <HelpEntryView key={e.id} entry={e} hash={hash} />
+                      ))}
+                    </section>
+                  );
+                })}
 
             <div className="escalation">
               <b>Still stuck?</b> Screenshot the exact command and the full error and email your
@@ -192,5 +186,30 @@ export default function HelpPage() {
       </div>
       <SetupFooter />
     </div>
+  );
+}
+
+/** One FAQ answer. `hash` opens it already expanded (the /help#id deep link). */
+function HelpEntryView({ entry: e, hash }: { entry: HelpEntry; hash: string }) {
+  return (
+    <details id={e.id} className="help-entry" open={hash === e.id || undefined}>
+      <summary>
+        {e.title}
+        {e.os &&
+          e.os.map((o) => (
+            <span key={o} className="os-badge">
+              {OS_LABEL[o]}
+            </span>
+          ))}
+        <small>{e.symptom}</small>
+      </summary>
+      <div className="help-body">
+        <RichText text={e.fix} />
+        {e.commands?.map((c, i) => (
+          <CommandBlock key={i} cmd={{ code: c }} />
+        ))}
+        {e.fixAfter && <RichText text={e.fixAfter} />}
+      </div>
+    </details>
   );
 }

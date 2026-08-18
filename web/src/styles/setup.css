@@ -784,6 +784,24 @@
   outline: none;
   box-shadow: 0 0 0 4px rgba(153, 0, 0, 0.1);
 }
+/* Topic headings over the FAQ (2026-08-17). Thirty answers as one flat list
+   meant scanning past three other platforms' problems to reach your own. */
+.help-area .help-group {
+  margin-top: 30px;
+}
+.help-area .help-group:first-of-type {
+  margin-top: 18px;
+}
+.help-area .help-group-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 10px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--border);
+}
 .help-area .help-entry,
 .help-area .gloss-entry {
   border: 1px solid var(--border);

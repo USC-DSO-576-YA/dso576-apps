@@ -5,6 +5,17 @@ import type { OS } from "./site";
 import { LOST_CODE_STEPS } from "@/lib/core/identifier";
 import { CODE_EMAIL_SUBJECT } from "./site";
 
+/** The /help sections, in render order. */
+export const HELP_GROUPS = [
+  { id: "install", title: "Installing the tools" },
+  { id: "github", title: "GitHub" },
+  { id: "python", title: "Python and the setup check" },
+  { id: "account", title: "Your account on this site" },
+  { id: "later", title: "Later in the term" },
+] as const;
+
+export type HelpGroup = (typeof HELP_GROUPS)[number]["id"];
+
 export interface HelpEntry {
   id: string;
   title: string;
@@ -12,6 +23,13 @@ export interface HelpEntry {
   symptom: string;
   /** Which operating systems this applies to (empty = all). */
   os?: OS[];
+  /** Which section of /help this appears under. The page renders one heading
+   *  per group, in HELP_GROUPS order, and within a group entries keep their
+   *  order here — so the FAQ can be scanned in the same order as the setup
+   *  guide itself. Added 2026-08-17: 30 entries as one flat list meant a Mac
+   *  student hunting "command not found" scrolled past Windows antivirus,
+   *  WSL2, Postgres drivers and Claude Code to reach it. */
+  group: HelpGroup;
   /** The fix, as plain-language steps. */
   fix: string;
   /** Optional command(s) that help. Rendered as copyable blocks, same as the
@@ -27,6 +45,7 @@ export interface HelpEntry {
 export const HELP_ENTRIES: HelpEntry[] = [
   {
     id: "how-your-account-works",
+    group: "account",
     title: "How your account works",
     symptom: "What's my access code, and where do I find it?",
     fix:
@@ -34,6 +53,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
   },
   {
     id: "pre-course-survey",
+    group: "account",
     title: "The Pre-Course Survey",
     symptom: "What's the survey the setup guide mentions?",
     fix:
@@ -41,6 +61,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
   },
   {
     id: "lost-access-code",
+    group: "account",
     title: "I lost my access code",
     symptom: "Can't find your code to sign in.",
     fix:
@@ -49,6 +70,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
   },
   {
     id: "command-not-found",
+    group: "install",
     title: '"command not found" or "not recognized" right after installing',
     symptom: "A tool you just installed isn't recognized.",
     fix:
@@ -66,6 +88,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
     // on PATH by itself. This is for students who installed VS Code some other
     // way, or whose brew install skipped because the app was already there.
     id: "code-command",
+    group: "install",
     title: "Mac: the setup check says FAIL for the “code” command",
     symptom:
       "check_setup.sh shows FAIL for VS Code's code command, or typing code . in the Terminal does nothing.",
@@ -78,6 +101,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
   },
   {
     id: "check-fails",
+    group: "python",
     title: "Some lines of the setup check say FAIL",
     symptom: "bash check_setup.sh prints FAIL lines instead of ALL CHECKS PASSED.",
     fix:
@@ -93,6 +117,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
     // 2026-08-17 keep a CRLF copy, and any other repo without the attribute
     // reproduces it exactly.
     id: "check-syntax-error",
+    group: "python",
     title: "Windows: the setup check fails with a syntax error",
     symptom: "Git Bash prints “syntax error near unexpected token” instead of PASS and FAIL lines.",
     os: ["windows"],
@@ -104,6 +129,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
   },
   {
     id: "streamlit-email-prompt",
+    group: "python",
     title: "Streamlit asks for an email and then seems stuck",
     symptom: "uv run streamlit hello prints “Welcome to Streamlit!” and stops at “Email:”.",
     fix:
@@ -113,6 +139,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
   },
   {
     id: "winget-not-found",
+    group: "install",
     title: "Windows: “winget is not recognized”",
     symptom: "PowerShell doesn't know the winget command, so nothing installs.",
     os: ["windows"],
@@ -124,6 +151,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
   },
   {
     id: "xcode-clt-unavailable",
+    group: "install",
     title: "Mac: xcode-select --install says the software isn't available",
     symptom: "“Can't install the software because it is not currently available from the Software Update server.”",
     os: ["mac"],
@@ -135,6 +163,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
   },
   {
     id: "github-2fa",
+    group: "github",
     title: "GitHub is asking me to set up two-factor authentication",
     symptom: "A banner or a countdown on GitHub asks for a second way to sign in.",
     fix:
@@ -144,6 +173,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
   },
   {
     id: "gh-wrong-account",
+    group: "github",
     title: "The terminal signed me in as the wrong GitHub account",
     symptom: "gh auth status shows an old account instead of your course one.",
     fix:
@@ -154,6 +184,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
   },
   {
     id: "uv-add-failed",
+    group: "python",
     title: "A Python package failed to install",
     symptom: "uv sync or uv add showed an error.",
     fix: "It's safe to run again. Make sure you're inside the course folder, then re-run uv sync. Most failures are a dropped download and fix themselves on a second try.",
@@ -161,6 +192,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
   },
   {
     id: "wrong-python",
+    group: "python",
     title: "The wrong Python is being used",
     symptom: "Imports fail even though packages are installed.",
     fix: "Always run Python through uv from inside the project folder: uv run python yourfile.py. This guarantees it uses the project's environment.",
@@ -168,6 +200,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
   },
   {
     id: "no-sudo",
+    group: "install",
     title: "Don't use sudo with brew, uv, or the AI installers",
     symptom: "Permission errors on Mac/Linux.",
     os: ["mac", "linux"],
@@ -175,6 +208,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
   },
   {
     id: "gh-linux-source",
+    group: "install",
     title: "Install gh on Linux from GitHub's official source",
     symptom: "apt gives an old gh, or it fails.",
     os: ["linux"],
@@ -189,12 +223,14 @@ export const HELP_ENTRIES: HelpEntry[] = [
   },
   {
     id: "education-pending",
+    group: "github",
     title: "GitHub Education is still pending or was denied",
     symptom: "Your GitHub Education application is pending, or was denied.",
-    fix: "The usual cause is LOCATION, not your documents. GitHub verifies you are physically near the campus you claim, using your BROWSER'S location pop-up. So: apply while you are on campus, allow the location pop-up when the browser asks (re-enable it for github.com in browser settings if you blocked it before), and turn any VPN OFF — GitHub's own instructions say you may not use a VPN when applying, and one will get you rejected. That is the reverse of most USC systems, where the VPN is what gets you in. GitHub also says that \"if the application asks for an academic email, you must add and verify one on your GitHub account before applying\" \u2014 so add your @usc.edu under Settings → Emails and click the confirmation link first. If a document is asked for, GitHub accepts a school ID showing a CURRENT ENROLLMENT DATE, a class schedule, a transcript, or an enrollment letter — a schedule or letter is usually easiest, since most ID cards carry no enrollment date. You can reapply after fixing what was wrong. None of this blocks the course — if you are off campus, just do this step before or after class; Codex through your USC ChatGPT Edu account is the agent we actually use."
+    fix: "The usual cause is LOCATION, not your documents. GitHub verifies you are physically near the campus you claim, using your BROWSER'S location pop-up. So: apply while you are on campus, allow the location pop-up when the browser asks (re-enable it for github.com in browser settings if you blocked it before), and turn any VPN OFF — GitHub's own instructions say you may not use a VPN when applying, and one will get you rejected. That is the reverse of most USC systems, where the VPN is what gets you in. GitHub also says that \"if the application asks for an academic email, you must add and verify one on your GitHub account before applying\" \u2014 so add your @usc.edu under Settings → Emails and click the confirmation link first. If a document is asked for, GitHub accepts a school ID showing a CURRENT ENROLLMENT DATE, a class schedule, a transcript, or an enrollment letter — a schedule or letter is usually easiest, since most ID cards carry no enrollment date. You can reapply after fixing what was wrong, and GitHub has a dedicated contact for Education problems at support.github.com/contact/education. One more thing worth knowing once you ARE approved: approval and turning Copilot on are separate steps, so go to github.com/settings/education/benefits and activate it — and if VS Code only offers you a paid plan, do not buy it, wait a few days and try again. GitHub says so itself. None of this blocks the course — if you are off campus, just do this step before or after class; Codex through your USC ChatGPT Edu account is the agent we actually use."
   },
   {
     id: "credits-wrong-account",
+    group: "later",
     title: "I claimed the $100 Codex credits on the wrong account",
     symptom:
       "Ran the student verification while signed in to the USC Edu account (or any account that isn't the personal one), and the credits are not usable.",
@@ -203,12 +239,14 @@ export const HELP_ENTRIES: HelpEntry[] = [
   },
   {
     id: "codex-limits",
+    group: "later",
     title: "Codex says I've hit my usage limit",
     symptom: "Codex stops working / reports the usage limit is reached.",
     fix: "Sign Codex out and back in with your personal ChatGPT account to use your $100 of student credits (setup's \"Claim your free student AI benefits\" chapter). When those run out too, upgrading that account to the $20/month plan covers the rest of the semester — but careful usage (manage context, don't use heavyweight models for simple tasks) often makes that unnecessary. Edu limits also reset over time, so switching back later works.",
   },
   {
     id: "antivirus-blocks-installer",
+    group: "install",
     title: "Windows: \u201cThis script contains malicious content\u201d",
     symptom:
       "McAfee or Defender blocks the Codex or uv install line (the error ends ScriptContainedMaliciousContent).",
@@ -219,13 +257,13 @@ export const HELP_ENTRIES: HelpEntry[] = [
       'irm https://chatgpt.com/codex/install.ps1 -OutFile "$env:TEMP\\codex.ps1"',
       'notepad "$env:TEMP\\codex.ps1"',
       'powershell -ExecutionPolicy Bypass -File "$env:TEMP\\codex.ps1"',
-      "codex --version",
     ],
     fixAfter:
-      "Still blocked? Add a McAfee exclusion for that one file and re-run the third line. Disabling Real-Time Scanning for the two minutes the install takes is a last resort \u2014 turn it straight back on, and never disable it for something you have not read.",
+      "Then **close this PowerShell window and open a new one** before you check with `codex --version`. The installer updates PATH for windows opened afterwards, so checking in the same window says “not recognized” even when the install worked — exactly the wrong moment to conclude the workaround failed.\n\nStill blocked? Add a McAfee exclusion for that one file and re-run the third line. Disabling Real-Time Scanning for the two minutes the install takes is a last resort \u2014 turn it straight back on, and never disable it for something you have not read.",
   },
   {
     id: "windows-bash-not-recognized",
+    group: "python",
     title: "Windows: \u201cbash is not recognized\u201d when running check_setup.sh",
     symptom:
       "`bash check_setup.sh` fails in PowerShell with CommandNotFoundException.",
@@ -235,6 +273,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
   },
   {
     id: "windows-cli-odd",
+    group: "install",
     title: "Windows: Codex starts but behaves strangely",
     symptom: "codex runs but misbehaves — garbled display, hangs, or errors that make no sense.",
     os: ["windows"],
@@ -244,12 +283,14 @@ export const HELP_ENTRIES: HelpEntry[] = [
   },
   {
     id: "locked-laptop",
+    group: "install",
     title: "My laptop is school-managed/locked and the install steps fail",
     symptom: "Admin/password steps are blocked.",
     fix: "If you can't install software (no admin rights), contact the Marshall HelpDesk to unlock it, borrow a loaner, or ask the instructor about a cloud option (GitHub Codespaces) so you can still do the work in a browser.",
   },
   {
     id: "wifi-proxy",
+    group: "install",
     title: "An install stalls, times out, or fails on a certificate",
     symptom:
       "curl or an installer hangs, or the error mentions SSL certificate problem, certificate signed by unknown authority, or TLS handshake timeout.",
@@ -260,6 +301,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
   },
   {
     id: "claude-doctor",
+    group: "later",
     title: "Claude Code health check",
     symptom: "Claude Code (optional) acts up.",
     fix: "Run claude doctor to diagnose problems. Claude Code requires a paid Claude plan — the free plan doesn't include it.",
@@ -267,6 +309,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
   },
   {
     id: "psycopg2",
+    group: "later",
     title: 'Database error: "psycopg2 not found" (even though it is installed)',
     symptom: "Connecting to PostgreSQL fails with a psycopg2 error.",
     fix: "The course uses the newer psycopg (version 3). In your connection string, use postgresql+psycopg:// instead of a bare postgresql://. The bare form makes the tool look for the old psycopg2 driver and fail.",
@@ -274,24 +317,28 @@ export const HELP_ENTRIES: HelpEntry[] = [
   },
   {
     id: "no-org-invite",
+    group: "github",
     title: "I never got my invitation to the course GitHub organization",
     symptom: "No email about the course GitHub org (private-repo weeks).",
     fix: "First submit the Pre-Course Survey (that's how the invite is sent — it carries your GitHub username) if you haven't. Then check your USC email inbox and spam, and look at github.com/notifications while signed in to GitHub — pending invitations show up there even if the email got lost. Still nothing? Email your instructor your exact GitHub username.",
   },
   {
     id: "access-code-rejected",
+    group: "account",
     title: "My access code doesn't work",
     symptom: "Signing in with your code fails.",
     fix: `Codes aren't case-sensitive, so capitalization isn't the problem — but codes never contain 0, O, 1, I, L or U, so re-check for a misread. Your code is 12 characters and comes from your USC email (subject "${CODE_EMAIL_SUBJECT}") — make sure you're entering that, not something shorter. Still stuck? See "I lost my access code" above.`,
   },
   {
     id: "repo-link-404",
+    group: "github",
     title: "My course repo link shows a 404 page",
     symptom: "GitHub says the repository doesn't exist.",
     fix: "After week 2 the course repos are private, and GitHub shows 404 until you accept your invitation to the course organization. Check your USC email and github.com/notifications and accept it, make sure you're signed in to the right GitHub account, then open the link again. Still stuck? Email your instructor.",
   },
   {
     id: "let-ai-debug",
+    group: "python",
     title: "Let an AI assistant debug an error for you",
     symptom: "A command failed and you don't know why.",
     fix: "Copy the exact command you ran AND the full error message (all of it). Paste both into Codex, Copilot, or ChatGPT in your browser, and say which operating system you're on. Fix one problem at a time, and re-run the command after each change. (You run the commands — the AI can't do the browser sign-ins for you.)",

@@ -93,9 +93,9 @@ export function getStages(os: OS): Stage[] {
             // The old title ("Turn on Homebrew (Apple Silicon Macs: M1–M4)")
             // read as an aside for a minority, and the step had no checkbox.
             title: "Finish the Homebrew install (do this unless your Mac is Intel)",
-            why: "Homebrew prints these two lines rather than running them — without them, brew is \"command not found\" from here on. Intel Macs can skip.",
+            why: "Homebrew prints these lines rather than running them — without them, brew is \"command not found\" from here on. Intel Macs can skip.",
             body:
-              "Homebrew doesn't quite finish by itself. Run these two lines so brew works in this window and every new one. **Skip only if your Mac is Intel** — Apple menu → About This Mac will say.",
+              "Homebrew doesn't quite finish by itself. Run this block so brew works in this window and every new one. **Skip only if your Mac is Intel** — Apple menu → About This Mac will say.",
             commands: [
               {
                 code: 'echo >> ~/.zprofile\necho \'eval "$(/opt/homebrew/bin/brew shellenv)"\' >> ~/.zprofile\neval "$(/opt/homebrew/bin/brew shellenv)"',
@@ -414,6 +414,30 @@ export function getStages(os: OS): Stage[] {
           helpLink: {
             id: "education-pending",
             text: "Rejected, or still pending? \u2192",
+          },
+        },
+        {
+          // GitHub's own docs: "Approval and Copilot activation are separate
+          // steps", and "If only paid options appear, do not complete a
+          // purchase." An approved student who opens VS Code, is offered a
+          // paid Copilot plan and buys it has paid for something they already
+          // have — the one place in this chapter where the mistake costs money.
+          id: "activate-copilot",
+          title: "Approved? You still have to switch Copilot on",
+          body:
+            "Approval and turning Copilot on are two different things. Go back to your benefits page, find the student developer resources, and follow the prompts to activate Copilot.",
+          link: {
+            href: "https://github.com/settings/education/benefits",
+            text: "Open your GitHub Education benefits",
+          },
+          warning: {
+            title: "If VS Code offers you a paid Copilot plan, don’t buy it",
+            body:
+              "Activation can take a few days to finish after approval, and until it does, GitHub may show you a trial or a checkout page. GitHub’s own instructions are to wait a few days and try again rather than pay. Your access is also re-checked monthly, so it can lapse if you stop being enrolled.",
+          },
+          helpLink: {
+            id: "education-pending",
+            text: "Still nothing after several days? \u2192",
           },
         },
         {
