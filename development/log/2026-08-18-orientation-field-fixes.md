@@ -1,0 +1,34 @@
+# Field fixes from the first setup orientation (2026-08-18, after class)
+
+Four things the room taught us, folded back into the guide:
+
+1. **Mac "command not found" has a second cause.** Besides the stale-window
+   PATH problem, some installers hit "Permission denied" writing to
+   ~/.zprofile / ~/.zshrc (a root-owned profile from an old sudo), so the
+   tool never gets hooked up and no number of fresh windows helps. The
+   command-not-found entry now says: scroll back in the install output; if
+   you see Permission denied near your shell profile, `sudo chown` the files
+   back to yourself, re-run the installer, THEN open a fresh terminal.
+
+2. **Windows antivirus: temporary disable is now the primary fix.** The
+   two-step download-and-inspect route stays as the alternative, but what
+   actually worked in class was: turn off Real-Time Scanning (McAfee) /
+   Real-time protection (Windows Security) — firewall too if needed — run
+   the same install line, turn everything back on. The entry now leads with
+   that, with the switch-it-back-on instruction kept loud.
+
+3. **GitHub Education documents: enrollment letter and I-20.** Field data
+   replaces the "schedule is easiest" guess: the enrollment letter worked
+   for most, the I-20 for international students. Both the ch.4 fallback
+   step and the education-pending entry now say so — plus a firmer "it is
+   fine to shelve this": nothing in the first few weeks needs it, Codex on
+   the personal account covers the interim, and the $100 credits are the
+   bigger win of the two offers anyway.
+
+4. **The $100 claim: the two-browser recipe.** Students who hit errors or
+   loops on the claim page succeeded by creating the personal account
+   normally, then running the claim + USC verification from a DIFFERENT
+   browser or an incognito window signed in to that same personal account —
+   stale USC SSO sessions in the everyday browser interfere. Added as
+   didntWork on the "Claim the $100" step, preserving the invariant that
+   the personal account is the one signed in when verifying.

@@ -446,7 +446,7 @@ export function getStages(os: OS): Stage[] {
           id: "fallback",
           title: "If the application asks for a document",
           body:
-            "GitHub accepts a school ID showing a **current enrollment date**, your class schedule, a transcript, or an enrollment letter. A schedule is usually easiest — most ID cards carry no enrollment date, and the date is the part they check.",
+            "GitHub accepts a school ID showing a **current enrollment date**, your class schedule, a transcript, or an enrollment letter. What has worked for this class: the **enrollment letter** — and for international students, the **I-20**. (Most ID cards carry no enrollment date, and the date is the part they check.)\n\nAnd if it keeps failing, let it go for now — nothing in the first few weeks needs it, and you can apply again any time.",
         },
         {
           // GitHub's own docs: "Approval and Copilot activation are separate
@@ -500,6 +500,8 @@ export function getStages(os: OS): Stage[] {
             "**Check the top-right of https://chatgpt.com shows your personal account**, then claim the offer. It asks for your USC email — that is only the student check; the credits land on whichever account you are signed in to. 2,500 credits — that is the $100 — good for 12 months.",
           note:
             "Then check it actually landed. On https://chatgpt.com, click your picture in the top right → Settings, and find the credits or usage panel: it should show 2,500 credits. Check that same top-right corner still shows your **personal** account while you look. If nothing landed, ask your instructor — do NOT run the student check again from another account, because that is the part you only get once.",
+          didntWork:
+            "The claim page errors, loops, or won't verify? What worked in class: keep the personal account you created, but run the claim from a **different browser** (Safari, say) or a **private/incognito window** — sign in to that same personal account there, then do the claim and the USC verification from that clean window. Old USC sign-ins in your everyday browser can get in the way.",
           helpLink: {
             id: "credits-wrong-account",
             text: "Already claimed it on the wrong account? \u2192",
