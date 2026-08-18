@@ -31,3 +31,17 @@ Changes:
 - Setup `two-accounts` step (ch. 4): "nothing to create" now carries the
   caveat and a helpLink — that step names the Edu account and was the other
   place a student would go poke at it today.
+
+## Addendum, same day (Peng, mid-orientation)
+
+Three refinements straight from the room:
+
+- **Codex on the personal account is the interim path**, not just "skip and
+  wait" — Free plan works, credits land there if claimed, switch to the USC
+  account once USC enables it.
+- **Never delete a USC-email account created by mistake.** Deletion is
+  permanent; a Free account left alone can be TRANSFERRED to Edu when USC
+  switches the email on. Sign out and use a personal account meanwhile.
+- **The which-account-am-I-in tell**: a personal account shows its plan
+  (Free/Go/Plus) in Settings on chatgpt.com; the Edu account is the one whose
+  sign-in routes through USC SSO.

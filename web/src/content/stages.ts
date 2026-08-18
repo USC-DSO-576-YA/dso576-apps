@@ -709,7 +709,7 @@ export function getStages(os: OS): Stage[] {
           body:
             "Both live in the strip of icons down the far left edge of VS Code. Click the **Codex** icon → \"Sign in with ChatGPT\", using your USC login (the same single sign-on as MyUSC) — the Edu account is your main Codex access. Then click the **Copilot** icon → sign in with GitHub, which powers the in-editor completions.",
           note:
-            "Watch what the ChatGPT sign-in does with your USC email: it should send you to the **USC sign-in page** (the same login as MyUSC). If it instead asks for an emailed **verification code**, stop — don't create an account. That means USC hasn't switched your ChatGPT Edu account on yet, which only USC can do (most new students are still waiting). Skip the Codex sign-in, do the Copilot one, tick this step off, and try Codex again in a few days.",
+            "Watch what the ChatGPT sign-in does with your USC email: it should send you to the **USC sign-in page** (the same login as MyUSC). If it instead asks for an emailed **verification code**, stop — don't create an account. That means USC hasn't switched your ChatGPT Edu account on yet, which only USC can do (most new students are still waiting). For now, sign Codex in with your **personal** ChatGPT account (non-USC email — the Free plan works), do the Copilot one, and tick this step off; switch Codex to the USC account once it's on. Accidentally created an account on your USC email? Don't delete it — see the help link below.",
           helpLink: {
             id: "chatgpt-edu-not-enabled",
             text: "A verification code instead of the USC sign-in, or Codex missing? \u2192",
