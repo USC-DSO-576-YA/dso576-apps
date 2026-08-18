@@ -286,7 +286,11 @@ export const HELP_ENTRIES: HelpEntry[] = [
     group: "install",
     title: "My laptop is school-managed/locked and the install steps fail",
     symptom: "Admin/password steps are blocked.",
-    fix: "If you can't install software (no admin rights), contact the Marshall HelpDesk to unlock it, borrow a loaner, or ask the instructor about a cloud option (GitHub Codespaces) so you can still do the work in a browser.",
+    fix:
+      "If you can't install software (no admin rights), contact the Marshall HelpDesk to unlock it, borrow a loaner, or ask the instructor about a cloud option (GitHub Codespaces) so you can still do the work in a browser.\n\nOn Windows there is a second version of this that looks different: a managed laptop can be set to refuse to run installer scripts at all, so every install line fails with “running scripts is disabled on this system” no matter how often you retry. Run this in PowerShell to find out:",
+    commands: ["Get-ExecutionPolicy -List"],
+    fixAfter:
+      "If the MachinePolicy or UserPolicy row says anything other than Undefined, that is your IT department, and you cannot change it yourself — take that screenshot to the Marshall HelpDesk. Everything else in the setup guide works normally once they lift it.",
   },
   {
     id: "wifi-proxy",

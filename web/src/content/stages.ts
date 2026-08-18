@@ -138,7 +138,7 @@ export function getStages(os: OS): Stage[] {
             commands: [
               {
                 code:
-                  "winget install --id Microsoft.VisualStudioCode -e --accept-source-agreements --accept-package-agreements\nwinget install --id Git.Git -e --accept-source-agreements --accept-package-agreements\nwinget install --id GitHub.cli -e --accept-source-agreements --accept-package-agreements",
+                  "winget install --id Microsoft.VisualStudioCode -e --accept-source-agreements\nwinget install --id Git.Git -e --accept-source-agreements\nwinget install --id GitHub.cli -e --accept-source-agreements",
               },
             ],
             note: "Git is required — don't skip it. If a line says a package is already installed, that's fine.",
@@ -265,7 +265,9 @@ export function getStages(os: OS): Stage[] {
           beginnerOnly: true,
           title: "What the terminal is",
           body:
-            "The terminal is a window where you type commands instead of clicking. It looks plain, but it's just a place to paste the lines this guide gives you.",
+            os === "windows"
+              ? "A terminal is a window where you type commands instead of clicking. On Windows it is called PowerShell — that is the one we use. It looks plain, but it's just a place to paste the lines this guide gives you."
+              : "The terminal is a window where you type commands instead of clicking. It looks plain, but it's just a place to paste the lines this guide gives you.",
         },
         {
           id: "open-terminal",
@@ -291,7 +293,7 @@ export function getStages(os: OS): Stage[] {
           beginnerOnly: true,
           title: "Two things that are always normal",
           body:
-            "1) Typing a password shows nothing on screen — just type it and press Enter.  2) \"Close and reopen the terminal\" only refreshes it; it never undoes your work.",
+            `1) Typing a password shows nothing on screen — just type it and press Enter.  2) "Close and reopen ${theTerm}" only refreshes it; it never undoes your work.`,
         },
         {
           id: "make-folder",
@@ -584,7 +586,7 @@ export function getStages(os: OS): Stage[] {
           title: "Install the Codex command-line tool",
           why: "Codex is the AI coding agent we use in class — this installs its command-line tool.",
           body:
-            "Codex is the coding agent we use in class. Paste this, then close and reopen your terminal so it's recognized:",
+            "Codex is the coding agent we use in class. Paste this:",
           commands: aiTools,
           // Per-OS. The antivirus answer is about McAfee/Defender blocking the
           // `irm ... | iex` SHAPE, which is a PowerShell construct \u2014 it shipped
@@ -596,11 +598,11 @@ export function getStages(os: OS): Stage[] {
             os === "windows"
               ? {
                   id: "antivirus-blocks-installer",
-                  text: "Antivirus blocked it? \u201cThis script contains malicious content\u201d \u2192",
+                  text: "Blocked by antivirus again? Same fix as the last step \u2192",
                 }
               : {
                   id: "command-not-found",
-                  text: "\u201ccodex: command not found\u201d after it installs? \u2192",
+                  text: "\u201ccodex: command not found\u201d afterwards? \u2192",
                 },
           explain:
             "Claude Code is optional and is not included in the course — it needs its own paid plan. You can add it later from the Extras page. Skip it for now.",
