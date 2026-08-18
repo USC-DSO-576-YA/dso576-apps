@@ -984,6 +984,15 @@
 .help-area .help-body p {
   margin: 0 0 10px;
 }
+/* `fix` and `fixAfter` are two separate RichText wrappers, and the rule below
+   zeroes the bottom margin of the last <p> in EACH of them (`:last-child` is
+   relative to its own wrapper). With a command block between them that reads
+   fine; with prose straight after prose — an answer with no commands — the two
+   paragraphs ran together. Put the gap back, but only between prose blocks:
+   `.cmd` brings its own spacing. */
+.help-area .help-body > div:not(.cmd) + div:not(.cmd) {
+  margin-top: 10px;
+}
 .setup-area .lead2 p:last-child,
 .setup-area .note p:last-child,
 .help-area .help-body p:last-child {
