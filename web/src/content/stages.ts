@@ -411,12 +411,18 @@ export function getStages(os: OS): Stage[] {
           warning: {
             title: "The VPN rule is backwards from every other USC system",
             body:
-              "Everywhere else at USC the VPN is what gets you in. Here it is what keeps you out: the form checks where you are, and a VPN puts you somewhere else. Rejections for this are common, so turn it off before you apply.",
+              "Everywhere else at USC the VPN is what gets you in. Here it is what keeps you out — it puts you somewhere other than campus. Rejections for this are common, so turn it off before you apply.",
           },
           helpLink: {
             id: "education-pending",
             text: "Rejected, or still pending? \u2192",
           },
+        },
+        {
+          id: "fallback",
+          title: "If it asks for a document",
+          body:
+            "A school ID showing a **current enrollment date**, your class schedule, a transcript, or an enrollment letter. A schedule is usually easiest — most ID cards carry no enrollment date, and the date is the part they check.",
         },
         {
           // GitHub's own docs: "Approval and Copilot activation are separate
@@ -441,12 +447,6 @@ export function getStages(os: OS): Stage[] {
             id: "education-pending",
             text: "Still nothing after several days? \u2192",
           },
-        },
-        {
-          id: "fallback",
-          title: "If it asks for a document",
-          body:
-            "A school ID showing a **current enrollment date**, your class schedule, a transcript, or an enrollment letter. A schedule is usually easiest — most ID cards carry no enrollment date, and the date is the part they check.",
         },
         {
           id: "two-accounts",
