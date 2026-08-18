@@ -35,7 +35,7 @@ export function getStages(os: OS): Stage[] {
       ? "Click the Copy button on this site, then click in the PowerShell window and right-click (or press Ctrl + V) to paste. Press Enter to run."
       : os === "mac"
       ? "Click the Copy button on this site, then click in the Terminal window and press Cmd + V to paste. Press Enter to run."
-      : "Click the Copy button on this site, then click in the terminal window and press Ctrl + Shift + V to paste (in a terminal it's Shift too — plain Ctrl + V usually does nothing). Press Enter to run.";
+      : "Click the Copy button on this site, then click in the terminal window and press Ctrl + Shift + V to paste — terminals use Shift for paste, so plain Ctrl + V usually does nothing. Press Enter to run.";
 
   // What `pwd` should print once you're inside the course folder (per-OS path
   // shape). Used for the "check you're in the right place" steps.
@@ -602,7 +602,7 @@ export function getStages(os: OS): Stage[] {
                 }
               : {
                   id: "command-not-found",
-                  text: "\u201ccodex: command not found\u201d afterwards? \u2192",
+                  text: "\u201ccodex: command not found\u201d when you try it? \u2192",
                 },
           explain:
             "Claude Code is optional and is not included in the course — it needs its own paid plan. You can add it later from the Extras page. Skip it for now.",

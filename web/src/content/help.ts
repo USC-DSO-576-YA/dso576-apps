@@ -304,14 +304,6 @@ export const HELP_ENTRIES: HelpEntry[] = [
       "Still failing on a hotspot? That is worth escalating: screenshot the full error and email your instructor, or call the Marshall HelpDesk — a locked-down laptop can block installers the same way.",
   },
   {
-    id: "claude-doctor",
-    group: "later",
-    title: "Claude Code health check",
-    symptom: "Claude Code (optional) acts up.",
-    fix: "Run claude doctor to diagnose problems. Claude Code requires a paid Claude plan — the free plan doesn't include it.",
-    commands: ["claude doctor"],
-  },
-  {
     id: "psycopg2",
     group: "later",
     title: 'Database error: "psycopg2 not found" (even though it is installed)',
@@ -339,12 +331,5 @@ export const HELP_ENTRIES: HelpEntry[] = [
     title: "My course repo link shows a 404 page",
     symptom: "GitHub says the repository doesn't exist.",
     fix: "After week 2 the course repos are private, and GitHub shows 404 until you accept your invitation to the course organization. Check your USC email and github.com/notifications and accept it, make sure you're signed in to the right GitHub account, then open the link again. Still stuck? Email your instructor.",
-  },
-  {
-    id: "let-ai-debug",
-    group: "python",
-    title: "Let an AI assistant debug an error for you",
-    symptom: "A command failed and you don't know why.",
-    fix: "Copy the exact command you ran AND the full error message (all of it). Paste both into Codex, Copilot, or ChatGPT in your browser, and say which operating system you're on. Fix one problem at a time, and re-run the command after each change. (You run the commands — the AI can't do the browser sign-ins for you.)",
   },
 ];
