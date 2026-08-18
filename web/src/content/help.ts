@@ -254,6 +254,29 @@ export const HELP_ENTRIES: HelpEntry[] = [
       "Be aware this may not be recoverable. The credits are granted only on \"a ChatGPT Free, Go, Plus, or Pro plan\", which a USC ChatGPT Edu account is not — so they could never have landed there. The check is also one-shot: it runs through SheerID against you personally rather than your email, and OpenAI's terms say they \"aren't able to reset the SheerID verification process or transfer your eligibility to a different account\" — so a second attempt from another account usually returns \"Verification Limit Exceeded\". OpenAI's own instruction is that if you verified with the wrong email or account, you have to carry on using the account you verified with in order to claim the credits. So it is worth contacting support to find out WHICH account holds it — ask for that, not for a transfer. If it cannot be reset, nothing about the COURSE is broken — your USC ChatGPT Edu account is the Codex access we actually use in class, and the $100 was only the backup for when its limits run out. If you exhaust the Edu limits later, the fallback is a $20/month ChatGPT plan, which careful usage often makes unnecessary.",
   },
   {
+    // 2026-08-18 (first setup orientation, Peng): USC has NOT enabled
+    // ChatGPT Edu for most NEW students yet — the exception is
+    // progressive-degree students who were USC undergrads last year, whose
+    // accounts already exist. Only the university can switch an account on.
+    // The tell comes from the sign-in flow itself: an enabled account routes
+    // the USC email to USC's single sign-on, while an un-enabled one treats
+    // it as a brand-new address and offers to CREATE an account, starting
+    // with an emailed verification code. A student who continues past that
+    // prompt ends up with an ordinary personal account sitting on their USC
+    // email — not the Edu account — so the instruction is a hard stop
+    // ("if they see the verification code, stop. don't create the account.
+    // wait for USC to do it.").
+    id: "chatgpt-edu-not-enabled",
+    group: "install",
+    title: "ChatGPT asks for a verification code instead of the USC sign-in",
+    symptom:
+      "You enter your USC email to sign in to ChatGPT and it asks for an emailed verification code, not the USC login page.",
+    fix:
+      "**Stop at that screen — don't enter the code, and don't create an account.** That prompt means your USC ChatGPT Edu account hasn't been switched on yet. Only USC can switch it on, and it hasn't reached most new students yet. (One exception: if you were a USC undergrad last year and are continuing as a progressive-degree student, yours usually already works.)\n\nThe tell, so you can re-check any time: go to https://chatgpt.com, choose log in, and enter your USC email.\n\n- **Sent to the USC sign-in page** (the same login as MyUSC) — your Edu account is on. Sign in and carry on.\n- **Asked for an emailed verification code** — not on yet. ChatGPT doesn't recognize your USC email, so it is offering to create a brand-new account on it. That would be an ordinary personal account, not the Edu one USC gives you — close the page and wait instead.\n\nNothing on your laptop is wrong, and there is no ticket to file — USC is enabling new students' accounts, so check again in a few days. Skip the Codex sign-in for now and keep going: everything else in setup works without it.",
+    fixAfter:
+      "In the meantime, Copilot in VS Code works normally — it signs in with GitHub, not ChatGPT — and if you claimed the $100 student credits you can sign Codex in with that personal (non-USC) account instead. If the USC sign-in page DOES work but Codex itself is missing once you're in, that's a different, smaller problem — see “Codex isn't available on my USC ChatGPT account yet” just below.",
+  },
+  {
     // USC ITS enables Codex and Thinking Mode per request, not by default
     // (itservices.usc.edu/ai/chatgpt-edu-at-usc: "Access to advanced features
     // such as Codex & Thinking Mode can be provided by logging a ServiceNow
@@ -267,7 +290,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
     symptom:
       "You sign in to ChatGPT with your USC login, but Codex isn't there or won't run.",
     fix:
-      "Nothing is wrong with your laptop, and this is not something you can fix yourself — so don't spend the evening on it.\n\nEvery USC student gets a ChatGPT Edu account, but two features are switched off in it by default: **Codex** and **Thinking mode**. USC ITS turns them on by request, and your instructor has already put that request in for this course, for incoming MSBA students. ITS gives no estimate for how long they take to work through it, so it may simply not have reached you yet.\n\n**How to tell where you stand.** ITS switches the two on together, so Thinking mode is a reliable stand-in for Codex. Open https://chatgpt.com in your browser, sign in with your USC login, and see whether you can choose **Thinking** mode:\n\n- **No Thinking mode either** — your account has not been enabled yet. Nothing to do but wait; check again in a few days.\n- **Thinking mode is there but Codex still will not work** — that is a different problem, and worth saying so when you email, because it is not the ITS request.\n\nEither way: **tell your instructor**, and carry on with the rest of setup. Please don't open your own ITS ticket — a second request doesn't make the first one faster, and if you are not an incoming MSBA student your instructor needs to know so they can add you.",
+      "Nothing is wrong with your laptop, and this is not something you can fix yourself — so don't spend the evening on it.\n\nOne check first: if entering your USC email asks for an emailed **verification code** instead of sending you to the USC sign-in page, your Edu account itself isn't on yet — that's the bigger version of this, covered in “ChatGPT asks for a verification code instead of the USC sign-in” just above. Don't create an account there; the rest of this answer assumes the USC sign-in works.\n\nUSC gives every student a ChatGPT Edu account, but two features are switched off in it by default: **Codex** and **Thinking mode**. USC ITS turns them on by request, and your instructor has already put that request in for this course, for incoming MSBA students. ITS gives no estimate for how long they take to work through it, so it may simply not have reached you yet.\n\n**How to tell where you stand.** ITS switches the two on together, so Thinking mode is a reliable stand-in for Codex. Open https://chatgpt.com in your browser, sign in with your USC login, and see whether you can choose **Thinking** mode:\n\n- **No Thinking mode either** — your account has not been enabled yet. Nothing to do but wait; check again in a few days.\n- **Thinking mode is there but Codex still will not work** — that is a different problem, and worth saying so when you email, because it is not the ITS request.\n\nEither way: **tell your instructor**, and carry on with the rest of setup. Please don't open your own ITS ticket — a second request doesn't make the first one faster, and if you are not an incoming MSBA student your instructor needs to know so they can add you.",
     fixAfter:
       "You are not stuck in the meantime. Copilot in VS Code works independently of all this, and if you claimed the $100 Codex credits you can sign Codex in with that personal ChatGPT account instead. (USC documents the feature request itself at https://itservices.usc.edu/ai/chatgpt-edu-at-usc — for reference, not something you need to act on.)",
   },

@@ -472,11 +472,15 @@ export function getStages(os: OS): Stage[] {
           id: "two-accounts",
           title: "The $100 credits: you need a SECOND ChatGPT account",
           body:
-            "OpenAI offers this to students **enrolled at a university in the US or Canada and living there when you claim it** — where you are from does not matter. If that is you, you will have two accounts:\n\n1. Your **USC ChatGPT Edu** account — the one USC already gives you, which you sign in to with your USC login (the same single sign-on as MyUSC). Your everyday Codex access; nothing to create.\n2. A **personal** account, signed up with a non-USC email — the only one that can hold the $100.",
+            "OpenAI offers this to students **enrolled at a university in the US or Canada and living there when you claim it** — where you are from does not matter. If that is you, you will have two accounts:\n\n1. Your **USC ChatGPT Edu** account — the one USC already gives you, which you sign in to with your USC login (the same single sign-on as MyUSC). Your everyday Codex access; nothing to create — though USC hasn't switched it on for most new students yet. If your USC email gets asked for a **verification code** instead of the USC sign-in, don't create an account — see the help link below.\n2. A **personal** account, signed up with a non-USC email — the only one that can hold the $100.",
           warning: {
             title: "Claiming this on your USC account loses the $100 for good",
             body:
               "OpenAI grants the credits only on a Free, Go, Plus or Pro plan — an Edu account is none of those. The student check also runs **once**, tied to you rather than to an email, and OpenAI cannot reset or transfer it. Verify on the wrong account and there is no second try.",
+          },
+          helpLink: {
+            id: "chatgpt-edu-not-enabled",
+            text: "Your USC email asks for a verification code? \u2192",
           },
         },
         {
@@ -704,9 +708,11 @@ export function getStages(os: OS): Stage[] {
           title: "Sign in to the AI assistants",
           body:
             "Both live in the strip of icons down the far left edge of VS Code. Click the **Codex** icon → \"Sign in with ChatGPT\", using your USC login (the same single sign-on as MyUSC) — the Edu account is your main Codex access. Then click the **Copilot** icon → sign in with GitHub, which powers the in-editor completions.",
+          note:
+            "Watch what the ChatGPT sign-in does with your USC email: it should send you to the **USC sign-in page** (the same login as MyUSC). If it instead asks for an emailed **verification code**, stop — don't create an account. That means USC hasn't switched your ChatGPT Edu account on yet, which only USC can do (most new students are still waiting). Skip the Codex sign-in, do the Copilot one, tick this step off, and try Codex again in a few days.",
           helpLink: {
-            id: "codex-edu-not-enabled",
-            text: "Codex not available on your USC account? \u2192",
+            id: "chatgpt-edu-not-enabled",
+            text: "A verification code instead of the USC sign-in, or Codex missing? \u2192",
           },
           explain:
             "Use the Edu account until its limits run out, then switch Codex to your personal account and the student credits.",
