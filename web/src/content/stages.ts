@@ -62,6 +62,7 @@ export function getStages(os: OS): Stage[] {
           {
             id: "xcode",
             title: "Install Apple's command-line tools",
+            why: "Apple's compiler tools, which Homebrew needs. A popup may appear — click Install and wait.",
             body: "Paste this and press Enter. If a popup appears, click Install and wait for it to finish.",
             commands: [{ code: "xcode-select --install" }],
             whatYouSee:
@@ -74,6 +75,7 @@ export function getStages(os: OS): Stage[] {
           {
             id: "homebrew-1",
             title: "Install Homebrew",
+            why: "Installs Homebrew, the tool every later brew line uses. It pauses for RETURN and then your password.",
             body:
               "Homebrew installs software on a Mac. Paste this whole line — it's the official, safe installer.",
             commands: [
@@ -295,9 +297,9 @@ export function getStages(os: OS): Stage[] {
         {
           id: "invisible-pw",
           beginnerOnly: true,
-          title: "One thing that is always normal",
+          title: "Closing the terminal never loses your work",
           body:
-            `"Close and reopen ${theTerm}" only refreshes it — it never undoes your work, and this guide will ask you to do it several times.`,
+            `This guide will ask you to close and reopen ${theTerm} several times. That undoes nothing — reopening is how the window learns about software you just installed, and it is the single most common fix in this whole guide.`,
         },
         {
           id: "make-folder",
@@ -489,18 +491,18 @@ export function getStages(os: OS): Stage[] {
       id: "core-software",
       num: 5,
       title: "Install the core software",
-      intro: `The three tools the course runs on — and the only chapter that may ask permission. Use ${theTerm}.`,
+      intro: `The tools the course runs on — and the only chapter that needs your admin password. Use ${theTerm}.`,
       steps: [
         ...installCoreSteps,
         {
           id: "gh-login",
           title: `Sign in to GitHub from ${theTerm}`,
-          why: `Signs ${theTerm} in to your GitHub account, so Git can push and pull without asking you every time.`,
+          why: `Signs ${theTerm} in to your GitHub account so Git can push and pull without asking every time. Answer the prompts: GitHub.com → HTTPS → Y → Login with a web browser.`,
           body:
-            "Run this and answer the prompts. Pick, in order: GitHub.com → HTTPS → Yes → Login with a web browser.",
+            "Run the first line, then answer four questions. Most of them are little menus: use the **↑ / ↓ arrow keys** to move the highlight and press **Enter** — clicking and typing don't work in them. Answer, in order: **GitHub.com** → **HTTPS** → **Y** (that one you type) → **Login with a web browser**.",
           commands: [
             { code: "gh auth login" },
-            { code: "gh auth status", caption: "Then confirm it worked:" },
+            { code: "gh auth status", caption: "Once the prompt comes back, confirm it worked:" },
           ],
           whatYouSee:
             "A one-time code. Press Enter, paste the code into the browser page that opens, and click Authorize. Then gh auth status prints your username.",
@@ -524,7 +526,7 @@ export function getStages(os: OS): Stage[] {
           title: "Finish your Git setup",
           why: "Connects Git to GitHub and stamps your commits with your name — two of these lines need your own name and email typed in.",
           body:
-            "Git records every change you save as a \"commit\" and labels each one with a name and email — so it needs yours. Paste these **one at a time**, and on **lines 2 and 3** replace the quoted text with your own before you press Enter.",
+            "Git records every change you save as a \"commit\" and labels each one with a name and email — so it needs yours. Paste these **one at a time**, and on **lines 2 and 3** replace the quoted text with your own before you press Enter. The cursor lands at the end of the line and **clicking won't move it**: press **←** to walk back past the closing quote, hold **Backspace** to delete the placeholder, type yours, then press Enter. Keep the quotation marks.",
           commands: [
             {
               code: "gh auth setup-git",
@@ -592,9 +594,13 @@ export function getStages(os: OS): Stage[] {
           id: "ai-clis",
           title: "Install the Codex command-line tool",
           why: "Codex is the AI coding agent we use in class — this installs its command-line tool.",
-          body:
-            "Paste this:",
-          commands: aiTools,
+          body: `Paste this, then close and reopen ${theTerm} — like uv, codex is only recognized in a window opened after the install.`,
+          commands: [
+            ...aiTools,
+            { code: "codex --version", caption: `After reopening ${theTerm}, check it:` },
+          ],
+          whatYouSee:
+            "A version number. \"command not found\" nearly always means the window is older than the install — close it completely and open a new one.",
           // Per-OS. The antivirus answer is about McAfee/Defender blocking the
           // `irm ... | iex` SHAPE, which is a PowerShell construct \u2014 it shipped
           // on the macOS and Linux pages too (2026-08-17), where that error
@@ -627,7 +633,7 @@ export function getStages(os: OS): Stage[] {
               code: `git clone ${SETUP_TEST_REPO_CLONE}\ncd ${SETUP_TEST_FOLDER}`,
               caption: "Clone the setup test repo and step into it:",
             },
-            { code: "pwd", caption: `Check again — this should now END in "/${SETUP_TEST_FOLDER}".` },
+            { code: "pwd", caption: `Check again — this should now END in "${os === "windows" ? "\\" : "/"}${SETUP_TEST_FOLDER}".` },
             {
               code: "uv sync",
               caption: "Install every course library (takes about a minute — progress lines are normal):",
@@ -654,9 +660,15 @@ export function getStages(os: OS): Stage[] {
           id: "extensions",
           title: "Install the VS Code extensions",
           why: "The five editor add-ons the course uses: Python, notebooks, the two AI assistants, and a data-file viewer.",
-          body: `In VS Code, open Extensions (${
+          body: `Open VS Code first: ${
+            os === "mac"
+              ? "press Cmd + Space, type Visual Studio Code, and press Enter"
+              : os === "windows"
+                ? "press the Windows key, type Visual Studio Code, and press Enter"
+                : "find it in your applications menu"
+          }. Then open Extensions with ${
             os === "mac" ? "Cmd" : "Ctrl"
-          } + Shift + X). Search each name and click Install:`,
+          } + Shift + X — a panel opens down the left with a search box at the top. Search each name and click Install:`,
           list: [
             "Python — publisher Microsoft",
             "Jupyter — publisher Microsoft",
@@ -670,7 +682,7 @@ export function getStages(os: OS): Stage[] {
           id: "signin-ai",
           title: "Sign in to the AI assistants",
           body:
-            "In VS Code: click the Codex icon → \"Sign in with ChatGPT\", using your USC login (the same single sign-on as MyUSC) — the Edu account is your primary Codex access. Then click the Copilot icon → sign in with GitHub, which powers the in-editor completions.",
+            "Both live in the strip of icons down the far left edge of VS Code. Click the **Codex** icon → \"Sign in with ChatGPT\", using your USC login (the same single sign-on as MyUSC) — the Edu account is your main Codex access. Then click the **Copilot** icon → sign in with GitHub, which powers the in-editor completions.",
           explain:
             "Use the Edu account until its limits run out, then switch Codex to your personal account and the student credits.",
         },
@@ -708,7 +720,7 @@ export function getStages(os: OS): Stage[] {
             },
           ],
           whatYouSee:
-            "A PASS or FAIL line for each of the 16 tools you just installed, ending with \"ALL CHECKS PASSED (16/16) … ready for DSO-576\".",
+            "A PASS or FAIL line for each of the 16 things the course needs — the tools you installed, plus the Python libraries uv sync brought in — ending with \"ALL CHECKS PASSED (16/16) … ready for DSO-576\".",
           // Per-OS. Both of these FAQ answers used to be the Windows one on all
           // three pages (2026-08-17) \u2014 a macOS student was offered a fix for a
           // PowerShell error that cannot happen on a Mac. Mac and Linux get the
@@ -787,7 +799,7 @@ export function getStages(os: OS): Stage[] {
           title: "Sign in to save your work (optional)",
           why: "Optional — sign in to save your quiz and in-class work. Setup is complete without it.",
           body:
-            "Setup is complete without an access code — signing in is what saves your quiz and in-class work to your account. Do it now if you have your access code, or later once it arrives.",
+            "Setup is complete without an access code — signing in is what saves your quiz and in-class work to your account. Do it now if you have your access code, or later once it arrives by USC email.",
           widget: "account",
         },
         {
