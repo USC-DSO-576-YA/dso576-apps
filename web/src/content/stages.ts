@@ -493,9 +493,9 @@ export function getStages(os: OS): Stage[] {
           title: "Claim the $100",
           link: { href: "https://chatgpt.com/codex/students/", text: "Open the Codex student offer" },
           body:
-            "**Check the top-right of chatgpt.com shows your personal account**, then claim the offer. It asks for your USC email — that is only the student check; the credits land on whichever account you are signed in to. 2,500 credits — that is the $100 — good for 12 months.",
+            "**Check the top-right of https://chatgpt.com shows your personal account**, then claim the offer. It asks for your USC email — that is only the student check; the credits land on whichever account you are signed in to. 2,500 credits — that is the $100 — good for 12 months.",
           note:
-            "Then check it actually landed. On chatgpt.com, click your picture in the top right → Settings, and find the credits or usage panel: it should show 2,500 credits. Check that same top-right corner still shows your **personal** account while you look. If nothing landed, ask your instructor — do NOT run the student check again from another account, because that is the part you only get once.",
+            "Then check it actually landed. On https://chatgpt.com, click your picture in the top right → Settings, and find the credits or usage panel: it should show 2,500 credits. Check that same top-right corner still shows your **personal** account while you look. If nothing landed, ask your instructor — do NOT run the student check again from another account, because that is the part you only get once.",
           helpLink: {
             id: "credits-wrong-account",
             text: "Already claimed it on the wrong account? \u2192",
@@ -957,7 +957,7 @@ export function getExtras(os: OS): Stage {
         id: "hf-spaces",
         title: "Hugging Face Spaces — free hosting for your Streamlit app",
         body:
-          "A free place to deploy your Streamlit app straight from a GitHub repo, alongside Streamlit Community Cloud (share.streamlit.io). No install — create a Space from the website. We set this up together in class.",
+          "A free place to deploy your Streamlit app straight from a GitHub repo, alongside Streamlit Community Cloud (https://share.streamlit.io). No install — create a Space from the website. We set this up together in class.",
         link: { href: "https://huggingface.co/spaces", text: "Open Hugging Face Spaces" },
         note:
           "On Spaces, run a Streamlit app with the Docker SDK (a Dockerfile) — not the \"Streamlit\" SDK option, which is more limited.",

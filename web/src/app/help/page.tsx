@@ -167,7 +167,8 @@ export default function HelpPage() {
             <div className="escalation">
               <b>Still stuck?</b> Screenshot the exact command and the full error and email your
               instructor, bring it to office hours, or contact the Marshall HelpDesk:{" "}
-              {HELPDESK_PHONE} · {HELPDESK_EMAIL}.
+              <a href={`tel:${HELPDESK_PHONE.replace(/[^\d]/g, "")}`}>{HELPDESK_PHONE}</a> ·{" "}
+              <a href={`mailto:${HELPDESK_EMAIL}`}>{HELPDESK_EMAIL}</a>.
             </div>
           </div>
         ) : (

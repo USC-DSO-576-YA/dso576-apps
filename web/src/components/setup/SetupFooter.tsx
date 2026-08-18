@@ -13,7 +13,10 @@ export function SetupFooter() {
       {COURSE} · {COURSE_TITLE}. Stuck on something not covered
       here? Check the <Link href="/help">Help page</Link>, screenshot the exact
       error and email your instructor, or contact the Marshall HelpDesk:{" "}
-      {HELPDESK_PHONE} · {HELPDESK_EMAIL}.
+      {/* Tappable, not just printed — a student reading this on a laptop
+          should not have to retype a phone number into their phone. */}
+      <a href={`tel:${HELPDESK_PHONE.replace(/[^\d]/g, "")}`}>{HELPDESK_PHONE}</a> ·{" "}
+      <a href={`mailto:${HELPDESK_EMAIL}`}>{HELPDESK_EMAIL}</a>.
     </footer>
   );
 }

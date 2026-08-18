@@ -147,7 +147,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
       "winget comes from a Windows app called App Installer. Windows 11 has it built in; some Windows 10 laptops don't, or have an old copy. Open the Microsoft Store, search for App Installer, and click Get (or Update if it offers one). Then close PowerShell, open a new window, and check:",
     commands: ["winget --version"],
     fixAfter:
-      "A version number means you are set — go back and paste the install block. If winget still isn't found, install the three tools by hand instead, taking the default options in each installer: code.visualstudio.com/download, git-scm.com/download/win, and cli.github.com. If winget ever asks “Do you agree to all the source agreements terms?”, type Y and press Enter — that is a one-time question, not an error.",
+      "A version number means you are set — go back and paste the install block. If winget still isn't found, install the three tools by hand instead, taking the default options in each installer: https://code.visualstudio.com/download, https://git-scm.com/download/win, and https://cli.github.com. If winget ever asks “Do you agree to all the source agreements terms?”, type Y and press Enter — that is a one-time question, not an error.",
   },
   {
     id: "xcode-clt-unavailable",
@@ -156,7 +156,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
     symptom: "“Can't install the software because it is not currently available from the Software Update server.”",
     os: ["mac"],
     fix:
-      "You can move on. The Homebrew step just below installs these same tools for you, so this does not block your setup — do the Homebrew step next, then come back and check with the command below.\n\nIf you would rather fix it directly: open System Settings → General → Software Update, install anything it offers, and try again. Or download “Command Line Tools for Xcode” from developer.apple.com/download (free, sign in with an Apple ID) and run the installer.",
+      "You can move on. The Homebrew step just below installs these same tools for you, so this does not block your setup — do the Homebrew step next, then come back and check with the command below.\n\nIf you would rather fix it directly: open System Settings → General → Software Update, install anything it offers, and try again. Or download “Command Line Tools for Xcode” from https://developer.apple.com/download (free, sign in with an Apple ID) and run the installer.",
     commands: ["xcode-select -p"],
     fixAfter:
       "A path like /Library/Developer/CommandLineTools means the tools are there and you are fine.",
@@ -167,7 +167,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
     title: "GitHub is asking me to set up two-factor authentication",
     symptom: "A banner or a countdown on GitHub asks for a second way to sign in.",
     fix:
-      "Do it now rather than later. GitHub gives you a limited window, and when it runs out you cannot use github.com at all until it is on — which would stop you cloning course repos.\n\n1. Install an authenticator app on your phone. Google Authenticator, Microsoft Authenticator, and 1Password all work.\n\n2. On github.com, click your picture (top right) → Settings → Password and authentication → Two-factor authentication.\n\n3. Choose the authenticator-app option, scan the square code with the app, and type the 6-digit number it shows.\n\nGitHub then shows a list of RECOVERY CODES. Save them somewhere you can reach without your phone — a note in your USC email to yourself is fine. They are the only way back into your account if you lose the phone.",
+      "Do it now rather than later. GitHub gives you a limited window, and when it runs out you cannot use https://github.com at all until it is on — which would stop you cloning course repos.\n\n1. Install an authenticator app on your phone. Google Authenticator, Microsoft Authenticator, and 1Password all work.\n\n2. On github.com, click your picture (top right) → Settings → Password and authentication → Two-factor authentication.\n\n3. Choose the authenticator-app option, scan the square code with the app, and type the 6-digit number it shows.\n\nGitHub then shows a list of RECOVERY CODES. Save them somewhere you can reach without your phone — a note in your USC email to yourself is fine. They are the only way back into your account if you lose the phone.",
     fixAfter:
       "After this, gh auth login in the terminal works the same as before — you just type the 6-digit number from the app when it asks.",
   },
@@ -216,7 +216,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
     symptom: "sudo snap install --classic code fails, or your system has no snap.",
     os: ["linux"],
     fix:
-      "Download the .deb package from code.visualstudio.com/Download (choose the .deb button), which lands in your Downloads folder. Then run these two, one at a time:",
+      "Download the .deb package from https://code.visualstudio.com/Download (choose the .deb button), which lands in your Downloads folder. Then run these two, one at a time:",
     commands: ["cd ~/Downloads", "sudo apt install ./code_*.deb"],
     fixAfter:
       "The second line asks for your password. When it finishes, check with code --version — a version number means you're set, and you can carry on with the next step.",
@@ -242,7 +242,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
     title: "GitHub Education is still pending or was denied",
     symptom: "Your GitHub Education application is pending, or was denied.",
     fix:
-      "Almost always this is about WHERE YOU WERE, not your documents — GitHub checks your location through your browser's location pop-up.\n\n1. **Apply from campus**, allow the location pop-up when the browser asks (re-enable it for github.com if you blocked it before), and turn any **VPN off**. The VPN part is the reverse of most USC systems, where the VPN is what gets you in.\n\n2. **Add and verify your @usc.edu address on your GitHub account first** — under Settings → Emails, then click the link GitHub sends you. GitHub says that if the application asks for an academic email, you must have one verified before you apply.\n\n3. **If it asks for a document**, GitHub accepts a school ID showing a CURRENT ENROLLMENT DATE, a class schedule, a transcript, or an enrollment letter. A schedule or letter is usually easiest, since most ID cards carry no enrollment date.\n\n4. **You can reapply** once you have fixed whatever was wrong. If you are stuck, GitHub has a contact form for Education problems at support.github.com/contact/education.\n\nOnce you ARE approved, note that approval and switching Copilot on are separate steps: go to github.com/settings/education/benefits and activate it. If only paid options appear there, GitHub's own instruction is to wait a few days and try again — do not buy anything.\n\nAnd none of this blocks the course. Copilot has a free tier that works meanwhile, and Codex through your USC ChatGPT Edu account is the agent we actually use in class."
+      "Almost always this is about WHERE YOU WERE, not your documents — GitHub checks your location through your browser's location pop-up.\n\n1. **Apply from campus**, allow the location pop-up when the browser asks (re-enable it for github.com if you blocked it before), and turn any **VPN off**. The VPN part is the reverse of most USC systems, where the VPN is what gets you in.\n\n2. **Add and verify your @usc.edu address on your GitHub account first** — under Settings → Emails, then click the link GitHub sends you. GitHub says that if the application asks for an academic email, you must have one verified before you apply.\n\n3. **If it asks for a document**, GitHub accepts a school ID showing a CURRENT ENROLLMENT DATE, a class schedule, a transcript, or an enrollment letter. A schedule or letter is usually easiest, since most ID cards carry no enrollment date.\n\n4. **You can reapply** once you have fixed whatever was wrong. If you are stuck, GitHub has a contact form for Education problems at https://support.github.com/contact/education.\n\nOnce you ARE approved, note that approval and switching Copilot on are separate steps: go to https://github.com/settings/education/benefits and activate it. If only paid options appear there, GitHub's own instruction is to wait a few days and try again — do not buy anything.\n\nAnd none of this blocks the course. Copilot has a free tier that works meanwhile, and Codex through your USC ChatGPT Edu account is the agent we actually use in class."
   },
   {
     id: "credits-wrong-account",
@@ -269,7 +269,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
     fix:
       "Nothing is wrong with your laptop, and this is not something you can fix yourself — so don't spend the evening on it.\n\nEvery USC student gets a ChatGPT Edu account, but two features are switched off in it by default: **Codex** and **Thinking mode**. USC ITS turns them on by request, and your instructor has already put that request in for this course, for incoming MSBA students. ITS gives no estimate for how long they take to work through it, so it may simply not have reached you yet.\n\nWhat to do: **tell your instructor** that Codex isn't enabled on your account yet, and carry on with the rest of setup. Please don't open your own ITS ticket — a second request doesn't make the first one faster, and if you are not an incoming MSBA student your instructor needs to know so they can add you.",
     fixAfter:
-      "You are not stuck in the meantime. Copilot in VS Code works independently of all this, and if you claimed the $100 Codex credits you can sign Codex in with that personal ChatGPT account instead. (USC documents the feature request itself at itservices.usc.edu/ai/chatgpt-edu-at-usc — for reference, not something you need to act on.)",
+      "You are not stuck in the meantime. Copilot in VS Code works independently of all this, and if you claimed the $100 Codex credits you can sign Codex in with that personal ChatGPT account instead. (USC documents the feature request itself at https://itservices.usc.edu/ai/chatgpt-edu-at-usc — for reference, not something you need to act on.)",
   },
   {
     id: "codex-limits",
@@ -350,7 +350,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
     group: "github",
     title: "I never got my invitation to the course GitHub organization",
     symptom: "No email about the course GitHub org (private-repo weeks).",
-    fix: "First submit the Pre-Course Survey (that's how the invite is sent — it carries your GitHub username) if you haven't. Then check your USC email inbox and spam, and look at github.com/notifications while signed in to GitHub — pending invitations show up there even if the email got lost. Still nothing? Email your instructor your exact GitHub username.",
+    fix: "First submit the Pre-Course Survey (that's how the invite is sent — it carries your GitHub username) if you haven't. Then check your USC email inbox and spam, and look at https://github.com/notifications while signed in to GitHub — pending invitations show up there even if the email got lost. Still nothing? Email your instructor your exact GitHub username.",
   },
   {
     id: "access-code-rejected",
@@ -364,6 +364,6 @@ export const HELP_ENTRIES: HelpEntry[] = [
     group: "github",
     title: "My course repo link shows a 404 page",
     symptom: "GitHub says the repository doesn't exist.",
-    fix: "After week 2 the course repos are private, and GitHub shows 404 until you accept your invitation to the course organization. Check your USC email and github.com/notifications and accept it, make sure you're signed in to the right GitHub account, then open the link again. Still stuck? Email your instructor.",
+    fix: "After week 2 the course repos are private, and GitHub shows 404 until you accept your invitation to the course organization. Check your USC email and https://github.com/notifications and accept it, make sure you're signed in to the right GitHub account, then open the link again. Still stuck? Email your instructor.",
   },
 ];

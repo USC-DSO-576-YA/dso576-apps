@@ -11,12 +11,44 @@ import { Fragment, type ReactNode } from "react";
 // four constructs, and everything is built as React nodes (never
 // dangerouslySetInnerHTML), so authored text can never inject markup.
 //
-// Supported:  **bold**   `code`   blank line = paragraph
-//             "- " bullets and "1. " numbered lists
+// Supported:  **bold**   `code`   [text](url)   bare https:// URLs
+//             blank line = paragraph, "- " bullets and "1. " numbered lists
+//
+// LINKS (2026-08-18, Peng: "that url should be a link, as with all url's").
+// Before this, a URL written in a `fix` or a `note` rendered as dead text and
+// the reader had to retype it — the same complaint the `commands` field exists
+// to answer. Two forms are supported:
+//   [GitHub's education docs](https://docs.github.com/…)  — when you want
+//        different link text
+//   https://itservices.usc.edu/ai/chatgpt-edu-at-usc      — bare, autolinked
+// A bare URL must carry its scheme. Autolinking scheme-less domains is not
+// worth it here: this content is full of filenames like `check_setup.sh`,
+// `hello.py` and `install.sh`, and .sh and .py are both real TLDs — so a
+// domain-shaped matcher turns half the guide's filenames into broken links.
+// Write the scheme, or use the [text](url) form.
+//
+// Order matters in the alternation below: `code` is matched before links, so a
+// URL inside backticks stays literal text rather than becoming a link.
 
-const INLINE = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+const MD_LINK = /\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)/;
+// Trailing punctuation is excluded from the match so "see https://x.com/y."
+// does not swallow the full stop into the href.
+const BARE_URL = /https?:\/\/[^\s<>()[\]]*[^\s<>()[\].,;:!?'"]/;
+const INLINE = new RegExp(
+  `(\\*\\*[^*]+\\*\\*|\`[^\`]+\`|${MD_LINK.source}|${BARE_URL.source})`,
+  "g"
+);
 
-/** Split one line into bold/code/plain React nodes. */
+/** An external link: new tab, and never able to reach back into this page. */
+function Anchor({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer">
+      {children}
+    </a>
+  );
+}
+
+/** Split one line into bold/code/link/plain React nodes. */
 export function inlineNodes(text: string): ReactNode[] {
   return text.split(INLINE).filter(Boolean).map((part, i) => {
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
@@ -24,6 +56,25 @@ export function inlineNodes(text: string): ReactNode[] {
     }
     if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
       return <code key={i}>{part.slice(1, -1)}</code>;
+    }
+    if (part.startsWith("[")) {
+      const split = part.indexOf("](");
+      if (split > 0) {
+        return (
+          <Anchor key={i} href={part.slice(split + 2, -1)}>
+            {part.slice(1, split)}
+          </Anchor>
+        );
+      }
+    }
+    if (part.startsWith("http://") || part.startsWith("https://")) {
+      // Show the address without the scheme — "itservices.usc.edu/ai/…" reads
+      // as a place, "https://itservices.usc.edu/ai/…" reads as a string.
+      return (
+        <Anchor key={i} href={part}>
+          {part.replace(/^https?:\/\//, "")}
+        </Anchor>
+      );
     }
     return <Fragment key={i}>{part}</Fragment>;
   });

@@ -76,4 +76,67 @@ describe("RichText", () => {
     expect(el.querySelector("img")).toBeNull();
     expect(el.textContent).toContain("<img");
   });
+
+  // Links (2026-08-18). Before this a URL in a help answer was dead text and
+  // the reader had to retype it.
+  describe("links", () => {
+    it("autolinks a bare https URL and shows it without the scheme", () => {
+      const el = draw("USC documents it at https://itservices.usc.edu/ai/chatgpt-edu-at-usc for reference.");
+      const a = el.querySelector("a")!;
+      expect(a.getAttribute("href")).toBe("https://itservices.usc.edu/ai/chatgpt-edu-at-usc");
+      expect(a.textContent).toBe("itservices.usc.edu/ai/chatgpt-edu-at-usc");
+      expect(el.textContent).toContain("for reference");
+    });
+
+    it("opens links in a new tab without handing over the opener", () => {
+      const a = draw("see https://example.com/x").querySelector("a")!;
+      expect(a.getAttribute("target")).toBe("_blank");
+      expect(a.getAttribute("rel")).toBe("noopener noreferrer");
+    });
+
+    it("leaves trailing punctuation out of the href", () => {
+      const a = draw("Contact https://support.github.com/contact/education.").querySelector("a")!;
+      expect(a.getAttribute("href")).toBe("https://support.github.com/contact/education");
+    });
+
+    it("does not swallow a comma between two URLs", () => {
+      const as = draw("https://code.visualstudio.com/download, https://cli.github.com.").querySelectorAll("a");
+      expect(as).toHaveLength(2);
+      expect(as[0].getAttribute("href")).toBe("https://code.visualstudio.com/download");
+      expect(as[1].getAttribute("href")).toBe("https://cli.github.com");
+    });
+
+    it("supports [text](url) when the link text should differ", () => {
+      const a = draw("See [the ITS page](https://itservices.usc.edu/ai/) first.").querySelector("a")!;
+      expect(a.textContent).toBe("the ITS page");
+      expect(a.getAttribute("href")).toBe("https://itservices.usc.edu/ai/");
+    });
+
+    // THE important one. This content is full of filenames whose extensions
+    // are also real TLDs, so a scheme-less domain matcher would turn half the
+    // guide's filenames into broken links.
+    it("never linkifies a scheme-less domain — .sh and .py are real TLDs", () => {
+      for (const t of [
+        "run bash check_setup.sh again",
+        "uv run hello.py prints SUCCESS",
+        "swap codex.ps1 for uv.ps1",
+        "append it to ~/.zprofile",
+        "sign in with you@email.com",
+        "pick GitHub.com from the menu",
+      ]) {
+        expect(draw(t).querySelector("a"), t).toBeNull();
+      }
+    });
+
+    it("leaves a URL inside backticks as code, not a link", () => {
+      const el = draw("run `curl https://astral.sh/uv/install.sh | sh`");
+      expect(el.querySelector("a")).toBeNull();
+      expect(el.querySelector("code")).not.toBeNull();
+    });
+
+    it("does not treat a javascript: URL as a link", () => {
+      const el = draw("javascript:alert(1) is not a link");
+      expect(el.querySelector("a")).toBeNull();
+    });
+  });
 });
