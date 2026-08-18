@@ -106,7 +106,7 @@ export function getStages(os: OS): Stage[] {
             title: "Heads up: Windows may ask permission to install",
             beginnerOnly: true,
             body:
-              "This is the only chapter where Windows may pop up a \"Do you want to allow this app to make changes?\" box. Click Yes — that's expected.",
+              "Windows may pop up \"Do you want to allow this app to make changes?\" — click Yes.",
           },
           {
             id: "vscode",
@@ -332,7 +332,8 @@ export function getStages(os: OS): Stage[] {
           title: "Off campus? Skip this chapter for now",
           body:
             "GitHub Education only works if you apply from campus, so the natural time for this chapter is before or after our first class. Nothing later in setup depends on it and `check_setup.sh` does not test for it — move on and come back.",
-          note: "You are not behind, and there is nothing to email about.",
+          note:
+            "Approval can take days either way, so there is nothing to wait for and nothing to email about.",
         },
         {
           id: "apply-from-campus",
@@ -390,12 +391,6 @@ export function getStages(os: OS): Stage[] {
             text: "Already claimed it on the wrong account? \u2192",
           },
         },
-        {
-          id: "dont-wait",
-          title: "Don't wait for approval",
-          body:
-            "Both can take days. Carry on with the next chapter — neither offer is needed to finish setup or to start the course.",
-        },
       ],
     },
 
@@ -404,7 +399,7 @@ export function getStages(os: OS): Stage[] {
       id: "core-software",
       num: 5,
       title: "Install the core software",
-      intro: `Install VS Code, git, and the GitHub tool. This is the only chapter that may ask for a password. Use the ${term}.`,
+      intro: `Install VS Code, git, and the GitHub tool — the only chapter that may ask permission. Use the ${term}.`,
       steps: [
         ...installCoreSteps,
         {
@@ -496,7 +491,7 @@ export function getStages(os: OS): Stage[] {
           didntWork:
             "\"No such file or directory\" on cd ~/dso576 → make the folder first: mkdir ~/dso576, then cd ~/dso576 again. uv sync fails or uv not found → close and reopen the terminal (so uv is recognized) and re-run. Streamlit demo won't stop → click the terminal and press Ctrl+C. Still stuck → use the \"Stuck on a step?\" help.",
           explain:
-            "uv sync reads the repo's lock file and installs the EXACT package versions the course uses, so everyone's Python is identical — pandas/numpy, the plotting libraries, both Excel readers, the PostgreSQL driver, and Streamlit. hello.py confirms Python and pandas load; streamlit hello confirms the web-app framework runs.",
+            "uv sync installs the EXACT versions from the repo's lock file, so everyone's Python is identical. hello.py confirms Python and pandas load; streamlit hello confirms the web-app framework runs.",
         },
         {
           id: "extensions",
@@ -519,7 +514,7 @@ export function getStages(os: OS): Stage[] {
           body:
             "In VS Code: click the Codex icon → \"Sign in with ChatGPT\" using your USC SSO — the Edu account is your primary Codex access. Then click the Copilot icon → sign in with GitHub (it powers the in-editor completions).",
           explain:
-            "Use the Edu account until its limits run out, then sign Codex in to your personal account and use the student credits. If those run out too, a $20/month ChatGPT plan covers the rest of the semester — with careful use you may never need it. Gemini is also available at gemini.google.com with your USC SSO; optional.",
+            "Use the Edu account until its limits run out, then switch Codex to your personal account and the student credits. Gemini is also free with your USC SSO at gemini.google.com; optional.",
         },
       ],
     },
@@ -545,7 +540,7 @@ export function getStages(os: OS): Stage[] {
             },
           ],
           whatYouSee:
-            "It prints PASS or FAIL for each of 16 checks — git, gh, uv, Python, pandas, numpy, streamlit, the plotting libraries (matplotlib/plotly/seaborn, altair), both Excel readers, SQLAlchemy plus a live query, the PostgreSQL drivers, requests, ipykernel, VS Code's `code` command, and codex. When they all pass you'll see: \"ALL CHECKS PASSED (16/16) … ready for DSO-576\".",
+            "A PASS or FAIL line for each of the 16 tools you just installed, ending with \"ALL CHECKS PASSED (16/16) … ready for DSO-576\".",
           helpLink: {
             id: "windows-bash-not-recognized",
             text: "\u201cbash is not recognized\u201d, or a tool you just installed isn\u2019t found \u2192",
@@ -557,7 +552,7 @@ export function getStages(os: OS): Stage[] {
           id: "done",
           title: "Your tools are ready",
           body:
-            "When check_setup.sh says ALL CHECKS PASSED (16/16), your laptop is fully set up for the course. Two short chapters left: introduce yourself, then sign in and find your weekly home base.",
+            "That's the install done — your laptop is ready for the course. Two short chapters left.",
         },
       ],
     },

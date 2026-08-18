@@ -247,3 +247,29 @@ describe("the free-offer chapter never blocks a student", () => {
     }
   );
 });
+
+describe("no chapter can hard-block a student", () => {
+  // Pathway.tsx: `blocked = hasEssentials(stage) && !complete` disables the
+  // "Next:" button, and `complete` needs every essential step ticked. So a
+  // chapter whose essentials a student CANNOT satisfy locks the rest of the
+  // guide permanently.
+  //
+  // That is what shipped: the free-offers chapter marked "apply" (GitHub
+  // Education) essential, and applying requires being on campus. A student
+  // setting up at home could not tick it, so Next stayed disabled and chapters
+  // 5-9 were unreachable. Re-adding an essential step there would restore the
+  // trap, hence this test.
+  const hasEssentials = (s: { steps: { essential?: boolean }[] }) =>
+    s.steps.some((st) => st.essential);
+
+  it.each(["mac", "windows", "linux"] as OS[])(
+    "the free-offer chapter never disables Next (%s)",
+    (os) => {
+      const stage = getStages(os).find((s) => s.id === "github-education")!;
+      // No essentials => blocked is false regardless of what the student did,
+      // and goNext() ACKs the chapter so the next one unlocks.
+      expect(hasEssentials(stage)).toBe(false);
+    }
+  );
+
+});
