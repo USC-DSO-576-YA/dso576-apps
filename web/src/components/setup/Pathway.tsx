@@ -52,8 +52,18 @@ export function Pathway({ os }: { os: OS }) {
   // The frontier: required stages up to and including the first incomplete one
   // are unlocked; required stages after that are locked until you finish in
   // order. Optional add-ons are never gated.
+  //
+  // A chapter with NO essential steps never gates (2026-08-17). It used to:
+  // `stageComplete` falls back to a synthetic `__ack` key whose only writer is
+  // the chapter's own "Next" button, so a student who read chapter 4, correctly
+  // decided to skip it — the chapter itself says to, if you are off campus —
+  // and scrolled on, met a 🔒 on chapter 5 with no checkbox anywhere to explain
+  // what was missing. That is the same dead end the 2026-08-17 rewrite set out
+  // to remove by dropping that chapter's essential steps; dropping them did not
+  // drop the gate. Gating is now driven only by chapters that actually ask for
+  // something. The `__ack` key still drives the ✓ badge.
   const firstIncomplete = (() => {
-    const i = walkStages.findIndex((s) => !s.optional && !stageComplete(s));
+    const i = walkStages.findIndex((s) => !s.optional && hasEssentials(s) && !stageComplete(s));
     return i === -1 ? walkStages.length : i;
   })();
   const isUnlocked = (i: number) => Boolean(walkStages[i]?.optional) || i <= firstIncomplete;

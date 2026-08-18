@@ -66,6 +66,10 @@ export function getStages(os: OS): Stage[] {
             commands: [{ code: "xcode-select --install" }],
             whatYouSee:
               "Either a popup asking to install (click Install), or a message that the tools are already installed. Both are fine.",
+            helpLink: {
+              id: "xcode-clt-unavailable",
+              text: "\u201cNot currently available from the Software Update server\u201d? \u2192",
+            },
           },
           {
             id: "homebrew-1",
@@ -82,13 +86,19 @@ export function getStages(os: OS): Stage[] {
           },
           {
             id: "homebrew-2",
-            title: "Turn on Homebrew (Apple Silicon Macs: M1–M4)",
-            why: "Apple Silicon only (M1–M4) — makes brew work in new terminal windows. Intel Macs skip this.",
+            // ESSENTIAL, and titled as a do-this (2026-08-17). Homebrew's own
+            // installer PRINTS these two lines and does not run them, so on
+            // Apple Silicon — effectively the whole cohort now — every later
+            // brew command dies with "command not found" until they are run.
+            // The old title ("Turn on Homebrew (Apple Silicon Macs: M1–M4)")
+            // read as an aside for a minority, and the step had no checkbox.
+            title: "Finish the Homebrew install (do this unless your Mac is Intel)",
+            why: "Homebrew prints these two lines rather than running them — without them, brew is \"command not found\" from here on. Intel Macs can skip.",
             body:
-              "On Apple Silicon Macs (M1–M4), run these two lines so brew works in new windows. Intel Macs can skip this.",
+              "Homebrew doesn't quite finish by itself. Run these two lines so brew works in this window and every new one. **Skip only if your Mac is Intel** — Apple menu → About This Mac will say.",
             commands: [
               {
-                code: 'echo \'eval "$(/opt/homebrew/bin/brew shellenv)"\' >> ~/.zprofile\neval "$(/opt/homebrew/bin/brew shellenv)"',
+                code: 'echo >> ~/.zprofile\necho \'eval "$(/opt/homebrew/bin/brew shellenv)"\' >> ~/.zprofile\neval "$(/opt/homebrew/bin/brew shellenv)"',
               },
             ],
             explain: "Not sure? Apple menu → About This Mac. \"Apple M…\" = run it. \"Intel\" = skip.",
@@ -105,8 +115,10 @@ export function getStages(os: OS): Stage[] {
                 code: "brew install --cask visual-studio-code\nbrew install git gh",
               },
             ],
-            note: "If brew says \"command not found\", do the Apple Silicon step above first.",
+            note: "If brew says \"command not found\", do the Homebrew step above first.",
             whatYouSee: "Lots of progress text, ending without an error. That's success.",
+            didntWork:
+              "Already had VS Code? Then brew stops with \"It seems there is already an App at /Applications/Visual Studio Code.app\" and skips it — which later makes the setup check fail on the code command. Run brew install --cask visual-studio-code --force to let brew adopt the copy you already have, then re-run brew install git gh.",
           },
         ]
       : os === "windows"
@@ -125,12 +137,17 @@ export function getStages(os: OS): Stage[] {
             body: "Windows has a built-in installer called winget. Paste this whole block — the three lines install one after the other:",
             commands: [
               {
-                code: "winget install --id Microsoft.VisualStudioCode -e\nwinget install --id Git.Git -e\nwinget install --id GitHub.cli -e",
+                code:
+                  "winget install --id Microsoft.VisualStudioCode -e --accept-source-agreements --accept-package-agreements\nwinget install --id Git.Git -e --accept-source-agreements --accept-package-agreements\nwinget install --id GitHub.cli -e --accept-source-agreements --accept-package-agreements",
               },
             ],
             note: "Git is required — don't skip it. If a line says a package is already installed, that's fine.",
             whatYouSee:
               "Each line shows a download and then \"Successfully installed\". A line saying the package is already installed is fine too.",
+            helpLink: {
+              id: "winget-not-found",
+              text: "\u201cwinget is not recognized\u201d? \u2192",
+            },
           },
           {
             id: "reopen",
@@ -289,7 +306,9 @@ export function getStages(os: OS): Stage[] {
           ],
           whatYouSee: `The last command (pwd) prints ${pwdInDso576} If it does, you're standing inside your course folder — that's exactly where every clone below happens.`,
           didntWork:
-            "\"File exists\" on mkdir just means the folder was already there — that's fine, run cd ~/dso576 anyway. If pwd doesn't end in dso576, run cd ~/dso576 again.",
+            os === "windows"
+              ? "\"An item with the specified name … already exists\" just means the folder was already there — that's fine, run cd ~/dso576 anyway. If pwd doesn't end in dso576, run cd ~/dso576 again."
+              : "\"File exists\" on mkdir just means the folder was already there — that's fine, run cd ~/dso576 anyway. If pwd doesn't end in dso576, run cd ~/dso576 again.",
           explain:
             "~ is your home folder, so ~/dso576 is the same place every time no matter which window you open. From here on, always cd ~/dso576 before you clone something.",
         },
@@ -301,7 +320,7 @@ export function getStages(os: OS): Stage[] {
       id: "github-account",
       num: 3,
       title: "Create your GitHub account",
-      intro: "Working with git/GitHub is part of the course. The account is free — a course-only account is fine.",
+      intro: "Working with git/GitHub is part of the course, and the account is free. Already have one? Use it — GitHub allows you only one personal account.",
       steps: [
         {
           id: "signup",
@@ -330,6 +349,10 @@ export function getStages(os: OS): Stage[] {
             "GitHub emails you a code. Enter it to confirm your address. (You can't create projects until your email is verified.) If asked to personalize, you can click \"Skip personalization.\"",
           note:
             "Because you used your USC email, GitHub may now show a \"Join GitHub Education\" banner or button on your home page. You don't need to act on it here — claiming that benefit is exactly what the next chapter walks you through. Just continue below.",
+          helpLink: {
+            id: "github-2fa",
+            text: "Asked to set up two-factor authentication? \u2192",
+          },
         },
       ],
     },
@@ -353,13 +376,18 @@ export function getStages(os: OS): Stage[] {
       // CAMPUS, which a student setting up at home cannot satisfy at all.
       // Marking these steps essential left them with unchecked must-do boxes
       // and a progress bar stuck below 100% through no fault of their own,
-      // which is what generated the support email. With no essential steps,
-      // stageComplete() is vacuously true, so the chapter never gates the next
-      // one and the pathway reads as finished without it.
+      // which is what generated the support email. With no essential steps the
+      // chapter contributes nothing to the progress bar and never gates the
+      // next one — but note that the second half of that only became true on
+      // 2026-08-17. This comment used to claim stageComplete() was "vacuously
+      // true" for an essential-less chapter; it is not (it falls back to an
+      // `__ack` key written only by the chapter's Next button), so chapter 5
+      // stayed locked for anyone who skipped this one without clicking Next.
+      // Pathway.tsx's `firstIncomplete` now ignores essential-less chapters.
       num: 4,
       title: "Claim your free student AI benefits",
       intro:
-        "Both are OPTIONAL extras — the course runs fine without them. GitHub Education makes Copilot's completions free; OpenAI gives students $100 of Codex credits as a backup for when your USC ChatGPT Edu limits run out.",
+        "Both are OPTIONAL extras — the course runs fine without either. GitHub Education upgrades Copilot from the free tier's monthly cap to unlimited; OpenAI gives students in the US and Canada $100 of Codex credits, as backup for when your USC ChatGPT Edu limits run out.",
       steps: [
         {
           id: "skip-if-away",
@@ -377,11 +405,11 @@ export function getStages(os: OS): Stage[] {
             text: "Open GitHub Education benefits",
           },
           body:
-            "GitHub checks that you are physically near campus, using your **browser's location pop-up**. Three things decide it:\n\n1. Be **on campus** when you apply.\n2. **Allow** the location pop-up (re-enable it for github.com if you blocked it).\n3. Turn any **VPN off**.",
+            "The form checks that you are physically near the campus you claim, using your **browser's location pop-up**. Three things decide it:\n\n1. Be **on campus** when you apply.\n2. **Allow** the location pop-up (re-enable it for github.com if you blocked it).\n3. Turn any **VPN off**.",
           warning: {
             title: "The VPN rule is backwards from every other USC system",
             body:
-              "Everywhere else at USC the VPN is what gets you in. Here it is what keeps you out — GitHub's instructions say you may not use one when applying.",
+              "Everywhere else at USC the VPN is what gets you in. Here it is what keeps you out: the form checks where you are, and a VPN puts you somewhere else. Rejections for this are common, so turn it off before you apply.",
           },
           helpLink: {
             id: "education-pending",
@@ -398,7 +426,7 @@ export function getStages(os: OS): Stage[] {
           id: "two-accounts",
           title: "The $100 credits: you need a SECOND ChatGPT account",
           body:
-            "You will have two:\n\n1. Your **USC ChatGPT Edu** account (USC SSO) — your everyday Codex access.\n2. A **personal** account, signed up with a non-USC email — the only one that can hold the $100.",
+            "OpenAI offers this to students in the **US and Canada** only. If that is you, you will end up with two accounts:\n\n1. Your **USC ChatGPT Edu** account (USC SSO) — your everyday Codex access.\n2. A **personal** account, signed up with a non-USC email — the only one that can hold the $100.",
           warning: {
             title: "Claiming this on your USC account loses the $100 for good",
             body:
@@ -446,6 +474,10 @@ export function getStages(os: OS): Stage[] {
           ],
           whatYouSee:
             "Pick, in order: GitHub.com → HTTPS → Yes → Login with a web browser. Copy the one-time code, press Enter, paste it in the browser, click Authorize. Then gh auth status shows your username.",
+          helpLink: {
+            id: "gh-wrong-account",
+            text: "Signed in as the wrong GitHub account? \u2192",
+          },
           didntWork:
             "If the browser didn't open, copy the link it printed and open it yourself. If the code expired, run gh auth login again for a fresh one.",
         },
@@ -571,13 +603,17 @@ export function getStages(os: OS): Stage[] {
             {
               code: "uv run streamlit hello",
               caption:
-                "Try Streamlit (we use it in class) — a demo app opens in your browser. Press Ctrl+C in the terminal to stop it and get your prompt back:",
+                "Try Streamlit (we use it in class). The FIRST time you run it, it asks for an email — leave it blank and press Enter. Then a demo app opens in your browser; press Ctrl+C in the terminal to stop it:",
             },
           ],
           whatYouSee:
-            'hello.py prints "SUCCESS — Python … and pandas … are working." (with your version numbers). Then uv run streamlit hello opens a demo app in your browser — that means Streamlit works; press Ctrl+C to close it. Check this step off after you see SUCCESS and the demo app.',
+            'hello.py prints "SUCCESS — Python … and pandas … are working." (with your version numbers). Streamlit then greets you with "Welcome to Streamlit!" and an **Email:** prompt — that is not an error and nothing is stuck; press Enter on the empty field and the demo app opens in your browser. Press Ctrl+C to close it. Check this step off once you have seen SUCCESS and the demo app.',
           didntWork:
             "\"No such file or directory\" on cd ~/dso576 → make the folder first: mkdir ~/dso576, then cd ~/dso576 again. uv sync fails or uv not found → close and reopen the terminal (so uv is recognized) and re-run. Streamlit demo won't stop → click the terminal and press Ctrl+C. Still stuck → use the \"Stuck on a step?\" help.",
+          helpLink: {
+            id: "uv-add-failed",
+            text: "uv sync showed an error? \u2192",
+          },
           explain:
             "uv sync installs the EXACT versions from the repo's lock file, so everyone's Python is identical. hello.py confirms Python and pandas load; streamlit hello confirms the web-app framework runs.",
         },
@@ -592,10 +628,10 @@ export function getStages(os: OS): Stage[] {
             "Python — publisher Microsoft",
             "Jupyter — publisher Microsoft",
             "GitHub Copilot — publisher GitHub",
-            "OpenAI Codex (shown as “Codex – ChatGPT”) — publisher OpenAI",
-            "Excel Viewer — publisher MESCIUS (formerly GrapeCity)",
+            "Codex – OpenAI’s coding agent — publisher OpenAI",
+            "Spreadsheet Viewer (for Excel files) — publisher MESCIUS",
           ],
-          note: "Watch for copycats — the publisher must be Microsoft, GitHub, or OpenAI (Excel Viewer: MESCIUS).",
+          note: "Match the **publisher**, not just the name — several copycats use near-identical titles. Publishers: Microsoft, Microsoft, GitHub, OpenAI, MESCIUS, in that order.",
         },
         {
           id: "signin-ai",
@@ -631,7 +667,7 @@ export function getStages(os: OS): Stage[] {
           body:
             os === "windows"
               ? `This one step needs **Git Bash**, not PowerShell — \`bash\` is not a PowerShell command, so running it there gives "bash is not recognized". Press the Windows key, type Git Bash, open it, and paste this:`
-              : `From inside the ${SETUP_TEST_FOLDER} folder you cloned in the last chapter, run:`,
+              : "This runs from the test folder you cloned in the last chapter — the first line takes you there, so it works from any terminal window:",
           commands: [
             {
               code: `cd ~/dso576/${SETUP_TEST_FOLDER}\nbash check_setup.sh`,
@@ -647,12 +683,12 @@ export function getStages(os: OS): Stage[] {
           helpLink:
             os === "windows"
               ? {
-                  id: "windows-bash-not-recognized",
-                  text: "\u201cbash is not recognized\u201d, or a tool you just installed isn\u2019t found \u2192",
+                  id: "check-syntax-error",
+                  text: "A syntax error instead of PASS/FAIL lines? \u2192",
                 }
               : {
-                  id: "command-not-found",
-                  text: "A tool you just installed shows up as \u201cnot found\u201d \u2192",
+                  id: "check-fails",
+                  text: "Some lines say FAIL? \u2192",
                 },
           didntWork:
             "Each FAIL line names the check that isn't working — go back to the chapter that installed it and redo that step, then run bash check_setup.sh again. Still stuck after a retry → use the \"Stuck on a step?\" help (bottom of the page) to open Setup & IT help.",
@@ -720,6 +756,10 @@ export function getStages(os: OS): Stage[] {
           body:
             "Setup is complete without an access code — signing in is just what saves your quiz and in-class work to your account. Do it now if you have your code, or later once it arrives.",
           widget: "account",
+          helpLink: {
+            id: "lost-access-code",
+            text: "Can\u2019t find your access code? \u2192",
+          },
         },
         {
           id: "hw-pointer",
@@ -744,6 +784,7 @@ export function getStages(os: OS): Stage[] {
     // the course), so it must not appear as an unfinished obligation.
     "xcode", "homebrew-1", "apt", "vscode", "gh", // installs (per-OS; mac+win merge VS Code/git/gh into "vscode")
     "reopen", // Windows only — gh auth login fails until PowerShell is reopened
+    "homebrew-2", // mac only — Apple Silicon has no working brew until this runs
     "gh-login", "git-config", // sign in + git identity
     "uv", "ai-clis", "course-toolchain", "extensions", "signin-ai", // python + AI tools (course-toolchain = clone test repo + uv sync + hello.py + streamlit)
     "check", // confirm every tool passes
@@ -761,10 +802,20 @@ export function getStages(os: OS): Stage[] {
 export function getExtras(os: OS): Stage {
   const postgresInstall =
     os === "mac"
-      ? "brew install postgresql@16\nbrew services start postgresql@16"
+      ? 'brew install postgresql@16\nbrew services start postgresql@16\necho \'export PATH="/opt/homebrew/opt/postgresql@16/bin:$PATH"\' >> ~/.zprofile\neval "$(/opt/homebrew/bin/brew shellenv)"'
       : os === "windows"
       ? "winget install --id PostgreSQL.PostgreSQL.16 -e"
       : "sudo apt install -y postgresql";
+  // Versioned Homebrew formulae are keg-only — installed, but deliberately not
+  // symlinked onto PATH — and the winget PostgreSQL package declares no
+  // Commands: key, so neither platform gives you `psql` for free. Say so, or
+  // the verify command below looks like a failed install.
+  const postgresPathNote =
+    os === "mac"
+      ? "The last two lines are the point: `postgresql@16` is installed but deliberately left off your PATH, so without them `psql` stays \"command not found\" even though the database is running."
+      : os === "windows"
+      ? "The Windows installer does not add `psql` to your PATH. Either use the **SQL Shell (psql)** shortcut in the Start menu, or add `C:\\Program Files\\PostgreSQL\\16\\bin` to your PATH and reopen PowerShell."
+      : undefined;
   const supabaseCli =
     os === "mac"
       ? "brew install supabase/tap/supabase"
@@ -800,6 +851,7 @@ export function getExtras(os: OS): Stage {
           { code: "psql --version", caption: "Already have it? This prints a version — if so, skip the install:" },
           { code: postgresInstall, caption: "Not installed — install and start a local PostgreSQL server:" },
         ],
+        note: postgresPathNote,
         explain:
           "When connecting from Python with SQLAlchemy, use a URL that starts with postgresql+psycopg:// (not just postgresql://) — otherwise it looks for the old psycopg2 driver and fails.",
       },

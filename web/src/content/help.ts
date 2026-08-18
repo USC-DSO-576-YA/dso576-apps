@@ -51,14 +51,106 @@ export const HELP_ENTRIES: HelpEntry[] = [
     id: "command-not-found",
     title: '"command not found" or "not recognized" right after installing',
     symptom: "A tool you just installed isn't recognized.",
-    fix: "Close the terminal window completely and open a brand-new one. Installers only update things for windows opened afterward.",
+    fix:
+      "Close the terminal window completely and open a brand-new one, then try again. A terminal only learns about a tool if it was opened *after* the tool was installed — this one move fixes most of these.\n\nTwo things that catch people out:\n\n- If your terminal is the one **inside VS Code**, quitting the terminal is not enough — quit VS Code itself and reopen it. It hands its own out-of-date list down to every terminal it opens.\n- On a Mac or Linux, if `uv` specifically is still missing after reopening, run the line below, which loads it into the window you already have.",
+    commands: ["source $HOME/.local/bin/env"],
+    fixAfter:
+      "Then check with the tool's own version command — `uv --version`, `gh --version`, `codex --version`. A version number means you're set.",
   },
   {
+    // Rewritten 2026-08-17. The symptom line said "Typing code . does nothing",
+    // but nobody arrives here from typing `code .` — they arrive from a FAIL
+    // line in the setup check, and could not tell the two were the same thing.
+    // Note the pathway itself does NOT need this: the Homebrew cask carries a
+    // `binary` stanza, so `brew install --cask visual-studio-code` puts `code`
+    // on PATH by itself. This is for students who installed VS Code some other
+    // way, or whose brew install skipped because the app was already there.
     id: "code-command",
-    title: 'The "code" command doesn\'t work in the terminal',
-    symptom: "Typing code . does nothing.",
+    title: "Mac: the setup check says FAIL for the “code” command",
+    symptom:
+      "check_setup.sh shows FAIL for VS Code's code command, or typing code . in the Terminal does nothing.",
     os: ["mac"],
-    fix: "Open VS Code → press Cmd + Shift + P → type \"Shell Command: Install 'code' command in PATH\" → press Enter. Then it works in new terminals.",
+    fix:
+      "This happens when VS Code was installed some other way than the guide's `brew` command — usually because you already had it, which makes `brew` skip it. You can switch the command on from inside VS Code, once:\n\n1. Open VS Code.\n2. Press Cmd + Shift + P.\n3. Type shell command and pick “Shell Command: Install 'code' command in PATH”.\n4. Press Enter. It may ask for your Mac password.\n\nThen close the Terminal completely, open a new one, and check:",
+    commands: ["code --version", "cd ~/dso576/00-setup\nbash check_setup.sh"],
+    fixAfter:
+      "A version number means it worked, and that line of the check now says PASS. Nothing else in the course depends on this one — if it will not cooperate, everything else still works and you can open folders from VS Code's File menu instead.",
+  },
+  {
+    id: "check-fails",
+    title: "Some lines of the setup check say FAIL",
+    symptom: "bash check_setup.sh prints FAIL lines instead of ALL CHECKS PASSED.",
+    fix:
+      "A FAIL on the first run is normal, and each line names what to redo. Work down this list, re-running the check after each one:\n\n1. Close the terminal window completely, open a new one, and run the check again. Tools are only recognized in a window opened after they were installed — this alone clears most FAILs.\n\n2. If Python or any library still fails, run uv sync in the 00-setup folder first.\n\n3. If one single tool still fails, go back to the chapter that installed it and run that one command again. For the “VS Code code command” line on a Mac, see “Mac: the setup check says FAIL for the code command”.\n\nThe check only looks at your computer — it changes nothing, so run it as often as you like.",
+    commands: ["cd ~/dso576/00-setup", "uv sync", "bash check_setup.sh"],
+    fixAfter:
+      "Still one FAIL after a fresh window and a uv sync? Screenshot the whole check — all of it, PASS lines included — and email it to your instructor. That one picture is enough to tell us what is wrong.",
+  },
+  {
+    // Scoped to this term. The root cause is fixed (00-setup now ships a
+    // .gitattributes pinning *.sh to LF), but adding that file does not
+    // rewrite a working tree that already exists — students who cloned before
+    // 2026-08-17 keep a CRLF copy, and any other repo without the attribute
+    // reproduces it exactly.
+    id: "check-syntax-error",
+    title: "Windows: the setup check fails with a syntax error",
+    symptom: "Git Bash prints “syntax error near unexpected token” instead of PASS and FAIL lines.",
+    os: ["windows"],
+    fix:
+      "Nothing is wrong with your install — the file itself needs one cleanup line first. In Git Bash, paste these three, one at a time:",
+    commands: ["cd ~/dso576/00-setup", "sed -i 's/\\r$//' check_setup.sh", "bash check_setup.sh"],
+    fixAfter:
+      "The middle line prints nothing at all — that is it working, and you only need it once. If a repo you clone later ever gives the same error on a script, run that same middle line on that file.",
+  },
+  {
+    id: "streamlit-email-prompt",
+    title: "Streamlit asks for an email and then seems stuck",
+    symptom: "uv run streamlit hello prints “Welcome to Streamlit!” and stops at “Email:”.",
+    fix:
+      "It is waiting for you, not stuck. The first time Streamlit ever runs on a computer it offers to email you news, and the answer is optional. Leave the line blank and press Enter. The demo app then opens in your browser, and you will never be asked again on this machine.",
+    fixAfter:
+      "Once you have seen the demo, click the terminal and press Ctrl+C to stop it and get your prompt back.",
+  },
+  {
+    id: "winget-not-found",
+    title: "Windows: “winget is not recognized”",
+    symptom: "PowerShell doesn't know the winget command, so nothing installs.",
+    os: ["windows"],
+    fix:
+      "winget comes from a Windows app called App Installer. Windows 11 has it built in; some Windows 10 laptops don't, or have an old copy. Open the Microsoft Store, search for App Installer, and click Get (or Update if it offers one). Then close PowerShell, open a new window, and check:",
+    commands: ["winget --version"],
+    fixAfter:
+      "A version number means you are set — go back and paste the install block. If winget still isn't found, install the three tools by hand instead, taking the default options in each installer: code.visualstudio.com/download, git-scm.com/download/win, and cli.github.com. If winget ever asks “Do you agree to all the source agreements terms?”, type Y and press Enter — that is a one-time question, not an error.",
+  },
+  {
+    id: "xcode-clt-unavailable",
+    title: "Mac: xcode-select --install says the software isn't available",
+    symptom: "“Can't install the software because it is not currently available from the Software Update server.”",
+    os: ["mac"],
+    fix:
+      "You can move on. The Homebrew step just below installs these same tools for you, so this does not block your setup — do the Homebrew step next, then come back and check with the command below.\n\nIf you would rather fix it directly: open System Settings → General → Software Update, install anything it offers, and try again. Or download “Command Line Tools for Xcode” from developer.apple.com/download (free, sign in with an Apple ID) and run the installer.",
+    commands: ["xcode-select -p"],
+    fixAfter:
+      "A path like /Library/Developer/CommandLineTools means the tools are there and you are fine.",
+  },
+  {
+    id: "github-2fa",
+    title: "GitHub is asking me to set up two-factor authentication",
+    symptom: "A banner or a countdown on GitHub asks for a second way to sign in.",
+    fix:
+      "Do it now rather than later. GitHub gives you a limited window, and when it runs out you cannot use github.com at all until it is on — which would stop you cloning course repos.\n\n1. Install an authenticator app on your phone. Google Authenticator, Microsoft Authenticator, and 1Password all work.\n\n2. On github.com, click your picture (top right) → Settings → Password and authentication → Two-factor authentication.\n\n3. Choose the authenticator-app option, scan the square code with the app, and type the 6-digit number it shows.\n\nGitHub then shows a list of RECOVERY CODES. Save them somewhere you can reach without your phone — a note in your USC email to yourself is fine. They are the only way back into your account if you lose the phone.",
+    fixAfter:
+      "After this, gh auth login in the terminal works the same as before — you just type the 6-digit number from the app when it asks.",
+  },
+  {
+    id: "gh-wrong-account",
+    title: "The terminal signed me in as the wrong GitHub account",
+    symptom: "gh auth status shows an old account instead of your course one.",
+    fix:
+      "This happens when your browser was already signed in to another GitHub account when you clicked Authorize. Sign the terminal out and back in, and this time look at the top right of the GitHub page before you click Authorize — sign out there first if it is the wrong name.",
+    commands: ["gh auth logout", "gh auth login", "gh auth status"],
+    fixAfter:
+      "gh auth status should print the username you put on the Pre-Course Survey. If the survey has the other one, submit the survey again with the right username and tell your instructor — that name is where your invitation to the course repos gets sent.",
   },
   {
     id: "uv-add-failed",
@@ -90,6 +182,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
     commands: [
       "sudo mkdir -p -m 755 /etc/apt/keyrings",
       "wget -qO- https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo tee /etc/apt/keyrings/githubcli-archive-keyring.gpg > /dev/null",
+      "sudo chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg",
       'echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | sudo tee /etc/apt/sources.list.d/github-cli.list > /dev/null',
       "sudo apt update && sudo apt install -y gh",
     ],
@@ -97,7 +190,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
   {
     id: "education-pending",
     title: "GitHub Education is still pending or was denied",
-    symptom: "Copilot isn't free yet / application not approved.",
+    symptom: "Your GitHub Education application is pending, or was denied.",
     fix: "The usual cause is LOCATION, not your documents. GitHub verifies you are physically near the campus you claim, using your BROWSER'S location pop-up. So: apply while you are on campus, allow the location pop-up when the browser asks (re-enable it for github.com in browser settings if you blocked it before), and turn any VPN OFF — GitHub's own instructions say you may not use a VPN when applying, and one will get you rejected. That is the reverse of most USC systems, where the VPN is what gets you in. GitHub also says that \"if the application asks for an academic email, you must add and verify one on your GitHub account before applying\" \u2014 so add your @usc.edu under Settings → Emails and click the confirmation link first. If a document is asked for, GitHub accepts a school ID showing a CURRENT ENROLLMENT DATE, a class schedule, a transcript, or an enrollment letter — a schedule or letter is usually easiest, since most ID cards carry no enrollment date. You can reapply after fixing what was wrong. None of this blocks the course — if you are off campus, just do this step before or after class; Codex through your USC ChatGPT Edu account is the agent we actually use."
   },
   {
@@ -142,10 +235,12 @@ export const HELP_ENTRIES: HelpEntry[] = [
   },
   {
     id: "windows-cli-odd",
-    title: "Windows: an AI command-line tool behaves oddly",
-    symptom: "A CLI works strangely on native Windows.",
+    title: "Windows: Codex starts but behaves strangely",
+    symptom: "codex runs but misbehaves — garbled display, hangs, or errors that make no sense.",
     os: ["windows"],
-    fix: "Native Windows is supported, but if you hit problems you can install and run the tool inside WSL2 (Windows Subsystem for Linux) and follow the Linux steps there. Ask the instructor if you're unsure.",
+    fix:
+      "Try these in order:\n\n1. Check you are on the current version, and run it from **Windows Terminal** or PowerShell rather than a terminal embedded in another app.\n2. Reinstall it with the same line from the setup guide — it replaces the old copy.\n3. Only if it still misbehaves, ask your instructor about WSL2 (Windows Subsystem for Linux), where you would follow the Linux steps instead. That is a bigger change than it sounds, so do not start there.",
+    commands: ["codex --version"],
   },
   {
     id: "locked-laptop",
@@ -155,9 +250,13 @@ export const HELP_ENTRIES: HelpEntry[] = [
   },
   {
     id: "wifi-proxy",
-    title: "Downloads or installs hang on campus/work Wi-Fi",
-    symptom: "curl or installers stall or time out.",
-    fix: "A campus or corporate network can block installer downloads. Try a different network (home Wi-Fi or a phone hotspot) and run the step again. If it still fails, bring the exact error to office hours.",
+    title: "An install stalls, times out, or fails on a certificate",
+    symptom:
+      "curl or an installer hangs, or the error mentions SSL certificate problem, certificate signed by unknown authority, or TLS handshake timeout.",
+    fix:
+      "A campus, work, or hotel network is inspecting the connection, which installers refuse to trust. Do not turn certificate checking off — switch networks instead.\n\n1. Turn on your phone's hotspot and connect the laptop to it.\n2. Run the same step again. Installs are safe to re-run.\n3. Once it succeeds you can go back to the normal network.\n\nIf you are on the USC VPN, try it off — and if you are applying for GitHub Education, it must be off anyway.",
+    fixAfter:
+      "Still failing on a hotspot? That is worth escalating: screenshot the full error and email your instructor, or call the Marshall HelpDesk — a locked-down laptop can block installers the same way.",
   },
   {
     id: "claude-doctor",

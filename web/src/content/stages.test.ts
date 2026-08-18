@@ -163,12 +163,26 @@ describe("setup stages content", () => {
       .find((s) => s.id === "python-ai")!
       .steps.find((st) => st.id === "extensions")!;
     const list = (step.list ?? []).join(" | ");
-    for (const name of ["Python", "Jupyter", "GitHub Copilot", "Codex", "Excel Viewer"]) {
+    // These are MARKETPLACE DISPLAY NAMES, and they must match what a student
+    // actually sees when they search — verified against the Gallery API
+    // 2026-08-17. Both of the old names ("Codex – ChatGPT", "Excel Viewer")
+    // matched no real listing, and each ranked a copycat above the genuine
+    // extension, defeating the very check this step asks students to make.
+    for (const name of [
+      "Python",
+      "Jupyter",
+      "GitHub Copilot",
+      "Codex – OpenAI’s coding agent",
+      "Spreadsheet Viewer",
+    ]) {
       expect(list).toContain(name);
     }
     for (const pub of ["Microsoft", "GitHub", "OpenAI", "MESCIUS"]) {
       expect(list).toContain(pub);
     }
+    // The names that no longer exist must never come back.
+    expect(list).not.toContain("Codex – ChatGPT");
+    expect(list).not.toContain("Excel Viewer");
   });
 
   it.each(["mac", "windows", "linux"] as OS[])(
