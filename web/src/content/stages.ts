@@ -55,7 +55,7 @@ export function getStages(os: OS): Stage[] {
             title: "About the password it will ask for",
             beginnerOnly: true,
             body:
-              "This is the only chapter that may ask for your computer's admin password. That's expected — it's how a Mac lets you install software.",
+              "Installing software is what needs your admin password — that's expected here.",
             note:
               "When you type your password, nothing shows up on screen — no dots, no stars. That is normal. Type it and press Enter.",
           },
@@ -65,7 +65,7 @@ export function getStages(os: OS): Stage[] {
             body: "Paste this and press Enter. If a popup appears, click Install and wait for it to finish.",
             commands: [{ code: "xcode-select --install" }],
             whatYouSee:
-              "Either a popup asking to install (click Install), or a message that the tools are already installed. Both are fine.",
+              "Either a popup asking to install, or a message that the tools are already installed. Both are fine.",
             helpLink: {
               id: "xcode-clt-unavailable",
               text: "\u201cNot currently available from the Software Update server\u201d? \u2192",
@@ -73,7 +73,7 @@ export function getStages(os: OS): Stage[] {
           },
           {
             id: "homebrew-1",
-            title: "Install Homebrew — paste the official installer",
+            title: "Install Homebrew",
             body:
               "Homebrew installs software on a Mac. Paste this whole line — it's the official, safe installer.",
             commands: [
@@ -82,7 +82,7 @@ export function getStages(os: OS): Stage[] {
               },
             ],
             note:
-              "It will pause and say \"Press RETURN to continue\" — press Return. Then it asks your password (nothing shows as you type). Takes a few minutes.",
+              "It will pause and say \"Press RETURN to continue\" — press Return. Then it asks your password. Takes a few minutes.",
           },
           {
             id: "homebrew-2",
@@ -95,19 +95,21 @@ export function getStages(os: OS): Stage[] {
             title: "Finish the Homebrew install",
             why: "Homebrew prints these lines rather than running them — without them, brew is \"command not found\" from here on. Intel Macs can skip.",
             body:
-              "Homebrew doesn't quite finish by itself. Run this block so brew works in this window and every new one. **Skip it only if your Mac is Intel.**",
+              "Homebrew doesn't quite finish by itself. Run this block so brew works in this window and every new one. **Skip it only if your Mac has an Intel chip.**",
             commands: [
               {
                 code: 'echo >> ~/.zprofile\necho \'eval "$(/opt/homebrew/bin/brew shellenv)"\' >> ~/.zprofile\neval "$(/opt/homebrew/bin/brew shellenv)"',
               },
             ],
-            explain: "Not sure which you have? Apple menu → About This Mac. \"Apple M…\" = run it. \"Intel\" = skip it.",
+            whatYouSee:
+              "Nothing prints at all — that is success, not a failure. To be sure, run brew --version; it should print a version number.",
+            explain: "Not sure whether your Mac is Apple Silicon or Intel? Apple menu → About This Mac. \"Apple M…\" = run this step. \"Intel\" = skip it.",
             didntWork:
               "Run brew --version. A version number means you're set. \"command not found\" → close and reopen the Terminal and try again.",
           },
           {
             id: "vscode",
-            title: "Install VS Code, git, and the GitHub tool",
+            title: "Install VS Code, Git, and the GitHub tool",
             why: "Your editor plus the two command-line tools the course needs.",
             body: "Paste this whole block — the two lines install one after the other:",
             commands: [
@@ -115,7 +117,7 @@ export function getStages(os: OS): Stage[] {
                 code: "brew install --cask visual-studio-code\nbrew install git gh",
               },
             ],
-            note: "If brew says \"command not found\", do the Homebrew step above first.",
+            note: "If brew says \"command not found\", do the \"Finish the Homebrew install\" step above first.",
             whatYouSee: "Lots of progress text, ending without an error. That's success.",
             didntWork:
               "Already had VS Code? Then brew stops with \"It seems there is already an App at /Applications/Visual Studio Code.app\" and skips it — which later makes the setup check fail on the code command. Run brew install --cask visual-studio-code --force to let brew adopt the copy you already have, then re-run brew install git gh.",
@@ -141,7 +143,7 @@ export function getStages(os: OS): Stage[] {
                   "winget install --id Microsoft.VisualStudioCode -e --accept-source-agreements\nwinget install --id Git.Git -e --accept-source-agreements\nwinget install --id GitHub.cli -e --accept-source-agreements",
               },
             ],
-            note: "Git is required — don't skip it. If a line says a package is already installed, that's fine.",
+            note: "Git is required — don't skip it.",
             whatYouSee:
               "Each line shows a download and then \"Successfully installed\". A line saying the package is already installed is fine too.",
             helpLink: {
@@ -158,8 +160,6 @@ export function getStages(os: OS): Stage[] {
             why: "Windows only finds the tools you just installed in a window opened after the install.",
             body:
               "Fully close the PowerShell window and open a new one. This lets Windows find the tools you just installed — without it, the next step reports gh as \"not recognized\".",
-            explain:
-              "Newly installed tools are only recognized in windows opened *after* the install. Closing and reopening refreshes that — it does not undo anything.",
           },
         ]
       : [
@@ -234,13 +234,13 @@ export function getStages(os: OS): Stage[] {
           id: "welcome",
           title: `Let's set up your laptop for ${osName}`,
           body:
-            "Go top to bottom. You copy and paste each command — you don't need to understand them. Check off each step as you finish; the next one opens when you do.",
+            "Go top to bottom. You copy and paste each command — you don't need to understand them. The important steps have a checkbox: tick them as you go, and the next chapter unlocks once a chapter's boxes are all ticked.",
         },
         {
           id: "safety",
           title: "If a step doesn't work",
           body:
-            "Every command has a \"Didn't work?\" helper, and the Help page covers common snags. Experienced? Use \"Show all commands\" up top to skip the hand-holding.",
+            "Most steps have a \"Didn't work?\" helper, and the Help page covers the common snags. Experienced? Use \"Show all commands\" up top to skip the hand-holding.",
         },
       ],
     },
@@ -291,16 +291,16 @@ export function getStages(os: OS): Stage[] {
         {
           id: "invisible-pw",
           beginnerOnly: true,
-          title: "Two things that are always normal",
+          title: "One thing that is always normal",
           body:
-            `1) Typing a password shows nothing on screen — just type it and press Enter.  2) "Close and reopen ${theTerm}" only refreshes it; it never undoes your work.`,
+            `"Close and reopen ${theTerm}" only refreshes it — it never undoes your work, and this guide will ask you to do it several times.`,
         },
         {
           id: "make-folder",
           title: "Make your course folder",
           why: "Creates ~/dso576 — the folder every clone in this guide happens inside.",
           body:
-            "Everything you clone this term lives in one folder called dso576. Make it and step into it — copy each line, top to bottom:",
+            "Everything you copy down from GitHub this term — the word for it is \"cloning\" — lives in one folder called dso576. Make it and step into it, copying each line top to bottom:",
           commands: [
             { code: "mkdir ~/dso576", caption: "Create the folder:" },
             { code: "cd ~/dso576", caption: "Step into it:" },
@@ -322,7 +322,7 @@ export function getStages(os: OS): Stage[] {
       id: "github-account",
       num: 3,
       title: "Create your GitHub account",
-      intro: "Working with git/GitHub is part of the course, and the account is free. Already have one? Use it — GitHub allows you only one personal account.",
+      intro: "Git tracks changes to code; GitHub is the website that stores it. Both are part of the course, and the account is free — and if you already have one, use it, because GitHub allows you only one personal account.",
       steps: [
         {
           id: "signup",
@@ -334,7 +334,7 @@ export function getStages(os: OS): Stage[] {
           id: "email",
           title: "Use your USC email",
           body:
-            "Enter your USC email (the @usc.edu one). Using your school email is what makes the next step — free Copilot — fast.",
+            "Enter your USC email (the @usc.edu one). Using your school email is what makes the free student benefits in the next chapter quick to claim.",
         },
         {
           id: "username",
@@ -389,15 +389,15 @@ export function getStages(os: OS): Stage[] {
       num: 4,
       title: "Claim your free student AI benefits",
       intro:
-        "Both are OPTIONAL extras — the course runs fine without either. GitHub Education upgrades Copilot from the free tier's monthly cap to unlimited; OpenAI gives students in the US and Canada $100 of Codex credits, as backup for when your USC ChatGPT Edu limits run out.",
+        "Two optional extras — the course runs fine without either. GitHub Education upgrades Copilot from the free tier's monthly cap to unlimited; OpenAI gives students in the US and Canada $100 of Codex credits, as backup for when your USC ChatGPT Edu limits run out.",
       steps: [
         {
           id: "skip-if-away",
-          title: "Off campus? Skip this chapter for now",
+          title: "Off campus? Skip the GitHub Education part",
           body:
-            "The application checks where you are, and applying **from campus** is the reliable way to pass that check — so the natural time for this is right before or after our first class. Nothing later in setup depends on it, and `check_setup.sh` does not test for it.",
+            "The application checks where you are, and applying **from campus** is the reliable way to pass that check — so the natural time for that is right before or after our first class. Nothing later in setup depends on it. The $100 Codex credits further down work from anywhere, so you can do those now.",
           note:
-            "Approval takes days either way, so there is nothing to wait for and nothing to email about.",
+            "Approval takes a few days whenever you apply, so applying early does not speed it up — and a pending application is not something to email about.",
         },
         {
           id: "apply-from-campus",
@@ -407,11 +407,11 @@ export function getStages(os: OS): Stage[] {
             text: "Start your application",
           },
           body:
-            "The form checks where you are, using your **browser's location pop-up**. Three things decide it:\n\n1. Apply while you are **on campus**.\n2. **Allow** the location pop-up (re-enable it for github.com if you blocked it).\n3. Turn any **VPN off**.",
+            "The form checks where you are, using your **browser's location pop-up**. Two things to get right:\n\n1. **Allow** the pop-up (re-enable it for github.com if you blocked it).\n2. Turn any **VPN off**.",
           warning: {
             title: "The VPN rule is backwards from every other USC system",
             body:
-              "Everywhere else at USC the VPN is what gets you in. Here it is what keeps you out — it puts you somewhere other than campus. Rejections for this are common, so turn it off before you apply.",
+              "Everywhere else at USC the VPN is what gets you in. Here it is what keeps you out — it puts you somewhere other than campus. Rejections for this are common, so turn it off first.",
           },
           helpLink: {
             id: "education-pending",
@@ -420,9 +420,9 @@ export function getStages(os: OS): Stage[] {
         },
         {
           id: "fallback",
-          title: "If it asks for a document",
+          title: "If the application asks for a document",
           body:
-            "A school ID showing a **current enrollment date**, your class schedule, a transcript, or an enrollment letter. A schedule is usually easiest — most ID cards carry no enrollment date, and the date is the part they check.",
+            "GitHub accepts a school ID showing a **current enrollment date**, your class schedule, a transcript, or an enrollment letter. A schedule is usually easiest — most ID cards carry no enrollment date, and the date is the part they check.",
         },
         {
           // GitHub's own docs: "Approval and Copilot activation are separate
@@ -433,19 +433,15 @@ export function getStages(os: OS): Stage[] {
           id: "activate-copilot",
           title: "Approved? You still have to switch Copilot on",
           body:
-            "Approval and turning Copilot on are two different things. Go back to your benefits page, find the student developer resources, and follow the prompts to activate Copilot.",
+            "Go back to your benefits page, find the student developer resources, and follow the prompts to activate Copilot.",
           link: {
             href: "https://github.com/settings/education/benefits",
             text: "Activate Copilot on your benefits page",
           },
           warning: {
-            title: "If VS Code offers you a paid Copilot plan, don’t buy it",
+            title: "If you are offered a paid Copilot plan, don’t buy it",
             body:
-              "Activation can take a few days to finish after approval, and until it does, GitHub may show you a trial or a checkout page. GitHub’s own instructions are to wait a few days and try again rather than pay. Your access is also re-checked monthly, so it can lapse if you stop being enrolled.",
-          },
-          helpLink: {
-            id: "education-pending",
-            text: "Still nothing after several days? \u2192",
+              "Activation can take a few days to finish after approval, and until it does, GitHub or VS Code may offer you a trial or a checkout page instead. GitHub’s own instruction is to wait and try again rather than pay.",
           },
         },
         {
@@ -464,7 +460,7 @@ export function getStages(os: OS): Stage[] {
           title: "Create the personal account",
           link: { href: "https://chatgpt.com/", text: "Open chatgpt.com and sign up" },
           body:
-            "This is the **separate** account that holds the $100 — your USC Edu account cannot. Sign up with a non-USC email (Gmail, Outlook, iCloud); the free plan is fine. If you are already signed in with USC SSO, sign out first or use a private window, or you land back on the Edu account without noticing.",
+            "Sign up with a non-USC email (Gmail, Outlook, iCloud); the free plan is fine. This is the **separate** account — the $100 cannot land on your USC Edu one. If you are already signed in with USC SSO, sign out first or use a private window, or you land back on the Edu account without noticing.",
           note:
             "Signing UP with your USC email is harmless and fixable. It is the VERIFICATION in the next step that cannot be undone.",
         },
@@ -489,19 +485,21 @@ export function getStages(os: OS): Stage[] {
       id: "core-software",
       num: 5,
       title: "Install the core software",
-      intro: `Install VS Code, git, and the GitHub tool — the only chapter that may ask permission. Use ${theTerm}.`,
+      intro: `The three tools the course runs on — and the only chapter that may ask permission. Use ${theTerm}.`,
       steps: [
         ...installCoreSteps,
         {
           id: "gh-login",
           title: `Sign in to GitHub from ${theTerm}`,
-          body: "Run this and answer the prompts:",
+          why: `Signs ${theTerm} in to your GitHub account, so Git can push and pull without asking you every time.`,
+          body:
+            "Run this and answer the prompts. Pick, in order: GitHub.com → HTTPS → Yes → Login with a web browser.",
           commands: [
             { code: "gh auth login" },
             { code: "gh auth status", caption: "Then confirm it worked:" },
           ],
           whatYouSee:
-            "Pick, in order: GitHub.com → HTTPS → Yes → Login with a web browser. Copy the one-time code, press Enter, paste it in the browser, click Authorize. Then gh auth status shows your username.",
+            "A one-time code. Press Enter, paste the code into the browser page that opens, and click Authorize. Then gh auth status prints your username.",
           helpLink: {
             id: "gh-wrong-account",
             text: "Signed in as the wrong GitHub account? \u2192",
@@ -522,7 +520,7 @@ export function getStages(os: OS): Stage[] {
           title: "Finish your Git setup",
           why: "Connects Git to GitHub and stamps your commits with your name — two of these lines need your own name and email typed in.",
           body:
-            "Git labels every commit with a name and email, so it needs yours. Paste these **one at a time** — and on the middle two, replace the quoted text with your own before you press Enter.",
+            "Git records every change you save as a \"commit\" and labels each one with a name and email — so it needs yours. Paste these **one at a time**, and on **lines 2 and 3** replace the quoted text with your own before you press Enter.",
           commands: [
             {
               code: "gh auth setup-git",
@@ -564,10 +562,13 @@ export function getStages(os: OS): Stage[] {
         {
           id: "uv",
           title: "Install uv (it manages Python for you)",
-          why: "Installs uv, the course's Python manager — then close and reopen your terminal so it's recognized.",
-          commands: [{ code: uvInstall }],
-          body: "Paste this, then close and reopen your terminal so it's recognized.",
-          whatYouSee: "After reopening, run uv --version — you should see a version number.",
+          why: `Installs uv, the course's Python manager — then close and reopen ${theTerm} so it's recognized.`,
+          commands: [
+            { code: uvInstall },
+            { code: "uv --version", caption: `After reopening ${theTerm}, check it:` },
+          ],
+          body: `Paste this, then close and reopen ${theTerm} so it's recognized.`,
+          whatYouSee: "A version number, like uv 0.9.7.",
           // Same antivirus false positive as the Codex installer: both are
           // `irm ... | iex` on Windows, and McAfee blocks the SHAPE, so a
           // student blocked here needs the same answer. Elsewhere the failure
@@ -588,7 +589,7 @@ export function getStages(os: OS): Stage[] {
           title: "Install the Codex command-line tool",
           why: "Codex is the AI coding agent we use in class — this installs its command-line tool.",
           body:
-            "Codex is the coding agent we use in class. Paste this:",
+            "Paste this:",
           commands: aiTools,
           // Per-OS. The antivirus answer is about McAfee/Defender blocking the
           // `irm ... | iex` SHAPE, which is a PowerShell construct \u2014 it shipped
@@ -607,14 +608,14 @@ export function getStages(os: OS): Stage[] {
                   text: "\u201ccodex: command not found\u201d when you try it? \u2192",
                 },
           explain:
-            "Claude Code is optional and is not included in the course — it needs its own paid plan. You can add it later from the Extras page. Skip it for now.",
+            "Wondering about Claude Code? It is a different AI coding agent, not part of this course, and it needs its own paid plan. It is on the Extras page if you want to try it later.",
         },
         {
           id: "course-toolchain",
-          title: "Prove your toolchain works — clone the setup test",
-          why: "Clones a tiny public test repo and installs every library the course and your AI agents will use, then runs a one-line check.",
+          title: "Prove your tools work together — clone the setup test repo",
+          why: "Clones the setup test repo and installs every library the course uses, then runs it once to prove Python works.",
           body:
-            "Now check that git, Python, and uv all work together. You'll clone a tiny PUBLIC test repo (not course material — just a check) and, with one command, install every library the course and your AI agents will use — pandas and numpy, plotting (matplotlib, plotly, seaborn, altair), both Excel readers, a database driver, and Streamlit. Copy each line, top to bottom:",
+            "Now check that Git, Python, and uv all work together. You'll clone the setup test repo — not course material, just a check — and install every library the course uses with one command. Copy each line, top to bottom:",
           commands: [
             { code: "cd ~/dso576", caption: "Go to your course folder:" },
             { code: "pwd", caption: `Check you're there — this should print ${pwdInDso576}` },
@@ -631,13 +632,13 @@ export function getStages(os: OS): Stage[] {
             {
               code: "uv run streamlit hello",
               caption:
-                "Try Streamlit (we use it in class). The FIRST time you run it, it asks for an email — leave it blank and press Enter. Then a demo app opens in your browser; press Ctrl+C in the terminal to stop it:",
+                "Try Streamlit — we use it in class:",
             },
           ],
           whatYouSee:
-            'hello.py prints "SUCCESS — Python … and pandas … are working." (with your version numbers). Streamlit then greets you with "Welcome to Streamlit!" and an **Email:** prompt — that is not an error and nothing is stuck; press Enter on the empty field and the demo app opens in your browser. Press Ctrl+C to close it.',
+            'hello.py prints "SUCCESS — Python … and pandas … are working." (with your version numbers). Streamlit then greets you with "Welcome to Streamlit!" and an **Email:** prompt — that is not an error and nothing is stuck; press Enter on the empty field and the demo app opens in your browser. To close it, come back to the terminal and press Ctrl+C.',
           didntWork:
-            "\"No such file or directory\" on cd ~/dso576 → make the folder first: mkdir ~/dso576, then cd ~/dso576 again. uv sync fails or uv not found → close and reopen the terminal (so uv is recognized) and re-run. Streamlit demo won't stop → click the terminal and press Ctrl+C. Still stuck → use the \"Stuck on a step?\" help.",
+            `"No such file or directory" on cd ~/dso576 → make the folder first: mkdir ~/dso576, then cd ~/dso576 again. uv sync fails or uv not found → close and reopen ${theTerm} (so uv is recognized) and re-run. Still stuck → use the "Stuck on a step?" help.`,
           helpLink: {
             id: "uv-add-failed",
             text: "uv sync showed an error? \u2192",
@@ -651,7 +652,7 @@ export function getStages(os: OS): Stage[] {
           why: "The five editor add-ons the course uses: Python, notebooks, the two AI assistants, and a data-file viewer.",
           body: `In VS Code, open Extensions (${
             os === "mac" ? "Cmd" : "Ctrl"
-          } + Shift + X). Search each name, confirm the publisher, and click Install:`,
+          } + Shift + X). Search each name and click Install:`,
           list: [
             "Python — publisher Microsoft",
             "Jupyter — publisher Microsoft",
@@ -659,15 +660,15 @@ export function getStages(os: OS): Stage[] {
             "Codex – OpenAI’s coding agent — publisher OpenAI",
             "Spreadsheet Viewer (for Excel files) — publisher MESCIUS",
           ],
-          note: "Check the **publisher** on each one, not just the name — copycats use near-identical titles, and for two of these the copycat ranks ABOVE the real extension in search.",
+          note: "Check the **publisher** on each one, not just the name — copycats use near-identical titles, and for some of these the copycat ranks above the real extension in search.",
         },
         {
           id: "signin-ai",
           title: "Sign in to the AI assistants",
           body:
-            "In VS Code: click the Codex icon → \"Sign in with ChatGPT\" using your USC SSO — the Edu account is your primary Codex access. Then click the Copilot icon → sign in with GitHub (it powers the in-editor completions).",
+            "In VS Code: click the Codex icon → \"Sign in with ChatGPT\", using your USC login (the same single sign-on as MyUSC) — the Edu account is your primary Codex access. Then click the Copilot icon → sign in with GitHub, which powers the in-editor completions.",
           explain:
-            "Use the Edu account until its limits run out, then switch Codex to your personal account and the student credits. Gemini is also free with your USC SSO at gemini.google.com; optional.",
+            "Use the Edu account until its limits run out, then switch Codex to your personal account and the student credits.",
         },
       ],
     },
@@ -691,15 +692,15 @@ export function getStages(os: OS): Stage[] {
           why:
             os === "windows"
               ? "Runs one script that checks all 16 tools — in **Git Bash**, not PowerShell (Windows key → type Git Bash → open it)."
-              : "Runs one script that checks all 16 tools at once, from the folder you cloned.",
+              : "Runs one script that checks all 16 tools at once, inside the setup test repo.",
           body:
             os === "windows"
               ? `This one step needs **Git Bash**, not PowerShell — \`bash\` is not a PowerShell command, so running it there gives "bash is not recognized". Press the Windows key, type Git Bash, open it, and paste this:`
-              : "This runs from the test folder you cloned in the last chapter — the first line takes you there, so it works from any terminal window:",
+              : "This runs inside the setup test repo you cloned in the last chapter — the first line takes you there, so it works from any terminal window:",
           commands: [
             {
               code: `cd ~/dso576/${SETUP_TEST_FOLDER}\nbash check_setup.sh`,
-              caption: "Run the all-in-one check:",
+              caption: "Run the setup check:",
             },
           ],
           whatYouSee:
@@ -719,7 +720,7 @@ export function getStages(os: OS): Stage[] {
                   text: "Some lines say FAIL? \u2192",
                 },
           didntWork:
-            "Each FAIL line names the check that isn't working — go back to the chapter that installed it and redo that step, then run bash check_setup.sh again. Still stuck after a retry → use the \"Stuck on a step?\" help (bottom of the page) to open Setup & IT help.",
+            "Still failing after a retry → use the \"Stuck on a step?\" help at the bottom of the page.",
         },
         {
           id: "done",
@@ -752,9 +753,9 @@ export function getStages(os: OS): Stage[] {
         {
           id: "survey",
           title: "Submit the Pre-Course Survey",
-          why: "Four minutes; it carries the GitHub username that gets you into the course repos.",
+          why: "It carries the GitHub username that gets you into the course repos.",
           body:
-            "Your preferred name, your background, what you want most from the course, and how much Python and AI-agent experience you have. Your instructor reads these and forms project teams from them, so answer the open questions like a person, not a form.",
+            "It asks for your preferred name, your background, what you want most from the course, and how much Python and AI-agent experience you have. Your instructor reads these and forms project teams from them, so answer the open questions like a person, not a form.",
           link: { href: PRE_COURSE_SURVEY_URL, text: "Open the Pre-Course Survey" },
           note:
             "One field has to be exact: your GitHub username — it's how you're invited to the course repos when they turn private after week 2, so a typo means the invite goes nowhere. Run gh auth status if you're not sure what you picked.",
@@ -769,7 +770,7 @@ export function getStages(os: OS): Stage[] {
       id: "course-material",
       num: 9,
       title: "Sign in & find your course material",
-      intro: "The finish line: optional sign-in, and where each week's work lives from here on.",
+      intro: "The finish line: sign in, and where each week's work lives from here on.",
       steps: [
         {
           // KEEP THIS SHORT. The widget below it (AccountStep) already says
@@ -782,16 +783,16 @@ export function getStages(os: OS): Stage[] {
           title: "Sign in to save your work (optional)",
           why: "Optional — sign in to save your quiz and in-class work. Setup is complete without it.",
           body:
-            "Setup is complete without an access code — signing in is just what saves your quiz and in-class work to your account. Do it now if you have your code, or later once it arrives.",
+            "Setup is complete without an access code — signing in is what saves your quiz and in-class work to your account. Do it now if you have your access code, or later once it arrives.",
           widget: "account",
         },
         {
           id: "hw-pointer",
           title: "Your home base each week: the HW page",
           body:
-            "From here on, each week's repo and what's due live on the HW page — that's your home base, so check it every week.",
+            "From here on, each week's repo and what's due live on the HW page. Check it every week.",
           note:
-            "The test repo you cloned earlier only checked your tools; it isn't course material.",
+            "The setup test repo you cloned earlier only checked your tools; it isn't course material.",
         },
       ],
     },

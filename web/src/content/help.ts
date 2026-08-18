@@ -108,7 +108,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
       "A FAIL on the first run is normal, and each line names what to redo. Work down this list, re-running the check after each one:\n\n1. Close the terminal window completely, open a new one, and run the check again. Tools are only recognized in a window opened after they were installed — this alone clears most FAILs.\n\n2. If Python or any library still fails, run uv sync in the 00-setup folder first.\n\n3. If one single tool still fails, go back to the chapter that installed it and run that one command again. For the “VS Code code command” line on a Mac, see “Mac: the setup check says FAIL for the code command”.\n\nThe check only looks at your computer — it changes nothing, so run it as often as you like.",
     commands: ["cd ~/dso576/00-setup", "uv sync", "bash check_setup.sh"],
     fixAfter:
-      "Still one FAIL after a fresh window and a uv sync? Screenshot the whole check — all of it, PASS lines included — and email it to your instructor. That one picture is enough to tell us what is wrong.",
+      "Still one FAIL after a fresh window and a uv sync? Screenshot the whole check — all of it, PASS lines included — and email it to your instructor. That one picture is usually enough to tell them what is wrong.",
   },
   {
     // Scoped to this term. The root cause is fixed (00-setup now ships a
@@ -187,8 +187,8 @@ export const HELP_ENTRIES: HelpEntry[] = [
     group: "python",
     title: "A Python package failed to install",
     symptom: "uv sync or uv add showed an error.",
-    fix: "It's safe to run again. Make sure you're inside the course folder, then re-run uv sync. Most failures are a dropped download and fix themselves on a second try.",
-    commands: ["uv sync"],
+    fix: "It's safe to run again. Make sure you're inside the 00-setup folder — not ~/dso576 itself — then re-run uv sync. Most failures are a dropped download and fix themselves on a second try.",
+    commands: ["cd ~/dso576/00-setup", "uv sync"],
   },
   {
     id: "wrong-python",
@@ -226,7 +226,8 @@ export const HELP_ENTRIES: HelpEntry[] = [
     group: "github",
     title: "GitHub Education is still pending or was denied",
     symptom: "Your GitHub Education application is pending, or was denied.",
-    fix: "The usual cause is LOCATION, not your documents. GitHub verifies you are physically near the campus you claim, using your BROWSER'S location pop-up. So: apply while you are on campus, allow the location pop-up when the browser asks (re-enable it for github.com in browser settings if you blocked it before), and turn any VPN OFF — GitHub's own instructions say you may not use a VPN when applying, and one will get you rejected. That is the reverse of most USC systems, where the VPN is what gets you in. GitHub also says that \"if the application asks for an academic email, you must add and verify one on your GitHub account before applying\" \u2014 so add your @usc.edu under Settings → Emails and click the confirmation link first. If a document is asked for, GitHub accepts a school ID showing a CURRENT ENROLLMENT DATE, a class schedule, a transcript, or an enrollment letter — a schedule or letter is usually easiest, since most ID cards carry no enrollment date. You can reapply after fixing what was wrong, and GitHub has a dedicated contact for Education problems at support.github.com/contact/education. One more thing worth knowing once you ARE approved: approval and turning Copilot on are separate steps, so go to github.com/settings/education/benefits and activate it — and if VS Code only offers you a paid plan, do not buy it, wait a few days and try again. GitHub says so itself. None of this blocks the course — if you are off campus, just do this step before or after class; Codex through your USC ChatGPT Edu account is the agent we actually use."
+    fix:
+      "Almost always this is about WHERE YOU WERE, not your documents — GitHub checks your location through your browser's location pop-up.\n\n1. **Apply from campus**, allow the location pop-up when the browser asks (re-enable it for github.com if you blocked it before), and turn any **VPN off**. The VPN part is the reverse of most USC systems, where the VPN is what gets you in.\n\n2. **Add and verify your @usc.edu address on your GitHub account first** — under Settings → Emails, then click the link GitHub sends you. GitHub says that if the application asks for an academic email, you must have one verified before you apply.\n\n3. **If it asks for a document**, GitHub accepts a school ID showing a CURRENT ENROLLMENT DATE, a class schedule, a transcript, or an enrollment letter. A schedule or letter is usually easiest, since most ID cards carry no enrollment date.\n\n4. **You can reapply** once you have fixed whatever was wrong. If you are stuck, GitHub has a contact form for Education problems at support.github.com/contact/education.\n\nOnce you ARE approved, note that approval and switching Copilot on are separate steps: go to github.com/settings/education/benefits and activate it. If only paid options appear there, GitHub's own instruction is to wait a few days and try again — do not buy anything.\n\nAnd none of this blocks the course. Copilot has a free tier that works meanwhile, and Codex through your USC ChatGPT Edu account is the agent we actually use in class."
   },
   {
     id: "credits-wrong-account",
