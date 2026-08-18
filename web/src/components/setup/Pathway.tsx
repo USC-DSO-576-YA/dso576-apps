@@ -199,10 +199,12 @@ export function Pathway({ os }: { os: OS }) {
               {doneEss} of {totalEss} key steps done
             </span>
           </div>
+          {/* Kept short on purpose: chapter 1 ("Start here"), which renders
+              directly below this line, explains how the checkboxes and the
+              chapter unlocking work. This is only the legend for the counter. */}
           <p className="muted walk-intro">
-            Do each chapter in order — check off the key steps and the next chapter unlocks. The
-            checkboxes are the steps you must not skip. (Reading-only chapters don&apos;t add to
-            the count — that&apos;s normal.)
+            The checkboxes mark the steps you must not skip. Reading-only chapters don&apos;t add
+            to the count — that&apos;s normal.
           </p>
           {walkStages.map((stage, i) => {
             const isOpen = open === stage.id && isUnlocked(i);

@@ -322,7 +322,7 @@ export function getStages(os: OS): Stage[] {
       id: "github-account",
       num: 3,
       title: "Create your GitHub account",
-      intro: "Git tracks changes to code; GitHub is the website that stores it. Both are part of the course, and the account is free — and if you already have one, use it, because GitHub allows you only one personal account.",
+      intro: "Git tracks changes to code; GitHub is the website that stores it. The account is free — and if you already have one, use that: GitHub allows only one personal account per person.",
       steps: [
         {
           id: "signup",
