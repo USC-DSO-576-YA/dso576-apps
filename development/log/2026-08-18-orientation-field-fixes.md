@@ -46,3 +46,19 @@ Also in addendum 2: the Edu entry now covers the student who already DELETED
 a USC-email account — email the instructor (reply to the access-code email;
 subject via CODE_EMAIL_SUBJECT), instructor contacts USC ITS on their behalf,
 recovery may take ~a month, personal account carries them meanwhile.
+
+## Addendum 3 (Peng, post-session)
+
+- **Codex sign-in order flipped: personal account FIRST.** The signin-ai step
+  told students to use the USC login — which most of them don't have working
+  yet. Body/note/explain rewritten: sign in with the personal account (Codex
+  comes with a free account); the USC Edu account is the SECOND source of
+  usage once switched on; over the semester students bounce between the two
+  by whichever has usage left. Same flip in ch.4's intro + two-accounts item,
+  the codex-limits entry, and the Edu entry's closer.
+- **GitHub Education docs, refined:** the enrollment letter works for
+  international students too; the I-20 is the fallback if the letter is
+  rejected — not the international default.
+- **Free ChatGPT alone carries the first few weeks** — Codex is included in
+  free accounts and early course usage is light; said explicitly in the
+  education-pending closer so a student with neither offer stops worrying.
