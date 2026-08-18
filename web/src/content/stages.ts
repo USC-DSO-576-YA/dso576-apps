@@ -395,7 +395,7 @@ export function getStages(os: OS): Stage[] {
           id: "skip-if-away",
           title: "Off campus? Skip this chapter for now",
           body:
-            "GitHub Education only works if you apply **from campus**, so the natural time for this is right before or after our first class. Nothing later in setup depends on it, and `check_setup.sh` does not test for it.",
+            "The application checks where you are, and applying **from campus** is the reliable way to pass that check — so the natural time for this is right before or after our first class. Nothing later in setup depends on it, and `check_setup.sh` does not test for it.",
           note:
             "Approval takes days either way, so there is nothing to wait for and nothing to email about.",
         },
@@ -474,6 +474,8 @@ export function getStages(os: OS): Stage[] {
           link: { href: "https://chatgpt.com/codex/students/", text: "Open the Codex student offer" },
           body:
             "**Check the top-right of chatgpt.com shows your personal account**, then claim the offer. It asks for your USC email — that is only the student check; the credits land on whichever account you are signed in to. 2,500 credits, good for 12 months.",
+          note:
+            "Once you have claimed it, check the balance on this same account before you assume it worked. If it did not land, ask your instructor — do NOT run the student check again from another account, because that is the part you only get once.",
           helpLink: {
             id: "credits-wrong-account",
             text: "Already claimed it on the wrong account? \u2192",
