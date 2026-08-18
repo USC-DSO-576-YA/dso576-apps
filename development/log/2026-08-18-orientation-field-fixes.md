@@ -32,3 +32,17 @@ Four things the room taught us, folded back into the guide:
    stale USC SSO sessions in the everyday browser interfere. Added as
    didntWork on the "Claim the $100" step, preserving the invariant that
    the personal account is the one signed in when verifying.
+
+## Addendum 2 (Peng, post-session)
+
+The antivirus entry's two-step download-and-inspect route did nothing in the
+field — removed entirely. The entry is now: turn off the blocker, install,
+turn it back on; and for the HOW, a copyable `codex "..."` line so Codex —
+once installed — identifies whichever antivirus/firewall the laptop actually
+runs and gives per-product steps. Escalation for still-blocked machines
+points at the school-managed-laptop entry.
+
+Also in addendum 2: the Edu entry now covers the student who already DELETED
+a USC-email account — email the instructor (reply to the access-code email;
+subject via CODE_EMAIL_SUBJECT), instructor contacts USC ITS on their behalf,
+recovery may take ~a month, personal account carries them meanwhile.
