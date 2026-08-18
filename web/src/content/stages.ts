@@ -336,7 +336,7 @@ export function getStages(os: OS): Stage[] {
           body:
             "Read this before you click. GitHub verifies that you are physically near the campus you claim, and it does that through your BROWSER'S LOCATION — the pop-up asking to share your location. Getting this wrong is the most common reason students are rejected, and no document fixes it.\n\nThree rules:\n\n1. **Apply while you are on campus.** If you are not on campus right now, do this chapter later — before or after our first class is perfect. Nothing else in setup depends on it.\n2. **Allow the location pop-up** when your browser asks. If you blocked it before, turn it back on for github.com in your browser settings and reload.\n3. **Turn any VPN OFF.** GitHub's own instructions say you may not use a VPN when applying for these benefits — one will get you rejected.",
           note:
-            "This is the opposite of most USC systems, where the VPN is what gets you in. Not here: for GitHub Education, the VPN is what keeps you out. If you were already rejected, disconnect any VPN, allow location, get to campus, and re-apply — re-applying is normal and does not count against you.",
+            "This is the opposite of most USC systems, where the VPN is what gets you in. Not here: for GitHub Education, the VPN is what keeps you out. If you were already rejected, disconnect any VPN, allow location, get to campus, and reapply \u2014 GitHub\u2019s own troubleshooting tells rejected students to reapply.",
           link: {
             href: "https://docs.github.com/en/education/about-github-education/github-education-for-students/apply-to-github-education-as-a-student",
             text: "GitHub's own application instructions",
@@ -350,15 +350,15 @@ export function getStages(os: OS): Stage[] {
             text: "Open GitHub Education benefits",
           },
           body:
-            "On campus, with location allowed and no VPN (previous step), open the application. This is the \"Join GitHub Education\" offer you may have seen on your home page after signing up. Verify with your USC email when asked — and make sure that @usc.edu address is actually ADDED AND VERIFIED on your GitHub account first (Settings → Emails); an unverified school email is rejected automatically. If GitHub recognizes the school, approval can take just minutes.",
+            "On campus, with location allowed and no VPN (previous step), open the application. This is the \"Join GitHub Education\" offer you may have seen on your home page after signing up. Verify with your USC email when asked. GitHub\u2019s instructions are explicit: \"If the application asks for an academic email, you must add and verify one on your GitHub account before applying\" \u2014 so add your @usc.edu address under Settings \u2192 Emails and click the confirmation link BEFORE you start. If GitHub recognizes the school, approval can take just minutes.",
         },
         {
           id: "fallback",
           title: "If the email check doesn't work",
           body:
-            "Upload a document showing your name, USC, and a recent date (within ~6 months). A class schedule or an enrollment verification letter works better than a student ID — most ID cards have no date on them, and the date is what they are checking. Your Web Registration schedule saved as a PDF is ideal. Make sure the name on your GitHub profile matches the name on the document. A person reviews it.",
+            "GitHub accepts any of these: a picture of your school ID showing a CURRENT ENROLLMENT DATE, your class schedule, your transcript, or an affiliation/enrollment verification letter. In practice a class schedule or an enrollment letter is easiest, because most ID cards carry no enrollment date and the date is the part that matters \u2014 your Web Registration schedule saved as a PDF works well. A person reviews it.",
           note:
-            "Distance-learning or genuinely unable to reach campus? GitHub asks for dated proof that your program is remote. That is not us — DSO-576 meets in person, so the simple answer is to apply from campus. Re-applying after a rejection is normal and does not count against you.",
+            "Distance-learning or genuinely unable to reach campus? GitHub asks for dated proof that your program is remote. That is not us — DSO-576 meets in person, so the simple answer is to apply from campus. You can reapply after fixing whatever was wrong \u2014 GitHub\u2019s own troubleshooting tells rejected students to reapply.",
         },
         {
           id: "two-accounts",
@@ -366,7 +366,7 @@ export function getStages(os: OS): Stage[] {
           body:
             "This trips people up, so read it before clicking anything. You end up with two separate ChatGPT accounts, and the $100 goes on the SECOND one:\n\n1. Your USC ChatGPT Edu account — the one you sign in to with USC SSO. USC pays for it. This is your everyday Codex access.\n\n2. A personal ChatGPT account — signed up with a NON-USC email (Gmail, Outlook, whatever you use personally). This is the only account that can hold the free $100 of student Codex credits.",
           note:
-            "READ THIS TWICE — this mistake costs you the $100 permanently. Verification runs once, through a service called SheerID, and it is tied to YOU (your name, school, date of birth) rather than to an email. OpenAI's own terms say they \"aren't able to reset the SheerID verification process or transfer your eligibility to a different account.\" So if you verify while signed in to your USC Edu account, you have spent your one verification on an account that cannot hold the credits — you do not get another, and the $100 is simply gone. Sign in to the PERSONAL account first, every time.",
+            "READ THIS TWICE \u2014 this mistake costs you the $100 permanently. OpenAI grants the credits only on \"a ChatGPT Free, Go, Plus, or Pro plan\" \u2014 a USC ChatGPT Edu account is none of those, so it can never receive them. And the student check runs ONCE: it is \"one credit offer per student\", verified through a service called SheerID against you personally rather than against an email address. OpenAI's own terms say they \"aren't able to reset the SheerID verification process or transfer your eligibility to a different account.\" So if you verify while signed in to your USC Edu account, you have spent your one verification on an account that cannot hold the credits — you do not get another, and the $100 is simply gone. Sign in to the PERSONAL account first, every time.",
         },
         {
           id: "chatgpt-personal",
