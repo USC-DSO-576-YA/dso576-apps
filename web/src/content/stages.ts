@@ -32,10 +32,10 @@ export function getStages(os: OS): Stage[] {
   // does nothing. A per-OS page should also never hedge with "Cmd/Ctrl".
   const pasteHow =
     os === "windows"
-      ? "Click the Copy button on this site, then click in the PowerShell window and right-click (or press Ctrl + V) to paste. Press Enter to run."
+      ? "Click the Copy button on this site, then click in the PowerShell window and right-click (or press Ctrl + V) to paste, then press Enter to run. If a block has several lines, press Enter again if the last one is still sitting on the prompt."
       : os === "mac"
-      ? "Click the Copy button on this site, then click in the Terminal window and press Cmd + V to paste. Press Enter to run."
-      : "Click the Copy button on this site, then click in the terminal window and press Ctrl + Shift + V to paste — terminals use Shift for paste, so plain Ctrl + V usually does nothing. Press Enter to run.";
+      ? "Click the Copy button on this site, then click in the Terminal window and press Cmd + V to paste, then press Enter to run. If a block has several lines, press Enter again if the last one is still sitting on the prompt."
+      : "Click the Copy button on this site, then click in the terminal window and press Ctrl + Shift + V to paste — terminals use Shift for paste, so plain Ctrl + V usually does nothing. Then press Enter to run — and again if the last line of a multi-line block is still sitting on the prompt.";
 
   // What `pwd` should print once you're inside the course folder (per-OS path
   // shape). Used for the "check you're in the right place" steps.
@@ -77,14 +77,14 @@ export function getStages(os: OS): Stage[] {
             title: "Install Homebrew",
             why: "Installs Homebrew, the tool every later brew line uses. It pauses for RETURN and then your password.",
             body:
-              "Homebrew installs software on a Mac. Paste this whole line — it's the official, safe installer.",
+              "Homebrew installs software on a Mac. Paste this whole line — it's the official, safe installer. It pauses once and asks you to press RETURN, then asks for your password (nothing shows as you type), and takes a few minutes.",
             commands: [
               {
                 code: '/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"',
               },
             ],
-            note:
-              "It will pause and say \"Press RETURN to continue\" — press Return. Then it asks your password. Takes a few minutes.",
+            whatYouSee:
+              "Several minutes of text, ending with \"Installation successful!\" and a \"Next steps:\" list. Those next steps are exactly what the following step hands you — you are in the right place.",
           },
           {
             id: "homebrew-2",
@@ -102,9 +102,10 @@ export function getStages(os: OS): Stage[] {
               {
                 code: 'echo >> ~/.zprofile\necho \'eval "$(/opt/homebrew/bin/brew shellenv)"\' >> ~/.zprofile\neval "$(/opt/homebrew/bin/brew shellenv)"',
               },
+              { code: "brew --version", caption: "Then check it worked:" },
             ],
             whatYouSee:
-              "Nothing prints at all — that is success, not a failure. To be sure, run brew --version; it should print a version number.",
+              "The first block prints nothing at all — that is success, not a failure. The check prints a version number.",
             explain: "Not sure whether your Mac is Apple Silicon or Intel? Apple menu → About This Mac. \"Apple M…\" = run this step. \"Intel\" = skip it.",
             didntWork:
               "Run brew --version. A version number means you're set. \"command not found\" → close and reopen the Terminal and try again.",
@@ -120,7 +121,8 @@ export function getStages(os: OS): Stage[] {
               },
             ],
             note: "If brew says \"command not found\", do the \"Finish the Homebrew install\" step above first.",
-            whatYouSee: "Lots of progress text, ending without an error. That's success.",
+            whatYouSee:
+              "Lots of progress text. Yellow **Warning:** lines are fine — only a line starting with **Error:** means something failed.",
             didntWork:
               "Already had VS Code? Then brew stops with \"It seems there is already an App at /Applications/Visual Studio Code.app\" and skips it — which later makes the setup check fail on the code command. Run brew install --cask visual-studio-code --force to let brew adopt the copy you already have, then re-run brew install git gh.",
           },
@@ -348,7 +350,7 @@ export function getStages(os: OS): Stage[] {
           body:
             "Choose a password, then a username you wouldn't mind a future employer seeing — your real name or initials work well.",
           note:
-            `Write your username and password somewhere safe. You'll sign in again later, from ${theTerm}, when you install the core software — and the Pre-Course Survey at the end of this guide asks for the username.`,
+            `Write your username and password somewhere safe. Later, a step you run in ${theTerm} opens a **browser** page to sign you in — you will need them there — and the Pre-Course Survey at the end of this guide asks for the username.`,
         },
         {
           id: "verify",
@@ -395,7 +397,7 @@ export function getStages(os: OS): Stage[] {
       num: 4,
       title: "Claim your free student AI benefits",
       intro:
-        "Two optional extras — the course runs fine without either. GitHub Education unlocks Copilot Student: unlimited code completions instead of the free tier's monthly cap, with chat and agent use still capped. OpenAI gives students in the US and Canada $100 of Codex credits, as backup for when your USC ChatGPT Edu limits run out.",
+        "Two optional extras — the course runs fine without either. GitHub Education unlocks Copilot Student: unlimited autocomplete — the grey suggested text as you type — instead of the free tier's monthly cap. (Copilot's chat and agent features stay capped either way.) OpenAI gives students in the US and Canada $100 of Codex credits, as backup for when your USC ChatGPT Edu limits run out.",
       steps: [
         {
           id: "skip-if-away",
@@ -447,14 +449,14 @@ export function getStages(os: OS): Stage[] {
           warning: {
             title: "If you are offered a paid Copilot plan, don’t buy it",
             body:
-              "Activation can take a few days to finish after approval, and until it does, GitHub or VS Code may offer you a trial or a checkout page instead. GitHub’s own instruction is to wait and try again rather than pay.",
+              "Activation can take a few days to finish after approval, and until it does, GitHub — or VS Code later, once you have installed it — may offer you a trial or a checkout page instead. GitHub’s own instruction is to wait and try again rather than pay.",
           },
         },
         {
           id: "two-accounts",
           title: "The $100 credits: you need a SECOND ChatGPT account",
           body:
-            "OpenAI offers this to students in the **US and Canada** only. If that is you, you will end up with two accounts:\n\n1. Your **USC ChatGPT Edu** account (USC SSO) — your everyday Codex access.\n2. A **personal** account, signed up with a non-USC email — the only one that can hold the $100.",
+            "OpenAI offers this to students **enrolled at a university in the US or Canada and living there when you claim it** — where you are from does not matter. If that is you, you will have two accounts:\n\n1. Your **USC ChatGPT Edu** account — the one USC already gives you, which you sign in to with your USC login (the same single sign-on as MyUSC). Your everyday Codex access; nothing to create.\n2. A **personal** account, signed up with a non-USC email — the only one that can hold the $100.",
           warning: {
             title: "Claiming this on your USC account loses the $100 for good",
             body:
@@ -475,9 +477,9 @@ export function getStages(os: OS): Stage[] {
           title: "Claim the $100",
           link: { href: "https://chatgpt.com/codex/students/", text: "Open the Codex student offer" },
           body:
-            "**Check the top-right of chatgpt.com shows your personal account**, then claim the offer. It asks for your USC email — that is only the student check; the credits land on whichever account you are signed in to. 2,500 credits, good for 12 months.",
+            "**Check the top-right of chatgpt.com shows your personal account**, then claim the offer. It asks for your USC email — that is only the student check; the credits land on whichever account you are signed in to. 2,500 credits — that is the $100 — good for 12 months.",
           note:
-            "Then check it actually landed: your credit balance is on ChatGPT's usage page, and should show 2,500 credits. If it did not land, ask your instructor — do NOT run the student check again from another account, because that is the part you only get once.",
+            "Then check it actually landed. On chatgpt.com, click your picture in the top right → Settings, and find the credits or usage panel: it should show 2,500 credits. Check that same top-right corner still shows your **personal** account while you look. If nothing landed, ask your instructor — do NOT run the student check again from another account, because that is the part you only get once.",
           helpLink: {
             id: "credits-wrong-account",
             text: "Already claimed it on the wrong account? \u2192",
@@ -636,13 +638,14 @@ export function getStages(os: OS): Stage[] {
             { code: "pwd", caption: `Check again — this should now END in "${os === "windows" ? "\\" : "/"}${SETUP_TEST_FOLDER}".` },
             {
               code: "uv sync",
-              caption: "Install every course library (takes about a minute — progress lines are normal):",
+              caption:
+                "Install every course library (about a minute — pages of progress lines are normal, ending in a summary like \"Installed 40 packages\"):",
             },
             { code: "uv run hello.py", caption: "Run the test program:" },
             {
               code: "uv run streamlit hello",
               caption:
-                "Try Streamlit — we use it in class:",
+                "Try Streamlit — we use it in class. The first run stops at an Email: prompt; that is not an error — press Enter on the empty field and the demo opens in your browser:",
             },
           ],
           whatYouSee:
@@ -711,7 +714,7 @@ export function getStages(os: OS): Stage[] {
               : "Runs one script that checks all 16 tools at once, inside the setup test repo.",
           body:
             os === "windows"
-              ? `This one step needs **Git Bash**, not PowerShell — \`bash\` is not a PowerShell command, so running it there gives "bash is not recognized". Press the Windows key, type Git Bash, open it, and paste this:`
+              ? `This one step needs **Git Bash**, not PowerShell — \`bash\` is not a PowerShell command, so running it there gives "bash is not recognized". Git Bash came with Git, which you installed in the last chapter, so you already have it: press the Windows key, type Git Bash, open it, and paste this:`
               : "This runs inside the setup test repo you cloned in the last chapter — the first line takes you there, so it works from any terminal window:",
           commands: [
             {
@@ -736,7 +739,9 @@ export function getStages(os: OS): Stage[] {
                   text: "Some lines say FAIL? \u2192",
                 },
           didntWork:
-            "Still failing after a retry → use the \"Stuck on a step?\" help at the bottom of the page.",
+            os === "windows"
+              ? "Some lines say FAIL? That is normal on a first run — see \"Some lines of the setup check say FAIL\" on the Help page. The fix is nearly always closing every terminal window and running it again. Still failing after that → use the \"Stuck on a step?\" help at the bottom of the page."
+              : "Still failing after a retry → use the \"Stuck on a step?\" help at the bottom of the page.",
         },
         {
           id: "done",
