@@ -75,3 +75,13 @@ recovery may take ~a month, personal account carries them meanwhile.
   only adds Copilot extras (chiefly unlimited inline completion — chat stays
   capped either way) and class runs primarily on Codex, which doesn't use it.
   Said in ch.4's intro, the education-pending entry, and the survey note.
+
+## Addendum 5 (Peng)
+
+Personal-first is TEMPORARY, and the copy now says so: "for now" on the
+sign-in instruction and ch.4 intro; once USC switches an Edu account on
+(possibly within the first week or two), the USC account becomes the
+first-choice Codex sign-in, personal + credits the backup, with the
+switch-as-limits-run-out pattern for the rest of the term. The two-ways
+step and its FAQ now say "same account as the panel" so they stay right
+whichever account that is.

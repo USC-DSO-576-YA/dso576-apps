@@ -413,7 +413,7 @@ export function getStages(os: OS): Stage[] {
       num: 4,
       title: "Claim your free student AI benefits",
       intro:
-        "Two optional extras — the course runs fine without either. GitHub Education unlocks Copilot Student: unlimited autocomplete — the grey suggested text as you type — instead of the free tier's monthly cap. (Copilot's chat and agent features stay capped either way, and class runs primarily on Codex — so this one is a nice-to-have, not something the course depends on.) OpenAI gives students in the US and Canada $100 of Codex credits, stacked onto the personal ChatGPT account you'll be signing Codex in with.",
+        "Two optional extras — the course runs fine without either. GitHub Education unlocks Copilot Student: unlimited autocomplete — the grey suggested text as you type — instead of the free tier's monthly cap. (Copilot's chat and agent features stay capped either way, and class runs primarily on Codex — so this one is a nice-to-have, not something the course depends on.) OpenAI gives students in the US and Canada $100 of Codex credits, stacked onto the personal ChatGPT account you'll be signing Codex in with for now.",
       steps: [
         {
           id: "skip-if-away",
@@ -472,7 +472,7 @@ export function getStages(os: OS): Stage[] {
           id: "two-accounts",
           title: "The $100 credits: you need a SECOND ChatGPT account",
           body:
-            "OpenAI offers this to students **enrolled at a university in the US or Canada and living there when you claim it** — where you are from does not matter. If that is you, you will have two accounts:\n\n1. Your **USC ChatGPT Edu** account — the one USC already gives you, which you sign in to with your USC login (the same single sign-on as MyUSC). Nothing to create, and eventually a second source of Codex usage — though USC hasn't switched it on for most new students yet. If your USC email gets asked for a **verification code** instead of the USC sign-in, don't create an account — see the help link below.\n2. A **personal** account, signed up with a non-USC email — the only one that can hold the $100.",
+            "OpenAI offers this to students **enrolled at a university in the US or Canada and living there when you claim it** — where you are from does not matter. If that is you, you will have two accounts:\n\n1. Your **USC ChatGPT Edu** account — the one USC already gives you, which you sign in to with your USC login (the same single sign-on as MyUSC). Nothing to create — and once USC switches it on (not yet, for most new students), it becomes your first-choice Codex sign-in, with the personal account as backup. If your USC email gets asked for a **verification code** instead of the USC sign-in, don't create an account — see the help link below.\n2. A **personal** account, signed up with a non-USC email — the only one that can hold the $100.",
           warning: {
             title: "Claiming this on your USC account loses the $100 for good",
             body:
@@ -709,9 +709,9 @@ export function getStages(os: OS): Stage[] {
           id: "signin-ai",
           title: "Sign in to the AI assistants",
           body:
-            "Both live in the strip of icons down the far left edge of VS Code. Click the **Codex** icon → \"Sign in with ChatGPT\" — **use your personal ChatGPT account** (Codex comes with a free account, and most USC ones aren't switched on yet). Then click the **Copilot** icon → sign in with GitHub, which powers the in-editor completions.",
+            "Both live in the strip of icons down the far left edge of VS Code. Click the **Codex** icon → \"Sign in with ChatGPT\" — **for now, use your personal ChatGPT account** (Codex comes with a free account, and most USC ones aren't switched on yet). Then click the **Copilot** icon → sign in with GitHub, which powers the in-editor completions.",
           note:
-            "Your USC ChatGPT Edu account is a second source of Codex usage once USC switches it on — over the semester you'll sign Codex in and out of the two depending on which has usage left. The tell for whether yours is on yet: entering your USC email at https://chatgpt.com should send you to the **USC sign-in page** (the same login as MyUSC); an emailed **verification code** instead means not yet — don't create an account with your USC email, and if you accidentally did, don't delete it. Details at the help link below.",
+            "Personal is just the for-now choice: once USC switches your ChatGPT Edu account on — which could be as soon as the first week or two — sign Codex in with the USC account first and keep the personal one, with its credits, as backup. Later in the term you'll switch between the two as limits run out. The tell for whether yours is on yet: entering your USC email at https://chatgpt.com should send you to the **USC sign-in page** (the same login as MyUSC); an emailed **verification code** instead means not yet — don't create an account with your USC email, and if you accidentally did, don't delete it. Details at the help link below.",
           helpLink: {
             id: "chatgpt-edu-not-enabled",
             text: "A verification code instead of the USC sign-in, or Codex missing? \u2192",
@@ -728,7 +728,7 @@ export function getStages(os: OS): Stage[] {
           title: "Codex comes two ways: the panel and the terminal",
           why: "The icon you just signed in to is the chat panel. The same account also powers the codex command in a terminal \u2014 the full agent we drive in class. Meet it once now.",
           body:
-            "What you just signed in to is the Codex **panel** \u2014 a chat pane beside your code. Codex also runs **in the terminal**, and that version is the full coding agent we drive in class. Meet it now:\n\n1. In VS Code, open the built-in terminal: **Terminal \u2192 New Terminal** (or Ctrl + `, the key above Tab \u2014 on a Mac that is the Control key, not Command).\n2. Drag the Terminal tab to the **right half of the window** until it docks there \u2014 code on the left, Codex on the right, the layout we use in class. (Menu route: View \u2192 Appearance \u2192 Panel Position \u2192 Right.)\n3. Type `codex` and press Enter. If it asks you to sign in, pick \"Sign in with ChatGPT\" and use the **same personal account**.",
+            "What you just signed in to is the Codex **panel** \u2014 a chat pane beside your code. Codex also runs **in the terminal**, and that version is the full coding agent we drive in class. Meet it now:\n\n1. In VS Code, open the built-in terminal: **Terminal \u2192 New Terminal** (or Ctrl + `, the key above Tab \u2014 on a Mac that is the Control key, not Command).\n2. Drag the Terminal tab to the **right half of the window** until it docks there \u2014 code on the left, Codex on the right, the layout we use in class. (Menu route: View \u2192 Appearance \u2192 Panel Position \u2192 Right.)\n3. Type `codex` and press Enter. If it asks you to sign in, pick \"Sign in with ChatGPT\" and use the **same account you signed the panel in with**.",
           whatYouSee:
             "Codex greets you in the terminal and waits for an instruction. That's all we need today \u2014 you can close the terminal pane and move on.",
           helpLink: {
