@@ -704,6 +704,10 @@ export function getStages(os: OS): Stage[] {
           title: "Sign in to the AI assistants",
           body:
             "Both live in the strip of icons down the far left edge of VS Code. Click the **Codex** icon → \"Sign in with ChatGPT\", using your USC login (the same single sign-on as MyUSC) — the Edu account is your main Codex access. Then click the **Copilot** icon → sign in with GitHub, which powers the in-editor completions.",
+          helpLink: {
+            id: "codex-edu-not-enabled",
+            text: "Codex not available on your USC account? \u2192",
+          },
           explain:
             "Use the Edu account until its limits run out, then switch Codex to your personal account and the student credits.",
         },
