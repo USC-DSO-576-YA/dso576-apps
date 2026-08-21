@@ -388,6 +388,9 @@ went with `mint_accounts.py`). Churn is three small, independent moves:
   new-section sessions they could not have attended. Move during week 1 if you
   can; if you move someone later, note their pre-move rate from
   `export_accounts.py` first and adjust the participation grade by hand.
+  (The session-level evidence export is immune to this: `pull_responses.py
+  --inclass-sessions` keeps each session's **session-time** `section_id`, so
+  the historical record survives the move — [ANALYTICS.md](ANALYTICS.md) §2.)
 - **Drop** — nothing to do during the churn window; an extra pseudonymous
   account is harmless and deleting one destroys history if they re-add. After
   the add/drop deadline, prune the never-signed-in accounts (§4.3). For a
@@ -580,7 +583,18 @@ The purge is irreversible and there are no backups, so **run and verify exports
 before purging**, in this order:
 
 1. Final exports: `uv run pull_responses.py --all`, `uv run export_grades.py
-   --all`, `uv run export_accounts.py`.
+   --all`, `uv run export_accounts.py`, and the session-level in-class
+   evidence for participation grading:
+   ```bash
+   uv run pull_responses.py --inclass-sessions --out <protected folder>
+   ```
+   (`--out` may point straight at the protected OneDrive folder; the command
+   refuses to overwrite an existing `sessions.csv`/`responses.csv` unless you
+   add `--force`.) These two CSVs are **evidence, not grades**: session-time
+   facts + stored responses, handle-keyed and pseudonymous. Roll call,
+   excusals, partial-effort review, and the official participation number are
+   computed in your private workbook (`Roll Call.xlsx` + the handle↔student
+   record) outside this repo — see [ANALYTICS.md](ANALYTICS.md) §2.
 2. **Verify they're readable on OneDrive** (copy them over and open them).
 3. Join to people via your own handle↔student record → **grades into
    Brightspace**.

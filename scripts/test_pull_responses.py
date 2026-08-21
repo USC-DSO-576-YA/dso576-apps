@@ -370,3 +370,176 @@ def test_participation_warmup_submission_changes_neither_side() -> None:
     warm_sub = [{"account_id": "a9", "session_id": "w1", "submitted": True}]
     held, subs = pr.compute_inclass_counts(_sessions(), warm_sub)
     assert held == base_held and subs == base_subs == {}
+
+
+# ------------------------------------- in-class session evidence (issue #4)
+
+def _exp_session(sid: str, **over) -> dict:
+    base = {
+        "id": sid, "section_id": "sec1", "is_real": True,
+        "session_date": "2026-09-01", "is_warmup": False, "closed": True,
+        "question_slug": "warmup-loops", "question_title": "Trace the loop",
+        "question_prompt": "What prints?", "fields": [{"id": "f1", "kind": "text"}],
+    }
+    base.update(over)
+    return base
+
+
+def _exp_sub(sid: str, handle: str, **over) -> dict:
+    base = {"session_id": sid, "handle": handle, "submitted": True,
+            "responses": {"f1": "42"}, "preview": False}
+    base.update(over)
+    return base
+
+
+def test_inclass_effective_submitted_matches_participation_rule() -> None:
+    """The four submitted×closed cases: an explicit submit is always
+    effective; a draft is effective ONLY once its session closed (the same
+    is_effective_submission the cumulative --participation export uses)."""
+    sessions = [_exp_session("s1", closed=True), _exp_session("s2", closed=False)]
+    subs = [
+        _exp_sub("s1", "S-AAAAAA", submitted=True),
+        _exp_sub("s1", "S-BBBBBB", submitted=False),  # draft, session closed
+        _exp_sub("s2", "S-AAAAAA", submitted=True),
+        _exp_sub("s2", "S-BBBBBB", submitted=False),  # live draft
+    ]
+    _, rows = pr.build_inclass_export(sessions, subs)
+    got = {(r[0], r[1]): (r[2], r[3]) for r in rows}
+    assert got == {
+        ("s1", "S-AAAAAA"): ("true", "true"),
+        ("s1", "S-BBBBBB"): ("false", "true"),   # auto-finalize at close
+        ("s2", "S-AAAAAA"): ("true", "true"),
+        ("s2", "S-BBBBBB"): ("false", "false"),  # not yet a submission
+    }
+
+
+def test_inclass_warmup_retained_and_flagged() -> None:
+    """Warm-ups stay IN this export with is_warmup=true (downstream audits the
+    exclusion) — unlike the cumulative export, which drops them from both
+    sides (tested above)."""
+    sessions = [_exp_session("w1", is_warmup=True)]
+    session_rows, response_rows = pr.build_inclass_export(
+        sessions, [_exp_sub("w1", "S-AAAAAA")]
+    )
+    assert [r[0] for r in session_rows] == ["w1"]
+    assert session_rows[0][3] == "true"  # is_warmup column
+    assert [r[1] for r in response_rows] == ["S-AAAAAA"]
+
+
+def test_inclass_preview_submission_excluded() -> None:
+    _, rows = pr.build_inclass_export(
+        [_exp_session("s1")],
+        [_exp_sub("s1", "S-PREVIW", preview=True), _exp_sub("s1", "S-AAAAAA")],
+    )
+    assert [r[1] for r in rows] == ["S-AAAAAA"]
+
+
+def test_inclass_nonreal_section_session_excluded() -> None:
+    session_rows, response_rows = pr.build_inclass_export(
+        [_exp_session("s1"), _exp_session("dbg", section_id="debug", is_real=False)],
+        [_exp_sub("dbg", "S-AAAAAA"), _exp_sub("s1", "S-AAAAAA")],
+    )
+    assert [r[0] for r in session_rows] == ["s1"]
+    assert [r[0] for r in response_rows] == ["s1"]
+
+
+def test_inclass_missing_submission_is_absent_row() -> None:
+    """NO cross-product: a session nobody answered still appears in
+    sessions.csv, but responses.csv has no row for it — the private roster /
+    roll-call workbook decides who was expected."""
+    session_rows, response_rows = pr.build_inclass_export(
+        [_exp_session("s1"), _exp_session("s2")], [_exp_sub("s1", "S-AAAAAA")]
+    )
+    assert [r[0] for r in session_rows] == ["s1", "s2"]
+    assert [(r[0], r[1]) for r in response_rows] == [("s1", "S-AAAAAA")]
+
+
+def test_inclass_session_section_preserved_after_account_move() -> None:
+    """A student later moved to another section: the response row carries NO
+    section column at all, and the session row keeps its SESSION-TIME
+    section_id — a move can never rewrite the historical record."""
+    session_rows, response_rows = pr.build_inclass_export(
+        [_exp_session("s1", section_id="old_sec")],
+        [_exp_sub("s1", "S-MOVEDX")],  # account now lives in some other section
+    )
+    assert session_rows[0][1] == "old_sec"
+    assert response_rows[0] == ["s1", "S-MOVEDX", "true", "true", '{"f1": "42"}']
+    assert len(response_rows[0]) == len(pr.RESPONSES_HEADER)  # no section cell
+
+
+def test_inclass_snapshot_columns_and_ordering() -> None:
+    """Sessions sort by (date, section, id); responses follow session order
+    then handle. The question SNAPSHOT (slug/title/prompt/fields) is emitted
+    verbatim; fields JSON is key-sorted, non-ASCII kept (UTF-8, not \\u)."""
+    sessions = [
+        _exp_session("s9", session_date="2026-09-08"),
+        _exp_session("s2", session_date="2026-09-01", section_id="sec2",
+                     question_slug=None,
+                     fields=[{"kind": "choice", "id": "f1", "label": "π ≈ ?"}]),
+        _exp_session("s1", session_date="2026-09-01"),
+    ]
+    subs = [
+        _exp_sub("s9", "S-BBBBBB"),
+        _exp_sub("s9", "S-AAAAAA"),
+        _exp_sub("s2", "S-CCCCCC", responses={"f1": "café ✓"}),
+    ]
+    session_rows, response_rows = pr.build_inclass_export(sessions, subs)
+    assert [r[0] for r in session_rows] == ["s1", "s2", "s9"]
+    s2 = session_rows[1]
+    assert s2[2] == "2026-09-01" and s2[5] == ""  # null slug -> empty cell
+    assert s2[6] == "Trace the loop" and s2[7] == "What prints?"
+    assert s2[8] == '[{"id": "f1", "kind": "choice", "label": "π ≈ ?"}]'
+    assert [(r[0], r[1]) for r in response_rows] == [
+        ("s2", "S-CCCCCC"), ("s9", "S-AAAAAA"), ("s9", "S-BBBBBB"),
+    ]
+    assert response_rows[0][4] == '{"f1": "café ✓"}'
+
+
+def test_inclass_jsonb_string_cells_normalized() -> None:
+    """jsonb may arrive as JSON strings (as in the records copies) — cells
+    still come out parsed + deterministically re-serialized."""
+    import json
+
+    session_rows, response_rows = pr.build_inclass_export(
+        [_exp_session("s1", fields=json.dumps([{"id": "f1"}]))],
+        [_exp_sub("s1", "S-AAAAAA", responses=json.dumps({"f1": "x"}))],
+    )
+    assert session_rows[0][8] == '[{"id": "f1"}]'
+    assert response_rows[0][4] == '{"f1": "x"}'
+
+
+def test_write_inclass_export_refuses_overwrite(tmp_path) -> None:
+    import pytest
+
+    out = tmp_path / "inclass"
+    pr.write_inclass_export([], [], out)
+    with pytest.raises(SystemExit, match="refusing to overwrite"):
+        pr.write_inclass_export([], [], out)
+    # --force replaces; both files land with headers, UTF-8 content intact.
+    rows, _ = pr.build_inclass_export(
+        [_exp_session("s1", question_title="π day")], []
+    )
+    pr.write_inclass_export(rows, [], out, force=True)
+    sessions_csv = (out / "sessions.csv").read_text(encoding="utf-8")
+    assert sessions_csv.splitlines()[0] == ",".join(pr.SESSIONS_HEADER)
+    assert "π day" in sessions_csv
+    assert (out / "responses.csv").read_text(encoding="utf-8").splitlines()[0] \
+        == ",".join(pr.RESPONSES_HEADER)
+
+
+def test_inclass_dry_run_no_db_no_files(monkeypatch, capsys, tmp_path) -> None:
+    """--dry-run prints the plan and performs no DB connection or file write."""
+    def _boom():  # pragma: no cover - called only on regression
+        raise AssertionError("dry run must not touch the DB")
+
+    monkeypatch.setattr(pr, "get_engine", _boom)
+    out = tmp_path / "protected"
+    monkeypatch.setattr(
+        sys, "argv",
+        ["pull_responses.py", "--inclass-sessions", "--out", str(out), "--dry-run"],
+    )
+    pr.main()
+    printed = capsys.readouterr().out
+    assert "dry run" in printed
+    assert str(out / "sessions.csv") in printed and str(out / "responses.csv") in printed
+    assert not out.exists()  # zero file writes

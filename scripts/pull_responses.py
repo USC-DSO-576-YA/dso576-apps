@@ -29,10 +29,22 @@ keyed and date-only. WARM-UP sessions (icw_sessions.is_warmup) are excluded
 from BOTH the held count and the submission count (plan §2.2.3). Non-real
 sections and instructor PREVIEW accounts are excluded from every output.
 
+--inclass-sessions writes the SESSION-LEVEL in-class evidence instead (issue
+#4): out/inclass/sessions.csv (one row per session — session-time section_id,
+Pacific date, is_warmup, closed, the question snapshot) + responses.csv (one
+row per EXISTING submission/draft — handle, stored submitted, derived
+effective_submitted, stored responses JSON). No account-by-session
+cross-product (a missing submission stays an absent row), warm-ups RETAINED
+and flagged so downstream audits can see the exclusions, preview accounts and
+non-real sections excluded. EVIDENCE ONLY: roll call, excusals, partial-effort
+review, and the participation grade live in the private workflow outside this
+repo.
+
 Usage:
   uv run pull_responses.py --module quiz-01
   uv run pull_responses.py --all
   uv run pull_responses.py --participation
+  uv run pull_responses.py --inclass-sessions [--out DIR] [--force]
   uv run pull_responses.py --module quiz-01 --dry-run   # print the plan, NO DB
 """
 
@@ -426,6 +438,16 @@ def pull_module(conn, slug: str) -> int:
 
 # --------------------------------------------------------------- participation
 
+def is_effective_submission(submitted: bool, session_closed: bool) -> bool:
+    """THE effective-submission rule (mirrors `effectiveSubmitted` in
+    web/src/lib/class/live.ts): an explicit final submit wins; otherwise a
+    draft counts once its session has ended (closed_at set OR closes_at
+    passed — the session-closed auto-finalize). A still-live draft is not
+    yet a submission. Shared by --participation and --inclass-sessions so
+    the two exports can never disagree."""
+    return bool(submitted) or bool(session_closed)
+
+
 def participation_rate(submitted: int, held: int) -> str:
     """In-class rate as a CSV cell. ZERO-SESSIONS GUARD: no sessions held for
     the section yet -> blank (there is nothing to divide by), never 0%."""
@@ -460,7 +482,7 @@ def compute_inclass_counts(
         ses = sess_by_id.get(sub["session_id"])
         if ses is None or ses["is_warmup"]:
             continue
-        if not (sub["submitted"] or ses["closed"]):
+        if not is_effective_submission(sub["submitted"], ses["closed"]):
             continue  # live draft — not yet an effective submission
         key = (sub["account_id"], ses["section_id"])
         subs[key] = subs.get(key, 0) + 1
@@ -582,6 +604,219 @@ def pull_participation(conn, out_path: Path | None = None) -> int:
     return len(accounts)
 
 
+# ------------------------------------------------- in-class session evidence
+
+SESSIONS_HEADER = [
+    "session_id",
+    "section_id",
+    "session_date",
+    "is_warmup",
+    "closed",
+    "question_slug",
+    "question_title",
+    "question_prompt",
+    "fields",
+]
+
+RESPONSES_HEADER = [
+    "session_id",
+    "handle",
+    "submitted",
+    "effective_submitted",
+    "responses",
+]
+
+
+def _json_cell(value) -> str:
+    """A jsonb column as a deterministic UTF-8 CSV cell (sorted keys — jsonb
+    does not preserve key order, so sorting is what makes re-runs identical)."""
+    obj = _as_obj(value)
+    if obj is None:
+        return ""
+    return json.dumps(obj, ensure_ascii=False, sort_keys=True)
+
+
+def _bool_cell(value: bool) -> str:
+    return "true" if value else "false"
+
+
+def build_inclass_export(
+    sessions: list[dict], submissions: list[dict]
+) -> tuple[list[list[str]], list[list[str]]]:
+    """PURE (issue #4): CSV rows for sessions.csv + responses.csv.
+
+    `sessions`   : [{id, section_id, is_real, session_date, is_warmup, closed,
+                     question_slug, question_title, question_prompt, fields}]
+                   — `closed` is the effective-submission input (closed_at set
+                   OR closes_at passed), `section_id` is the SESSION-TIME
+                   section (kept verbatim: a later account move must not
+                   rewrite the historical session record).
+    `submissions`: [{session_id, handle, submitted, responses, preview}].
+
+    Rules: non-real-section sessions are dropped; WARM-UP sessions are KEPT and
+    flagged (downstream audits the exclusion; the cumulative --participation
+    export still excludes them from both sides); preview-account submissions
+    are dropped; a submission row is emitted ONLY where one exists — no
+    account-by-session cross-product; `effective_submitted` derives via
+    is_effective_submission (submitted OR session closed). Ordering is
+    deterministic: sessions by (session_date, section_id, session_id);
+    responses in session order, then by handle.
+    """
+    kept = sorted(
+        (s for s in sessions if s["is_real"]),
+        key=lambda s: (str(s["session_date"]), s["section_id"], s["id"]),
+    )
+    session_rows = [
+        [
+            s["id"],
+            s["section_id"],
+            str(s["session_date"]),
+            _bool_cell(s["is_warmup"]),
+            _bool_cell(s["closed"]),
+            s["question_slug"] or "",
+            s["question_title"],
+            s["question_prompt"],
+            _json_cell(s["fields"]),
+        ]
+        for s in kept
+    ]
+
+    order = {s["id"]: i for i, s in enumerate(kept)}
+    by_id = {s["id"]: s for s in kept}
+    response_rows = [
+        [
+            sub["session_id"],
+            sub["handle"],
+            _bool_cell(sub["submitted"]),
+            _bool_cell(
+                is_effective_submission(
+                    sub["submitted"], by_id[sub["session_id"]]["closed"]
+                )
+            ),
+            _json_cell(sub["responses"]),
+        ]
+        for sub in sorted(
+            (
+                s
+                for s in submissions
+                if not s["preview"] and s["session_id"] in order
+            ),
+            key=lambda s: (order[s["session_id"]], s["handle"]),
+        )
+    ]
+    return session_rows, response_rows
+
+
+def load_inclass_export(conn) -> tuple[list[dict], list[dict]]:
+    """DB fetch for build_inclass_export. `closed` is computed server-side
+    exactly as in load_inclass_counts (closed_at set OR closes_at passed);
+    `session_date` is the Pacific DATE of opened_at (matching the app's
+    date-only policy). Read-only."""
+    sessions = [
+        {
+            "id": str(r["id"]),
+            "section_id": str(r["section_id"]),
+            "is_real": bool(r["is_real"]),
+            "session_date": str(r["session_date"]),
+            "is_warmup": bool(r["is_warmup"]),
+            "closed": bool(r["closed"]),
+            "question_slug": r["question_slug"],
+            "question_title": r["question_title"],
+            "question_prompt": r["question_prompt"],
+            "fields": r["fields"],
+        }
+        for r in conn.execute(
+            text(
+                """
+                select s.id, s.section_id, sec.is_real,
+                       (s.opened_at at time zone 'America/Los_Angeles')::date
+                         as session_date,
+                       s.is_warmup,
+                       (s.closed_at is not null or s.closes_at < now()) as closed,
+                       s.question_slug, s.question_title, s.question_prompt,
+                       s.fields
+                from icw_sessions s
+                join sections sec on sec.id = s.section_id
+                """
+            )
+        ).mappings()
+    ]
+    submissions = [
+        {
+            "session_id": str(r["session_id"]),
+            "handle": str(r["handle"]),
+            "submitted": bool(r["submitted"]),
+            "responses": r["responses"],
+            "preview": r["preview_owner"] is not None,
+        }
+        for r in conn.execute(
+            text(
+                """
+                select sub.session_id, st.handle, sub.submitted,
+                       sub.responses, st.preview_owner
+                from icw_submissions sub
+                join accounts st on st.id = sub.account_id
+                """
+            )
+        ).mappings()
+    ]
+    return sessions, submissions
+
+
+def write_inclass_export(
+    session_rows: list[list[str]],
+    response_rows: list[list[str]],
+    out_dir: Path,
+    force: bool = False,
+) -> tuple[Path, Path]:
+    """Write sessions.csv + responses.csv under out_dir (UTF-8). REFUSES to
+    overwrite existing files unless `force` — the out dir may be an
+    instructor-selected protected folder holding an earlier pull."""
+    sessions_path = out_dir / "sessions.csv"
+    responses_path = out_dir / "responses.csv"
+    if not force:
+        clashes = [p for p in (sessions_path, responses_path) if p.exists()]
+        if clashes:
+            names = ", ".join(str(p) for p in clashes)
+            raise SystemExit(
+                f"{names} already exist(s) — refusing to overwrite. "
+                "Pass --force to replace, or --out to write elsewhere."
+            )
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    import csv
+
+    for path, header, rows in (
+        (sessions_path, SESSIONS_HEADER, session_rows),
+        (responses_path, RESPONSES_HEADER, response_rows),
+    ):
+        with path.open("w", newline="", encoding="utf-8") as f:
+            writer = csv.writer(f)
+            writer.writerow(header)
+            writer.writerows(rows)
+    return sessions_path, responses_path
+
+
+def pull_inclass_sessions(
+    conn, out_dir: Path | None = None, force: bool = False
+) -> tuple[int, int]:
+    """--inclass-sessions: session-level in-class EVIDENCE for the private
+    grading workflow (issue #4). Handle-keyed and pseudonymous — no names, no
+    codes, no identity crosswalk; roll call / excusals / partial credit / the
+    participation grade are computed OUTSIDE this repo."""
+    out_dir = out_dir or (ROOT / "out" / "inclass")
+    sessions, submissions = load_inclass_export(conn)
+    session_rows, response_rows = build_inclass_export(sessions, submissions)
+    sessions_path, responses_path = write_inclass_export(
+        session_rows, response_rows, out_dir, force=force
+    )
+    print(
+        f"[inclass] wrote {len(session_rows)} session row(s) to {sessions_path} "
+        f"and {len(response_rows)} response row(s) to {responses_path}"
+    )
+    return len(session_rows), len(response_rows)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(
         description=(
@@ -600,6 +835,32 @@ def main() -> None:
             "sessions held for their section + committed quiz items per module."
         ),
     )
+    g.add_argument(
+        "--inclass-sessions",
+        action="store_true",
+        help=(
+            "Write out/inclass/sessions.csv + responses.csv: session-level "
+            "in-class evidence (session-time section, question snapshot, "
+            "stored responses, effective_submitted) for the private grading "
+            "workflow. Handle-keyed; no cross-product; warm-ups flagged."
+        ),
+    )
+    ap.add_argument(
+        "--out",
+        type=Path,
+        help=(
+            "Output DIRECTORY for --inclass-sessions (default scripts/out/"
+            "inclass) — e.g. an instructor-selected protected folder."
+        ),
+    )
+    ap.add_argument(
+        "--force",
+        action="store_true",
+        help=(
+            "With --inclass-sessions: overwrite existing sessions.csv / "
+            "responses.csv in the output directory (refused by default)."
+        ),
+    )
     ap.add_argument(
         "--dry-run",
         "--dry",
@@ -609,8 +870,19 @@ def main() -> None:
     )
     args = ap.parse_args()
 
+    if (args.out or args.force) and not args.inclass_sessions:
+        ap.error("--out/--force apply to --inclass-sessions only")
+
     if args.dry_run:
-        if args.participation:
+        if args.inclass_sessions:
+            out_dir = args.out or (ROOT / "out" / "inclass")
+            plan = (
+                f"would write {out_dir / 'sessions.csv'} and "
+                f"{out_dir / 'responses.csv'}"
+                + (" (overwriting existing files)" if args.force else
+                   " (refusing to overwrite existing files without --force)")
+            )
+        elif args.participation:
             plan = f"would write {ROOT / 'out' / 'participation.csv'}"
         elif args.all:
             plan = (
@@ -624,6 +896,9 @@ def main() -> None:
 
     engine = get_engine()
     with engine.connect() as conn:
+        if args.inclass_sessions:
+            pull_inclass_sessions(conn, out_dir=args.out, force=args.force)
+            return
         if args.participation:
             pull_participation(conn)
             return

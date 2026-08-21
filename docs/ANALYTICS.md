@@ -109,6 +109,7 @@ writing to the gitignored `scripts/out/`, all **handle-keyed** (no names):
 |---|---|---|
 | `uv run pull_responses.py --module ps-quiz-NN` (or `--all`) | `out/<slug>/<handle>.md`, one Markdown grading copy per account — prompts, committed per-part answers with marks, answer keys, model answers, **rubrics**, and the stored AI evaluation | instructor records; the input for LLM-assisted review |
 | `uv run pull_responses.py --participation` | `out/participation.csv` | the participation table above (warm-ups excluded both sides) |
+| `uv run pull_responses.py --inclass-sessions` | `out/inclass/sessions.csv` (one row per session: session-time `section_id`, Pacific `session_date`, `is_warmup`, `closed`, the question snapshot — slug/title/prompt/fields JSON) + `out/inclass/responses.csv` (one row per EXISTING submission/draft: handle, stored `submitted`, derived `effective_submitted`, stored responses JSON) | **session-level in-class evidence** for the private participation-grading workflow (see below) |
 | `uv run export_grades.py --module ps-quiz-NN` (or `--all`) | `out/<slug>/responses.csv` (row per account × committed question) + `summary.csv` (row per account, scored `auto_parts_correct`/`auto_parts_total`) | spreadsheets → grades into Brightspace after the mapping join |
 | `uv run export_accounts.py` | `out/accounts.csv` — one row per account: handle, section, chips (Never signed in / Low participation / Struggling), latest check-in, participation ×2, note-set flag | the **weekly glean + at-risk twin** (the durable OneDrive record AND the outreach list; see OPERATIONS) |
 
@@ -125,6 +126,37 @@ commits and out of anything students see.
 Brightspace-ready gradebook you join `out/*.csv` against your own handle↔student
 record (kept on USC systems, never in this repo) on
 the handle column — the app and these files never carry the name.
+
+### The in-class session export is EVIDENCE, not a grade
+
+`--inclass-sessions` exists because the syllabus's session-level participation
+rule (roll call + genuine effort, partial credit, excusals that transfer
+weight) cannot be derived from the cumulative `participation.csv`. The export
+deliberately supplies only the **stable session-level facts**:
+
+- **No cross-product**: `responses.csv` holds only rows that exist in the DB —
+  a missing submission stays an absent row; who was *expected* comes from the
+  private roster / `Roll Call.xlsx`, outside this repo.
+- **Session-time `section_id`** is preserved on the session row (and response
+  rows carry no section at all), so a later account section move never
+  rewrites the historical record — the known move-rewrite caveat of the
+  cumulative rate ([OPERATIONS.md](OPERATIONS.md) §6) doesn't apply here.
+- **Warm-ups are retained** with `is_warmup=true` so downstream code can audit
+  the exclusion; the cumulative export continues excluding them from both
+  numerator and denominator.
+- `effective_submitted` uses the SAME rule as every participation number
+  (`submitted` OR the session closed — `is_effective_submission` in
+  `pull_responses.py`, mirroring `effectiveSubmitted` in
+  `web/src/lib/class/live.ts`).
+- **Pseudonymous like everything else**: handle-keyed, no name/email/code, no
+  identity crosswalk, date-only. Roll call, excusals, partial-effort review,
+  and the official participation grade are computed in the private protected
+  workflow (USC laptop / OneDrive), **never in this repo**.
+
+`--out DIR` writes straight into an instructor-selected protected folder;
+the command refuses to overwrite an existing `sessions.csv`/`responses.csv`
+unless you pass `--force`. Treat the output like every other export here:
+gitignored, kept on USC systems, never shared with students.
 
 ## 3. Example: LLM-assisted analysis workflow
 
