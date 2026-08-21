@@ -20,7 +20,7 @@ READ-ONLY on the DB — only SELECTs. `scripts/out/` is gitignored.
 
 Usage:
   uv run export_core.py             # dump the 4 files to scripts/out/ (needs DATABASE_URL)
-  uv run export_core.py --out DIR   # dump to a different directory
+  uv run export_core.py --out DIR   # dump to a different output ROOT
   uv run export_core.py --dry-run   # compile/import only; NO DB connection (--dry works too)
 """
 
@@ -178,7 +178,10 @@ def main() -> None:
     args = ap.parse_args()
 
     if args.dry_run:
-        print("export_core: dry mode — compiled OK, no DB connection.")
+        print(
+            f"export_core: dry run — would write the 4 core files to "
+            f"{Path(args.out)}/. No DB connection."
+        )
         return
 
     from db import get_engine

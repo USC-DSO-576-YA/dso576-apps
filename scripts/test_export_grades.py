@@ -148,3 +148,33 @@ def test_build_rows_jsonb_strings_normalized() -> None:
     resp_rows, summary = eg.build_rows("quiz-01", META, [item])
     assert summary["auto_parts_total"] == 1
     assert json.loads(resp_rows[0]["answers"])["t"] == {"v": "10"}
+
+
+# ------------------------------------------------------- --out (output root)
+
+def test_out_root_redirects_module_export(monkeypatch, capsys, tmp_path) -> None:
+    """--out moves the <root>/<slug>/ export to a protected folder; it shares
+    pull_responses.resolve_out_root, so the two CLIs cannot drift apart."""
+    import pull_responses as pr
+
+    def _boom():  # pragma: no cover - called only on regression
+        raise AssertionError("dry run must not touch the DB")
+
+    monkeypatch.setattr(eg, "get_engine", _boom)
+    out = tmp_path / "protected"
+    monkeypatch.setattr(
+        sys, "argv",
+        ["export_grades.py", "--module", "quiz-01", "--out", str(out), "--dry-run"],
+    )
+    eg.main()
+    printed = capsys.readouterr().out
+    assert "dry run" in printed
+    assert f"{out}/<slug>/responses.csv" in printed
+    assert not out.exists()  # zero file writes
+
+    # No --out: the historical scripts/out/ destination.
+    monkeypatch.setattr(
+        sys, "argv", ["export_grades.py", "--all", "--dry-run"]
+    )
+    eg.main()
+    assert str(pr.DEFAULT_OUT) in capsys.readouterr().out

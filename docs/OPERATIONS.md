@@ -582,15 +582,22 @@ records low-stakes by construction.
 The purge is irreversible and there are no backups, so **run and verify exports
 before purging**, in this order:
 
-1. Final exports: `uv run pull_responses.py --all`, `uv run export_grades.py
-   --all`, `uv run export_accounts.py`, and the session-level in-class
-   evidence for participation grading:
+1. Final exports — every one of them takes the SAME `--out DIR` output root,
+   so point them all at one new protected run directory and nothing has to be
+   copied out of the repo afterwards:
    ```bash
-   uv run pull_responses.py --inclass-sessions --out <protected folder>
+   OUT=<protected folder>/2026-12-final
+   uv run pull_responses.py --all              --out "$OUT"
+   uv run export_grades.py   --all             --out "$OUT"
+   uv run export_accounts.py                   --out "$OUT"
+   uv run pull_responses.py --inclass-sessions --out "$OUT"
    ```
-   (`--out` may point straight at the protected OneDrive folder; the command
-   refuses to overwrite an existing `sessions.csv`/`responses.csv` unless you
-   add `--force`.) These two CSVs are **evidence, not grades**: session-time
+   (`--out` may point straight at the protected OneDrive folder; the layout
+   under it is the usual `scripts/out/` one — `<slug>/`, `participation.csv`,
+   `accounts.csv`, `inclass/`. Add `--dry-run` to any of them to print the
+   resolved destination without touching the DB. `--inclass-sessions` refuses
+   to overwrite an existing `sessions.csv`/`responses.csv` unless you add
+   `--force`.) These two CSVs are **evidence, not grades**: session-time
    facts + stored responses, handle-keyed and pseudonymous. Roll call,
    excusals, partial-effort review, and the official participation number are
    computed in your private workbook (`Roll Call.xlsx` + the handle↔student

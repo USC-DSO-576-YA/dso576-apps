@@ -40,11 +40,18 @@ non-real sections excluded. EVIDENCE ONLY: roll call, excusals, partial-effort
 review, and the participation grade live in the private workflow outside this
 repo.
 
+--out DIR moves the OUTPUT ROOT for every mode (default: scripts/out/), so a
+weekly pull can land directly in an instructor-selected protected folder
+instead of the repository. The layout under the root is the same either way
+(<root>/<slug>/, <root>/participation.csv, <root>/inclass/) and matches
+export_accounts.py --out and export_grades.py --out.
+
 Usage:
   uv run pull_responses.py --module quiz-01
   uv run pull_responses.py --all
   uv run pull_responses.py --participation
-  uv run pull_responses.py --inclass-sessions [--out DIR] [--force]
+  uv run pull_responses.py --inclass-sessions [--force]
+  uv run pull_responses.py --participation --out /protected/2026-08-21
   uv run pull_responses.py --module quiz-01 --dry-run   # print the plan, NO DB
 """
 
@@ -59,6 +66,20 @@ from sqlalchemy import text
 
 from db import get_engine, ROOT, all_slugs
 from grading import canonical_accept, item_part_stats, matches_accept
+
+# The repo-local default OUTPUT ROOT. Every mode writes UNDER a root — the
+# same relative layout wherever the root points — so --out can redirect a
+# whole weekly pull to a protected folder without per-mode special cases.
+DEFAULT_OUT = ROOT / "out"
+
+
+def resolve_out_root(out: Path | str | None) -> Path:
+    """The output root for this run: --out if given, else scripts/out/.
+
+    Shared with export_grades.py so the two CLIs cannot drift apart.
+    """
+    return Path(out) if out else DEFAULT_OUT
+
 
 PART_LABELS = {
     "choice": "Multiple choice",
@@ -424,8 +445,8 @@ def render_student(meta: dict, items: list[dict]) -> str:
     return "\n".join(out).rstrip() + "\n"
 
 
-def pull_module(conn, slug: str) -> int:
-    out_dir = ROOT / "out" / slug
+def pull_module(conn, slug: str, out_root: Path | None = None) -> int:
+    out_dir = resolve_out_root(out_root) / slug
     out_dir.mkdir(parents=True, exist_ok=True)
     written = 0
     for meta, items in iter_student_grading(conn, slug):
@@ -523,7 +544,7 @@ def load_inclass_counts(conn) -> tuple[dict[str, int], dict[tuple[str, str], int
     return compute_inclass_counts(sessions, submissions)
 
 
-def pull_participation(conn, out_path: Path | None = None) -> int:
+def pull_participation(conn, out_root: Path | None = None) -> int:
     """Write one CSV row per real-section account with participation counts.
 
     In-class: the account's effective icw_submissions whose SESSION belongs to
@@ -564,7 +585,7 @@ def pull_participation(conn, out_path: Path | None = None) -> int:
     ):
         committed[(str(r[0]), str(r[1]))] = int(r[2])
 
-    out_path = out_path or (ROOT / "out" / "participation.csv")
+    out_path = resolve_out_root(out_root) / "participation.csv"
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     import csv
@@ -798,13 +819,13 @@ def write_inclass_export(
 
 
 def pull_inclass_sessions(
-    conn, out_dir: Path | None = None, force: bool = False
+    conn, out_root: Path | None = None, force: bool = False
 ) -> tuple[int, int]:
     """--inclass-sessions: session-level in-class EVIDENCE for the private
     grading workflow (issue #4). Handle-keyed and pseudonymous — no names, no
     codes, no identity crosswalk; roll call / excusals / partial credit / the
     participation grade are computed OUTSIDE this repo."""
-    out_dir = out_dir or (ROOT / "out" / "inclass")
+    out_dir = resolve_out_root(out_root) / "inclass"
     sessions, submissions = load_inclass_export(conn)
     session_rows, response_rows = build_inclass_export(sessions, submissions)
     sessions_path, responses_path = write_inclass_export(
@@ -849,8 +870,11 @@ def main() -> None:
         "--out",
         type=Path,
         help=(
-            "Output DIRECTORY for --inclass-sessions (default scripts/out/"
-            "inclass) — e.g. an instructor-selected protected folder."
+            "Output ROOT directory for every mode (default: scripts/out/) — "
+            "e.g. an instructor-selected protected folder. The layout under "
+            "it is unchanged: <root>/<slug>/, <root>/participation.csv, "
+            "<root>/inclass/. Same meaning as export_grades.py --out and "
+            "export_accounts.py --out."
         ),
     )
     ap.add_argument(
@@ -870,12 +894,14 @@ def main() -> None:
     )
     args = ap.parse_args()
 
-    if (args.out or args.force) and not args.inclass_sessions:
-        ap.error("--out/--force apply to --inclass-sessions only")
+    if args.force and not args.inclass_sessions:
+        ap.error("--force applies to --inclass-sessions only")
+
+    out_root = resolve_out_root(args.out)
 
     if args.dry_run:
         if args.inclass_sessions:
-            out_dir = args.out or (ROOT / "out" / "inclass")
+            out_dir = out_root / "inclass"
             plan = (
                 f"would write {out_dir / 'sessions.csv'} and "
                 f"{out_dir / 'responses.csv'}"
@@ -883,28 +909,28 @@ def main() -> None:
                    " (refusing to overwrite existing files without --force)")
             )
         elif args.participation:
-            plan = f"would write {ROOT / 'out' / 'participation.csv'}"
+            plan = f"would write {out_root / 'participation.csv'}"
         elif args.all:
             plan = (
                 "would write grading copies for every seeded module (slugs "
-                f"resolved from the DB at run time) to {ROOT / 'out'}/<slug>/"
+                f"resolved from the DB at run time) to {out_root}/<slug>/"
             )
         else:
-            plan = f"would write grading copies to {ROOT / 'out' / args.module}/"
+            plan = f"would write grading copies to {out_root / args.module}/"
         print(f"pull_responses: dry run — {plan}. No DB connection.")
         return
 
     engine = get_engine()
     with engine.connect() as conn:
         if args.inclass_sessions:
-            pull_inclass_sessions(conn, out_dir=args.out, force=args.force)
+            pull_inclass_sessions(conn, out_root=out_root, force=args.force)
             return
         if args.participation:
-            pull_participation(conn)
+            pull_participation(conn, out_root=out_root)
             return
         slugs = all_slugs(conn) if args.all else [args.module]
         for slug in slugs:
-            pull_module(conn, slug)
+            pull_module(conn, slug, out_root=out_root)
 
 
 if __name__ == "__main__":

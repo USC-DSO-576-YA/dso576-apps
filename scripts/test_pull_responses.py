@@ -541,5 +541,70 @@ def test_inclass_dry_run_no_db_no_files(monkeypatch, capsys, tmp_path) -> None:
     pr.main()
     printed = capsys.readouterr().out
     assert "dry run" in printed
-    assert str(out / "sessions.csv") in printed and str(out / "responses.csv") in printed
+    # --out is the output ROOT; the inclass pair lands in <root>/inclass/.
+    inclass = out / "inclass"
+    assert str(inclass / "sessions.csv") in printed
+    assert str(inclass / "responses.csv") in printed
     assert not out.exists()  # zero file writes
+
+
+# ------------------------------------------------------- --out (output root)
+
+def test_resolve_out_root_defaults_to_scripts_out() -> None:
+    """No --out: the repo-local scripts/out/ default, unchanged."""
+    assert pr.resolve_out_root(None) == pr.DEFAULT_OUT
+    assert pr.DEFAULT_OUT.name == "out"
+
+
+def test_resolve_out_root_accepts_str_and_path(tmp_path) -> None:
+    """Every CLI passes --out through this one resolver, str or Path."""
+    assert pr.resolve_out_root(tmp_path) == tmp_path
+    assert pr.resolve_out_root(str(tmp_path)) == tmp_path
+
+
+def _dry_plan(monkeypatch, capsys, argv: list[str]) -> str:
+    def _boom():  # pragma: no cover - called only on regression
+        raise AssertionError("dry run must not touch the DB")
+
+    monkeypatch.setattr(pr, "get_engine", _boom)
+    monkeypatch.setattr(sys, "argv", ["pull_responses.py", *argv, "--dry-run"])
+    pr.main()
+    return capsys.readouterr().out
+
+
+def test_out_root_redirects_every_mode(monkeypatch, capsys, tmp_path) -> None:
+    """--out moves the whole weekly pull to a protected folder — no mode still
+    writes into the repository, and the layout under the root is unchanged."""
+    out = tmp_path / "protected"
+
+    plan = _dry_plan(monkeypatch, capsys, ["--participation", "--out", str(out)])
+    assert str(out / "participation.csv") in plan
+
+    plan = _dry_plan(monkeypatch, capsys, ["--module", "quiz-01", "--out", str(out)])
+    assert str(out / "quiz-01") in plan
+
+    plan = _dry_plan(monkeypatch, capsys, ["--all", "--out", str(out)])
+    assert f"{out}/<slug>/" in plan
+
+    assert not out.exists()  # still a dry run: zero file writes
+
+
+def test_default_plans_stay_under_scripts_out(monkeypatch, capsys) -> None:
+    """Without --out the destinations are the historical scripts/out/ ones."""
+    plan = _dry_plan(monkeypatch, capsys, ["--participation"])
+    assert str(pr.DEFAULT_OUT / "participation.csv") in plan
+    plan = _dry_plan(monkeypatch, capsys, ["--module", "quiz-01"])
+    assert str(pr.DEFAULT_OUT / "quiz-01") in plan
+    plan = _dry_plan(monkeypatch, capsys, ["--inclass-sessions"])
+    assert str(pr.DEFAULT_OUT / "inclass" / "sessions.csv") in plan
+
+
+def test_force_still_rejected_outside_inclass(monkeypatch) -> None:
+    """The overwrite guard is inclass-only; --out is now mode-independent."""
+    import pytest
+
+    monkeypatch.setattr(
+        sys, "argv", ["pull_responses.py", "--participation", "--force", "--dry-run"]
+    )
+    with pytest.raises(SystemExit):
+        pr.main()

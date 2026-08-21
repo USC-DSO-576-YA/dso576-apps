@@ -24,9 +24,15 @@ from the shared reader under the CURRENT module settings (expected_samples /
 sample_size_override) — re-exporting after an admin changes those settings
 can differ from an earlier, historical export.
 
+--out DIR moves the OUTPUT ROOT (default: scripts/out/) so a weekly pull can
+land directly in an instructor-selected protected folder instead of the
+repository; the <root>/<slug>/ layout is unchanged. Same meaning as
+pull_responses.py --out and export_accounts.py --out.
+
 Usage:
   uv run export_grades.py --module quiz-01
   uv run export_grades.py --all
+  uv run export_grades.py --module quiz-01 --out /protected/2026-08-21
   uv run export_grades.py --module quiz-01 --dry-run   # print the plan, NO DB
 """
 
@@ -35,10 +41,11 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+from pathlib import Path
 
-from db import get_engine, ROOT, all_slugs
+from db import get_engine, all_slugs
 from grading import item_part_stats
-from pull_responses import _as_obj, iter_student_grading
+from pull_responses import _as_obj, iter_student_grading, resolve_out_root
 
 RESP_COLS = [
     "module", "handle", "section", "order", "is_homework",
@@ -109,8 +116,8 @@ def build_rows(slug: str, meta: dict, items: list[dict]) -> tuple[list[dict], di
     return resp_rows, summary_row
 
 
-def export_module(conn, slug: str) -> int:
-    out_dir = ROOT / "out" / slug
+def export_module(conn, slug: str, out_root=None) -> int:
+    out_dir = resolve_out_root(out_root) / slug
     out_dir.mkdir(parents=True, exist_ok=True)
 
     resp_rows: list[dict] = []
@@ -144,6 +151,15 @@ def main() -> None:
     g.add_argument("--module", help="Slug of the module to export.")
     g.add_argument("--all", action="store_true", help="Export every seeded module.")
     ap.add_argument(
+        "--out",
+        type=Path,
+        help=(
+            "Output ROOT directory (default: scripts/out/) — e.g. an "
+            "instructor-selected protected folder. The <root>/<slug>/ layout "
+            "is unchanged. Same meaning as pull_responses.py --out."
+        ),
+    )
+    ap.add_argument(
         "--dry-run",
         "--dry",
         dest="dry_run",
@@ -151,6 +167,7 @@ def main() -> None:
         help="Print the resolved export plan only; do not connect to the DB.",
     )
     args = ap.parse_args()
+    out_root = resolve_out_root(args.out)
 
     if args.dry_run:
         scope = (
@@ -160,7 +177,7 @@ def main() -> None:
         )
         print(
             f"export_grades: dry run — would export {scope} to "
-            f"{ROOT / 'out'}/<slug>/responses.csv + summary.csv. No DB connection."
+            f"{out_root}/<slug>/responses.csv + summary.csv. No DB connection."
         )
         return
 
@@ -169,7 +186,7 @@ def main() -> None:
         # --all walks every SEEDED module (DB), not data files
         slugs = all_slugs(conn) if args.all else [args.module]
         for slug in slugs:
-            export_module(conn, slug)
+            export_module(conn, slug, out_root=out_root)
 
 
 if __name__ == "__main__":

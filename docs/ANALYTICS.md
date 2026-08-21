@@ -153,10 +153,31 @@ deliberately supplies only the **stable session-level facts**:
   and the official participation grade are computed in the private protected
   workflow (USC laptop / OneDrive), **never in this repo**.
 
-`--out DIR` writes straight into an instructor-selected protected folder;
-the command refuses to overwrite an existing `sessions.csv`/`responses.csv`
-unless you pass `--force`. Treat the output like every other export here:
-gitignored, kept on USC systems, never shared with students.
+`--out DIR` writes straight into an instructor-selected protected folder (the
+pair lands in `<DIR>/inclass/`); the command refuses to overwrite an existing
+`sessions.csv`/`responses.csv` unless you pass `--force`. Treat the output like
+every other export here: gitignored, kept on USC systems, never shared with
+students.
+
+### `--out`: one output root for every export
+
+`--out DIR` means the same thing in **every** exporter — the output ROOT, i.e.
+the stand-in for `scripts/out/`. The layout underneath is identical wherever
+the root points, so a whole weekly pull can go straight to a protected folder
+instead of landing in the repository and being copied by hand:
+
+| command | file(s) under the root |
+| --- | --- |
+| `export_accounts.py --out DIR` | `accounts.csv` |
+| `pull_responses.py --participation --out DIR` | `participation.csv` |
+| `pull_responses.py --module <slug> --out DIR` | `<slug>/<handle>.md` |
+| `pull_responses.py --inclass-sessions --out DIR` | `inclass/sessions.csv` + `responses.csv` |
+| `export_grades.py --module <slug> --out DIR` | `<slug>/responses.csv` + `summary.csv` |
+
+Omit `--out` and every command writes to the repo-local, gitignored
+`scripts/out/` exactly as before. `--dry-run` prints the resolved destination
+without connecting to the DB, so you can check where a run would land first.
+The `--force` overwrite guard remains specific to `--inclass-sessions`.
 
 ## 3. Example: LLM-assisted analysis workflow
 

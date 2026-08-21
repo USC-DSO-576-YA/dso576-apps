@@ -26,10 +26,14 @@ instructor PREVIEW accounts are excluded.
 
 Writes to `scripts/out/accounts.csv` (gitignored). LOCAL-ONLY, read-only DB.
 
+--out DIR moves the OUTPUT ROOT (default: scripts/out/) so the weekly record
+can land directly in an instructor-selected protected folder instead of the
+repository. Same meaning as pull_responses.py --out and export_grades.py --out.
+
 Usage:
   uv run export_accounts.py                 # -> scripts/out/accounts.csv
-  uv run export_accounts.py --out DIR
-  uv run export_accounts.py --dry-run       # compile/import only; NO DB
+  uv run export_accounts.py --out /protected/2026-08-21
+  uv run export_accounts.py --dry-run       # print the plan; NO DB
 """
 
 from __future__ import annotations
@@ -39,10 +43,11 @@ import csv
 from datetime import date
 from pathlib import Path
 
-from db import ROOT
-from pull_responses import load_inclass_counts, participation_rate
-
-DEFAULT_OUT = ROOT / "out"
+from pull_responses import (
+    load_inclass_counts,
+    participation_rate,
+    resolve_out_root,
+)
 
 COLS = [
     "handle", "section", "chips",
@@ -167,7 +172,15 @@ def main() -> None:
     ap = argparse.ArgumentParser(
         description="Export the weekly account glean / at-risk list (handle-keyed)."
     )
-    ap.add_argument("--out", default=str(DEFAULT_OUT), help="Output dir (default: scripts/out/).")
+    ap.add_argument(
+        "--out",
+        type=Path,
+        help=(
+            "Output ROOT directory (default: scripts/out/) — e.g. an "
+            "instructor-selected protected folder. Writes <root>/accounts.csv. "
+            "Same meaning as pull_responses.py --out."
+        ),
+    )
     ap.add_argument(
         "--dry-run",
         "--dry",
@@ -176,16 +189,19 @@ def main() -> None:
         help="Compile/import only; do not connect to the DB.",
     )
     args = ap.parse_args()
+    out_root = resolve_out_root(args.out)
 
     if args.dry_run:
-        print("export_accounts: dry mode — compiled OK, no DB connection.")
+        print(
+            f"export_accounts: dry run — would write {out_root / 'accounts.csv'}. "
+            "No DB connection."
+        )
         return
 
     from db import get_engine
 
-    out_dir = Path(args.out)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    out_path = out_dir / "accounts.csv"
+    out_root.mkdir(parents=True, exist_ok=True)
+    out_path = out_root / "accounts.csv"
 
     engine = get_engine()
     with engine.connect() as conn:
