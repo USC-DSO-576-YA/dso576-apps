@@ -1,9 +1,57 @@
 /* hw.css — /hw + /calendar (phase 5). Scoped under .hw-area.
    Import order: tokens → base → chrome → components → per-area. */
 
-.hw-area .hw-head {
+.hw-page.container {
+  max-width: 1040px;
+}
+
+.hw-page h1,
+.hw-page h2,
+.hw-page h3 {
+  font-family: var(--font-body);
+  letter-spacing: -0.025em;
+}
+
+.hw-page h1 {
+  font-size: clamp(30px, 4vw, 36px);
+  font-weight: 760;
+}
+
+.hw-page .card {
+  border-radius: 6px;
+  box-shadow: none;
+}
+
+.hw-page .hw-pagehead {
+  border-bottom: 2px solid var(--text);
+  margin-bottom: 28px;
+  padding-bottom: 18px;
+}
+
+.hw-page .hw-pagehead h1 {
+  margin: 0;
+}
+
+.hw-page .hw-eyebrow,
+.hw-page .hw-section-label {
+  margin: 0 0 7px;
+  color: var(--cardinal);
+  font-size: var(--fs-1);
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  line-height: 1.35;
+  text-transform: uppercase;
+}
+
+.hw-page .hw-deck {
+  max-width: 52ch;
+  margin: 10px 0 0;
+  color: var(--muted);
+}
+
+.hw-page .hw-head {
   display: flex;
-  align-items: baseline;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
@@ -14,8 +62,10 @@
   white-space: nowrap;
 }
 
-.hw-area .hw-error {
+.hw-page .hw-error {
   color: var(--bad);
+  border-left: 3px solid var(--bad);
+  padding-left: 12px;
 }
 
 /* Live-question banner: slim, gold surface (gold-ink text — the only legal
@@ -56,25 +106,97 @@
   margin-top: 0;
 }
 
-/* ----- /hw checklist ----- */
+/* ----- /hw working brief ----- */
 
-.hw-checklist {
-  list-style: none;
-  margin: 20px 0 0;
-  padding: 0;
+.hw-page .hw-week-layout {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 290px);
+  grid-template-areas: "assignment due";
+  align-items: start;
+  gap: 32px;
+  margin-top: 30px;
+}
+
+.hw-page .hw-assignment {
+  grid-area: assignment;
+  min-width: 0;
+  border-top: 4px solid var(--cardinal);
+  padding-top: 20px;
+}
+
+.hw-page .hw-due-panel {
+  grid-area: due;
+  min-width: 0;
+  background: var(--card);
+  border: 1px solid var(--border-strong);
+  border-top: 4px solid var(--cardinal);
+  border-radius: 3px;
+  padding: 18px;
+}
+
+.hw-page .hw-section-head {
+  display: flex;
+  align-items: flex-start;
   gap: 14px;
+  margin-bottom: 18px;
 }
 
-.hw-step h2 {
-  margin: 0 0 8px;
-  font-size: var(--fs-5);
+.hw-page .hw-section-number {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.35;
+  padding-top: 1px;
 }
 
-.hw-cmd {
+.hw-page .hw-section-head h2,
+.hw-page .hw-due-panel h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 750;
+}
+
+.hw-page .hw-deadline {
+  margin: 14px 0;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-3);
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+.hw-page .hw-command-list {
+  margin: 18px 0 10px;
+  padding: 0;
+  list-style: none;
+  counter-reset: hw-command;
+}
+
+.hw-page .hw-command-list > li {
+  position: relative;
+  counter-increment: hw-command;
+  padding-left: 34px;
+}
+
+.hw-page .hw-command-list > li::before {
+  content: counter(hw-command, decimal-leading-zero);
+  position: absolute;
+  left: 0;
+  top: 31px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.hw-page .hw-cmd {
+  min-width: 0;
   background: var(--code-bg);
   color: var(--code-fg);
-  border-radius: var(--radius-sm);
+  border-radius: 2px;
   padding: 12px 14px;
   overflow-x: auto; /* commands scroll in their OWN box, never the page */
   font-family: var(--font-mono);
@@ -82,29 +204,82 @@
   line-height: 1.5;
 }
 
-.hw-note {
+.hw-page .hw-note {
   color: var(--muted);
   font-size: var(--fs-3);
 }
 
-.hw-instructions {
+.hw-page .hw-instructions {
   border-top: 1px solid var(--border);
-  margin-top: 12px;
-  padding-top: 10px;
+  margin-top: 20px;
+  padding-top: 16px;
+  overflow-x: auto;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
-.hw-instructions code {
+.hw-page .hw-instructions > :last-child {
+  margin-bottom: 0;
+}
+
+.hw-page .hw-instructions p,
+.hw-page .hw-instructions ul,
+.hw-page .hw-instructions ol,
+.hw-page .hw-instructions blockquote,
+.hw-page .hw-instructions pre,
+.hw-page .hw-instructions table {
+  max-width: 100%;
+}
+
+.hw-page .hw-instructions pre {
+  margin: 12px 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  background: var(--code-bg);
+  color: var(--code-fg);
+  border-radius: 2px;
+}
+
+.hw-page .hw-instructions code {
+  color: var(--text);
   background: var(--panel);
-  border-radius: 4px;
+  border-radius: 2px;
   padding: 1px 5px;
 }
 
-.hw-due {
+.hw-page .hw-instructions pre code {
+  color: var(--code-fg);
+  background: transparent;
+  padding: 0;
+}
+
+.hw-page .hw-instructions table {
+  border-collapse: collapse;
+  min-width: 100%;
+  font-size: var(--fs-3);
+}
+
+.hw-page .hw-instructions th,
+.hw-page .hw-instructions td {
+  border: 1px solid var(--border-strong);
+  padding: 7px 9px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.hw-page .hw-instructions blockquote {
+  margin-left: 0;
+  padding-left: 14px;
+  border-left: 3px solid var(--cardinal);
+  color: var(--muted);
+}
+
+.hw-page .hw-due {
   margin: 0;
   padding-left: 22px;
 }
 
-.hw-due li {
+.hw-page .hw-due li {
   margin: 4px 0;
 }
 
@@ -216,25 +391,32 @@
 
 /* Stepwise clone block: one captioned, copyable command line per step. */
 .hw-area .hw-cmdline {
-  margin: 8px 0;
+  margin: 10px 0;
 }
 .hw-area .hw-cmdline-cap {
-  font-size: var(--fs-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   color: var(--muted);
-  margin-bottom: 4px;
+  margin-bottom: 5px;
 }
 .hw-area .hw-cmdline-box {
   display: flex;
   align-items: stretch;
   gap: 8px;
+  min-width: 0;
 }
 .hw-area .hw-cmdline-box .hw-cmd {
   flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
 }
 .hw-area .hw-cmdline-copy {
   flex: 0 0 auto;
   align-self: center;
+  border-radius: 3px;
 }
 
 /* Shared course-repo links (View on GitHub / Download ZIP) + private-week note. */
@@ -243,35 +425,110 @@
   align-items: center;
   gap: 14px;
   flex-wrap: wrap;
-  margin: 8px 0;
+  margin: 12px 0;
 }
 .hw-area .hw-private-note {
-  color: var(--muted);
+  border-top: 1px solid var(--border);
+  margin-top: 20px;
+  padding-top: 14px;
+}
+.hw-area .hw-private-note .hw-note {
+  margin: 0;
   font-size: var(--fs-1);
 }
 
-/* Signed-out pointer to the public setup pathway (above the sign-in card). */
-.hw-area .hw-setup-pointer {
+/* Signed-out working on-ramp: sign-in is primary; Setup is the secondary rail. */
+.hw-page .hw-signin-layout {
+  display: grid;
+  grid-template-columns: minmax(340px, 430px) minmax(0, 1fr);
+  gap: 42px;
+  align-items: start;
+}
+
+.hw-page .hw-signin-layout .signin-card {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  border-top: 4px solid var(--cardinal);
+}
+
+.hw-page .hw-setup-pointer {
   display: block;
-  margin: 14px 0 18px;
-  padding: 14px 16px;
-  border: 1px solid var(--border-strong);
-  border-left: 3px solid var(--cardinal);
-  border-radius: var(--radius-sm);
-  background: var(--panel);
+  margin: 0;
+  padding: 18px 0;
+  border-top: 4px solid var(--cardinal);
+  border-bottom: 1px solid var(--border-strong);
+  background: transparent;
   text-decoration: none;
   color: inherit;
 }
-.hw-area .hw-setup-pointer:hover {
-  background: var(--card);
+.hw-page .hw-setup-pointer:hover {
+  color: inherit;
+  border-bottom-color: var(--cardinal);
 }
-.hw-area .hw-setup-pointer strong {
+.hw-page .hw-setup-pointer strong {
   display: block;
   color: var(--cardinal);
 }
-.hw-area .hw-setup-pointer span {
+.hw-page .hw-setup-pointer span {
   display: block;
   margin-top: 3px;
   font-size: var(--fs-2);
   color: var(--muted);
+}
+
+.hw-page .hw-setup-pointer .hw-section-label {
+  margin: 0 0 10px;
+  color: var(--cardinal);
+}
+
+@media (max-width: 760px) {
+  .hw-page .hw-week-layout {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "due"
+      "assignment";
+    gap: 28px;
+  }
+  .hw-page .hw-signin-layout {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+  .hw-page .hw-head {
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 560px) {
+  .hw-page .hw-pagehead {
+    margin-bottom: 22px;
+  }
+  .hw-page .hw-head {
+    display: block;
+  }
+  .hw-page .hw-calendar-link {
+    display: inline-block;
+    margin-top: 12px;
+  }
+  .hw-page .hw-week-layout {
+    margin-top: 24px;
+  }
+  .hw-page .hw-live-banner {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .hw-page .hw-live-banner strong {
+    white-space: normal;
+  }
+  .hw-page .hw-command-list > li {
+    padding-left: 28px;
+  }
+  .hw-page .hw-cmdline-box {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hw-page .hw-cmdline-copy {
+    justify-self: start;
+    min-width: 88px;
+  }
 }

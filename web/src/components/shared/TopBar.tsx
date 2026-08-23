@@ -94,69 +94,67 @@ export default function TopBar() {
         />
       )}
       <nav className="topbar" aria-label="Course">
-      <a className="brand" href="/">
-        <span className="dot" aria-hidden="true">
-          ●
-        </span>
-        USC DSO 576
-      </a>
-      <div className="tabs">
-        {TABS.map((t) => (
-          <a
-            key={t.href}
-            href={t.href}
-            aria-current={
-              pathname === t.href || pathname?.startsWith(`${t.href}/`)
-                ? "page"
-                : undefined
-            }
-          >
-            {t.label}
-          </a>
-        ))}
-      </div>
-      <div className="session" ref={menuRef}>
-        {identity ? (
-          <>
-            <button
-              type="button"
-              className="whoami"
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen((o) => !o)}
+        <a className="brand" href="/">
+          <span className="brand-school">USC</span>{" "}
+          <span className="brand-course">DSO 576</span>
+        </a>
+        <div className="tabs">
+          {TABS.map((t) => (
+            <a
+              key={t.href}
+              href={t.href}
+              aria-current={
+                pathname === t.href || pathname?.startsWith(`${t.href}/`)
+                  ? "page"
+                  : undefined
+              }
             >
-              <span className="who-label">Logged in</span>
-              <span className="caret" aria-hidden="true">
-                ▾
-              </span>
-            </button>
-            {menuOpen && (
-              /* Plain labelled popover — NOT role="menu" (that ARIA pattern
-                 demands menuitem roving focus we don't implement; ordinary
-                 links/buttons are the simpler correct semantics). */
-              <div className="menu" role="group" aria-label="Account">
-                <div className="menu-head">
-                  <div className="menu-handle-label">Signed in as</div>
-                  <div className="menu-handle">{identity.handle}</div>
-                  {sectionLabel && <div className="menu-section">{sectionLabel}</div>}
+              {t.label}
+            </a>
+          ))}
+        </div>
+        <div className="session" ref={menuRef}>
+          {identity ? (
+            <>
+              <button
+                type="button"
+                className="whoami"
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen((o) => !o)}
+              >
+                <span className="who-label">Logged in</span>
+                <span className="caret" aria-hidden="true">
+                  ▾
+                </span>
+              </button>
+              {menuOpen && (
+                /* Plain labelled popover — NOT role="menu" (that ARIA pattern
+                   demands menuitem roving focus we don't implement; ordinary
+                   links/buttons are the simpler correct semantics). */
+                <div className="menu" role="group" aria-label="Account">
+                  <div className="menu-head">
+                    <div className="menu-handle-label">Signed in as</div>
+                    <div className="menu-handle">{identity.handle}</div>
+                    {sectionLabel && <div className="menu-section">{sectionLabel}</div>}
+                  </div>
+                  <button type="button" className="menu-item" onClick={signOut}>
+                    Sign out
+                  </button>
                 </div>
-                <button type="button" className="menu-item" onClick={signOut}>
-                  Sign out
-                </button>
-              </div>
-            )}
-          </>
-        ) : loading ? (
-          /* The auth check is still in flight — render a same-size placeholder
-             rather than "Sign in". Defaulting to the signed-OUT affordance made
-             a signed-in student see "Sign in" flash on every navigation, which
-             reads as "I've been logged out". */
-          <span className="signin-btn signin-btn-pending" aria-hidden="true" />
-        ) : (
-          <a className="signin-btn" href="/">
-            Sign in
-          </a>
-        )}
-      </div>
+              )}
+            </>
+          ) : loading ? (
+            /* The auth check is still in flight — render a same-size placeholder
+               rather than "Sign in". Defaulting to the signed-OUT affordance made
+               a signed-in student see "Sign in" flash on every navigation, which
+               reads as "I've been logged out". */
+            <span className="signin-btn signin-btn-pending" aria-hidden="true" />
+          ) : (
+            <a className="signin-btn" href="/">
+              Sign in
+            </a>
+          )}
+        </div>
       </nav>
     </>
   );

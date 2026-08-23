@@ -1,34 +1,39 @@
-/* chrome.css — the app shell: top bar (brand · tabs · session cluster).
-   Visual language carried from the legacy .course-nav (cardinal bar, gold
-   underline). Mobile: two rows, 44px targets. After base.css. */
+/* chrome.css — the app shell: a quiet institutional masthead rather than a
+   product-style colored banner. Mobile: two rows, 44px targets. After base.css. */
 
 .topbar {
-  background: var(--cardinal);
-  color: #fff;
-  border-bottom: 4px solid var(--gold);
+  background: var(--card);
+  color: var(--text);
+  border-top: 5px solid var(--cardinal);
+  border-bottom: 1px solid var(--border-strong);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 8px 18px;
+  padding: 4px 24px 3px;
   flex-wrap: wrap;
 }
 
 .topbar .brand {
   font-weight: 800;
   letter-spacing: 0.01em;
-  font-size: 1.02rem;
+  font-size: 0.94rem;
   white-space: nowrap;
-  color: #fff;
+  color: var(--text);
   text-decoration: none;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   min-height: var(--tap-target);
 }
-.topbar .brand .dot {
-  color: var(--gold);
-  font-size: 0.9em;
+.topbar .brand-school {
+  color: var(--cardinal);
+  letter-spacing: 0.09em;
+}
+.topbar .brand-course {
+  border-left: 1px solid var(--border-strong);
+  padding-left: 10px;
+  letter-spacing: 0.04em;
 }
 
 .topbar .tabs {
@@ -39,23 +44,22 @@
 }
 
 .topbar .tabs a {
-  color: #fff;
+  color: var(--text);
   text-decoration: none;
-  font-weight: 600;
-  font-size: 0.92rem;
-  padding: 0 10px;
+  font-weight: 650;
+  font-size: 0.88rem;
+  padding: 0 11px;
   display: inline-flex;
   align-items: center;
   min-height: var(--tap-target);
   border-bottom: 2px solid transparent;
 }
 .topbar .tabs a:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  color: var(--cardinal);
 }
 .topbar .tabs a[aria-current="page"] {
-  color: var(--gold);
-  border-bottom-color: var(--gold);
+  color: var(--cardinal);
+  border-bottom-color: var(--cardinal);
 }
 
 /* Right side: "Logged in as <email>" menu or a Sign in button. */
@@ -72,10 +76,10 @@
   font-size: 0.9rem;
   font-weight: 600;
   cursor: pointer;
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  border-radius: 999px;
-  color: #fff;
+  background: var(--card);
+  border: 1px solid var(--border-control);
+  border-radius: 3px;
+  color: var(--text);
   padding: 0 14px;
   min-height: 36px;
   display: inline-flex;
@@ -92,7 +96,7 @@
   white-space: nowrap;
 }
 .topbar .whoami:hover {
-  background: rgba(255, 255, 255, 0.22);
+  background: var(--panel);
 }
 
 .topbar .signin-btn {
@@ -100,11 +104,11 @@
   font-size: 0.92rem;
   font-weight: 700;
   text-decoration: none;
-  background: var(--gold);
-  color: var(--gold-ink);
+  background: var(--cardinal);
+  color: #fff;
   border: none;
-  border-radius: 999px;
-  padding: 0 18px;
+  border-radius: 3px;
+  padding: 0 16px;
   min-height: 36px;
   display: inline-flex;
   align-items: center;
@@ -117,7 +121,8 @@
   min-width: 72px;
 }
 .topbar .signin-btn:hover {
-  background: #ffd633;
+  background: var(--cardinal-dark);
+  color: #fff;
 }
 
 /* Dropdown menu. */
@@ -182,7 +187,7 @@
 /* Mobile: two rows (brand+session / tabs), 44px targets throughout. */
 @media (max-width: 640px) {
   .topbar {
-    padding: 6px 12px;
+    padding: 4px 12px 2px;
   }
   .topbar .tabs {
     order: 3;

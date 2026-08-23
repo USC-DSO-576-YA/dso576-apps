@@ -89,7 +89,12 @@ function CmdLine({ caption, code }: { caption: string; code: string }) {
         <pre className="hw-cmd">
           <code>{code}</code>
         </pre>
-        <button type="button" className="btn hw-cmdline-copy" onClick={() => void copy()}>
+        <button
+          type="button"
+          className="btn hw-cmdline-copy"
+          aria-label={`Copy command: ${caption.replace(/:$/, "")}`}
+          onClick={() => void copy()}
+        >
           {copied ? "Copied ✓" : "Copy"}
         </button>
       </div>
@@ -107,47 +112,11 @@ export function WeekView({ hw, dueText }: { hw: HomeworkWeek; dueText: string | 
   const repoFolder = repoFolderName(hw.clone_repo);
 
   return (
-    <ol className="hw-checklist">
-      <li className="card hw-step">
-        <h2>1 · This week&rsquo;s repo</h2>
-        {hw.links && repoFolder ? (
-          <>
-            <p>
-              Clone this week&rsquo;s course repo into your <code>dso576</code> folder — copy
-              each block, top to bottom (already have it? just run the last block to open it):
-            </p>
-            <CmdLine caption="Go to your course folder:" code="cd ~/dso576" />
-            <p className="hw-note">
-              Check: <code>pwd</code> should print a path that ends in <code>/dso576</code>.
-            </p>
-            <CmdLine caption="Clone this week's repo:" code={`git clone ${hw.links.clone_url}`} />
-            <CmdLine caption="Step into it and open it in VS Code:" code={`cd ${repoFolder}\ncode .`} />
-            <div className="hw-repo-links">
-              <a href={hw.links.github_url} target="_blank" rel="noreferrer">
-                View on GitHub
-              </a>
-              <a href={hw.links.zip_url}>Download ZIP</a>
-            </div>
-          </>
-        ) : (
-          <p className="hw-note">
-            This week&rsquo;s repo hasn&rsquo;t been posted yet — check the{" "}
-            <a href="/calendar">calendar</a> or ask your instructor.
-          </p>
-        )}
-        {hw.instructions_md && (
-          /* .qcontent scopes the pre/table scroll rules (quiz.css) so fenced
-             code blocks scroll in place, not the whole page. */
-          <div className="hw-instructions qcontent">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{hw.instructions_md}</ReactMarkdown>
-          </div>
-        )}
-        <p className="hw-note hw-private-note">{PRIVATE_WEEK_NOTE}</p>
-      </li>
-
-      <li className="card hw-step">
-        <h2>2 · Due this week</h2>
-        <p className="hw-note">
+    <div className="hw-week-layout">
+      <aside className="hw-due-panel" aria-labelledby="hw-due-title">
+        <p className="hw-section-label">Deadline</p>
+        <h2 id="hw-due-title">Due this week</h2>
+        <p className="hw-deadline">
           {dueText
             ? `Due before your quiz on ${dueText} (start of class).`
             : "Due before this module's quiz (start of class)."}
@@ -164,8 +133,71 @@ export function WeekView({ hw, dueText }: { hw: HomeworkWeek; dueText: string | 
         ) : (
           <p>Nothing else is due this week.</p>
         )}
-      </li>
-    </ol>
+      </aside>
+
+      <section className="hw-assignment" aria-labelledby="hw-repo-title">
+        <div className="hw-section-head">
+          <span className="hw-section-number" aria-hidden="true">
+            01
+          </span>
+          <div>
+            <p className="hw-section-label">Course repository</p>
+            <h2 id="hw-repo-title">Start this week&rsquo;s work</h2>
+          </div>
+        </div>
+        {hw.links && repoFolder ? (
+          <>
+            <p>
+              Clone this week&rsquo;s course repo into your <code>dso576</code> folder — copy
+              each block, top to bottom (already have it? just run the last block to open it):
+            </p>
+            <ol className="hw-command-list">
+              <li>
+                <CmdLine caption="Go to your course folder:" code="cd ~/dso576" />
+                <p className="hw-note">
+                  Check: <code>pwd</code> should print a path that ends in <code>/dso576</code>.
+                </p>
+              </li>
+              <li>
+                <CmdLine
+                  caption="Clone this week's repo:"
+                  code={`git clone ${hw.links.clone_url}`}
+                />
+              </li>
+              <li>
+                <CmdLine
+                  caption="Step into it and open it in VS Code:"
+                  code={`cd ${repoFolder}\ncode .`}
+                />
+              </li>
+            </ol>
+            <div className="hw-repo-links">
+              <a href={hw.links.github_url} target="_blank" rel="noreferrer">
+                View on GitHub
+              </a>
+              <a href={hw.links.zip_url}>Download ZIP</a>
+            </div>
+          </>
+        ) : (
+          <p className="hw-note">
+            This week&rsquo;s repo hasn&rsquo;t been posted yet — check the{" "}
+            <a href="/calendar">calendar</a> or ask your instructor.
+          </p>
+        )}
+        {hw.instructions_md && (
+          <section className="hw-instructions" aria-labelledby="hw-instructions-title">
+            <h3 id="hw-instructions-title" className="hw-section-label">
+              Assignment notes
+            </h3>
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>{hw.instructions_md}</ReactMarkdown>
+          </section>
+        )}
+        <div className="hw-private-note">
+          <p className="hw-section-label">GitHub access</p>
+          <p className="hw-note">{PRIVATE_WEEK_NOTE}</p>
+        </div>
+      </section>
+    </div>
   );
 }
 
@@ -240,27 +272,40 @@ export default function HomeworkView() {
   if (auth === "signin") {
     return (
       <>
-        <h1>Homework</h1>
-        {/* New students land here from `/` after week 1 — point them at the
-            public, code-optional setup pathway before the sign-in card. */}
-        <a className="hw-setup-pointer" href="/setup">
-          <strong>New to the course? Start with Setup →</strong>
-          <span>Get your laptop ready and clone this week&rsquo;s project — no code needed.</span>
-        </a>
-        <p className="lede">Sign in to see this week&rsquo;s repo and due items.</p>
-        <SignInCard onSignedIn={() => void load()} />
+        <header className="hw-pagehead">
+          <p className="hw-eyebrow">DSO 576 / Weekly work</p>
+          <h1>Homework</h1>
+          <p className="hw-deck">
+            Sign in to see the repository, instructions, and deadline for your section.
+          </p>
+        </header>
+        <div className="hw-signin-layout">
+          <SignInCard onSignedIn={() => void load()} />
+          {/* New students land here from `/` after week 1 — point them at the
+              public, code-optional setup pathway before the sign-in card. */}
+          <a className="hw-setup-pointer" href="/setup">
+            <span className="hw-section-label">Before your first class</span>
+            <strong>New to the course? Start with Setup →</strong>
+            <span>Get your laptop ready and clone this week&rsquo;s project — no code needed.</span>
+          </a>
+        </div>
       </>
     );
   }
 
   return (
     <>
-      <div className="hw-head">
-        <h1>{hw ? `Homework — Week ${hw.quiz_number}` : "Homework"}</h1>
+      <header className="hw-pagehead hw-head">
+        <div>
+          <p className="hw-eyebrow">
+            DSO 576 / Weekly work{hw ? ` / Week ${hw.quiz_number}` : ""}
+          </p>
+          <h1>Homework</h1>
+        </div>
         <a className="hw-calendar-link" href="/calendar">
           View your section&rsquo;s calendar &rarr;
         </a>
-      </div>
+      </header>
 
       {nudge && (
         <CheckinNudge
@@ -269,7 +314,11 @@ export default function HomeworkView() {
         />
       )}
 
-      {error && <p className="hw-error">{error}</p>}
+      {error && (
+        <p className="hw-error" role="alert">
+          {error}
+        </p>
+      )}
 
       {liveOpen && (
         <a className="hw-live-banner" href="/class">

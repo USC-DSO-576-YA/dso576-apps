@@ -59,6 +59,15 @@ describe("HomeworkView WeekView", () => {
 
     // The always-shown private-week note.
     expect(text).toContain("accepted your org invite");
+    // The document structure presents the deadline as context, not as a fake
+    // second step, and the three commands remain a real ordered procedure.
+    expect(host!.querySelector('aside[aria-labelledby="hw-due-title"]')).not.toBeNull();
+    expect(host!.querySelector('section[aria-labelledby="hw-repo-title"]')).not.toBeNull();
+    expect(host!.querySelectorAll(".hw-command-list > li")).toHaveLength(3);
+    const copyLabels = Array.from(host!.querySelectorAll(".hw-cmdline-copy")).map((button) =>
+      button.getAttribute("aria-label")
+    );
+    expect(new Set(copyLabels).size).toBe(3);
     // No per-student repo language survives.
     expect(text).not.toMatch(/your repo|not yet created|provision/i);
   });

@@ -343,6 +343,19 @@ never text on white. Accessibility: gold-on-cardinal focus rings,
 reduced-motion kill-switch, skip-to-content, 44px touch targets, aria-live on
 save/countdown indicators.
 
+`/hw` carries the first **course field-manual** route treatment under its
+additional `.hw-page` scope: a wider assignment/deadline grid, border-led
+sections, compact sans headings, and low-depth surfaces. Keep those prototype
+rules page-scoped until the other routes are reviewed; `.hw-area` also wraps
+`/calendar`. Homework Markdown deliberately does **not** reuse quiz
+`.qcontent`, because that class is an anti-copy question surface
+(`user-select: none`) with dark-ground inline-code colors.
+
+The shared `TopBar` now uses a white institutional masthead with a cardinal top
+rule, split USC/course wordmark, squared session controls, and a cardinal
+active-route underline. Navigation targets, session behavior, and the mobile
+two-row arrangement remain unchanged.
+
 ## 6. LLM feedback
 
 All knobs are version-controlled in `web/src/lib/quiz/llm-config.ts` (ordered
