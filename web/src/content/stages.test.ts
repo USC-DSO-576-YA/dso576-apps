@@ -198,12 +198,22 @@ describe("setup stages content", () => {
         .find((s) => s.id === "python-ai")!
         .steps.find((st) => st.id === "extensions")!;
       const copilot = (step.list ?? []).find((it) => it.includes("GitHub Copilot"))!;
-      expect(copilot.toLowerCase()).toContain("nothing to install");
+      // "Built-in" is the word ON SCREEN, and it is what the copy must hand
+      // the student — a version number tells them nothing while they stare at
+      // the Marketplace. It is phrased as a CHECK, not "nothing to install",
+      // because the standalone GitHub.copilot listing still exists and a
+      // pre-1.116 VS Code really does install it (verified 2026-08-22).
       expect(copilot).toContain("Built-in");
       expect(copilot).toContain("GitHub Copilot Chat");
+      expect(copilot).toMatch(/look before you install/i);
+      expect(copilot.toLowerCase()).not.toContain("nothing to install");
+      // Both branches answered where the student is standing.
       expect(step.didntWork?.toLowerCase()).toContain("copilot chat");
-      // The confirmation line counted five installs; only four are installs.
+      expect(step.didntWork).toContain("Built-in");
+      expect(step.didntWork?.toLowerCase()).toContain("install button");
+      // The confirmation line used to count five installs; Copilot is not one.
       expect(step.whatYouSee).not.toContain("all five");
+      expect(step.whatYouSee).not.toContain("all four");
     }
   );
 

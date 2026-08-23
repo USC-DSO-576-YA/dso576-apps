@@ -53,3 +53,34 @@ normal run on a machine that has the CLI (16/16, no footer).
 at `/setup/mac` in "Show all commands" mode — the new list entry, the
 counts, and the "Didn't work?" fold all render, with the bold markup
 rendering as markup rather than literal asterisks.
+
+## Addendum — checked it online, then softened the copy
+
+Peng asked whether Copilot is really built in on every OS. Verified:
+
+- **VS Code 1.116 (2026-04-15) release notes**: "GitHub Copilot Chat is now
+  a built-in extension in VS Code. New users no longer need to install any
+  extension to start using Copilot features such as chat, inline
+  suggestions, and agents." No platform or OS exception is named — one
+  codebase, one bundling decision, shipped on Windows, macOS and Linux
+  alike.
+- It is the **Microsoft-branded build** that carries it. VSCodium and distro
+  `code-oss` do not: the Copilot extensions are restricted to Microsoft's
+  marketplace and VSCodium defaults to Open VSX. Not a risk here — the guide
+  installs official builds on all three OSes (brew cask, winget
+  Microsoft.VisualStudioCode, `snap install --classic code` with the
+  Microsoft .deb as the documented fallback).
+- **The old listing is not dead yet.** `GitHub.copilot` is still live on the
+  Marketplace (v1.388.0, ~74M installs, no deprecation banner), despite the
+  2025-11-04 blog saying it "will be deprecated by early 2026" and removed.
+
+So "nothing to install" was true for anyone following this guide (they
+install VS Code fresh one chapter earlier) but false in general. Reworded as
+a CHECK rather than an assertion: look for the word **Built-in** and a gear
+instead of a blue Install button; if a blue Install button IS there, this is
+an older VS Code, so install it — and Copilot Chat too. The copy hands the
+student the word on their screen rather than a version number they would
+have to go and look up. `whatYouSee` no longer counts installs at all, since
+the count now depends on their version.
+
+Tests updated to pin both branches and to forbid the old absolute phrasing.

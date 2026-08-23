@@ -684,7 +684,7 @@ export function getStages(os: OS): Stage[] {
         {
           id: "extensions",
           title: "Install the VS Code extensions",
-          why: "The editor add-ons the course uses: Python, notebooks, the two AI assistants, and a data-file viewer. Four to install — Copilot is already built into VS Code.",
+          why: "The editor add-ons the course uses: Python, notebooks, the two AI assistants, and a data-file viewer. Copilot may already be built into your VS Code — check that one rather than install it.",
           body: `Open VS Code first: ${
             os === "mac"
               ? "press Cmd + Space, type Visual Studio Code, and press Enter"
@@ -694,25 +694,29 @@ export function getStages(os: OS): Stage[] {
           }. Then open Extensions with ${
             os === "mac" ? "Cmd" : "Ctrl"
           } + Shift + X — a panel opens down the left with a search box at the top. Search each name and click Install:`,
-          // COPILOT IS LAST AND IS NOT AN INSTALL (2026-08-22). Current VS Code
-          // ships Copilot built in, so searching the Marketplace for "GitHub
-          // Copilot" returns only "GitHub Copilot Chat", marked Built-in, with
-          // a gear where the Install button would be. A student following the
-          // old list hunted for a blue Install button that does not exist and
-          // reported being unable to install it. Same extension, already
-          // present — the only thing left to do is sign in, one step below.
+          // COPILOT IS LAST, AND IS A CHECK RATHER THAN AN INSTALL (2026-08-22).
+          // VS Code 1.116 (2026-04-15) made Copilot Chat a BUILT-IN extension:
+          // "New users no longer need to install any extension." So searching
+          // the Marketplace for "GitHub Copilot" returns only "GitHub Copilot
+          // Chat", marked Built-in, with a gear where the Install button would
+          // be — a student hunted for that button, could not find it, and
+          // wrote in. Phrased as LOOK FIRST, not "nothing to install", because
+          // the old GitHub.copilot listing is still live on the Marketplace and
+          // anyone on a pre-1.116 VS Code does still install it normally. The
+          // word on screen ("Built-in") is what tells them which case they are
+          // in, so the copy hands them that word rather than a version number.
           list: [
             "Python (publisher: Microsoft)",
             "Jupyter (publisher: Microsoft)",
             "Codex – OpenAI’s coding agent (publisher: OpenAI)",
             "Spreadsheet Viewer, for Excel files (publisher: MESCIUS)",
-            "GitHub Copilot (publisher: GitHub) — **nothing to install**: current VS Code already ships it. Searching finds **GitHub Copilot Chat** marked \"Built-in\", with a gear where the Install button would be. That IS Copilot — you have it already, so just sign in at the next step.",
+            "GitHub Copilot (publisher: GitHub) — **look before you install this one.** Recent VS Code ships Copilot already, so the search may find only **GitHub Copilot Chat**. Check what it says next to the name: **Built-in**, with a gear instead of a blue Install button, means you have it and there is nothing to do. If you do get an Install button, click it like the others.",
           ],
           note: "Check the **publisher** on each one, not just the name — copycats use near-identical titles, and for some of these the copycat ranks above the real extension in search.",
           whatYouSee:
-            "Each one you've installed shows a gear icon where the blue Install button was — that is your confirmation you got all four. Copilot shows that same gear without you doing anything, plus the word \"Built-in\".",
+            "Every one of them ends up showing a gear icon where the blue Install button was — that is your confirmation. On Copilot that gear may be there from the start, next to the word \"Built-in\"; that counts as done.",
           didntWork:
-            "Searching **GitHub Copilot** only finds **GitHub Copilot Chat**, with no Install button? That is the expected result on current VS Code, not a failure — the two are one extension now and it ships pre-installed. There is nothing to click. Go on to signing in.",
+            "Searching **GitHub Copilot** brings up only **GitHub Copilot Chat**, with no Install button? Look for **Built-in** beside the name. If it is there, your VS Code already ships Copilot — the two are one extension in recent versions — so there is nothing to click and you can go on to signing in. If instead you see a blue Install button, this is an older VS Code: click it, and install **GitHub Copilot Chat** too.",
         },
         {
           id: "signin-ai",
