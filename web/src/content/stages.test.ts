@@ -186,6 +186,28 @@ describe("setup stages content", () => {
   });
 
   it.each(["mac", "windows", "linux"] as OS[])(
+    "the extensions step says Copilot is BUILT IN, not something to install (%s)",
+    (os) => {
+      // 2026-08-22: current VS Code ships Copilot, so a Marketplace search for
+      // "GitHub Copilot" finds only "GitHub Copilot Chat", marked Built-in,
+      // with no Install button. A student read that as a failure and wrote in.
+      // The step must say so where BOTH modes render it (the list is shown in
+      // condensed mode; `body` is not) and must name the Chat listing, because
+      // that is the string the student is staring at.
+      const step = getStages(os)
+        .find((s) => s.id === "python-ai")!
+        .steps.find((st) => st.id === "extensions")!;
+      const copilot = (step.list ?? []).find((it) => it.includes("GitHub Copilot"))!;
+      expect(copilot.toLowerCase()).toContain("nothing to install");
+      expect(copilot).toContain("Built-in");
+      expect(copilot).toContain("GitHub Copilot Chat");
+      expect(step.didntWork?.toLowerCase()).toContain("copilot chat");
+      // The confirmation line counted five installs; only four are installs.
+      expect(step.whatYouSee).not.toContain("all five");
+    }
+  );
+
+  it.each(["mac", "windows", "linux"] as OS[])(
     "no student-facing command uses '&&' (plain one-command-per-line blocks) (%s)",
     (os) => {
       const codes: string[] = [];
