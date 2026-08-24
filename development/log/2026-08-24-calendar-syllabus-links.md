@@ -14,6 +14,5 @@ The three instructor-supplied DOCX files were converted to PDFs and visually
 checked before being placed in `web/public/syllabi/`. Sections without a
 published PDF receive `syllabus_url: null`, and the link is omitted.
 
-The Section 16317 source says 1:00–2:20 pm, while the current app section data
-says 2:00 pm. This change intentionally does not alter scheduling data; that
-discrepancy requires a separate calendar/schedule decision.
+Section 16317 was corrected after publication to 2:00–3:20 pm in both its
+editable DOCX and published PDF, matching the app's 2:00 pm section start.
