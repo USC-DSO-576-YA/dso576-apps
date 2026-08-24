@@ -236,7 +236,13 @@ describe("serialization guard: account-linked API payloads carry no clock", () =
   it("GET /api/hw: the only time-of-day is the class-SCHEDULE deadline (not account activity)", () => {
     const hwPayload = {
       ok: true,
-      hw: { quiz_number: 3, clone_repo: "dso576-unit3", instructions_md: "clone it", due_items: [] },
+      hw: {
+        quiz_number: 3,
+        clone_repo: "dso576-unit3",
+        gradescope_url: "https://www.gradescope.com/courses/1364142/assignments/8455924",
+        instructions_md: "clone it",
+        due_items: [],
+      },
       hw_due_before: "2026-09-08T12:30", // fixed start-of-next-class deadline — same for everyone
       live_class: { open: false },
     };

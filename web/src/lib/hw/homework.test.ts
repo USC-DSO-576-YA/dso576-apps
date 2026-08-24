@@ -143,6 +143,7 @@ import {
   WEEK_SLUGS,
   weekSlug,
   repoLinks,
+  normalizeGradescopeUrl,
   ensureDefaultWeeks,
   listWeeks,
   getHomeworkForAccount,
@@ -225,6 +226,27 @@ describe("repoLinks (clone-URL helper)", () => {
   });
 });
 
+describe("normalizeGradescopeUrl", () => {
+  it("turns a copied instructor URL into the student assignment root", () => {
+    expect(
+      normalizeGradescopeUrl(
+        " https://www.gradescope.com/courses/1364142/assignments/8455924/outline/edit "
+      )
+    ).toBe("https://www.gradescope.com/courses/1364142/assignments/8455924");
+  });
+
+  it("fails closed for non-HTTPS, lookalike hosts, and non-assignment paths", () => {
+    expect(normalizeGradescopeUrl("javascript:alert(1)")).toBeNull();
+    expect(
+      normalizeGradescopeUrl("http://www.gradescope.com/courses/1/assignments/2")
+    ).toBeNull();
+    expect(
+      normalizeGradescopeUrl("https://gradescope.example/courses/1/assignments/2")
+    ).toBeNull();
+    expect(normalizeGradescopeUrl("https://www.gradescope.com/courses/1")).toBeNull();
+  });
+});
+
 describe("ensureDefaultWeeks (idempotent init)", () => {
   it("creates rows for quizzes 1–13 with clone_repo null + default copy", async () => {
     await ensureDefaultWeeks("mon_wed");
@@ -233,6 +255,7 @@ describe("ensureDefaultWeeks (idempotent init)", () => {
 
     const week1 = rows.find((r) => r.quiz_number === 1)!;
     expect(week1.clone_repo).toBeNull();
+    expect(week1.gradescope_url).toBeNull();
     expect(week1.due_items).toEqual(["Practice Quiz 1"]);
 
     const week2 = rows.find((r) => r.quiz_number === 2)!;
@@ -246,11 +269,15 @@ describe("ensureDefaultWeeks (idempotent init)", () => {
     )!;
     week3.instructions_md = "EDITED BY ADMIN";
     week3.clone_repo = "USC-DSO-576-PS/03-frame";
+    week3.gradescope_url = "https://www.gradescope.com/courses/1/assignments/3";
 
     await ensureDefaultWeeks("mon_wed");
     expect(tables.hw_weeks.filter((r) => r.section_id === "mon_wed")).toHaveLength(WEEK_COUNT);
     expect(week3.instructions_md).toBe("EDITED BY ADMIN");
     expect(week3.clone_repo).toBe("USC-DSO-576-PS/03-frame");
+    expect(week3.gradescope_url).toBe(
+      "https://www.gradescope.com/courses/1/assignments/3"
+    );
   });
 
   it("fills only the MISSING weeks for a partially-initialized section", async () => {
@@ -258,6 +285,7 @@ describe("ensureDefaultWeeks (idempotent init)", () => {
       section_id: "mon_wed",
       quiz_number: 5,
       clone_repo: "USC-DSO-576-PS/05-custom",
+      gradescope_url: null,
       instructions_md: "keep me",
       due_items: [],
     });
@@ -277,7 +305,11 @@ describe("ensureDefaultWeeks (idempotent init)", () => {
 
 describe("getHomeworkForAccount (§4.4 edge states + clone-repo links)", () => {
   it("resolves the ACTIVE week from modules.quiz_number with its clone-repo links", async () => {
-    await upsertHomeworkWeek("all", "mon_wed", 3, { clone_repo: "USC-DSO-576-PS/03-frame" });
+    await upsertHomeworkWeek("all", "mon_wed", 3, {
+      clone_repo: "USC-DSO-576-PS/03-frame",
+      gradescope_url:
+        "https://www.gradescope.com/courses/1364142/assignments/8455924/outline/edit",
+    });
     const hw = await getHomeworkForAccount(identity());
     expect(hw).not.toBeNull();
     expect(hw!.quiz_number).toBe(3);
@@ -285,6 +317,9 @@ describe("getHomeworkForAccount (§4.4 edge states + clone-repo links)", () => {
     expect(hw!.clone_repo).toBe("USC-DSO-576-PS/03-frame");
     expect(hw!.links!.clone_url).toBe("https://github.com/USC-DSO-576-PS/03-frame.git");
     expect(hw!.links!.zip_url).toContain("/archive/refs/heads/main.zip");
+    expect(hw!.gradescope_url).toBe(
+      "https://www.gradescope.com/courses/1364142/assignments/8455924"
+    );
     expect(hw!.due_items).toEqual(["Practice Quiz 3"]);
   });
 
@@ -326,9 +361,11 @@ describe("upsertHomeworkWeek (admin edit, scope FIRST)", () => {
     });
   });
 
-  it("applies the patch (trims due items, blanks clone_repo to null)", async () => {
+  it("applies the patch (normalizes Gradescope, trims dues, blanks clone repo)", async () => {
     await upsertHomeworkWeek("ps", "mon_wed", 2, {
       clone_repo: "  ",
+      gradescope_url:
+        " https://www.gradescope.com/courses/1364142/assignments/8455924/outline/edit ",
       instructions_md: "Do the loops.",
       due_items: [" Practice Quiz 2 ", "", "Project: Vision"],
     });
@@ -336,8 +373,32 @@ describe("upsertHomeworkWeek (admin edit, scope FIRST)", () => {
       (r) => r.section_id === "mon_wed" && r.quiz_number === 2
     )!;
     expect(row.clone_repo).toBeNull();
+    expect(row.gradescope_url).toBe(
+      "https://www.gradescope.com/courses/1364142/assignments/8455924"
+    );
     expect(row.instructions_md).toBe("Do the loops.");
     expect(row.due_items).toEqual(["Practice Quiz 2", "Project: Vision"]);
+  });
+
+  it("clears a blank Gradescope URL and rejects unsafe or foreign URLs", async () => {
+    await upsertHomeworkWeek("ps", "mon_wed", 2, { gradescope_url: "  " });
+    const row = tables.hw_weeks.find(
+      (r) => r.section_id === "mon_wed" && r.quiz_number === 2
+    )!;
+    expect(row.gradescope_url).toBeNull();
+
+    for (const bad of [
+      "javascript:alert(1)",
+      "http://www.gradescope.com/courses/1/assignments/2",
+      "https://gradescope.example/courses/1/assignments/2",
+      42,
+    ]) {
+      await expect(
+        upsertHomeworkWeek("ps", "mon_wed", 2, {
+          gradescope_url: bad as unknown as string,
+        })
+      ).rejects.toMatchObject({ status: 400, message: "bad_gradescope_url" });
+    }
   });
 
   it("the super-admin scope 'all' can edit anyone's section", async () => {
@@ -351,6 +412,7 @@ describe("copyHomeworkWeek (copy-to-my-other-sections)", () => {
   it("copies one week's config to each target", async () => {
     await upsertHomeworkWeek("ya", "ya_a", 3, {
       clone_repo: "USC-DSO-576-YA/03-frame",
+      gradescope_url: "https://www.gradescope.com/courses/1364142/assignments/8455924",
       instructions_md: "Recurse.",
       due_items: ["Practice Quiz 3", "Reading"],
     });
@@ -359,8 +421,23 @@ describe("copyHomeworkWeek (copy-to-my-other-sections)", () => {
       (r) => r.section_id === "ya_b" && r.quiz_number === 3
     )!;
     expect(target.clone_repo).toBe("USC-DSO-576-YA/03-frame");
+    expect(target.gradescope_url).toBe(
+      "https://www.gradescope.com/courses/1364142/assignments/8455924"
+    );
     expect(target.instructions_md).toBe("Recurse.");
     expect(target.due_items).toEqual(["Practice Quiz 3", "Reading"]);
+  });
+
+  it("copies a null Gradescope link over a stale target link", async () => {
+    await upsertHomeworkWeek("ya", "ya_a", 3, { gradescope_url: null });
+    await upsertHomeworkWeek("ya", "ya_b", 3, {
+      gradescope_url: "https://www.gradescope.com/courses/9/assignments/9",
+    });
+    await copyHomeworkWeek("ya", "ya_a", ["ya_b"], 3);
+    const target = tables.hw_weeks.find(
+      (r) => r.section_id === "ya_b" && r.quiz_number === 3
+    )!;
+    expect(target.gradescope_url).toBeNull();
   });
 
   it("enforces scope on the TARGETS too (ya cannot copy INTO a ps section)", async () => {

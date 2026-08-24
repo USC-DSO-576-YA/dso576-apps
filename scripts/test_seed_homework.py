@@ -24,6 +24,7 @@ def _doc(**overrides) -> dict:
         "quiz_number": 3,
         "sections": ["ya_a", "ya_b", "ya_c"],
         "clone_repo": "USC-DSO-576-YA/03-frame",
+        "gradescope_url": "https://www.gradescope.com/courses/1364142/assignments/8455924/outline/edit",
         "instructions_md": "Clone the repo and work through part 1.",
         "due_items": ["Practice Quiz 3", "Project: Vision draft"],
     }
@@ -113,6 +114,32 @@ def test_clone_repo_happy_shape() -> None:
     assert _errors(_doc(clone_repo="owner/repo")) == []
 
 
+# --------------------------------------------------------------- Gradescope URL
+
+def test_gradescope_deep_url_is_normalized_to_the_student_assignment() -> None:
+    assert sh.normalize_gradescope_url(
+        "https://www.gradescope.com/courses/1364142/assignments/8455924/outline/edit"
+    ) == "https://www.gradescope.com/courses/1364142/assignments/8455924"
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "javascript:alert(1)",
+        "http://www.gradescope.com/courses/1/assignments/2",
+        "https://gradescope.example/courses/1/assignments/2",
+        "https://www.gradescope.com/courses/1",
+    ],
+)
+def test_schema_rejects_unsafe_or_non_assignment_gradescope_urls(bad: str) -> None:
+    with pytest.raises(SystemExit, match="schema validation FAILED"):
+        sh.validate_schema(_doc(gradescope_url=bad), FNAME)
+
+
+def test_schema_allows_clearing_gradescope_url() -> None:
+    sh.validate_schema(_doc(gradescope_url=None), FNAME)
+
+
 # ------------------------------------------------------------------- discovery
 
 def test_discovery_finds_only_week_files(tmp_path: Path) -> None:
@@ -166,6 +193,31 @@ def test_upsert_writes_only_declared_fields() -> None:
     assert "due_items" not in sql
     assert params["repo"] == "o/r"
     assert "clone_repo" in wrote
+
+
+def test_upsert_normalizes_a_declared_gradescope_url() -> None:
+    conn = FakeConn()
+    wrote = sh.upsert_week(
+        conn,
+        {
+            "quiz_number": 3,
+            "gradescope_url": "https://www.gradescope.com/courses/1364142/assignments/8455924/outline/edit",
+        },
+        "ya_a",
+    )
+    sql, params = conn.statements[-1]
+    assert "gradescope_url" in sql
+    assert params["gradescope"] == (
+        "https://www.gradescope.com/courses/1364142/assignments/8455924"
+    )
+    assert "gradescope_url" in wrote
+
+
+def test_upsert_can_explicitly_clear_gradescope_url() -> None:
+    conn = FakeConn()
+    sh.upsert_week(conn, {"quiz_number": 3, "gradescope_url": None}, "ya_a")
+    _, params = conn.statements[-1]
+    assert params["gradescope"] is None
 
 
 def test_upsert_can_explicitly_clear_due_items() -> None:

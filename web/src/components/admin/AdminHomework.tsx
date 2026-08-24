@@ -2,11 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useApiGet } from "@/components/shared/useApiGet";
-import { weekSlug } from "@/lib/hw/homework";
+import { normalizeGradescopeUrl, weekSlug } from "@/lib/hw/homework";
 
 // The admin Homework tab (plan §2.3/§4.4): section picker (scope-filtered
 // server-side by GET /api/admin/hw) → the 13-week grid. Each week edits the
-// shared course repo (clone_repo) / instructions_md / due_items (PATCH), and
+// shared course repo / Gradescope assignment / instructions / due items, and
 // copies to the same instructor's other sections (POST /copy). Per-student
 // GitHub provisioning is GONE (de-identification) — students clone one shared
 // repo per week. Defaults are auto-created on first view.
@@ -23,12 +23,14 @@ interface WeekRow {
   section_id: string;
   quiz_number: number;
   clone_repo: string | null;
+  gradescope_url: string | null;
   instructions_md: string;
   due_items: string[];
 }
 
 interface WeekDraft {
   clone_repo: string;
+  gradescope_url: string;
   instructions_md: string;
   due_items: string; // textarea, one per line
 }
@@ -36,6 +38,7 @@ interface WeekDraft {
 function toDraft(w: WeekRow): WeekDraft {
   return {
     clone_repo: w.clone_repo ?? "",
+    gradescope_url: w.gradescope_url ?? "",
     instructions_md: w.instructions_md,
     due_items: w.due_items.join("\n"),
   };
@@ -101,6 +104,13 @@ export default function AdminHomework({ scope }: { scope: string }) {
   const save = async (n: number) => {
     const draft = drafts[n];
     if (!draft) return;
+    const gradescopeRaw = draft.gradescope_url.trim();
+    if (gradescopeRaw && !normalizeGradescopeUrl(gradescopeRaw)) {
+      setNotice(
+        `Week ${n}: enter a Gradescope assignment URL (courses/…/assignments/…).`
+      );
+      return;
+    }
     setBusyWeek(n);
     setNotice(null);
     try {
@@ -112,6 +122,7 @@ export default function AdminHomework({ scope }: { scope: string }) {
           quiz_number: n,
           patch: {
             clone_repo: draft.clone_repo.trim() || null,
+            gradescope_url: gradescopeRaw || null,
             instructions_md: draft.instructions_md,
             due_items: draft.due_items
               .split("\n")
@@ -137,7 +148,12 @@ export default function AdminHomework({ scope }: { scope: string }) {
   const copy = async (n: number) => {
     if (copyTargets.length === 0) return;
     const names = copyTargets.map((s) => s.label).join(", ");
-    if (!window.confirm(`Copy week ${n}'s settings to: ${names}?`)) return;
+    if (
+      !window.confirm(
+        `Copy week ${n}'s repo, Gradescope link, instructions, and due items to: ${names}?`
+      )
+    )
+      return;
     setBusyWeek(n);
     setNotice(null);
     try {
@@ -217,6 +233,26 @@ export default function AdminHomework({ scope }: { scope: string }) {
                         <code>{weekSlug(n)}</code> — so <code>{`<org>/${weekSlug(n)}`}</code>.
                       </small>
                     )}
+                  </label>
+                  <label>
+                    Gradescope assignment URL
+                    <input
+                      type="url"
+                      aria-invalid={
+                        Boolean(
+                          draft.gradescope_url.trim() &&
+                            !normalizeGradescopeUrl(draft.gradescope_url)
+                        ) || undefined
+                      }
+                      aria-describedby={`gradescope-hint-${n}`}
+                      value={draft.gradescope_url}
+                      placeholder="https://www.gradescope.com/courses/…/assignments/…"
+                      onChange={(e) => setDraft(n, { gradescope_url: e.target.value })}
+                    />
+                    <small id={`gradescope-hint-${n}`} className="admin-week-hint">
+                      You can paste the instructor <code>/outline/edit</code> URL; students
+                      will receive the assignment page only.
+                    </small>
                   </label>
                   <label>
                     Instructions (markdown, shown on /hw)

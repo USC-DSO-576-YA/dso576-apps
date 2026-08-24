@@ -24,7 +24,7 @@ their own rows. Their sections' AI feedback bills their own OpenRouter key.
 | A co-instructor's homework | `homework/ya-hw-NN.json` in **their** repo | them |
 | The starter template they copy | [`pengshi-usc/dso576-authoring-kit`](https://github.com/pengshi-usc/dso576-authoring-kit) (private, GitHub *template*) | Peng |
 | Bank format + validator | `data/quiz.schema.json`, `scripts/seed_questions.py`, `docs/QUIZ_BANK_SPEC.md` | Peng only |
-| Homework format | `data/homework.schema.json`, `scripts/seed_homework.py` | Peng only |
+| Homework format (repo, instructions, dues, optional Gradescope link) | `data/homework.schema.json`, `scripts/seed_homework.py` | Peng only |
 | Ownership + fallback rule | `web/src/lib/quiz/ownership.ts` | Peng |
 | Default-owner constant | `web/src/lib/core/instructors.ts` (`DEFAULT_CONTENT_OWNER`) | Peng |
 | Scoped DB role + policies | `db/migrations/202619_authoring_role.sql` | Peng |
@@ -101,6 +101,11 @@ table as a de-identification violation. Nothing here is student data.
    ```
 6. **They** click "Use this template" on the kit repo, follow its README, and
    publish with `./push.sh quiz 01`.
+
+For homework, `gradescope_url` is section/week-specific. The authoring file may
+contain the copied instructor `/outline/edit` URL; `seed_homework.py` validates
+it and stores only the student-safe assignment root. Omit the field to preserve
+an Admin-set link; set it to `null` to clear and hide the `/hw` action.
 
 ## What the scoped role can and cannot do
 

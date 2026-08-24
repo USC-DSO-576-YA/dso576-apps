@@ -283,6 +283,34 @@
   margin: 4px 0;
 }
 
+.hw-page .hw-gradescope-footer {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.hw-page .hw-gradescope-cta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: var(--tap-target);
+  padding: 9px 12px;
+  border-radius: 2px;
+  font-size: var(--fs-3);
+  font-weight: 750;
+  line-height: 1.3;
+  text-decoration: none;
+}
+
+.hw-page .hw-gradescope-cta:hover {
+  text-decoration: none;
+}
+
+.hw-page .hw-gradescope-cta:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
 /* ----- /calendar table ----- */
 
 .hw-area .cal-section {

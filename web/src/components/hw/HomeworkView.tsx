@@ -9,9 +9,10 @@ import { checkinStale } from "@/lib/me/nudge";
 
 // /hw client (FERPA de-identification plan §2.3/§4.4): this week's shared COURSE
 // repo — clone command + View-on-GitHub + Download-ZIP — plus the week's
-// instructions and due items. The per-student GitHub provisioning subsystem is
-// gone: every student in a section clones the SAME repo (hw_weeks.clone_repo).
-// The calendar link sits at the top. Signed out → the shared inline SignInCard.
+// instructions, due items, and optional Gradescope submission action. The
+// per-student GitHub provisioning subsystem is gone: every student in a section
+// clones the SAME repo (hw_weeks.clone_repo). The calendar link sits at the top.
+// Signed out → the shared inline SignInCard.
 
 interface RepoLinks {
   github_url: string;
@@ -24,6 +25,7 @@ interface HomeworkWeek {
   quiz_number: number;
   clone_repo: string | null;
   links: RepoLinks | null;
+  gradescope_url: string | null;
   instructions_md: string;
   due_items: string[];
 }
@@ -132,6 +134,21 @@ export function WeekView({ hw, dueText }: { hw: HomeworkWeek; dueText: string | 
           </ul>
         ) : (
           <p>Nothing else is due this week.</p>
+        )}
+        {hw.gradescope_url && (
+          <div className="hw-gradescope-footer">
+            <a
+              className="btn btn-primary hw-gradescope-cta"
+              href={hw.gradescope_url}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <span>
+                Submit on Gradescope <span className="sr-only">(opens in a new tab)</span>
+              </span>
+              <span aria-hidden="true">↗</span>
+            </a>
+          </div>
         )}
       </aside>
 

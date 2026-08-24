@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 //   GET  /api/admin/hw?section=X  → { sections, weeks } — ensureDefaultWeeks
 //                                   runs on first view (listWeeks calls it)
 //   PATCH /api/admin/hw           → { section_id, quiz_number, patch } — edit
-//                                   one week's prefix/template/instructions/dues
+//                                   one week's repo/Gradescope/instructions/dues
 //
 // requireAdmin is the FIRST line of both verbs; section scope (ps/ya own their
 // sections, 'all' everything) is enforced before any read or write.

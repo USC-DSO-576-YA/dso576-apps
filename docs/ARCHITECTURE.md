@@ -233,7 +233,9 @@ There is no repo-provisioning cron and no provisioning at all — each week has
 ONE shared `hw_weeks.clone_repo` students clone (see
 [OPERATIONS.md](OPERATIONS.md) §3). The GitHub public→private flip and org
 invites are run offline (a `gh` CLI block on the laptop — OPERATIONS §9),
-never by the app.
+never by the app. Each week may also carry a validated, student-facing
+`hw_weeks.gradescope_url`; `/hw` renders it as the submission action in the
+deadline panel and omits the action when the field is NULL.
 
 ## 4. Invariants (do not break these)
 

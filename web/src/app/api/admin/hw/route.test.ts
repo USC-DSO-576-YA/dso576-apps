@@ -104,13 +104,32 @@ describe("PATCH /api/admin/hw", () => {
       jsonReq("/api/admin/hw", "PATCH", {
         section_id: "ya_a",
         quiz_number: 3,
-        patch: { clone_repo: "USC-DSO-576-YA/03-frame" },
+        patch: {
+          clone_repo: "USC-DSO-576-YA/03-frame",
+          gradescope_url:
+            "https://www.gradescope.com/courses/1364142/assignments/8455924/outline/edit",
+        },
       })
     );
     expect(r.status).toBe(200);
     expect(upsertMock).toHaveBeenCalledWith("ya", "ya_a", 3, {
       clone_repo: "USC-DSO-576-YA/03-frame",
+      gradescope_url:
+        "https://www.gradescope.com/courses/1364142/assignments/8455924/outline/edit",
     });
+  });
+
+  it("a bad Gradescope URL from the lib surfaces as 400", async () => {
+    upsertMock.mockRejectedValue(new HttpError(400, "bad_gradescope_url"));
+    const r = await PATCH(
+      jsonReq("/api/admin/hw", "PATCH", {
+        section_id: "ya_a",
+        quiz_number: 1,
+        patch: { gradescope_url: "javascript:alert(1)" },
+      })
+    );
+    expect(r.status).toBe(400);
+    expect(await r.json()).toEqual({ error: "bad_gradescope_url" });
   });
 
   it("a lib scope rejection surfaces as 403", async () => {

@@ -28,6 +28,11 @@
       "type": ["string", "null"],
       "description": "The shared per-week course repo students clone, as \"owner/repo\" (e.g. \"USC-DSO-576-YA/03-frame\"). null or omitted = a manual/CLI week; /hw then shows instructions and due items with no repo block."
     },
+    "gradescope_url": {
+      "type": ["string", "null"],
+      "pattern": "^https://(?:www\\.)?gradescope\\.com/courses/[0-9]+/assignments/[0-9]+(?:/.*)?$",
+      "description": "Gradescope assignment URL. The seeder accepts the instructor /outline/edit form and stores only the canonical student-facing assignment page. null clears and hides the action; omitted preserves the row's existing value."
+    },
     "instructions_md": {
       "type": "string",
       "description": "Markdown shown on /hw. Omitted = leave whatever the row already has (the admin tab may own it)."

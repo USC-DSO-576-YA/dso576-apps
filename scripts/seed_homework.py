@@ -30,6 +30,7 @@ import argparse
 import json
 import re
 from pathlib import Path
+from urllib.parse import urlparse
 
 from db import REPO
 
@@ -64,7 +65,8 @@ def semantic_checks(doc: dict, slug: str, fname: str) -> list[str]:
     """The file-level rules the JSON Schema cannot express. PURE.
 
     1. the filename slug must agree with instructor_id + quiz_number;
-    2. clone_repo, when set, must look like "owner/repo".
+    2. clone_repo, when set, must look like "owner/repo";
+    3. gradescope_url, when set, must be an HTTPS Gradescope assignment URL.
     """
     errors: list[str] = []
     m = WEEK_FILE_RE.match(slug)
@@ -92,7 +94,35 @@ def semantic_checks(doc: dict, slug: str, fname: str) -> list[str]:
                 f'ERROR {fname}: clone_repo "{repo}" must be "owner/repo" '
                 f"(no URL, no .git suffix)"
             )
+    gradescope = doc.get("gradescope_url")
+    if gradescope and not normalize_gradescope_url(gradescope):
+        errors.append(
+            f'ERROR {fname}: gradescope_url must be an HTTPS Gradescope '
+            f'assignment URL (courses/.../assignments/...)'
+        )
     return errors
+
+
+def normalize_gradescope_url(raw: str | None) -> str | None:
+    """Canonical student assignment URL; accepts a copied instructor deep URL."""
+    if not raw or not raw.strip():
+        return None
+    try:
+        parsed = urlparse(raw.strip())
+    except ValueError:
+        return None
+    if parsed.scheme != "https" or parsed.hostname not in {
+        "gradescope.com",
+        "www.gradescope.com",
+    }:
+        return None
+    match = re.fullmatch(r"/courses/(\d+)/assignments/(\d+)(?:/.*)?", parsed.path)
+    if not match:
+        return None
+    return (
+        "https://www.gradescope.com/courses/"
+        f"{match.group(1)}/assignments/{match.group(2)}"
+    )
 
 
 def discover_week_slugs(data_dir: Path) -> list[str]:
@@ -158,6 +188,9 @@ def upsert_week(conn, doc: dict, section_id: str) -> str:
     if "clone_repo" in doc:
         sets.append("clone_repo = :repo")
         params["repo"] = (doc.get("clone_repo") or None) and doc["clone_repo"].strip()
+    if "gradescope_url" in doc:
+        sets.append("gradescope_url = :gradescope")
+        params["gradescope"] = normalize_gradescope_url(doc.get("gradescope_url"))
     if "instructions_md" in doc:
         sets.append("instructions_md = :md")
         params["md"] = doc["instructions_md"]
@@ -174,6 +207,9 @@ def upsert_week(conn, doc: dict, section_id: str) -> str:
     if "clone_repo" in doc:
         insert_cols.append("clone_repo")
         insert_vals.append(":repo")
+    if "gradescope_url" in doc:
+        insert_cols.append("gradescope_url")
+        insert_vals.append(":gradescope")
     if "instructions_md" in doc:
         insert_cols.append("instructions_md")
         insert_vals.append(":md")

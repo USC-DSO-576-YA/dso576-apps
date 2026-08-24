@@ -54,6 +54,7 @@ const HW = {
     clone_url: "https://github.com/USC-DSO-576-YA/03-frame.git",
     zip_url: "https://github.com/USC-DSO-576-YA/03-frame/archive/refs/heads/main.zip",
   },
+  gradescope_url: "https://www.gradescope.com/courses/1364142/assignments/8455924",
   instructions_md: "Do the thing.",
   due_items: ["Practice quiz 3"],
 };
@@ -105,7 +106,11 @@ describe("GET /api/hw", () => {
     expect(r.status).toBe(200);
     const body = await r.json();
     expect(body.ok).toBe(true);
-    expect(body.hw).toMatchObject({ quiz_number: 3, clone_repo: "USC-DSO-576-YA/03-frame" });
+    expect(body.hw).toMatchObject({
+      quiz_number: 3,
+      clone_repo: "USC-DSO-576-YA/03-frame",
+      gradescope_url: "https://www.gradescope.com/courses/1364142/assignments/8455924",
+    });
     expect(body.live_class).toEqual({ open: false });
     expect(getLiveSessionMock).toHaveBeenCalledWith(expect.any(Number), "ya_a");
   });

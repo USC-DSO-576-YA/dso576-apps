@@ -490,13 +490,18 @@ create table if not exists icw_submissions (
 -- hw_weeks  (per-section homework config; homework week = quiz number)
 --   UI-owned (rows auto-created by ensureDefaultWeeks, edited in the admin UI;
 --   deliberately NOT seeded from CSV). 202614: template_repo -> clone_repo
---   (the shared per-week course repo students clone) and repo_prefix dropped
+--   (the shared per-week course repo students clone) and repo_prefix dropped.
+--   202621: gradescope_url stores the student-safe assignment page.
 --   (repo names are no longer built per student — clone-only distribution).
 -- -----------------------------------------------------------------------------
 create table if not exists hw_weeks (
   section_id      text not null references sections(id) on delete cascade,
   quiz_number     int  not null,               -- homework week = quiz number
   clone_repo      text,                        -- shared per-week course repo (NULL = manual/CLI week); née template_repo
+  gradescope_url  text check (
+    gradescope_url is null or
+    gradescope_url ~ '^https://www\.gradescope\.com/courses/[0-9]+/assignments/[0-9]+$'
+  ),                                            -- canonical student-facing assignment URL
   instructions_md text not null default '',
   due_items       jsonb not null default '[]'::jsonb,
   updated_at      timestamptz not null default now(),

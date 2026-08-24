@@ -85,6 +85,7 @@ export interface HomeworkWeek {
   quiz_number: number; // active week = section's current quiz
   clone_repo: string | null; // shared per-week course repo ("owner/repo")
   links: RepoLinks | null; // github/clone/zip URLs (null until clone_repo set)
+  gradescope_url: string | null; // canonical student-facing assignment URL
   instructions_md: string;
   due_items: string[];
 }
@@ -94,13 +95,35 @@ export interface HomeworkWeekRow {
   section_id: string;
   quiz_number: number;
   clone_repo: string | null;
+  gradescope_url: string | null;
   instructions_md: string;
   due_items: string[];
   updated_at?: string;
 }
 
 const WEEK_COLUMNS =
-  "section_id, quiz_number, clone_repo, instructions_md, due_items, updated_at";
+  "section_id, quiz_number, clone_repo, gradescope_url, instructions_md, due_items, updated_at";
+
+/**
+ * Turn any Gradescope assignment-page URL into the student-safe assignment
+ * root. Instructors commonly copy `/outline/edit`; students should receive
+ * only `/courses/:course/assignments/:assignment`. Null means blank or invalid.
+ */
+export function normalizeGradescopeUrl(raw: string | null): string | null {
+  if (!raw?.trim()) return null;
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol !== "https:") return null;
+    if (parsed.hostname !== "www.gradescope.com" && parsed.hostname !== "gradescope.com") {
+      return null;
+    }
+    const match = /^\/courses\/(\d+)\/assignments\/(\d+)(?:\/.*)?$/.exec(parsed.pathname);
+    if (!match) return null;
+    return `https://www.gradescope.com/courses/${match[1]}/assignments/${match[2]}`;
+  } catch {
+    return null;
+  }
+}
 
 /** Default instructions for a fresh week (markdown; edited in the admin UI). */
 export function defaultInstructions(quizNumber: number): string {
@@ -122,6 +145,9 @@ function toWeekRow(r: Record<string, unknown>): HomeworkWeekRow {
     section_id: String(r.section_id),
     quiz_number: Number(r.quiz_number),
     clone_repo: r.clone_repo ? String(r.clone_repo) : null,
+    gradescope_url: normalizeGradescopeUrl(
+      typeof r.gradescope_url === "string" ? r.gradescope_url : null
+    ),
     instructions_md: typeof r.instructions_md === "string" ? r.instructions_md : "",
     due_items: Array.isArray(r.due_items) ? (r.due_items as string[]).map(String) : [],
     updated_at: r.updated_at ? String(r.updated_at) : undefined,
@@ -155,6 +181,7 @@ export async function ensureDefaultWeeks(sectionId: string): Promise<void> {
       section_id: sectionId,
       quiz_number: n,
       clone_repo: null,
+      gradescope_url: null,
       instructions_md: defaultInstructions(n),
       due_items: [`Practice Quiz ${n}`],
     });
@@ -235,6 +262,7 @@ export async function getHomeworkForAccount(
     quiz_number: week.quiz_number,
     clone_repo: week.clone_repo,
     links: repoLinks(week.clone_repo),
+    gradescope_url: week.gradescope_url,
     instructions_md: week.instructions_md,
     due_items: week.due_items,
   };
@@ -258,6 +286,7 @@ function assertQuizNumber(quizNumber: number): void {
 
 export interface HomeworkWeekPatch {
   clone_repo?: string | null;
+  gradescope_url?: string | null;
   instructions_md?: string;
   due_items?: string[];
 }
@@ -278,6 +307,15 @@ export async function upsertHomeworkWeek(
     const c = typeof patch.clone_repo === "string" ? patch.clone_repo.trim() : "";
     update.clone_repo = c || null;
   }
+  if ("gradescope_url" in patch) {
+    if (patch.gradescope_url !== null && typeof patch.gradescope_url !== "string") {
+      throw new HttpError(400, "bad_gradescope_url");
+    }
+    const raw = typeof patch.gradescope_url === "string" ? patch.gradescope_url.trim() : "";
+    const normalized = normalizeGradescopeUrl(raw);
+    if (raw && !normalized) throw new HttpError(400, "bad_gradescope_url");
+    update.gradescope_url = normalized;
+  }
   if (typeof patch.instructions_md === "string") {
     update.instructions_md = patch.instructions_md;
   }
@@ -295,7 +333,7 @@ export async function upsertHomeworkWeek(
 }
 
 /**
- * Copy one week's config (clone_repo, instructions, due items) from
+ * Copy one week's config (clone repo, Gradescope link, instructions, due items) from
  * `fromSection` to each of `toSections` — the "Copy to my other sections"
  * button. Scope is enforced on the SOURCE and every TARGET.
  */
@@ -318,6 +356,7 @@ export async function copyHomeworkWeek(
     await ensureDefaultWeeks(target);
     await upsertHomeworkWeek(scope, target, quizNumber, {
       clone_repo: source.clone_repo,
+      gradescope_url: source.gradescope_url,
       instructions_md: source.instructions_md,
       due_items: source.due_items,
     });

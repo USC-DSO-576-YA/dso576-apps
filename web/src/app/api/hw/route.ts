@@ -10,7 +10,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // GET /api/hw — the signed-in student's ACTIVE homework week (their section's
-// current quiz), personalized with THEIR repo name + GitHub link. hw = null is
+// current quiz), with its shared repo, instructions, dues, and optional
+// student-safe Gradescope assignment link. hw = null is
 // the §5d "No homework posted yet" state (no active module / no week row).
 //
 // Also carries `live_class: { open }` — the /hw "a live question is open"

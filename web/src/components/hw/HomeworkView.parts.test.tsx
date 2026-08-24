@@ -32,6 +32,7 @@ const HW = {
     clone_url: "https://github.com/USC-DSO-576-YA/03-frame.git",
     zip_url: "https://github.com/USC-DSO-576-YA/03-frame/archive/refs/heads/main.zip",
   },
+  gradescope_url: "https://www.gradescope.com/courses/1364142/assignments/8455924",
   instructions_md: "Do the exercises.",
   due_items: ["Practice Quiz 3"],
 };
@@ -57,6 +58,14 @@ describe("HomeworkView WeekView", () => {
       "https://github.com/USC-DSO-576-YA/03-frame/archive/refs/heads/main.zip"
     ); // Download ZIP
 
+    const gradescope = host!.querySelector<HTMLAnchorElement>(".hw-gradescope-cta");
+    expect(gradescope?.textContent).toContain("Submit on Gradescope");
+    expect(gradescope?.href).toBe(
+      "https://www.gradescope.com/courses/1364142/assignments/8455924"
+    );
+    expect(gradescope?.target).toBe("_blank");
+    expect(gradescope?.rel).toContain("noreferrer");
+
     // The always-shown private-week note.
     expect(text).toContain("accepted your org invite");
     // The document structure presents the deadline as context, not as a fake
@@ -81,5 +90,13 @@ describe("HomeworkView WeekView", () => {
     expect(text).not.toContain("git clone");
     // The private-week note still shows.
     expect(text).toContain("accepted your org invite");
+  });
+
+  it("with no Gradescope URL: omits the submission action", async () => {
+    await act(async () =>
+      root!.render(<WeekView hw={{ ...HW, gradescope_url: null }} dueText={null} />)
+    );
+    expect(host!.querySelector(".hw-gradescope-cta")).toBeNull();
+    expect(host!.textContent).not.toContain("Submit on Gradescope");
   });
 });

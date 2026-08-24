@@ -200,11 +200,15 @@ clone. There is no per-student provisioning (that subsystem was deleted).
 
 **Edit the week** — `/admin` → **Homework** → section → expand the week
 (1–13; rows exist with sensible defaults): **clone repo** (`ORG/REPO`; blank =
-manual/CLI week), instructions (markdown), due items. **Copy to my other
-sections** clones one week's config across your sections. `/hw` renders a
+manual/CLI week), optional **Gradescope assignment URL**, instructions
+(markdown), and due items. It is safe to paste Gradescope's instructor
+`/outline/edit` URL: the server stores only the student assignment root.
+**Copy to my other sections** copies the repo, Gradescope link, instructions,
+and due items across your sections. `/hw` renders a
 stepwise copy-paste block (`cd ~/dso576` → `pwd` check → `git clone …` →
 `cd <repo>` → `code .`) + GitHub link + Download-ZIP link + instructions + due
-items.
+items. When `gradescope_url` is set, the deadline panel also shows a prominent
+**Submit on Gradescope** link; blank/NULL means no link.
 
 - **Conventional repo name = the week's slug.** Week N's repo is
   conventionally `<org>/<slug>` — the slug list is `WEEK_SLUGS` in
@@ -215,6 +219,8 @@ items.
   and `USC-DSO-576-YA/01-onboard`, and `hw_weeks.clone_repo` for quiz 1 is set
   on all 5 sections. For each future week, create the `<org>/<slug>` repo and
   set its `clone_repo` in the Homework tab (PS sections → PS org, YA → YA org).
+- **YA Week 1 Gradescope** is assignment `8455924` in course `1364142`, applied
+  to `ya_a`, `ya_b`, and `ya_c` by migration `202621_homework_gradescope.sql`.
 - Weeks 1–2 are **public** repos (any student can clone/download); from the
   **flip** (~week 3) the course repos are **private** and students must be in
   the org — see §8.
