@@ -42,3 +42,6 @@ on conflict (section_id, quiz_number) do update
       updated_at = now();
 
 commit;
+
+-- applied: 2026-08-24 (prod, via psql; check_rls + check_deident passed;
+-- verified ya_a/ya_b/ya_c hold the week-1 link and mon_wed/tue_thu hold none)
