@@ -116,7 +116,34 @@ def build_rows(slug: str, meta: dict, items: list[dict]) -> tuple[list[dict], di
     return resp_rows, summary_row
 
 
-def export_module(conn, slug: str, out_root=None) -> int:
+def module_has_committed(conn, slug: str) -> bool:
+    """Cheap EXISTS probe: does this module have ANY committed real-section
+    response? Lets --skip-empty pass over seeded-but-unused modules without
+    the full per-student export work (and without writing empty CSVs)."""
+    from sqlalchemy import text
+
+    return bool(
+        conn.execute(
+            text(
+                """
+                select exists(
+                  select 1
+                  from export_responses er
+                  join accounts st on st.id = er.account_id
+                  join sections sec on sec.id = st.section_id
+                  where er.module_slug = :s and er.is_committed and sec.is_real
+                )
+                """
+            ),
+            {"s": slug},
+        ).scalar()
+    )
+
+
+def export_module(conn, slug: str, out_root=None, skip_empty: bool = False) -> int:
+    if skip_empty and not module_has_committed(conn, slug):
+        print(f"[{slug}] skipped: no committed responses")
+        return 0
     out_dir = resolve_out_root(out_root) / slug
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -160,6 +187,16 @@ def main() -> None:
         ),
     )
     ap.add_argument(
+        "--include-empty",
+        action="store_true",
+        help=(
+            "Also export modules with no committed real-section responses. "
+            "By DEFAULT they are skipped (cheap EXISTS probe; no empty "
+            "<slug>/ directory is written), which saves time with --all once "
+            "many future modules are seeded."
+        ),
+    )
+    ap.add_argument(
         "--dry-run",
         "--dry",
         dest="dry_run",
@@ -186,7 +223,8 @@ def main() -> None:
         # --all walks every SEEDED module (DB), not data files
         slugs = all_slugs(conn) if args.all else [args.module]
         for slug in slugs:
-            export_module(conn, slug, out_root=out_root)
+            export_module(conn, slug, out_root=out_root,
+                          skip_empty=not args.include_empty)
 
 
 if __name__ == "__main__":
