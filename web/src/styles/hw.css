@@ -62,6 +62,14 @@
   white-space: nowrap;
 }
 
+.hw-area .hw-head-links {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px 18px;
+  flex-wrap: wrap;
+}
+
 .hw-page .hw-error {
   color: var(--bad);
   border-left: 3px solid var(--bad);
@@ -537,6 +545,10 @@
   .hw-page .hw-calendar-link {
     display: inline-block;
     margin-top: 12px;
+  }
+
+  .hw-area .hw-head-links {
+    justify-content: flex-start;
   }
   .hw-page .hw-week-layout {
     margin-top: 24px;

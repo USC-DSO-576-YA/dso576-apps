@@ -39,6 +39,20 @@ export const PRE_COURSE_SURVEY_URL =
 export const HELPDESK_PHONE = "(213) 740-3000";
 export const HELPDESK_EMAIL = "HelpDesk@marshall.usc.edu";
 
+// Student-facing syllabus PDFs for Yeganeh's three Fall 2026 sections. The
+// calendar API chooses by the signed-in student's opaque section id, so one
+// student never has to choose among near-identical section numbers.
+const SYLLABUS_URL_BY_SECTION: Readonly<Record<string, string>> = {
+  ya_a: "/syllabi/dso576-fall-2026-section-16315.pdf",
+  ya_b: "/syllabi/dso576-fall-2026-section-16316.pdf",
+  ya_c: "/syllabi/dso576-fall-2026-section-16317.pdf",
+};
+
+/** The public syllabus PDF for a section, or null when none is published. */
+export function syllabusUrlForSection(sectionId: string | null): string | null {
+  return sectionId ? SYLLABUS_URL_BY_SECTION[sectionId] ?? null : null;
+}
+
 // Sections are DATA-DRIVEN: the canonical list lives in the sections/
 // instructors tables and is served by GET /api/sections (core/sections). A
 // section id is an opaque string; the human-facing label is RENDERED from the

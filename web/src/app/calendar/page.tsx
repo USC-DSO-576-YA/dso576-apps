@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 // scroll). Gated inline with the shared SignInCard.
 export default function CalendarPage() {
   return (
-    <div className="container hw-area">
+    <div className="container hw-area hw-page">
       <CalendarView />
     </div>
   );

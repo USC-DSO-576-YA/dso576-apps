@@ -745,6 +745,11 @@ Sections may diverge (that's the design) — edit just that section's rows.
 (`import_core.py` no longer reads or writes `enrollment_open` — that column was
 removed by the de-identification migration.)
 
+Section-specific syllabus links are static app assets, not calendar CSV data.
+Place the PDF in `web/public/syllabi/`, then map the section id to its public
+path in `web/src/content/site.ts`. An unmapped section simply has no syllabus
+link on `/calendar`.
+
 ## 20. Quiz content: seed, hand off, export (parts model)
 
 Quiz content is file-owned — ONE authoring file per module,

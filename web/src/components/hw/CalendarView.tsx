@@ -21,6 +21,30 @@ interface CalendarRow {
 
 type AuthState = "loading" | "signin" | "authed";
 
+export function CalendarHeader({ syllabusUrl }: { syllabusUrl: string | null }) {
+  return (
+    <div className="hw-head">
+      <h1>Calendar</h1>
+      <div className="hw-head-links">
+        {syllabusUrl && (
+          <a
+            className="hw-calendar-link"
+            href={syllabusUrl}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Course syllabus <span aria-hidden="true">&nearr;</span>
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+        )}
+        <a className="hw-calendar-link" href="/hw">
+          &larr; This week&rsquo;s homework
+        </a>
+      </div>
+    </div>
+  );
+}
+
 /** Consecutive same-unit runs → rowSpan sizes for the merged-cell look. */
 function unitSpans(rows: CalendarRow[]): Map<number, number> {
   const spans = new Map<number, number>(); // index of a run's FIRST row → length
@@ -38,6 +62,7 @@ export default function CalendarView() {
   const [auth, setAuth] = useState<AuthState>("loading");
   const [rows, setRows] = useState<CalendarRow[]>([]);
   const [sectionLabel, setSectionLabel] = useState<string | null>(null);
+  const [syllabusUrl, setSyllabusUrl] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -52,10 +77,12 @@ export default function CalendarView() {
       const d = (await res.json()) as {
         rows?: CalendarRow[];
         section_label?: string | null;
+        syllabus_url?: string | null;
       };
       setAuth("authed");
       setRows(d.rows ?? []);
       setSectionLabel(d.section_label ?? null);
+      setSyllabusUrl(d.syllabus_url ?? null);
       setLoaded(true);
     } catch {
       setError("Couldn't load the calendar — check your connection and reload.");
@@ -91,12 +118,7 @@ export default function CalendarView() {
 
   return (
     <>
-      <div className="hw-head">
-        <h1>Calendar</h1>
-        <a className="hw-calendar-link" href="/hw">
-          &larr; This week&rsquo;s homework
-        </a>
-      </div>
+      <CalendarHeader syllabusUrl={syllabusUrl} />
       {sectionLabel && <p className="lede cal-section">{sectionLabel}</p>}
 
       {error && <p className="hw-error">{error}</p>}
