@@ -7,6 +7,7 @@ import "@/styles/components.css";
 import "@/styles/quiz.css";
 import "@/styles/class.css";
 import "@/styles/setup.css";
+import "@/styles/learn.css";
 import "@/styles/hw.css";
 import "@/styles/me.css";
 import "@/styles/admin.css";

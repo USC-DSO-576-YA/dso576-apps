@@ -5,7 +5,7 @@ import path from "node:path";
 // Components-layer guard — the sibling of src/lib/layers.test.ts. The layout:
 //
 //   shared/                                ← cross-area UI + hooks
-//   quiz/ class/ admin/ me/ hw/ setup/     ← feature dirs (one per area)
+//   quiz/ class/ admin/ me/ hw/ setup/ learn/ ← feature dirs (one per area)
 //
 // Rules enforced statically over every source file in src/components:
 //   1. Every component file sits in a known dir (a feature dir or shared/).
@@ -18,7 +18,7 @@ import path from "node:path";
 // routes (see the lib guard).
 
 const COMPONENTS_DIR = __dirname; // …/web/src/components
-const FEATURE_DIRS = ["quiz", "class", "admin", "me", "hw", "setup"] as const;
+const FEATURE_DIRS = ["quiz", "class", "admin", "me", "hw", "setup", "learn"] as const;
 
 function walk(dir: string): string[] {
   if (!fs.existsSync(dir)) return [];

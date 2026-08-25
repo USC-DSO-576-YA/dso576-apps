@@ -5,8 +5,8 @@ import { usePathname } from "next/navigation";
 import PreviewBanner from "./PreviewBanner";
 import { useAccountAuth } from "./useAccountAuth";
 
-// The ONE top bar (plan §3 + /me split): brand · Quiz / Class / HW / Setup /
-// Me tabs · a "Logged in" menu (handle + section label + Sign out). Signed out:
+// The ONE top bar (plan §3 + /me split): brand · Setup / Learn / HW / Class /
+// Quiz / Me tabs · a "Logged in" menu (handle + section label + Sign out). Signed out:
 // a Sign in button.
 //
 // The HANDLE renders inside the OPENED menu (Peng, 2026-08-17 — supersedes the
@@ -20,6 +20,7 @@ import { useAccountAuth } from "./useAccountAuth";
 
 const TABS: { label: string; href: string }[] = [
   { label: "Setup", href: "/setup" },
+  { label: "Learn", href: "/learn" },
   { label: "HW", href: "/hw" },
   { label: "Class", href: "/class" },
   { label: "Quiz", href: "/quiz" },
