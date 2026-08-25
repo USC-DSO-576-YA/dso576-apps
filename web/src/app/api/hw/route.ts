@@ -5,6 +5,8 @@ import { getHomeworkForAccount } from "@/lib/hw/homework";
 import { getLiveSession } from "@/lib/class/sessions";
 import { healSectionQuiz } from "@/lib/quiz/advance";
 import { getScheduleRows, type ScheduleBySection } from "@/lib/quiz/schedule-db";
+import { loadRealSections } from "@/lib/core/sections";
+import { applyHomeworkDeadline } from "@/lib/hw/deadline";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,15 +23,13 @@ export const dynamic = "force-dynamic";
 // question (title/prompt/fields, let alone correct_choice) may ride along —
 // /class is where the question itself is served, stripped.
 //
-// And `hw_due_before` — the real deadline for the week's work: the moment
-// THIS week's quiz starts, as a Pacific wall-clock "YYYY-MM-DDTHH:MM" string
-// from the quiz schedule. Quiz N closes module N (syllabus: the artifact is
-// "due before the quiz that closes the module", and the practice quiz is due
-// "before each quiz"), so week N's deadline is quiz N's meeting — NOT quiz
-// N+1's, which is what this computed until 2026-08-17. ROUTE-layer composition
-// again (lib/hw must never import lib/quiz). Best-effort: null when the
-// schedule can't resolve it (last week of term, debug section, read failure) —
-// the page falls back to static copy.
+// And `hw_due_before` — the real deadline for the week's work, as a Pacific
+// wall-clock "YYYY-MM-DDTHH:MM" string. The date comes from THIS week's quiz:
+// Quiz N closes module N, so week N is due on Quiz N's date, NOT Quiz N+1's.
+// The time normally stays at quiz/class start, but instructor homework policy
+// may override it (all YA sections use 11:00 am, regardless of meeting time).
+// ROUTE-layer composition again (lib/hw never imports lib/quiz). Best-effort:
+// null when the schedule can't resolve it; the page uses static fallback copy.
 export async function GET(req: NextRequest) {
   return guard(async () => {
     const identity = await requireAccount(req);
@@ -51,23 +51,35 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const [hw, liveSession, schedule] = await Promise.all([
+    const scheduleContextPromise = identity.section_id
+      ? loadRealSections()
+          .then(async (sections) => ({
+            schedule: await getScheduleRows(sections),
+            instructorId:
+              sections.find((section) => section.id === identity.section_id)?.instructor_id ??
+              null,
+          }))
+          .catch(() => ({ schedule: {} as ScheduleBySection, instructorId: null }))
+      : Promise.resolve({ schedule: {} as ScheduleBySection, instructorId: null });
+
+    const [hw, liveSession, scheduleContext] = await Promise.all([
       getHomeworkForAccount(active),
       identity.section_id ? getLiveSession(Date.now(), identity.section_id) : null,
-      identity.section_id
-        ? getScheduleRows().catch((): ScheduleBySection => ({})) // best-effort
-        : ({} as ScheduleBySection),
+      scheduleContextPromise,
     ]);
-    const nextQuizAt =
+    const quizStartsAt =
       hw && identity.section_id
-        ? (schedule[identity.section_id] ?? []).find(
+        ? (scheduleContext.schedule[identity.section_id] ?? []).find(
             (e) => e.quiz_number === hw.quiz_number
           )?.advance_at ?? null
         : null;
     return json({
       ok: true,
       hw,
-      hw_due_before: nextQuizAt,
+      hw_due_before: applyHomeworkDeadline(
+        quizStartsAt,
+        scheduleContext.instructorId
+      ),
       live_class: { open: liveSession !== null },
     });
   });

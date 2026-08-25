@@ -2,9 +2,9 @@ import { describe, it, expect } from "vitest";
 import { formatDueBefore } from "./HomeworkView";
 
 // The /hw due-line formatter: `hw_due_before` is a Pacific wall-clock
-// "YYYY-MM-DDTHH:MM" (when the section's NEXT quiz opens). It must be
+// "YYYY-MM-DDTHH:MM" (the homework deadline on this module's quiz day). It must be
 // string-parsed — never timezone-shifted — and fail soft to null so the page
-// can fall back to the static "due before your next quiz" copy.
+// can fall back to the static "due before this module's quiz" copy.
 
 describe("formatDueBefore", () => {
   it("formats a wall-clock string as weekday + date + 12h time", () => {

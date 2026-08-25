@@ -233,7 +233,7 @@ describe("serialization guard: account-linked API payloads carry no clock", () =
     expect(hasTimeOfDay(stripped)).toBe(false);
   });
 
-  it("GET /api/hw: the only time-of-day is the class-SCHEDULE deadline (not account activity)", () => {
+  it("GET /api/hw: the only time-of-day is the course-policy deadline (not account activity)", () => {
     const hwPayload = {
       ok: true,
       hw: {
@@ -243,7 +243,7 @@ describe("serialization guard: account-linked API payloads carry no clock", () =
         instructions_md: "clone it",
         due_items: [],
       },
-      hw_due_before: "2026-09-08T12:30", // fixed start-of-next-class deadline — same for everyone
+      hw_due_before: "2026-09-08T11:00", // quiz-day deadline; YA uses one time across sections
       live_class: { open: false },
     };
     // Removing the schedule deadline, the account-facing hw content has no clock.

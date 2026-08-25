@@ -99,4 +99,12 @@ describe("HomeworkView WeekView", () => {
     expect(host!.querySelector(".hw-gradescope-cta")).toBeNull();
     expect(host!.textContent).not.toContain("Submit on Gradescope");
   });
+
+  it("shows the exact homework deadline without claiming it is class start", async () => {
+    await act(async () =>
+      root!.render(<WeekView hw={HW} dueText="Mon, Sep 14, 11:00 am" />)
+    );
+    expect(host!.textContent).toContain("Due before Mon, Sep 14, 11:00 am.");
+    expect(host!.textContent).not.toContain("start of class");
+  });
 });

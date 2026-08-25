@@ -210,6 +210,12 @@ stepwise copy-paste block (`cd ~/dso576` → `pwd` check → `git clone …` →
 items. When `gradescope_url` is set, the deadline panel also shows a prominent
 **Submit on Gradescope** link; blank/NULL means no link.
 
+The deadline date follows the quiz that closes that homework module. The time
+normally follows the section's quiz/class start; **all YA sections instead use
+11:00 am**, including the 12:30 pm and 2:00 pm sections. This policy lives in
+`web/src/lib/hw/deadline.ts` and changes only homework display/deadlines, not
+quiz opening or section meeting times.
+
 - **Conventional repo name = the week's slug.** Week N's repo is
   conventionally `<org>/<slug>` — the slug list is `WEEK_SLUGS` in
   `web/src/lib/hw/homework.ts` (source of truth: `../course_contents/modules/`,

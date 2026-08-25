@@ -28,6 +28,11 @@ vi.mock("@/lib/quiz/schedule-db", () => ({
   getScheduleRows: (...a: unknown[]) => getScheduleRowsMock(...a),
 }));
 
+const loadRealSectionsMock = vi.fn();
+vi.mock("@/lib/core/sections", () => ({
+  loadRealSections: (...a: unknown[]) => loadRealSectionsMock(...a),
+}));
+
 const healMock = vi.fn();
 vi.mock("@/lib/quiz/advance", () => ({
   healSectionQuiz: (...a: unknown[]) => healMock(...a),
@@ -84,6 +89,14 @@ beforeEach(() => {
   getHomeworkMock.mockReset().mockResolvedValue(HW);
   getLiveSessionMock.mockReset().mockResolvedValue(null);
   getScheduleRowsMock.mockReset().mockResolvedValue({});
+  loadRealSectionsMock.mockReset().mockResolvedValue([
+    {
+      id: "ya_a",
+      instructor_id: "ya",
+      meeting_days: "mon_wed",
+      meeting_time: "11:00",
+    },
+  ]);
   healMock.mockReset().mockResolvedValue(null); // in sync by default
 });
 
@@ -122,18 +135,50 @@ describe("GET /api/hw", () => {
     expect(body.live_class).toEqual({ open: true });
   });
 
-  it("hw_due_before = THIS week's quiz — the quiz that closes the module", async () => {
+  it("hw_due_before uses THIS week's quiz date and YA's 11:00 am policy", async () => {
+    requireAccountMock.mockResolvedValue({ ...IDENTITY, section_id: "ya_c" });
+    getHomeworkMock.mockResolvedValue({ ...HW, section_id: "ya_c" });
+    loadRealSectionsMock.mockResolvedValue([
+      {
+        id: "ya_c",
+        instructor_id: "ya",
+        meeting_days: "mon_wed",
+        meeting_time: "14:00",
+      },
+    ]);
     getScheduleRowsMock.mockResolvedValue({
-      ya_a: [
-        { quiz_number: 3, advance_at: "2026-09-15T09:30" },
-        { quiz_number: 4, advance_at: "2026-09-22T09:30" },
+      ya_c: [
+        { quiz_number: 3, advance_at: "2026-09-14T14:00" },
+        { quiz_number: 4, advance_at: "2026-09-21T14:00" },
       ],
     });
     const r = await GET(get());
     const body = await r.json();
-    // HW is week 3 → its work is due BEFORE Quiz 3 starts, not Quiz 4.
+    // HW is week 3 → the deadline uses Quiz 3's date, not Quiz 4's, but YA's
+    // common 11:00 deadline, not this section's 2:00 pm meeting time.
     // (Regression 2026-08-17: this returned quiz 4's date, so /hw told students
     // Practice Quiz N was due a week after the quiz it prepares them for.)
+    expect(body.hw_due_before).toBe("2026-09-14T11:00");
+    expect(getScheduleRowsMock).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.objectContaining({ id: "ya_c" })])
+    );
+  });
+
+  it("keeps quiz-start homework deadlines for other instructors", async () => {
+    requireAccountMock.mockResolvedValue({ ...IDENTITY, section_id: "tue_thu" });
+    getHomeworkMock.mockResolvedValue({ ...HW, section_id: "tue_thu" });
+    loadRealSectionsMock.mockResolvedValue([
+      {
+        id: "tue_thu",
+        instructor_id: "ps",
+        meeting_days: "tue_thu",
+        meeting_time: "09:30",
+      },
+    ]);
+    getScheduleRowsMock.mockResolvedValue({
+      tue_thu: [{ quiz_number: 3, advance_at: "2026-09-15T09:30" }],
+    });
+    const body = await (await GET(get())).json();
     expect(body.hw_due_before).toBe("2026-09-15T09:30");
   });
 
